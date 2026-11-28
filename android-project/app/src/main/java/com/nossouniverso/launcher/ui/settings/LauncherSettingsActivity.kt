@@ -1,8 +1,12 @@
 package com.nossouniverso.launcher.ui.settings
 
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -16,6 +20,7 @@ import androidx.core.content.ContextCompat
 import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.ShortcutStorage
+import com.nossouniverso.launcher.ime.HilmInputMethodService
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.HilmTransitionEffect
 import com.nossouniverso.launcher.model.IconPackInfo
@@ -28,6 +33,11 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var app: NossoUniversoApp
     private lateinit var txtDefaultStatus: TextView
     private lateinit var btnSetDefaultLauncher: Button
+    private lateinit var txtKeyboardStatus: TextView
+    private lateinit var radioKeyboardStyle: RadioGroup
+    private lateinit var btnEnableKeyboard: Button
+    private lateinit var btnSelectKeyboard: Button
+    private lateinit var switchKeyboardAutocorrect: SwitchCompat
     private lateinit var txtSettingsActivePack: TextView
     private lateinit var btnOpenIconPackManager: Button
     private lateinit var radioLauncherTheme: RadioGroup
@@ -75,6 +85,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
             if (ok) {
                 app.iconPackManager.clearCache()
                 setupThemeSelector()
+                setupKeyboardStyleSelector()
+                switchKeyboardAutocorrect.isChecked = app.shortcutStorage.isKeyboardAutocorrectEnabled()
                 setupIconPacks()
                 seekOpacity.progress = (app.shortcutStorage.getPanelOpacityPercent() - 25).coerceIn(0, 70)
                 loadTransitionsSection(replayPreview = true)
@@ -94,6 +106,11 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         txtDefaultStatus = findViewById(R.id.txtDefaultStatus)
         btnSetDefaultLauncher = findViewById(R.id.btnSetDefaultLauncher)
+        txtKeyboardStatus = findViewById(R.id.txtKeyboardStatus)
+        radioKeyboardStyle = findViewById(R.id.radioKeyboardStyle)
+        btnEnableKeyboard = findViewById(R.id.btnEnableKeyboard)
+        btnSelectKeyboard = findViewById(R.id.btnSelectKeyboard)
+        switchKeyboardAutocorrect = findViewById(R.id.switchKeyboardAutocorrect)
         txtSettingsActivePack = findViewById(R.id.txtSettingsActivePack)
         btnOpenIconPackManager = findViewById(R.id.btnOpenIconPackManager)
         radioLauncherTheme = findViewById(R.id.radioLauncherTheme)
@@ -112,6 +129,37 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         btnSetDefaultLauncher.setOnClickListener {
             startActivity(app.appRepository.createDefaultLauncherIntent())
+        }
+
+        btnEnableKeyboard.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Abra Configurações > Idioma e entrada > Teclado na tela.", Toast.LENGTH_LONG).show()
+            }
+        }
+
+        btnSelectKeyboard.setOnClickListener {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            if (imm == null) {
+                Toast.makeText(this, "Seletor de teclado indisponível.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (!isHilmKeyboardEnabled(imm)) {
+                Toast.makeText(this, "Primeiro ative o Teclado HILM nas configurações do sistema.", Toast.LENGTH_SHORT).show()
+                try {
+                    startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                } catch (_: Exception) {
+                    // Ignored
+                }
+                return@setOnClickListener
+            }
+            imm.showInputMethodPicker()
+        }
+
+        switchKeyboardAutocorrect.isChecked = app.shortcutStorage.isKeyboardAutocorrectEnabled()
+        switchKeyboardAutocorrect.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setKeyboardAutocorrectEnabled(isChecked)
         }
 
         btnOpenIconPackManager.setOnClickListener {
@@ -137,6 +185,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         }
 
         setupThemeSelector()
+        setupKeyboardStyleSelector()
         setupIconPacks()
         setupOpacitySlider()
         setupTransitionsSection()
@@ -145,9 +194,52 @@ class LauncherSettingsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         refreshDefaultStatus()
+        refreshKeyboardStatus()
         setupThemeSelector()
+        setupKeyboardStyleSelector()
         setupIconPacks()
         updateAccessibilityBanner()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            refreshKeyboardStatus()
+        }
+    }
+
+    private fun setupKeyboardStyleSelector() {
+        radioKeyboardStyle.setOnCheckedChangeListener(null)
+        val currentStyle = app.shortcutStorage.getKeyboardStyle()
+        radioKeyboardStyle.check(
+            when (currentStyle) {
+                ShortcutStorage.THEME_DEFAULT -> R.id.rbKeyboardDefault
+                ShortcutStorage.THEME_LUNA -> R.id.rbKeyboardLuna
+                ShortcutStorage.THEME_MAYA -> R.id.rbKeyboardMaya
+                ShortcutStorage.KEYBOARD_STYLE_IRIS -> R.id.rbKeyboardIris
+                ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN -> R.id.rbKeyboardObsidian
+                ShortcutStorage.KEYBOARD_STYLE_TRON -> R.id.rbKeyboardTron
+                ShortcutStorage.KEYBOARD_STYLE_TITANIUM -> R.id.rbKeyboardTitanium
+                ShortcutStorage.KEYBOARD_STYLE_TERMINAL -> R.id.rbKeyboardTerminal
+                else -> R.id.rbKeyboardAuto
+            }
+        )
+        radioKeyboardStyle.setOnCheckedChangeListener { _, checkedId ->
+            val targetStyle = when (checkedId) {
+                R.id.rbKeyboardDefault -> ShortcutStorage.THEME_DEFAULT
+                R.id.rbKeyboardLuna -> ShortcutStorage.THEME_LUNA
+                R.id.rbKeyboardMaya -> ShortcutStorage.THEME_MAYA
+                R.id.rbKeyboardIris -> ShortcutStorage.KEYBOARD_STYLE_IRIS
+                R.id.rbKeyboardObsidian -> ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN
+                R.id.rbKeyboardTron -> ShortcutStorage.KEYBOARD_STYLE_TRON
+                R.id.rbKeyboardTitanium -> ShortcutStorage.KEYBOARD_STYLE_TITANIUM
+                R.id.rbKeyboardTerminal -> ShortcutStorage.KEYBOARD_STYLE_TERMINAL
+                else -> ShortcutStorage.KEYBOARD_STYLE_AUTO
+            }
+            if (targetStyle != app.shortcutStorage.getKeyboardStyle()) {
+                app.shortcutStorage.setKeyboardStyle(targetStyle)
+            }
+        }
     }
 
     private fun setupThemeSelector() {
@@ -208,6 +300,49 @@ class LauncherSettingsActivity : AppCompatActivity() {
             "O Nosso Universo ainda não está definido como launcher padrão do sistema."
         }
         btnSetDefaultLauncher.isEnabled = !isDefault
+    }
+
+    private fun isHilmKeyboardEnabled(imm: InputMethodManager): Boolean {
+        val targetComponent = ComponentName(this, HilmInputMethodService::class.java)
+        return imm.enabledInputMethodList.any { info ->
+            info.component == targetComponent ||
+                (info.packageName == packageName && info.serviceName == HilmInputMethodService::class.java.name)
+        }
+    }
+
+    private fun isHilmKeyboardSelected(): Boolean {
+        val currentDefault = try {
+            Settings.Secure.getString(contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        } catch (_: Exception) {
+            null
+        } ?: return false
+        val expected = ComponentName(this, HilmInputMethodService::class.java)
+        val parsed = ComponentName.unflattenFromString(currentDefault)
+        return parsed == expected || currentDefault == expected.flattenToShortString()
+    }
+
+    private fun refreshKeyboardStatus() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        val isEnabled = imm != null && isHilmKeyboardEnabled(imm)
+        val isSelected = isEnabled && isHilmKeyboardSelected()
+
+        txtKeyboardStatus.text = when {
+            isSelected -> getString(R.string.keyboard_status_active)
+            isEnabled -> getString(R.string.keyboard_status_enabled_not_selected)
+            else -> getString(R.string.keyboard_status_disabled)
+        }
+        txtKeyboardStatus.setTextColor(
+            ContextCompat.getColor(
+                this,
+                when {
+                    isSelected -> R.color.hud_cyan
+                    isEnabled -> R.color.hud_amber
+                    else -> R.color.hud_text_secondary
+                }
+            )
+        )
+        btnSelectKeyboard.isEnabled = isEnabled
+        btnSelectKeyboard.alpha = if (isEnabled) 1f else 0.55f
     }
 
     private fun setupIconPacks() {

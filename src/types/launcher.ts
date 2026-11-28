@@ -61,6 +61,17 @@ export type LauncherThemeId =
   | "luna-entre-luz-e-sombra"
   | "maya-holographic-presence";
 
+export type KeyboardStyleId =
+  | "auto"
+  | "default"
+  | "luna-entre-luz-e-sombra"
+  | "maya-holographic-presence"
+  | "iris-solar"
+  | "obsidiana-stealth"
+  | "hud-tron"
+  | "titanio-liquido"
+  | "terminal-retro";
+
 export type WallpaperId =
   | "ref-horizon"
   | "luna-shadow-light"
@@ -103,6 +114,8 @@ export interface ShortcutSlotConfig {
 export interface LauncherPersistedState {
   slots: Record<SlotId, ShortcutSlotConfig>;
   themeId?: LauncherThemeId;
+  keyboardStyle?: KeyboardStyleId;
+  keyboardAutocorrect?: boolean;
   iconPack: IconPackId;
   wallpaperId: WallpaperId;
   customWallpaperUrl?: string;

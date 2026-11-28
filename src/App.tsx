@@ -4,6 +4,7 @@ import { DEFAULT_LAUNCHER_STATE, SLOT_IDS, TRANSITION_EFFECTS } from "./data/lau
 import type {
   IconPackId,
   InstalledAppItem,
+  KeyboardStyleId,
   LauncherPersistedState,
   LauncherThemeId,
   ShortcutSlotConfig,
@@ -22,6 +23,17 @@ const STORAGE_KEY = "nosso_universo_launcher_state_v1";
 const VALID_TRANSITION_EFFECTS = new Set<TransitionEffectId>(
   TRANSITION_EFFECTS.map((item) => item.id)
 );
+const VALID_KEYBOARD_STYLES = new Set<KeyboardStyleId>([
+  "auto",
+  "default",
+  "luna-entre-luz-e-sombra",
+  "maya-holographic-presence",
+  "iris-solar",
+  "obsidiana-stealth",
+  "hud-tron",
+  "titanio-liquido",
+  "terminal-retro",
+]);
 
 function normalizeTransitionConfig(
   raw?: Partial<TransitionConfig> | null,
@@ -98,6 +110,14 @@ function loadInitialState(): LauncherPersistedState {
           : parsed.themeId === "maya-holographic-presence"
             ? "maya-holographic-presence"
             : "default",
+      keyboardStyle:
+        parsed.keyboardStyle && VALID_KEYBOARD_STYLES.has(parsed.keyboardStyle)
+          ? parsed.keyboardStyle
+          : "auto",
+      keyboardAutocorrect:
+        typeof parsed.keyboardAutocorrect === "boolean"
+          ? parsed.keyboardAutocorrect
+          : true,
       iconPack:
         parsed.iconPack &&
         parsed.iconPack !== "luna-holographic" &&
@@ -318,6 +338,14 @@ export default function App() {
     }));
   };
 
+  const handleSelectKeyboardStyle = (keyboardStyle: KeyboardStyleId) => {
+    setState((prev) => ({ ...prev, keyboardStyle }));
+  };
+
+  const handleToggleKeyboardAutocorrect = (keyboardAutocorrect: boolean) => {
+    setState((prev) => ({ ...prev, keyboardAutocorrect }));
+  };
+
   const handleResetState = () => {
     setState(DEFAULT_LAUNCHER_STATE);
     setIsEditMode(false);
@@ -338,6 +366,14 @@ export default function App() {
             : imported.themeId === "default"
               ? "default"
               : prev.themeId,
+      keyboardStyle:
+        imported.keyboardStyle && VALID_KEYBOARD_STYLES.has(imported.keyboardStyle)
+          ? imported.keyboardStyle
+          : prev.keyboardStyle,
+      keyboardAutocorrect:
+        typeof imported.keyboardAutocorrect === "boolean"
+          ? imported.keyboardAutocorrect
+          : prev.keyboardAutocorrect,
       iconPack:
         imported.iconPack &&
         imported.iconPack !== "luna-holographic" &&
@@ -513,6 +549,8 @@ export default function App() {
             isEditMode={isEditMode}
             onToggleEditMode={setIsEditMode}
             onSelectTheme={handleSelectTheme}
+            onSelectKeyboardStyle={handleSelectKeyboardStyle}
+            onToggleKeyboardAutocorrect={handleToggleKeyboardAutocorrect}
             onSelectIconPack={handleSelectIconPack}
             onSelectWallpaper={handleSelectWallpaper}
             onChangeOpacity={handleChangeOpacity}

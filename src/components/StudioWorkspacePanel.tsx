@@ -6,6 +6,7 @@ import {
   FileCode2,
   FolderOpen,
   ImagePlus,
+  Keyboard,
   Layers,
   Pencil,
   RotateCcw,
@@ -16,6 +17,7 @@ import {
 import type {
   AndroidProjectTreeResponse,
   IconPackId,
+  KeyboardStyleId,
   LauncherPersistedState,
   LauncherThemeId,
   TransitionConfig,
@@ -24,6 +26,7 @@ import type {
 import {
   ACCEPTANCE_CRITERIA,
   INSTALLED_APPS_CATALOG,
+  KEYBOARD_STYLES,
   LAUNCHER_THEMES,
   SLOT_IDS,
   SLOT_LABELS,
@@ -32,6 +35,7 @@ import {
 } from "../data/launcherCatalog";
 import { IconPackManagerPanel } from "./IconPackManagerPanel";
 import { HilmTransitionPreview } from "./HilmTransitionPreview";
+import { HilmKeyboardPreview } from "./HilmKeyboardPreview";
 
 export type WorkspaceTab = "personalizacao" | "androidide" | "criterios";
 
@@ -42,6 +46,8 @@ interface StudioWorkspacePanelProps {
   isEditMode: boolean;
   onToggleEditMode: (active: boolean) => void;
   onSelectTheme: (themeId: LauncherThemeId) => void;
+  onSelectKeyboardStyle: (styleId: KeyboardStyleId) => void;
+  onToggleKeyboardAutocorrect: (enabled: boolean) => void;
   onSelectIconPack: (pack: IconPackId) => void;
   onSelectWallpaper: (wallpaperId: WallpaperId, customUrl?: string) => void;
   onChangeOpacity: (opacity: number) => void;
@@ -57,6 +63,8 @@ export function StudioWorkspacePanel({
   isEditMode,
   onToggleEditMode,
   onSelectTheme,
+  onSelectKeyboardStyle,
+  onToggleKeyboardAutocorrect,
   onSelectIconPack,
   onSelectWallpaper,
   onChangeOpacity,
@@ -144,6 +152,8 @@ export function StudioWorkspacePanel({
       schema: "nosso_universo_layout_v1",
       exportedAt: new Date().toISOString(),
       themeId: state.themeId || "default",
+      keyboardStyle: state.keyboardStyle || "auto",
+      keyboardAutocorrect: state.keyboardAutocorrect ?? true,
       iconPack: state.iconPack,
       wallpaperId: state.wallpaperId,
       panelOpacity: state.panelOpacity,
@@ -555,6 +565,98 @@ export function StudioWorkspacePanel({
                   </button>
                 </div>
               </div>
+            </section>
+
+            {/* Section 2.75: Custom System Keyboards */}
+            <section className="space-y-4 pt-6 border-t border-slate-800/80">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-base font-semibold text-slate-100 flex items-center gap-2">
+                    <Keyboard className="w-4 h-4 text-cyan-300" />
+                    <span>Teclados Personalizados HILM</span>
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Escolha o visual do teclado nativo do sistema (funciona em todos os apps no Android após ativar nas configurações do aparelho).
+                  </p>
+                </div>
+
+                <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={state.keyboardAutocorrect ?? true}
+                    onChange={(e) => onToggleKeyboardAutocorrect(e.target.checked)}
+                    className="accent-cyan-400 cursor-pointer"
+                  />
+                  <span>Autocorreção no Espaço</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {KEYBOARD_STYLES.map((item) => {
+                  const activeStyle = state.keyboardStyle || "auto";
+                  const selected = activeStyle === item.id;
+                  const selectedStyleClass =
+                    item.id === "maya-holographic-presence"
+                      ? "bg-[#F5B942]/10 border-[#F5B942]/75 shadow-[0_0_18px_rgba(245,185,66,0.12)]"
+                      : item.id === "iris-solar"
+                        ? "bg-[#FB923C]/10 border-[#FB923C]/75 shadow-[0_0_18px_rgba(251,146,60,0.12)]"
+                        : item.id === "hud-tron"
+                          ? "bg-emerald-500/10 border-emerald-400/75 shadow-[0_0_18px_rgba(16,185,129,0.12)]"
+                          : item.id === "terminal-retro"
+                            ? "bg-green-500/10 border-green-400/75 shadow-[0_0_18px_rgba(34,197,94,0.12)]"
+                            : item.id === "titanio-liquido"
+                              ? "bg-slate-400/10 border-slate-300/75"
+                              : item.id === "obsidiana-stealth"
+                                ? "bg-black border-slate-500/80"
+                                : "bg-cyan-500/10 border-cyan-400/65";
+                  const selectedBadgeColor =
+                    item.id === "maya-holographic-presence"
+                      ? "text-[#F5B942]"
+                      : item.id === "iris-solar"
+                        ? "text-[#FB923C]"
+                        : item.id === "hud-tron"
+                          ? "text-emerald-300"
+                          : item.id === "terminal-retro"
+                            ? "text-green-400"
+                            : item.id === "titanio-liquido"
+                              ? "text-slate-200"
+                              : "text-[#00E5FF]";
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectKeyboardStyle(item.id)}
+                      className={`p-3 rounded-xl text-left border transition-colors cursor-pointer ${
+                        selected
+                          ? selectedStyleClass
+                          : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-100">
+                          {item.name}
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono-tabular shrink-0 ${
+                            selected ? selectedBadgeColor : "text-slate-400"
+                          }`}
+                        >
+                          {selected ? "Ativo" : item.badge}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+                        {item.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <HilmKeyboardPreview
+                keyboardStyle={state.keyboardStyle || "auto"}
+                activeThemeId={state.themeId || "default"}
+                autocorrectEnabled={state.keyboardAutocorrect ?? true}
+              />
             </section>
 
             {/* Section 3: Persistent Shortcut Mapping Overview */}

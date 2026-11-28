@@ -74,6 +74,19 @@
             </intent-filter>
         </receiver>
 
+        <service
+            android:name=".ime.HilmInputMethodService"
+            android:exported="true"
+            android:label="@string/keyboard_service_name"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/method" />
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

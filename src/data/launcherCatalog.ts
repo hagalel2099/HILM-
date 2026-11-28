@@ -1,6 +1,7 @@
 import type {
   IconPackId,
   InstalledAppItem,
+  KeyboardStyleId,
   LauncherPersistedState,
   SlotId,
   TransitionEffectId,
@@ -313,6 +314,77 @@ export const TRANSITION_EFFECTS: {
   },
 ];
 
+export const KEYBOARD_STYLES: {
+  id: KeyboardStyleId;
+  name: string;
+  badge: string;
+  description: string;
+}[] = [
+  {
+    id: "auto",
+    name: "Automático (Seguir tema do launcher)",
+    badge: "AUTO",
+    description:
+      "Sincroniza o teclado automaticamente com o tema ativo (HILM, Luna ou Maya).",
+  },
+  {
+    id: "default",
+    name: "Teclado HILM Clássico",
+    badge: "HILM",
+    description:
+      "Teclas em grafite escuro com contorno ciano orbital e detalhes âmbar.",
+  },
+  {
+    id: "luna-entre-luz-e-sombra",
+    name: "Teclado Luna Holográfico",
+    badge: "LUNA",
+    description:
+      "Base azul-marinho profunda com luz ciano-violeta e acabamento translúcido.",
+  },
+  {
+    id: "maya-holographic-presence",
+    name: "Teclado Maya Cerâmica",
+    badge: "MAYA",
+    description:
+      "Cerâmica tecnológica escura com bordas ouro mel, cobre e ação azul elétrica.",
+  },
+  {
+    id: "iris-solar",
+    name: "Íris Solar",
+    badge: "ÍRIS",
+    description:
+      "Base obsidiana com bordas em cobre quente e brilho âmbar confortável à noite.",
+  },
+  {
+    id: "obsidiana-stealth",
+    name: "Obsidiana Stealth (AMOLED)",
+    badge: "OLED",
+    description:
+      "Preto puro com teclas discretas em branco-gelo e economia máxima de bateria.",
+  },
+  {
+    id: "hud-tron",
+    name: "HUD Vetorial / Tron",
+    badge: "TRON",
+    description:
+      "Teclas translúcidas com contorno geométrico em neon esmeralda e cantos retos.",
+  },
+  {
+    id: "titanio-liquido",
+    name: "Titânio Líquido",
+    badge: "AÇO",
+    description:
+      "Visual metálico em cinza-aço escovado, bordas prateadas e destaque azul-gelo.",
+  },
+  {
+    id: "terminal-retro",
+    name: "Terminal Retrô",
+    badge: "TERM",
+    description:
+      "Console clássico em preto fosco com fonte monoespaçada e fósforo verde.",
+  },
+];
+
 export const DEFAULT_LAUNCHER_STATE: LauncherPersistedState = {
   slots: {
     dock_1: { slotId: "dock_1", packageName: "com.android.camera2" },
@@ -335,6 +407,8 @@ export const DEFAULT_LAUNCHER_STATE: LauncherPersistedState = {
     right_4: { slotId: "right_4", packageName: "com.android.settings" },
     right_5: { slotId: "right_5", packageName: null },
   },
+  keyboardStyle: "auto",
+  keyboardAutocorrect: true,
   iconPack: "hilm-artifacts",
   wallpaperId: "ref-horizon",
   panelOpacity: 78,

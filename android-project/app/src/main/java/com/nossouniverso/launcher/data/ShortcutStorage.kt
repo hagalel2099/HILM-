@@ -153,6 +153,8 @@ class ShortcutStorage(context: Context) {
             put("launcherTheme", theme)
             put("iconPack", getSelectedIconPackId())
             put("panelOpacity", getPanelOpacityPercent())
+            put("keyboardStyle", getKeyboardStyle())
+            put("keyboardAutocorrect", isKeyboardAutocorrectEnabled())
             put(
                 "transition",
                 JSONObject().apply {
@@ -247,6 +249,24 @@ class ShortcutStorage(context: Context) {
                 ).sanitized()
                 saveTransitionConfig(importedTransition)
             }
+            if (root.has("keyboardStyle")) {
+                val rawStyle = root.optString("keyboardStyle")
+                val mappedStyle = when (rawStyle.lowercase()) {
+                    "luna-entre-luz-e-sombra", "luna_entre_luz_e_sombra", THEME_LUNA -> THEME_LUNA
+                    "maya-holographic-presence", "maya_holographic_presence", THEME_MAYA -> THEME_MAYA
+                    "iris-solar", KEYBOARD_STYLE_IRIS -> KEYBOARD_STYLE_IRIS
+                    "obsidiana-stealth", KEYBOARD_STYLE_OBSIDIAN -> KEYBOARD_STYLE_OBSIDIAN
+                    "hud-tron", KEYBOARD_STYLE_TRON -> KEYBOARD_STYLE_TRON
+                    "titanio-liquido", KEYBOARD_STYLE_TITANIUM -> KEYBOARD_STYLE_TITANIUM
+                    "terminal-retro", KEYBOARD_STYLE_TERMINAL -> KEYBOARD_STYLE_TERMINAL
+                    "default", THEME_DEFAULT -> THEME_DEFAULT
+                    else -> KEYBOARD_STYLE_AUTO
+                }
+                setKeyboardStyle(mappedStyle)
+            }
+            if (root.has("keyboardAutocorrect")) {
+                setKeyboardAutocorrectEnabled(root.optBoolean("keyboardAutocorrect", true))
+            }
             true
         } catch (_: Exception) {
             false
@@ -331,10 +351,67 @@ class ShortcutStorage(context: Context) {
             .apply()
     }
 
+    fun isKeyboardAutocorrectEnabled(): Boolean {
+        return prefs.getBoolean(KEY_KEYBOARD_AUTOCORRECT, true)
+    }
+
+    fun setKeyboardAutocorrectEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_KEYBOARD_AUTOCORRECT, enabled).apply()
+    }
+
+    fun getKeyboardStyle(): String {
+        val raw = prefs.getString(KEY_KEYBOARD_STYLE, KEYBOARD_STYLE_AUTO) ?: KEYBOARD_STYLE_AUTO
+        return when (raw) {
+            THEME_DEFAULT,
+            THEME_LUNA,
+            THEME_MAYA,
+            KEYBOARD_STYLE_IRIS,
+            KEYBOARD_STYLE_OBSIDIAN,
+            KEYBOARD_STYLE_TRON,
+            KEYBOARD_STYLE_TITANIUM,
+            KEYBOARD_STYLE_TERMINAL,
+            KEYBOARD_STYLE_AUTO -> raw
+            "luna-entre-luz-e-sombra" -> THEME_LUNA
+            "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
+            "iris-solar" -> KEYBOARD_STYLE_IRIS
+            "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
+            "hud-tron" -> KEYBOARD_STYLE_TRON
+            "titanio-liquido" -> KEYBOARD_STYLE_TITANIUM
+            "terminal-retro" -> KEYBOARD_STYLE_TERMINAL
+            else -> KEYBOARD_STYLE_AUTO
+        }
+    }
+
+    fun setKeyboardStyle(styleId: String) {
+        val clean = when (styleId) {
+            THEME_DEFAULT -> THEME_DEFAULT
+            THEME_LUNA, "luna-entre-luz-e-sombra" -> THEME_LUNA
+            THEME_MAYA, "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
+            KEYBOARD_STYLE_IRIS, "iris-solar" -> KEYBOARD_STYLE_IRIS
+            KEYBOARD_STYLE_OBSIDIAN, "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
+            KEYBOARD_STYLE_TRON, "hud-tron" -> KEYBOARD_STYLE_TRON
+            KEYBOARD_STYLE_TITANIUM, "titanio-liquido" -> KEYBOARD_STYLE_TITANIUM
+            KEYBOARD_STYLE_TERMINAL, "terminal-retro" -> KEYBOARD_STYLE_TERMINAL
+            else -> KEYBOARD_STYLE_AUTO
+        }
+        prefs.edit().putString(KEY_KEYBOARD_STYLE, clean).apply()
+    }
+
+    fun getEffectiveKeyboardTheme(): String {
+        val style = getKeyboardStyle()
+        return if (style == KEYBOARD_STYLE_AUTO) getLauncherTheme() else style
+    }
+
     companion object {
         const val THEME_DEFAULT = "default"
         const val THEME_LUNA = "luna_entre_luz_e_sombra"
         const val THEME_MAYA = "maya_holographic_presence"
+        const val KEYBOARD_STYLE_AUTO = "auto"
+        const val KEYBOARD_STYLE_IRIS = "iris_solar"
+        const val KEYBOARD_STYLE_OBSIDIAN = "obsidiana_stealth"
+        const val KEYBOARD_STYLE_TRON = "hud_tron"
+        const val KEYBOARD_STYLE_TITANIUM = "titanio_liquido"
+        const val KEYBOARD_STYLE_TERMINAL = "terminal_retro"
 
         private const val PREFS_NAME = "nosso_universo_prefs"
         private const val KEY_SLOTS = "shortcut_slots_v1"
@@ -345,5 +422,7 @@ class ShortcutStorage(context: Context) {
         private const val KEY_TRANSITION_ENABLED = "hilm_transition_enabled_v1"
         private const val KEY_TRANSITION_EFFECT = "hilm_transition_effect_v1"
         private const val KEY_TRANSITION_DURATION_MS = "hilm_transition_duration_ms_v1"
+        private const val KEY_KEYBOARD_AUTOCORRECT = "hilm_keyboard_autocorrect_v1"
+        private const val KEY_KEYBOARD_STYLE = "hilm_keyboard_style_v1"
     }
 }

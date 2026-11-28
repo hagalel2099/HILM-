@@ -95,6 +95,187 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
+            android:text="@string/keyboard_section"
+            android:textColor="@color/hud_cyan"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/txtKeyboardStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/hud_text_secondary"
+            android:textSize="12.5sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:text="@string/keyboard_style_label"
+            android:textColor="@color/hud_text_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/radioKeyboardStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp">
+
+            <RadioButton
+                android:id="@+id/rbKeyboardAuto"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_style_auto"
+                android:textColor="@color/hud_cyan" />
+
+            <RadioButton
+                android:id="@+id/rbKeyboardDefault"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_style_default"
+                android:textColor="@color/hud_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbKeyboardLuna"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_style_luna"
+                android:textColor="@color/luna_white_blue" />
+
+            <RadioButton
+                android:id="@+id/rbKeyboardMaya"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_style_maya"
+                android:textColor="@color/maya_gold_light" />
+
+            <RadioButton
+                android:id="@+id/rbKeyboardIris"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_style_iris"
+                android:textColor="#FB923C" />
+
+            <RadioButton
+                android:id="@+id/rbKeyboardObsidian"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_style_obsidian"
+                android:textColor="#E2E8F0" />
+
+            <RadioButton
+                android:id="@+id/rbKeyboardTron"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_style_tron"
+                android:textColor="#34D399" />
+
+            <RadioButton
+                android:id="@+id/rbKeyboardTitanium"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_style_titanium"
+                android:textColor="#CBD5E1" />
+
+            <RadioButton
+                android:id="@+id/rbKeyboardTerminal"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_style_terminal"
+                android:textColor="#4ADE80" />
+        </RadioGroup>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnEnableKeyboard"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:backgroundTint="#13233A"
+                android:gravity="center"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="50dp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="10dp"
+                android:singleLine="false"
+                android:text="@string/keyboard_enable_system"
+                android:textAllCaps="false"
+                android:textColor="@color/hud_cyan"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnSelectKeyboard"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:backgroundTint="@color/hud_cyan"
+                android:gravity="center"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
+                android:minHeight="50dp"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="10dp"
+                android:singleLine="false"
+                android:text="@string/keyboard_select_active"
+                android:textAllCaps="false"
+                android:textColor="#05080D"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchKeyboardAutocorrect"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:minHeight="46dp"
+            android:paddingVertical="6dp"
+            android:text="@string/keyboard_autocorrect_label"
+            android:textColor="@color/hud_text_primary"
+            android:textSize="13.5sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/keyboard_note_privacy"
+            android:textColor="@color/hud_text_secondary"
+            android:textSize="11.5sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
             android:text="@string/icon_pack_section"
             android:textColor="@color/hud_cyan"
             android:textSize="14sp"
