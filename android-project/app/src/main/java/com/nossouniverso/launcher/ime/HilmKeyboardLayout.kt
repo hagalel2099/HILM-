@@ -279,7 +279,7 @@ object HilmKeyboardLayoutBuilder {
                 isSpecial = true
             ),
             key("0", weight = 2.5f),
-            key(".", altHint = ",", weight = 2.5f, longPressVariants = listOf(",", "*", "#")),
+            key(".", altHint = ",", weight = 2.5f, variants = listOf(",", "*", "#")),
             KeyboardKey(
                 label = enterLabel,
                 action = KeyAction.Enter,
