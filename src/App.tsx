@@ -4,6 +4,7 @@ import { DEFAULT_LAUNCHER_STATE, SLOT_IDS, TRANSITION_EFFECTS } from "./data/lau
 import type {
   IconPackId,
   InstalledAppItem,
+  KeyboardKeyShapeId,
   KeyboardStyleId,
   LauncherPersistedState,
   LauncherThemeId,
@@ -33,6 +34,18 @@ const VALID_KEYBOARD_STYLES = new Set<KeyboardStyleId>([
   "hud-tron",
   "titanio-liquido",
   "terminal-retro",
+  "colmeia-hexagonal",
+  "pixel-8bits",
+]);
+const VALID_KEYBOARD_KEY_SHAPES = new Set<KeyboardKeyShapeId>([
+  "auto",
+  "rounded",
+  "chamfered",
+  "pill",
+  "square",
+  "underline",
+  "hexagon",
+  "pixel",
 ]);
 
 function normalizeTransitionConfig(
@@ -114,9 +127,17 @@ function loadInitialState(): LauncherPersistedState {
         parsed.keyboardStyle && VALID_KEYBOARD_STYLES.has(parsed.keyboardStyle)
           ? parsed.keyboardStyle
           : "auto",
+      keyboardKeyShape:
+        parsed.keyboardKeyShape && VALID_KEYBOARD_KEY_SHAPES.has(parsed.keyboardKeyShape)
+          ? parsed.keyboardKeyShape
+          : "auto",
       keyboardAutocorrect:
         typeof parsed.keyboardAutocorrect === "boolean"
           ? parsed.keyboardAutocorrect
+          : true,
+      keyboardPressEffect:
+        typeof parsed.keyboardPressEffect === "boolean"
+          ? parsed.keyboardPressEffect
           : true,
       iconPack:
         parsed.iconPack &&
@@ -342,8 +363,16 @@ export default function App() {
     setState((prev) => ({ ...prev, keyboardStyle }));
   };
 
+  const handleSelectKeyboardKeyShape = (keyboardKeyShape: KeyboardKeyShapeId) => {
+    setState((prev) => ({ ...prev, keyboardKeyShape }));
+  };
+
   const handleToggleKeyboardAutocorrect = (keyboardAutocorrect: boolean) => {
     setState((prev) => ({ ...prev, keyboardAutocorrect }));
+  };
+
+  const handleToggleKeyboardPressEffect = (keyboardPressEffect: boolean) => {
+    setState((prev) => ({ ...prev, keyboardPressEffect }));
   };
 
   const handleResetState = () => {
@@ -370,10 +399,18 @@ export default function App() {
         imported.keyboardStyle && VALID_KEYBOARD_STYLES.has(imported.keyboardStyle)
           ? imported.keyboardStyle
           : prev.keyboardStyle,
+      keyboardKeyShape:
+        imported.keyboardKeyShape && VALID_KEYBOARD_KEY_SHAPES.has(imported.keyboardKeyShape)
+          ? imported.keyboardKeyShape
+          : prev.keyboardKeyShape,
       keyboardAutocorrect:
         typeof imported.keyboardAutocorrect === "boolean"
           ? imported.keyboardAutocorrect
           : prev.keyboardAutocorrect,
+      keyboardPressEffect:
+        typeof imported.keyboardPressEffect === "boolean"
+          ? imported.keyboardPressEffect
+          : prev.keyboardPressEffect,
       iconPack:
         imported.iconPack &&
         imported.iconPack !== "luna-holographic" &&
@@ -550,7 +587,9 @@ export default function App() {
             onToggleEditMode={setIsEditMode}
             onSelectTheme={handleSelectTheme}
             onSelectKeyboardStyle={handleSelectKeyboardStyle}
+            onSelectKeyboardKeyShape={handleSelectKeyboardKeyShape}
             onToggleKeyboardAutocorrect={handleToggleKeyboardAutocorrect}
+            onToggleKeyboardPressEffect={handleToggleKeyboardPressEffect}
             onSelectIconPack={handleSelectIconPack}
             onSelectWallpaper={handleSelectWallpaper}
             onChangeOpacity={handleChangeOpacity}

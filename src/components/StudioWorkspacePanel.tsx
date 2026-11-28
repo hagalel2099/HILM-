@@ -17,6 +17,7 @@ import {
 import type {
   AndroidProjectTreeResponse,
   IconPackId,
+  KeyboardKeyShapeId,
   KeyboardStyleId,
   LauncherPersistedState,
   LauncherThemeId,
@@ -26,6 +27,7 @@ import type {
 import {
   ACCEPTANCE_CRITERIA,
   INSTALLED_APPS_CATALOG,
+  KEYBOARD_KEY_SHAPES,
   KEYBOARD_STYLES,
   LAUNCHER_THEMES,
   SLOT_IDS,
@@ -47,7 +49,9 @@ interface StudioWorkspacePanelProps {
   onToggleEditMode: (active: boolean) => void;
   onSelectTheme: (themeId: LauncherThemeId) => void;
   onSelectKeyboardStyle: (styleId: KeyboardStyleId) => void;
+  onSelectKeyboardKeyShape: (shapeId: KeyboardKeyShapeId) => void;
   onToggleKeyboardAutocorrect: (enabled: boolean) => void;
+  onToggleKeyboardPressEffect: (enabled: boolean) => void;
   onSelectIconPack: (pack: IconPackId) => void;
   onSelectWallpaper: (wallpaperId: WallpaperId, customUrl?: string) => void;
   onChangeOpacity: (opacity: number) => void;
@@ -64,7 +68,9 @@ export function StudioWorkspacePanel({
   onToggleEditMode,
   onSelectTheme,
   onSelectKeyboardStyle,
+  onSelectKeyboardKeyShape,
   onToggleKeyboardAutocorrect,
+  onToggleKeyboardPressEffect,
   onSelectIconPack,
   onSelectWallpaper,
   onChangeOpacity,
@@ -153,7 +159,9 @@ export function StudioWorkspacePanel({
       exportedAt: new Date().toISOString(),
       themeId: state.themeId || "default",
       keyboardStyle: state.keyboardStyle || "auto",
+      keyboardKeyShape: state.keyboardKeyShape || "auto",
       keyboardAutocorrect: state.keyboardAutocorrect ?? true,
+      keyboardPressEffect: state.keyboardPressEffect ?? true,
       iconPack: state.iconPack,
       wallpaperId: state.wallpaperId,
       panelOpacity: state.panelOpacity,
@@ -580,15 +588,26 @@ export function StudioWorkspacePanel({
                   </p>
                 </div>
 
-                <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={state.keyboardAutocorrect ?? true}
-                    onChange={(e) => onToggleKeyboardAutocorrect(e.target.checked)}
-                    className="accent-cyan-400 cursor-pointer"
-                  />
-                  <span>Autocorreção no Espaço</span>
-                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={state.keyboardAutocorrect ?? true}
+                      onChange={(e) => onToggleKeyboardAutocorrect(e.target.checked)}
+                      className="accent-cyan-400 cursor-pointer"
+                    />
+                    <span>Autocorreção no Espaço</span>
+                  </label>
+                  <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={state.keyboardPressEffect ?? true}
+                      onChange={(e) => onToggleKeyboardPressEffect(e.target.checked)}
+                      className="accent-cyan-400 cursor-pointer"
+                    />
+                    <span>Efeito dinâmico 3D ao tocar</span>
+                  </label>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -600,27 +619,35 @@ export function StudioWorkspacePanel({
                       ? "bg-[#F5B942]/10 border-[#F5B942]/75 shadow-[0_0_18px_rgba(245,185,66,0.12)]"
                       : item.id === "iris-solar"
                         ? "bg-[#FB923C]/10 border-[#FB923C]/75 shadow-[0_0_18px_rgba(251,146,60,0.12)]"
-                        : item.id === "hud-tron"
-                          ? "bg-emerald-500/10 border-emerald-400/75 shadow-[0_0_18px_rgba(16,185,129,0.12)]"
-                          : item.id === "terminal-retro"
-                            ? "bg-green-500/10 border-green-400/75 shadow-[0_0_18px_rgba(34,197,94,0.12)]"
-                            : item.id === "titanio-liquido"
-                              ? "bg-slate-400/10 border-slate-300/75"
-                              : item.id === "obsidiana-stealth"
-                                ? "bg-black border-slate-500/80"
-                                : "bg-cyan-500/10 border-cyan-400/65";
+                        : item.id === "colmeia-hexagonal"
+                          ? "bg-amber-500/12 border-amber-400/80 shadow-[0_0_18px_rgba(245,158,11,0.16)]"
+                          : item.id === "pixel-8bits"
+                            ? "bg-fuchsia-500/10 border-cyan-400/80 shadow-[0_0_18px_rgba(244,63,94,0.15)]"
+                            : item.id === "hud-tron"
+                              ? "bg-emerald-500/10 border-emerald-400/75 shadow-[0_0_18px_rgba(16,185,129,0.12)]"
+                              : item.id === "terminal-retro"
+                                ? "bg-green-500/10 border-green-400/75 shadow-[0_0_18px_rgba(34,197,94,0.12)]"
+                                : item.id === "titanio-liquido"
+                                  ? "bg-slate-400/10 border-slate-300/75"
+                                  : item.id === "obsidiana-stealth"
+                                    ? "bg-black border-slate-500/80"
+                                    : "bg-cyan-500/10 border-cyan-400/65";
                   const selectedBadgeColor =
                     item.id === "maya-holographic-presence"
                       ? "text-[#F5B942]"
                       : item.id === "iris-solar"
                         ? "text-[#FB923C]"
-                        : item.id === "hud-tron"
-                          ? "text-emerald-300"
-                          : item.id === "terminal-retro"
-                            ? "text-green-400"
-                            : item.id === "titanio-liquido"
-                              ? "text-slate-200"
-                              : "text-[#00E5FF]";
+                        : item.id === "colmeia-hexagonal"
+                          ? "text-amber-300"
+                          : item.id === "pixel-8bits"
+                            ? "text-yellow-300"
+                            : item.id === "hud-tron"
+                              ? "text-emerald-300"
+                              : item.id === "terminal-retro"
+                                ? "text-green-400"
+                                : item.id === "titanio-liquido"
+                                  ? "text-slate-200"
+                                  : "text-[#00E5FF]";
                   return (
                     <button
                       key={item.id}
@@ -652,10 +679,55 @@ export function StudioWorkspacePanel({
                 })}
               </div>
 
+              <div className="space-y-2.5 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-200">
+                    Formato das Teclas
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    Combine qualquer tema com o formato desejado
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {KEYBOARD_KEY_SHAPES.map((shape) => {
+                    const activeShape = state.keyboardKeyShape || "auto";
+                    const selected = activeShape === shape.id;
+                    return (
+                      <button
+                        key={shape.id}
+                        type="button"
+                        onClick={() => onSelectKeyboardKeyShape(shape.id)}
+                        className={`p-2.5 rounded-xl text-left border transition-colors cursor-pointer ${
+                          selected
+                            ? "bg-cyan-500/10 border-cyan-400/65"
+                            : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-100">
+                            {shape.name}
+                          </span>
+                          {selected && (
+                            <span className="text-[10px] font-mono-tabular text-cyan-300 shrink-0">
+                              Ativo
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                          {shape.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <HilmKeyboardPreview
                 keyboardStyle={state.keyboardStyle || "auto"}
+                keyboardKeyShape={state.keyboardKeyShape || "auto"}
                 activeThemeId={state.themeId || "default"}
                 autocorrectEnabled={state.keyboardAutocorrect ?? true}
+                pressEffectEnabled={state.keyboardPressEffect ?? true}
               />
             </section>
 

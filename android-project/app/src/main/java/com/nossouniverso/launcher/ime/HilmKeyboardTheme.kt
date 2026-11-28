@@ -3,6 +3,24 @@ package com.nossouniverso.launcher.ime
 import android.graphics.Color
 import com.nossouniverso.launcher.data.ShortcutStorage
 
+enum class HilmKeyShape {
+    ROUNDED,
+    CHAMFERED,
+    PILL,
+    SQUARE,
+    UNDERLINE,
+    HEXAGON,
+    PIXEL
+}
+
+enum class HilmPressEffectKind {
+    ORBITAL_GLOW,
+    SOLAR_PULSE,
+    TECH_SCAN,
+    METALLIC_SHEEN,
+    CRT_FLASH
+}
+
 data class HilmKeyboardPalette(
     val id: String,
     val badgeText: String,
@@ -24,8 +42,15 @@ data class HilmKeyboardPalette(
     val popupFill: Int,
     val popupBorder: Int,
     val popupHighlightFill: Int,
+    val surfaceHighlight: Int,
+    val surfaceTopTint: Int,
+    val innerShadowColor: Int,
+    val dropShadowColor: Int,
+    val pressGlowColor: Int,
+    val pressEffectKind: HilmPressEffectKind,
     val cornerRadiusDp: Float = 7.5f,
-    val useMonospace: Boolean = false
+    val useMonospace: Boolean = false,
+    val defaultShape: HilmKeyShape = HilmKeyShape.ROUNDED
 )
 
 object HilmKeyboardThemeProvider {
@@ -39,7 +64,22 @@ object HilmKeyboardThemeProvider {
             ShortcutStorage.KEYBOARD_STYLE_TRON -> hudTronPalette()
             ShortcutStorage.KEYBOARD_STYLE_TITANIUM -> titaniumLiquidPalette()
             ShortcutStorage.KEYBOARD_STYLE_TERMINAL -> terminalRetroPalette()
+            ShortcutStorage.KEYBOARD_STYLE_HEX_HIVE -> hexHivePalette()
+            ShortcutStorage.KEYBOARD_STYLE_PIXEL_8BIT -> pixel8BitPalette()
             else -> defaultHilmPalette()
+        }
+    }
+
+    fun resolveShape(shapePref: String, palette: HilmKeyboardPalette): HilmKeyShape {
+        return when (shapePref) {
+            ShortcutStorage.KEY_SHAPE_ROUNDED -> HilmKeyShape.ROUNDED
+            ShortcutStorage.KEY_SHAPE_CHAMFERED -> HilmKeyShape.CHAMFERED
+            ShortcutStorage.KEY_SHAPE_PILL -> HilmKeyShape.PILL
+            ShortcutStorage.KEY_SHAPE_SQUARE -> HilmKeyShape.SQUARE
+            ShortcutStorage.KEY_SHAPE_UNDERLINE -> HilmKeyShape.UNDERLINE
+            ShortcutStorage.KEY_SHAPE_HEXAGON -> HilmKeyShape.HEXAGON
+            ShortcutStorage.KEY_SHAPE_PIXEL -> HilmKeyShape.PIXEL
+            else -> palette.defaultShape
         }
     }
 
@@ -63,7 +103,14 @@ object HilmKeyboardThemeProvider {
         actionTextColor = Color.parseColor("#22D3EE"),
         popupFill = Color.parseColor("#132338"),
         popupBorder = Color.parseColor("#22D3EE"),
-        popupHighlightFill = Color.parseColor("#22D3EE")
+        popupHighlightFill = Color.parseColor("#22D3EE"),
+        surfaceHighlight = Color.parseColor("#40BAE6FD"),
+        surfaceTopTint = Color.parseColor("#1838BDF8"),
+        innerShadowColor = Color.parseColor("#9902050A"),
+        dropShadowColor = Color.parseColor("#AA010307"),
+        pressGlowColor = Color.parseColor("#9922D3EE"),
+        pressEffectKind = HilmPressEffectKind.ORBITAL_GLOW,
+        defaultShape = HilmKeyShape.ROUNDED
     )
 
     private fun lunaPalette() = HilmKeyboardPalette(
@@ -86,7 +133,14 @@ object HilmKeyboardThemeProvider {
         actionTextColor = Color.parseColor("#00E5FF"),
         popupFill = Color.parseColor("#131E3A"),
         popupBorder = Color.parseColor("#00E5FF"),
-        popupHighlightFill = Color.parseColor("#8B5CF6")
+        popupHighlightFill = Color.parseColor("#8B5CF6"),
+        surfaceHighlight = Color.parseColor("#4867E8F9"),
+        surfaceTopTint = Color.parseColor("#1A8B5CF6"),
+        innerShadowColor = Color.parseColor("#9E02030C"),
+        dropShadowColor = Color.parseColor("#B0010208"),
+        pressGlowColor = Color.parseColor("#8C00E5FF"),
+        pressEffectKind = HilmPressEffectKind.ORBITAL_GLOW,
+        defaultShape = HilmKeyShape.PILL
     )
 
     private fun mayaPalette() = HilmKeyboardPalette(
@@ -109,7 +163,14 @@ object HilmKeyboardThemeProvider {
         actionTextColor = Color.parseColor("#38BDF8"),
         popupFill = Color.parseColor("#1D2230"),
         popupBorder = Color.parseColor("#F5B942"),
-        popupHighlightFill = Color.parseColor("#F5B942")
+        popupHighlightFill = Color.parseColor("#F5B942"),
+        surfaceHighlight = Color.parseColor("#4DFDE68A"),
+        surfaceTopTint = Color.parseColor("#1AF5B942"),
+        innerShadowColor = Color.parseColor("#A6040508"),
+        dropShadowColor = Color.parseColor("#B5020306"),
+        pressGlowColor = Color.parseColor("#99F5B942"),
+        pressEffectKind = HilmPressEffectKind.TECH_SCAN,
+        defaultShape = HilmKeyShape.CHAMFERED
     )
 
     private fun irisSolarPalette() = HilmKeyboardPalette(
@@ -132,7 +193,14 @@ object HilmKeyboardThemeProvider {
         actionTextColor = Color.parseColor("#FBBF24"),
         popupFill = Color.parseColor("#24140D"),
         popupBorder = Color.parseColor("#FB923C"),
-        popupHighlightFill = Color.parseColor("#F59E0B")
+        popupHighlightFill = Color.parseColor("#F59E0B"),
+        surfaceHighlight = Color.parseColor("#4DFDBA74"),
+        surfaceTopTint = Color.parseColor("#1EF59E0B"),
+        innerShadowColor = Color.parseColor("#A8050201"),
+        dropShadowColor = Color.parseColor("#B8020100"),
+        pressGlowColor = Color.parseColor("#A8F59E0B"),
+        pressEffectKind = HilmPressEffectKind.SOLAR_PULSE,
+        defaultShape = HilmKeyShape.PILL
     )
 
     private fun obsidianStealthPalette() = HilmKeyboardPalette(
@@ -145,8 +213,8 @@ object HilmKeyboardThemeProvider {
         keySpecialFill = Color.parseColor("#040507"),
         keyActionFill = Color.parseColor("#0E1722"),
         keyPressedFill = Color.parseColor("#162330"),
-        keyBorder = Color.parseColor("#2294A3B8"),
-        keySpecialBorder = Color.parseColor("#2E22D3EE"),
+        keyBorder = Color.parseColor("#3894A3B8"),
+        keySpecialBorder = Color.parseColor("#4D22D3EE"),
         keyPressedBorder = Color.parseColor("#22D3EE"),
         accentPrimary = Color.parseColor("#22D3EE"),
         accentSecondary = Color.parseColor("#64748B"),
@@ -155,7 +223,14 @@ object HilmKeyboardThemeProvider {
         actionTextColor = Color.parseColor("#22D3EE"),
         popupFill = Color.parseColor("#0E131A"),
         popupBorder = Color.parseColor("#22D3EE"),
-        popupHighlightFill = Color.parseColor("#22D3EE")
+        popupHighlightFill = Color.parseColor("#22D3EE"),
+        surfaceHighlight = Color.parseColor("#2E94A3B8"),
+        surfaceTopTint = Color.parseColor("#0F64748B"),
+        innerShadowColor = Color.parseColor("#B3000000"),
+        dropShadowColor = Color.parseColor("#80000000"),
+        pressGlowColor = Color.parseColor("#6622D3EE"),
+        pressEffectKind = HilmPressEffectKind.CRT_FLASH,
+        defaultShape = HilmKeyShape.UNDERLINE
     )
 
     private fun hudTronPalette() = HilmKeyboardPalette(
@@ -179,7 +254,14 @@ object HilmKeyboardThemeProvider {
         popupFill = Color.parseColor("#071E26"),
         popupBorder = Color.parseColor("#34D399"),
         popupHighlightFill = Color.parseColor("#10B981"),
-        cornerRadiusDp = 3.5f
+        surfaceHighlight = Color.parseColor("#556EE7B7"),
+        surfaceTopTint = Color.parseColor("#1C10B981"),
+        innerShadowColor = Color.parseColor("#A6010508"),
+        dropShadowColor = Color.parseColor("#B0010305"),
+        pressGlowColor = Color.parseColor("#9E34D399"),
+        pressEffectKind = HilmPressEffectKind.TECH_SCAN,
+        cornerRadiusDp = 3.5f,
+        defaultShape = HilmKeyShape.CHAMFERED
     )
 
     private fun titaniumLiquidPalette() = HilmKeyboardPalette(
@@ -191,10 +273,10 @@ object HilmKeyboardThemeProvider {
         keyFill = Color.parseColor("#1B212C"),
         keySpecialFill = Color.parseColor("#141922"),
         keyActionFill = Color.parseColor("#1B314A"),
-        keyPressedFill = Color.parseColor("#293446"),
-        keyBorder = Color.parseColor("#59CBD5E1"),
-        keySpecialBorder = Color.parseColor("#5994A3B8"),
-        keyPressedBorder = Color.parseColor("#E2E8F0"),
+        keyPressedFill = Color.parseColor("#2B374B"),
+        keyBorder = Color.parseColor("#66CBD5E1"),
+        keySpecialBorder = Color.parseColor("#5E94A3B8"),
+        keyPressedBorder = Color.parseColor("#F1F5F9"),
         accentPrimary = Color.parseColor("#E2E8F0"),
         accentSecondary = Color.parseColor("#38BDF8"),
         textPrimary = Color.parseColor("#F8FAFC"),
@@ -203,7 +285,14 @@ object HilmKeyboardThemeProvider {
         popupFill = Color.parseColor("#222A38"),
         popupBorder = Color.parseColor("#CBD5E1"),
         popupHighlightFill = Color.parseColor("#38BDF8"),
-        cornerRadiusDp = 6.5f
+        surfaceHighlight = Color.parseColor("#78F8FAFC"),
+        surfaceTopTint = Color.parseColor("#2AE2E8F0"),
+        innerShadowColor = Color.parseColor("#BD06080C"),
+        dropShadowColor = Color.parseColor("#C4030508"),
+        pressGlowColor = Color.parseColor("#99E2E8F0"),
+        pressEffectKind = HilmPressEffectKind.METALLIC_SHEEN,
+        cornerRadiusDp = 6.5f,
+        defaultShape = HilmKeyShape.SQUARE
     )
 
     private fun terminalRetroPalette() = HilmKeyboardPalette(
@@ -227,7 +316,77 @@ object HilmKeyboardThemeProvider {
         popupFill = Color.parseColor("#0B1C0D"),
         popupBorder = Color.parseColor("#4ADE80"),
         popupHighlightFill = Color.parseColor("#22C55E"),
+        surfaceHighlight = Color.parseColor("#4886EFAC"),
+        surfaceTopTint = Color.parseColor("#1822C55E"),
+        innerShadowColor = Color.parseColor("#AD010401"),
+        dropShadowColor = Color.parseColor("#B0000200"),
+        pressGlowColor = Color.parseColor("#8C4ADE80"),
+        pressEffectKind = HilmPressEffectKind.CRT_FLASH,
         cornerRadiusDp = 3f,
-        useMonospace = true
+        useMonospace = true,
+        defaultShape = HilmKeyShape.SQUARE
+    )
+
+    private fun hexHivePalette() = HilmKeyboardPalette(
+        id = ShortcutStorage.KEYBOARD_STYLE_HEX_HIVE,
+        badgeText = "COLMEIA · HEX",
+        backgroundTop = Color.parseColor("#0B0904"),
+        backgroundBottom = Color.parseColor("#050402"),
+        topBarBorder = Color.parseColor("#88F59E0B"),
+        keyFill = Color.parseColor("#181209"),
+        keySpecialFill = Color.parseColor("#120D05"),
+        keyActionFill = Color.parseColor("#3B2408"),
+        keyPressedFill = Color.parseColor("#4C2F0A"),
+        keyBorder = Color.parseColor("#73F59E0B"),
+        keySpecialBorder = Color.parseColor("#66D97706"),
+        keyPressedBorder = Color.parseColor("#FDE047"),
+        accentPrimary = Color.parseColor("#FBBF24"),
+        accentSecondary = Color.parseColor("#F59E0B"),
+        textPrimary = Color.parseColor("#FEF3C7"),
+        textSecondary = Color.parseColor("#D99B4E"),
+        actionTextColor = Color.parseColor("#FDE047"),
+        popupFill = Color.parseColor("#24190A"),
+        popupBorder = Color.parseColor("#FBBF24"),
+        popupHighlightFill = Color.parseColor("#F59E0B"),
+        surfaceHighlight = Color.parseColor("#5CFDE68A"),
+        surfaceTopTint = Color.parseColor("#22F59E0B"),
+        innerShadowColor = Color.parseColor("#AD050300"),
+        dropShadowColor = Color.parseColor("#B8020100"),
+        pressGlowColor = Color.parseColor("#A6FBBF24"),
+        pressEffectKind = HilmPressEffectKind.SOLAR_PULSE,
+        cornerRadiusDp = 4f,
+        defaultShape = HilmKeyShape.HEXAGON
+    )
+
+    private fun pixel8BitPalette() = HilmKeyboardPalette(
+        id = ShortcutStorage.KEYBOARD_STYLE_PIXEL_8BIT,
+        badgeText = "8-BIT · PIXEL",
+        backgroundTop = Color.parseColor("#0D0A1A"),
+        backgroundBottom = Color.parseColor("#070510"),
+        topBarBorder = Color.parseColor("#99EC4899"),
+        keyFill = Color.parseColor("#1B1536"),
+        keySpecialFill = Color.parseColor("#251842"),
+        keyActionFill = Color.parseColor("#3B1C54"),
+        keyPressedFill = Color.parseColor("#4F2570"),
+        keyBorder = Color.parseColor("#8838BDF8"),
+        keySpecialBorder = Color.parseColor("#88EC4899"),
+        keyPressedBorder = Color.parseColor("#FACC15"),
+        accentPrimary = Color.parseColor("#FACC15"),
+        accentSecondary = Color.parseColor("#EC4899"),
+        textPrimary = Color.parseColor("#F8FAFC"),
+        textSecondary = Color.parseColor("#7DD3FC"),
+        actionTextColor = Color.parseColor("#FACC15"),
+        popupFill = Color.parseColor("#231947"),
+        popupBorder = Color.parseColor("#FACC15"),
+        popupHighlightFill = Color.parseColor("#EC4899"),
+        surfaceHighlight = Color.parseColor("#6693C5FD"),
+        surfaceTopTint = Color.parseColor("#2238BDF8"),
+        innerShadowColor = Color.parseColor("#BD05030D"),
+        dropShadowColor = Color.parseColor("#CC020108"),
+        pressGlowColor = Color.parseColor("#A6FACC15"),
+        pressEffectKind = HilmPressEffectKind.CRT_FLASH,
+        cornerRadiusDp = 0f,
+        useMonospace = true,
+        defaultShape = HilmKeyShape.PIXEL
     )
 }

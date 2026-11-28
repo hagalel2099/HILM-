@@ -70,7 +70,19 @@ export type KeyboardStyleId =
   | "obsidiana-stealth"
   | "hud-tron"
   | "titanio-liquido"
-  | "terminal-retro";
+  | "terminal-retro"
+  | "colmeia-hexagonal"
+  | "pixel-8bits";
+
+export type KeyboardKeyShapeId =
+  | "auto"
+  | "rounded"
+  | "chamfered"
+  | "pill"
+  | "square"
+  | "underline"
+  | "hexagon"
+  | "pixel";
 
 export type WallpaperId =
   | "ref-horizon"
@@ -115,7 +127,9 @@ export interface LauncherPersistedState {
   slots: Record<SlotId, ShortcutSlotConfig>;
   themeId?: LauncherThemeId;
   keyboardStyle?: KeyboardStyleId;
+  keyboardKeyShape?: KeyboardKeyShapeId;
   keyboardAutocorrect?: boolean;
+  keyboardPressEffect?: boolean;
   iconPack: IconPackId;
   wallpaperId: WallpaperId;
   customWallpaperUrl?: string;

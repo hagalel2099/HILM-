@@ -35,9 +35,11 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var btnSetDefaultLauncher: Button
     private lateinit var txtKeyboardStatus: TextView
     private lateinit var radioKeyboardStyle: RadioGroup
+    private lateinit var radioKeyboardKeyShape: RadioGroup
     private lateinit var btnEnableKeyboard: Button
     private lateinit var btnSelectKeyboard: Button
     private lateinit var switchKeyboardAutocorrect: SwitchCompat
+    private lateinit var switchKeyboardPressEffect: SwitchCompat
     private lateinit var txtSettingsActivePack: TextView
     private lateinit var btnOpenIconPackManager: Button
     private lateinit var radioLauncherTheme: RadioGroup
@@ -86,7 +88,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 app.iconPackManager.clearCache()
                 setupThemeSelector()
                 setupKeyboardStyleSelector()
+                setupKeyboardKeyShapeSelector()
                 switchKeyboardAutocorrect.isChecked = app.shortcutStorage.isKeyboardAutocorrectEnabled()
+                switchKeyboardPressEffect.isChecked = app.shortcutStorage.isKeyboardPressEffectEnabled()
                 setupIconPacks()
                 seekOpacity.progress = (app.shortcutStorage.getPanelOpacityPercent() - 25).coerceIn(0, 70)
                 loadTransitionsSection(replayPreview = true)
@@ -108,9 +112,11 @@ class LauncherSettingsActivity : AppCompatActivity() {
         btnSetDefaultLauncher = findViewById(R.id.btnSetDefaultLauncher)
         txtKeyboardStatus = findViewById(R.id.txtKeyboardStatus)
         radioKeyboardStyle = findViewById(R.id.radioKeyboardStyle)
+        radioKeyboardKeyShape = findViewById(R.id.radioKeyboardKeyShape)
         btnEnableKeyboard = findViewById(R.id.btnEnableKeyboard)
         btnSelectKeyboard = findViewById(R.id.btnSelectKeyboard)
         switchKeyboardAutocorrect = findViewById(R.id.switchKeyboardAutocorrect)
+        switchKeyboardPressEffect = findViewById(R.id.switchKeyboardPressEffect)
         txtSettingsActivePack = findViewById(R.id.txtSettingsActivePack)
         btnOpenIconPackManager = findViewById(R.id.btnOpenIconPackManager)
         radioLauncherTheme = findViewById(R.id.radioLauncherTheme)
@@ -162,6 +168,11 @@ class LauncherSettingsActivity : AppCompatActivity() {
             app.shortcutStorage.setKeyboardAutocorrectEnabled(isChecked)
         }
 
+        switchKeyboardPressEffect.isChecked = app.shortcutStorage.isKeyboardPressEffectEnabled()
+        switchKeyboardPressEffect.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setKeyboardPressEffectEnabled(isChecked)
+        }
+
         btnOpenIconPackManager.setOnClickListener {
             startActivity(Intent(this, IconPackManagerActivity::class.java))
             HilmTransitionAnimator.applyActivityEnterTransition(
@@ -186,6 +197,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         setupThemeSelector()
         setupKeyboardStyleSelector()
+        setupKeyboardKeyShapeSelector()
         setupIconPacks()
         setupOpacitySlider()
         setupTransitionsSection()
@@ -197,6 +209,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         refreshKeyboardStatus()
         setupThemeSelector()
         setupKeyboardStyleSelector()
+        setupKeyboardKeyShapeSelector()
         setupIconPacks()
         updateAccessibilityBanner()
     }
@@ -221,6 +234,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 ShortcutStorage.KEYBOARD_STYLE_TRON -> R.id.rbKeyboardTron
                 ShortcutStorage.KEYBOARD_STYLE_TITANIUM -> R.id.rbKeyboardTitanium
                 ShortcutStorage.KEYBOARD_STYLE_TERMINAL -> R.id.rbKeyboardTerminal
+                ShortcutStorage.KEYBOARD_STYLE_HEX_HIVE -> R.id.rbKeyboardHexHive
+                ShortcutStorage.KEYBOARD_STYLE_PIXEL_8BIT -> R.id.rbKeyboardPixel8Bit
                 else -> R.id.rbKeyboardAuto
             }
         )
@@ -234,10 +249,44 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 R.id.rbKeyboardTron -> ShortcutStorage.KEYBOARD_STYLE_TRON
                 R.id.rbKeyboardTitanium -> ShortcutStorage.KEYBOARD_STYLE_TITANIUM
                 R.id.rbKeyboardTerminal -> ShortcutStorage.KEYBOARD_STYLE_TERMINAL
+                R.id.rbKeyboardHexHive -> ShortcutStorage.KEYBOARD_STYLE_HEX_HIVE
+                R.id.rbKeyboardPixel8Bit -> ShortcutStorage.KEYBOARD_STYLE_PIXEL_8BIT
                 else -> ShortcutStorage.KEYBOARD_STYLE_AUTO
             }
             if (targetStyle != app.shortcutStorage.getKeyboardStyle()) {
                 app.shortcutStorage.setKeyboardStyle(targetStyle)
+            }
+        }
+    }
+
+    private fun setupKeyboardKeyShapeSelector() {
+        radioKeyboardKeyShape.setOnCheckedChangeListener(null)
+        val currentShape = app.shortcutStorage.getKeyboardKeyShape()
+        radioKeyboardKeyShape.check(
+            when (currentShape) {
+                ShortcutStorage.KEY_SHAPE_ROUNDED -> R.id.rbKeyShapeRounded
+                ShortcutStorage.KEY_SHAPE_CHAMFERED -> R.id.rbKeyShapeChamfered
+                ShortcutStorage.KEY_SHAPE_PILL -> R.id.rbKeyShapePill
+                ShortcutStorage.KEY_SHAPE_SQUARE -> R.id.rbKeyShapeSquare
+                ShortcutStorage.KEY_SHAPE_UNDERLINE -> R.id.rbKeyShapeUnderline
+                ShortcutStorage.KEY_SHAPE_HEXAGON -> R.id.rbKeyShapeHexagon
+                ShortcutStorage.KEY_SHAPE_PIXEL -> R.id.rbKeyShapePixel
+                else -> R.id.rbKeyShapeAuto
+            }
+        )
+        radioKeyboardKeyShape.setOnCheckedChangeListener { _, checkedId ->
+            val targetShape = when (checkedId) {
+                R.id.rbKeyShapeRounded -> ShortcutStorage.KEY_SHAPE_ROUNDED
+                R.id.rbKeyShapeChamfered -> ShortcutStorage.KEY_SHAPE_CHAMFERED
+                R.id.rbKeyShapePill -> ShortcutStorage.KEY_SHAPE_PILL
+                R.id.rbKeyShapeSquare -> ShortcutStorage.KEY_SHAPE_SQUARE
+                R.id.rbKeyShapeUnderline -> ShortcutStorage.KEY_SHAPE_UNDERLINE
+                R.id.rbKeyShapeHexagon -> ShortcutStorage.KEY_SHAPE_HEXAGON
+                R.id.rbKeyShapePixel -> ShortcutStorage.KEY_SHAPE_PIXEL
+                else -> ShortcutStorage.KEY_SHAPE_AUTO
+            }
+            if (targetShape != app.shortcutStorage.getKeyboardKeyShape()) {
+                app.shortcutStorage.setKeyboardKeyShape(targetShape)
             }
         }
     }

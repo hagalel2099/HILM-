@@ -203,6 +203,114 @@
                 android:paddingVertical="8dp"
                 android:text="@string/keyboard_style_terminal"
                 android:textColor="#4ADE80" />
+
+            <RadioButton
+                android:id="@+id/rbKeyboardHexHive"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_style_hex_hive"
+                android:textColor="#FBBF24" />
+
+            <RadioButton
+                android:id="@+id/rbKeyboardPixel8Bit"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_style_pixel_8bit"
+                android:textColor="#F472B6" />
+        </RadioGroup>
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:text="@string/keyboard_shape_label"
+            android:textColor="@color/hud_text_primary"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <RadioGroup
+            android:id="@+id/radioKeyboardKeyShape"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_hud_panel"
+            android:padding="6dp">
+
+            <RadioButton
+                android:id="@+id/rbKeyShapeAuto"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_shape_auto"
+                android:textColor="@color/hud_cyan" />
+
+            <RadioButton
+                android:id="@+id/rbKeyShapeRounded"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_shape_rounded"
+                android:textColor="@color/hud_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbKeyShapeChamfered"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_shape_chamfered"
+                android:textColor="@color/hud_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbKeyShapePill"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_shape_pill"
+                android:textColor="@color/hud_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbKeyShapeSquare"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_shape_square"
+                android:textColor="@color/hud_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbKeyShapeUnderline"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_shape_underline"
+                android:textColor="@color/hud_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbKeyShapeHexagon"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_shape_hexagon"
+                android:textColor="@color/hud_text_primary" />
+
+            <RadioButton
+                android:id="@+id/rbKeyShapePixel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp"
+                android:text="@string/keyboard_shape_pixel"
+                android:textColor="@color/hud_text_primary" />
         </RadioGroup>
 
         <LinearLayout
@@ -261,6 +369,17 @@
             android:minHeight="46dp"
             android:paddingVertical="6dp"
             android:text="@string/keyboard_autocorrect_label"
+            android:textColor="@color/hud_text_primary"
+            android:textSize="13.5sp" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switchKeyboardPressEffect"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:minHeight="46dp"
+            android:paddingVertical="6dp"
+            android:text="@string/keyboard_press_effect_label"
             android:textColor="@color/hud_text_primary"
             android:textSize="13.5sp" />
 

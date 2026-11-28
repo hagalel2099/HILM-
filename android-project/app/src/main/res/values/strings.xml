@@ -59,6 +59,7 @@
     <string name="keyboard_status_disabled">Teclado HILM ainda não está habilitado no Android. Toque em Ativar Teclado no Sistema e ligue o Teclado HILM.</string>
     <string name="keyboard_note_privacy">Leve e 100% local: sem coleta ou envio de texto digitado.</string>
     <string name="keyboard_autocorrect_label">Autocorreção automática ao apertar Espaço</string>
+    <string name="keyboard_press_effect_label">Efeito dinâmico e afundamento ao pressionar teclas</string>
     <string name="keyboard_style_label">Estilo Visual do Teclado</string>
     <string name="keyboard_style_auto">Automático (Seguir tema do launcher)</string>
     <string name="keyboard_style_default">Teclado HILM Clássico (Ciano &amp; Grafite)</string>
@@ -69,4 +70,15 @@
     <string name="keyboard_style_tron">HUD Vetorial / Tron (Contorno Neon)</string>
     <string name="keyboard_style_titanium">Titânio Líquido (Aço &amp; Prata Fria)</string>
     <string name="keyboard_style_terminal">Terminal Retrô (Fósforo Verde)</string>
+    <string name="keyboard_style_hex_hive">Colmeia Hexagonal (Favos Âmbar &amp; Ouro)</string>
+    <string name="keyboard_style_pixel_8bit">Pixel 8-Bits (Arcade Retrô)</string>
+    <string name="keyboard_shape_label">Formato das Teclas</string>
+    <string name="keyboard_shape_auto">Automático (Combinar com o estilo)</string>
+    <string name="keyboard_shape_rounded">Arredondado Clássico (HUD)</string>
+    <string name="keyboard_shape_chamfered">Chanfrado Tático (45° Octogonal)</string>
+    <string name="keyboard_shape_pill">Cápsula / Pílula Orbital</string>
+    <string name="keyboard_shape_square">Bloco Mecânico (Tecla Sólida)</string>
+    <string name="keyboard_shape_underline">Flutuante Minimalista (Barra Inferior)</string>
+    <string name="keyboard_shape_hexagon">Hexagonal (Colmeia)</string>
+    <string name="keyboard_shape_pixel">Pixel 8-Bits (Cantos em Degrau)</string>
 </resources>

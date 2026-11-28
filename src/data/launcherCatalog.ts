@@ -1,6 +1,7 @@
 import type {
   IconPackId,
   InstalledAppItem,
+  KeyboardKeyShapeId,
   KeyboardStyleId,
   LauncherPersistedState,
   SlotId,
@@ -383,6 +384,83 @@ export const KEYBOARD_STYLES: {
     description:
       "Console clássico em preto fosco com fonte monoespaçada e fósforo verde.",
   },
+  {
+    id: "colmeia-hexagonal",
+    name: "Colmeia Hexagonal",
+    badge: "MEL",
+    description:
+      "Células hexagonais em favo de mel âmbar com brilho dourado e profundidade tátil.",
+  },
+  {
+    id: "pixel-8bits",
+    name: "Pixel 8-Bits Arcade",
+    badge: "8-BIT",
+    description:
+      "Visual retrô de console em blocos escalonados pixel art, fonte mono e neon arcade.",
+  },
+];
+
+export const DEFAULT_KEY_SHAPE_BY_STYLE: Record<
+  Exclude<KeyboardStyleId, "auto">,
+  Exclude<KeyboardKeyShapeId, "auto">
+> = {
+  default: "rounded",
+  "luna-entre-luz-e-sombra": "pill",
+  "maya-holographic-presence": "chamfered",
+  "iris-solar": "pill",
+  "obsidiana-stealth": "underline",
+  "hud-tron": "chamfered",
+  "titanio-liquido": "square",
+  "terminal-retro": "square",
+  "colmeia-hexagonal": "hexagon",
+  "pixel-8bits": "pixel",
+};
+
+export const KEYBOARD_KEY_SHAPES: {
+  id: KeyboardKeyShapeId;
+  name: string;
+  description: string;
+}[] = [
+  {
+    id: "auto",
+    name: "Automático por Estilo",
+    description: "Usa a geometria pensada para o estilo selecionado.",
+  },
+  {
+    id: "rounded",
+    name: "Arredondado Clássico",
+    description: "Bordas suaves equilibradas com traço HUD.",
+  },
+  {
+    id: "chamfered",
+    name: "Chanfrado Tático 45°",
+    description: "Cantos cortados em octógono espacial estilo nave/cerâmica.",
+  },
+  {
+    id: "pill",
+    name: "Cápsula / Pílula",
+    description: "Teclas totalmente ovais com sensação fluida e leve.",
+  },
+  {
+    id: "square",
+    name: "Bloco Mecânico",
+    description: "Teclas firmes com cantos retos e relevo inferior.",
+  },
+  {
+    id: "underline",
+    name: "Flutuante Minimalista",
+    description: "Sem caixa externa — apenas barra luminosa sob cada tecla.",
+  },
+  {
+    id: "hexagon",
+    name: "Colmeia Hexagonal",
+    description: "Células de seis lados em favo de mel com laterais anguladas.",
+  },
+  {
+    id: "pixel",
+    name: "Pixel 8-Bits",
+    description: "Cantos em degrau pixel art retrô estilo arcade.",
+  },
 ];
 
 export const DEFAULT_LAUNCHER_STATE: LauncherPersistedState = {
@@ -408,7 +486,9 @@ export const DEFAULT_LAUNCHER_STATE: LauncherPersistedState = {
     right_5: { slotId: "right_5", packageName: null },
   },
   keyboardStyle: "auto",
+  keyboardKeyShape: "auto",
   keyboardAutocorrect: true,
+  keyboardPressEffect: true,
   iconPack: "hilm-artifacts",
   wallpaperId: "ref-horizon",
   panelOpacity: 78,

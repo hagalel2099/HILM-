@@ -1,5 +1,6 @@
 package com.nossouniverso.launcher.ime
 
+import android.content.ClipboardManager
 import android.content.Context
 import android.inputmethodservice.InputMethodService
 import android.text.InputType
@@ -8,12 +9,15 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import com.nossouniverso.launcher.data.ShortcutStorage
+import java.text.BreakIterator
 
 class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
 
     private var keyboardView: HilmKeyboardView? = null
     private lateinit var shortcutStorage: ShortcutStorage
     private lateinit var wordSuggester: HilmWordSuggester
+    private lateinit var clipboardHelper: HilmClipboardHelper
+    private var systemClipboard: ClipboardManager? = null
     private var currentEditorInfo: EditorInfo? = null
 
     private val composingWord = StringBuilder()
@@ -22,16 +26,35 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
     private var suggestionsEnabledForField = true
     private var personalizedLearningAllowed = true
 
+    private val clipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (clipboardHelper.captureCurrentClip()) {
+            keyboardView?.setClipboardEntries(clipboardHelper.getEntries())
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         shortcutStorage = ShortcutStorage(applicationContext)
         wordSuggester = HilmWordSuggester(applicationContext)
+        clipboardHelper = HilmClipboardHelper(applicationContext, shortcutStorage)
+        systemClipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        try {
+            systemClipboard?.addPrimaryClipChangedListener(clipChangedListener)
+        } catch (_: Exception) {
+            // Ignored on restricted devices
+        }
     }
 
     override fun onCreateInputView(): View {
         val view = HilmKeyboardView(this).apply {
             listener = this@HilmInputMethodService
-            applyTheme(shortcutStorage.getEffectiveKeyboardTheme())
+            applyTheme(
+                shortcutStorage.getEffectiveKeyboardTheme(),
+                shortcutStorage.getKeyboardKeyShape()
+            )
+            setPressEffectEnabled(shortcutStorage.isKeyboardPressEffectEnabled())
+            setRecentEmojis(shortcutStorage.getRecentEmojis())
+            setClipboardEntries(clipboardHelper.getEntries())
         }
         keyboardView = view
         return view
@@ -43,7 +66,14 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         resetComposingState()
 
         val view = keyboardView ?: return
-        view.applyTheme(shortcutStorage.getEffectiveKeyboardTheme())
+        view.applyTheme(
+            shortcutStorage.getEffectiveKeyboardTheme(),
+            shortcutStorage.getKeyboardKeyShape()
+        )
+        view.setPressEffectEnabled(shortcutStorage.isKeyboardPressEffectEnabled())
+        clipboardHelper.captureCurrentClip()
+        view.setRecentEmojis(shortcutStorage.getRecentEmojis())
+        view.setClipboardEntries(clipboardHelper.getEntries())
 
         val inputType = info?.inputType ?: InputType.TYPE_NULL
         val inputClass = inputType and InputType.TYPE_MASK_CLASS
@@ -107,12 +137,18 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
     override fun onFinishInputView(finishingInput: Boolean) {
         currentInputConnection?.finishComposingText()
         resetComposingState()
+        keyboardView?.resetToKeysPanel()
         keyboardView?.setSuggestions(emptyList())
         keyboardView?.cancelPendingGestures()
         super.onFinishInputView(finishingInput)
     }
 
     override fun onDestroy() {
+        try {
+            systemClipboard?.removePrimaryClipChangedListener(clipChangedListener)
+        } catch (_: Exception) {
+            // Ignored
+        }
         keyboardView?.listener = null
         keyboardView = null
         super.onDestroy()
@@ -167,6 +203,47 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         }
     }
 
+    override fun onCommitRawText(text: String) {
+        val ic = currentInputConnection ?: return
+        if (composingWord.isNotEmpty()) {
+            ic.finishComposingText()
+            composingWord.clear()
+            currentAutoCorrectTarget = null
+            keyboardView?.setSuggestions(emptyList())
+        }
+        lastAutoCorrection = null
+        ic.commitText(text, 1)
+    }
+
+    override fun onEmojiSelected(emoji: String) {
+        onCommitRawText(emoji)
+        shortcutStorage.recordRecentEmoji(emoji)
+        keyboardView?.setRecentEmojis(shortcutStorage.getRecentEmojis())
+    }
+
+    override fun onRequestClipboardRefresh() {
+        clipboardHelper.captureCurrentClip()
+        keyboardView?.setClipboardEntries(clipboardHelper.getEntries())
+    }
+
+    override fun onClipboardTogglePin(id: String) {
+        if (clipboardHelper.togglePin(id)) {
+            keyboardView?.setClipboardEntries(clipboardHelper.getEntries())
+        }
+    }
+
+    override fun onClipboardRemove(id: String) {
+        if (clipboardHelper.removeEntry(id)) {
+            keyboardView?.setClipboardEntries(clipboardHelper.getEntries())
+        }
+    }
+
+    override fun onClipboardClearUnpinned() {
+        if (clipboardHelper.clearUnpinned()) {
+            keyboardView?.setClipboardEntries(clipboardHelper.getEntries())
+        }
+    }
+
     override fun onSuggestionSelected(word: String) {
         val ic = currentInputConnection ?: return
         val committed = "$word "
@@ -184,7 +261,6 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
     override fun onBackspace() {
         val ic = currentInputConnection ?: return
 
-        // 1-tap Backspace right after autocorrect reverts cleanly to user's original word
         val undoPair = lastAutoCorrection
         if (undoPair != null) {
             lastAutoCorrection = null
@@ -218,12 +294,18 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         if (!selected.isNullOrEmpty()) {
             ic.commitText("", 1)
         } else {
-            val before = ic.getTextBeforeCursor(2, 0)
+            val before = ic.getTextBeforeCursor(16, 0)
             if (!before.isNullOrEmpty()) {
-                val deleteCount = if (
-                    before.length >= 2 &&
-                    Character.isSurrogatePair(before[before.length - 2], before[before.length - 1])
-                ) 2 else 1
+                val str = before.toString()
+                val breakIt = BreakIterator.getCharacterInstance()
+                breakIt.setText(str)
+                val end = breakIt.last()
+                val prev = breakIt.previous()
+                val deleteCount = if (prev != BreakIterator.DONE && end > prev) {
+                    end - prev
+                } else {
+                    1
+                }
                 ic.deleteSurroundingText(deleteCount, 0)
             } else {
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)

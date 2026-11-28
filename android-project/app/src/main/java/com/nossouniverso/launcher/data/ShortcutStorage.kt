@@ -154,7 +154,9 @@ class ShortcutStorage(context: Context) {
             put("iconPack", getSelectedIconPackId())
             put("panelOpacity", getPanelOpacityPercent())
             put("keyboardStyle", getKeyboardStyle())
+            put("keyboardKeyShape", getKeyboardKeyShape())
             put("keyboardAutocorrect", isKeyboardAutocorrectEnabled())
+            put("keyboardPressEffect", isKeyboardPressEffectEnabled())
             put(
                 "transition",
                 JSONObject().apply {
@@ -259,6 +261,8 @@ class ShortcutStorage(context: Context) {
                     "hud-tron", KEYBOARD_STYLE_TRON -> KEYBOARD_STYLE_TRON
                     "titanio-liquido", KEYBOARD_STYLE_TITANIUM -> KEYBOARD_STYLE_TITANIUM
                     "terminal-retro", KEYBOARD_STYLE_TERMINAL -> KEYBOARD_STYLE_TERMINAL
+                    "colmeia-hexagonal", KEYBOARD_STYLE_HEX_HIVE -> KEYBOARD_STYLE_HEX_HIVE
+                    "pixel-8bits", "pixel_8_bits", KEYBOARD_STYLE_PIXEL_8BIT -> KEYBOARD_STYLE_PIXEL_8BIT
                     "default", THEME_DEFAULT -> THEME_DEFAULT
                     else -> KEYBOARD_STYLE_AUTO
                 }
@@ -266,6 +270,12 @@ class ShortcutStorage(context: Context) {
             }
             if (root.has("keyboardAutocorrect")) {
                 setKeyboardAutocorrectEnabled(root.optBoolean("keyboardAutocorrect", true))
+            }
+            if (root.has("keyboardKeyShape")) {
+                setKeyboardKeyShape(root.optString("keyboardKeyShape", KEY_SHAPE_AUTO))
+            }
+            if (root.has("keyboardPressEffect")) {
+                setKeyboardPressEffectEnabled(root.optBoolean("keyboardPressEffect", true))
             }
             true
         } catch (_: Exception) {
@@ -359,6 +369,14 @@ class ShortcutStorage(context: Context) {
         prefs.edit().putBoolean(KEY_KEYBOARD_AUTOCORRECT, enabled).apply()
     }
 
+    fun isKeyboardPressEffectEnabled(): Boolean {
+        return prefs.getBoolean(KEY_KEYBOARD_PRESS_EFFECT, true)
+    }
+
+    fun setKeyboardPressEffectEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_KEYBOARD_PRESS_EFFECT, enabled).apply()
+    }
+
     fun getKeyboardStyle(): String {
         val raw = prefs.getString(KEY_KEYBOARD_STYLE, KEYBOARD_STYLE_AUTO) ?: KEYBOARD_STYLE_AUTO
         return when (raw) {
@@ -370,6 +388,8 @@ class ShortcutStorage(context: Context) {
             KEYBOARD_STYLE_TRON,
             KEYBOARD_STYLE_TITANIUM,
             KEYBOARD_STYLE_TERMINAL,
+            KEYBOARD_STYLE_HEX_HIVE,
+            KEYBOARD_STYLE_PIXEL_8BIT,
             KEYBOARD_STYLE_AUTO -> raw
             "luna-entre-luz-e-sombra" -> THEME_LUNA
             "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
@@ -378,6 +398,8 @@ class ShortcutStorage(context: Context) {
             "hud-tron" -> KEYBOARD_STYLE_TRON
             "titanio-liquido" -> KEYBOARD_STYLE_TITANIUM
             "terminal-retro" -> KEYBOARD_STYLE_TERMINAL
+            "colmeia-hexagonal" -> KEYBOARD_STYLE_HEX_HIVE
+            "pixel-8bits" -> KEYBOARD_STYLE_PIXEL_8BIT
             else -> KEYBOARD_STYLE_AUTO
         }
     }
@@ -392,6 +414,8 @@ class ShortcutStorage(context: Context) {
             KEYBOARD_STYLE_TRON, "hud-tron" -> KEYBOARD_STYLE_TRON
             KEYBOARD_STYLE_TITANIUM, "titanio-liquido" -> KEYBOARD_STYLE_TITANIUM
             KEYBOARD_STYLE_TERMINAL, "terminal-retro" -> KEYBOARD_STYLE_TERMINAL
+            KEYBOARD_STYLE_HEX_HIVE, "colmeia-hexagonal" -> KEYBOARD_STYLE_HEX_HIVE
+            KEYBOARD_STYLE_PIXEL_8BIT, "pixel-8bits" -> KEYBOARD_STYLE_PIXEL_8BIT
             else -> KEYBOARD_STYLE_AUTO
         }
         prefs.edit().putString(KEY_KEYBOARD_STYLE, clean).apply()
@@ -400,6 +424,61 @@ class ShortcutStorage(context: Context) {
     fun getEffectiveKeyboardTheme(): String {
         val style = getKeyboardStyle()
         return if (style == KEYBOARD_STYLE_AUTO) getLauncherTheme() else style
+    }
+
+    fun getKeyboardKeyShape(): String {
+        val raw = prefs.getString(KEY_KEYBOARD_SHAPE, KEY_SHAPE_AUTO) ?: KEY_SHAPE_AUTO
+        return when (raw) {
+            KEY_SHAPE_ROUNDED,
+            KEY_SHAPE_CHAMFERED,
+            KEY_SHAPE_PILL,
+            KEY_SHAPE_SQUARE,
+            KEY_SHAPE_UNDERLINE,
+            KEY_SHAPE_HEXAGON,
+            KEY_SHAPE_PIXEL,
+            KEY_SHAPE_AUTO -> raw
+            else -> KEY_SHAPE_AUTO
+        }
+    }
+
+    fun setKeyboardKeyShape(shapeId: String) {
+        val clean = when (shapeId) {
+            KEY_SHAPE_ROUNDED,
+            KEY_SHAPE_CHAMFERED,
+            KEY_SHAPE_PILL,
+            KEY_SHAPE_SQUARE,
+            KEY_SHAPE_UNDERLINE,
+            KEY_SHAPE_HEXAGON,
+            KEY_SHAPE_PIXEL -> shapeId
+            else -> KEY_SHAPE_AUTO
+        }
+        prefs.edit().putString(KEY_KEYBOARD_SHAPE, clean).apply()
+    }
+
+    fun getClipboardHistoryJson(): String {
+        return prefs.getString(KEY_CLIPBOARD_HISTORY, "") ?: ""
+    }
+
+    fun saveClipboardHistoryJson(rawJson: String) {
+        prefs.edit().putString(KEY_CLIPBOARD_HISTORY, rawJson).apply()
+    }
+
+    fun getRecentEmojis(): List<String> {
+        val raw = prefs.getString(KEY_RECENT_EMOJIS, null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull { idx ->
+                arr.optString(idx).takeIf { it.isNotBlank() }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun recordRecentEmoji(emoji: String) {
+        if (emoji.isBlank()) return
+        val updated = (listOf(emoji) + getRecentEmojis().filter { it != emoji }).take(24)
+        prefs.edit().putString(KEY_RECENT_EMOJIS, JSONArray(updated).toString()).apply()
     }
 
     companion object {
@@ -412,6 +491,17 @@ class ShortcutStorage(context: Context) {
         const val KEYBOARD_STYLE_TRON = "hud_tron"
         const val KEYBOARD_STYLE_TITANIUM = "titanio_liquido"
         const val KEYBOARD_STYLE_TERMINAL = "terminal_retro"
+        const val KEYBOARD_STYLE_HEX_HIVE = "colmeia_hexagonal"
+        const val KEYBOARD_STYLE_PIXEL_8BIT = "pixel_8bits"
+
+        const val KEY_SHAPE_AUTO = "auto"
+        const val KEY_SHAPE_ROUNDED = "rounded"
+        const val KEY_SHAPE_CHAMFERED = "chamfered"
+        const val KEY_SHAPE_PILL = "pill"
+        const val KEY_SHAPE_SQUARE = "square"
+        const val KEY_SHAPE_UNDERLINE = "underline"
+        const val KEY_SHAPE_HEXAGON = "hexagon"
+        const val KEY_SHAPE_PIXEL = "pixel"
 
         private const val PREFS_NAME = "nosso_universo_prefs"
         private const val KEY_SLOTS = "shortcut_slots_v1"
@@ -423,6 +513,10 @@ class ShortcutStorage(context: Context) {
         private const val KEY_TRANSITION_EFFECT = "hilm_transition_effect_v1"
         private const val KEY_TRANSITION_DURATION_MS = "hilm_transition_duration_ms_v1"
         private const val KEY_KEYBOARD_AUTOCORRECT = "hilm_keyboard_autocorrect_v1"
+        private const val KEY_KEYBOARD_PRESS_EFFECT = "hilm_keyboard_press_effect_v1"
         private const val KEY_KEYBOARD_STYLE = "hilm_keyboard_style_v1"
+        private const val KEY_KEYBOARD_SHAPE = "hilm_keyboard_shape_v1"
+        private const val KEY_CLIPBOARD_HISTORY = "hilm_keyboard_clipboard_v1"
+        private const val KEY_RECENT_EMOJIS = "hilm_keyboard_recent_emojis_v1"
     }
 }
