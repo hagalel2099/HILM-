@@ -94,4 +94,14 @@
     <string name="hud_builder_section">Sintonizador de Acento HUD (HUD Builder)</string>
     <string name="hud_custom_accent_label">Ativar cores personalizadas do HUD</string>
     <string name="hud_glow_format">Intensidade do brilho e halo: %1$d%%</string>
+    <string name="folder_keyboard_title">Teclado</string>
+    <string name="folder_appearance_title">Aparência</string>
+    <string name="folder_adaptive_title">Adaptação inteligente</string>
+    <string name="folder_snippets_title">Snippets e atalhos</string>
+    <string name="folder_icons_title">Ícones</string>
+    <string name="folder_privacy_title">Privacidade</string>
+    <string name="privacy_guarantee_title">Processamento 100% Local e Offline</string>
+    <string name="privacy_guarantee_detail">O Teclado HILM e o launcher operam sem telemetria, sem rastreamento e sem envio de texto digitado para servidores externos. Suas configurações, regras por app, snippets e histórico da área de transferência permanecem apenas no armazenamento privado do aparelho.</string>
+    <string name="privacy_clear_clipboard">Limpar histórico local da área de transferência</string>
+    <string name="privacy_open_system_permissions">Permissões e dados do app no Android</string>
 </resources>

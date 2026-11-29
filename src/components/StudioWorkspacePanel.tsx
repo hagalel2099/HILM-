@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
   Clock,
   Download,
   FileCode2,
@@ -9,15 +10,18 @@ import {
   ImagePlus,
   Keyboard,
   Layers,
+  LayoutGrid,
   Moon,
   Palette,
   Pencil,
   Plus,
   RotateCcw,
+  ShieldCheck,
   Sliders,
   Sparkles,
   Trash2,
   Upload,
+  Zap,
 } from "lucide-react";
 import type {
   AndroidProjectTreeResponse,
@@ -55,6 +59,74 @@ import { HilmTransitionPreview } from "./HilmTransitionPreview";
 import { HilmKeyboardPreview } from "./HilmKeyboardPreview";
 
 export type WorkspaceTab = "personalizacao" | "androidide" | "criterios";
+
+type SettingsFolderKey =
+  | "teclado"
+  | "aparencia"
+  | "adaptacao"
+  | "snippets"
+  | "icones"
+  | "privacidade";
+
+function SettingsFolderAccordion({
+  title,
+  summary,
+  icon,
+  expanded,
+  onToggle,
+  children,
+}: {
+  title: string;
+  summary: string;
+  icon: ReactNode;
+  expanded: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      className={`rounded-2xl border transition-colors ${
+        expanded
+          ? "bg-[#0A111D] border-cyan-400/40"
+          : "bg-[#090F1A] border-slate-800 hover:border-cyan-500/30"
+      }`}
+    >
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={expanded}
+        className="w-full px-4 py-3.5 flex items-center gap-3 text-left cursor-pointer"
+      >
+        <div className="w-9 h-9 rounded-xl bg-[#111E33] border border-cyan-400/35 flex items-center justify-center shrink-0">
+          {icon}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="font-display text-sm font-semibold text-slate-100">
+            {title}
+          </div>
+          <div
+            className={`text-[11px] truncate mt-0.5 ${
+              expanded ? "text-cyan-300" : "text-slate-400"
+            }`}
+          >
+            {summary}
+          </div>
+        </div>
+        <ChevronDown
+          className={`w-4 h-4 text-cyan-300 shrink-0 transition-transform duration-200 ${
+            expanded ? "rotate-180" : "rotate-0"
+          }`}
+        />
+      </button>
+
+      {expanded && (
+        <div className="px-4 pb-4 pt-3 border-t border-cyan-500/15 space-y-5">
+          {children}
+        </div>
+      )}
+    </section>
+  );
+}
 
 interface StudioWorkspacePanelProps {
   activeTab: WorkspaceTab;
@@ -106,6 +178,15 @@ export function StudioWorkspacePanel({
   onResetState,
 }: StudioWorkspacePanelProps) {
   const [layoutTransferStatus, setLayoutTransferStatus] = useState<string | null>(null);
+  const [privacyActionStatus, setPrivacyActionStatus] = useState<string | null>(null);
+  const [openFolders, setOpenFolders] = useState<Record<SettingsFolderKey, boolean>>({
+    teclado: true,
+    aparencia: false,
+    adaptacao: false,
+    snippets: false,
+    icones: false,
+    privacidade: false,
+  });
   const [draftTransition, setDraftTransition] = useState<TransitionConfig>(state.transition);
   const [previewReplaySeq, setPreviewReplaySeq] = useState(0);
   const [transitionAppliedNotice, setTransitionAppliedNotice] = useState(false);
@@ -124,6 +205,10 @@ export function StudioWorkspacePanel({
   const [fileContent, setFileContent] = useState<string>("");
   const [loadingFile, setLoadingFile] = useState(false);
 
+  const toggleFolder = (key: SettingsFolderKey) => {
+    setOpenFolders((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const activeSnippets = state.keyboardSnippets ?? DEFAULT_KEYBOARD_SNIPPETS;
   const activeNightAdaptive = state.keyboardNightAdaptive ?? false;
   const activeNightStyle = state.keyboardNightStyle ?? "obsidiana-stealth";
@@ -134,6 +219,9 @@ export function StudioWorkspacePanel({
     (s): s is { id: Exclude<KeyboardStyleId, "auto">; name: string; badge: string; description: string } =>
       s.id !== "auto"
   );
+  const activeKeyboardStyleName =
+    KEYBOARD_STYLES.find((s) => s.id === (state.keyboardStyle || "auto"))?.name ||
+    "Automático";
 
   useEffect(() => {
     setDraftTransition(state.transition);
@@ -314,330 +402,19 @@ export function StudioWorkspacePanel({
       {/* Tab Content */}
       <div className="flex-1 overflow-y-auto p-6 space-y-8 hud-scroll">
         {activeTab === "personalizacao" && (
-          <>
-            {/* Section 0: Exclusive Launcher Theme Switcher */}
-            <section className="space-y-3.5 pb-6 border-b border-slate-800/80">
-              <div>
-                <h2 className="font-display text-base font-semibold text-slate-100 flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-[#00E5FF]" />
-                  <span>Tema Exclusivo do Launcher</span>
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Alterne instantaneamente entre a HUD padrão, o Tema Luna — Entre Luz e Sombra e o Tema Maya — Holographic Presence.
+          <div className="space-y-3">
+            {/* 1. Teclado */}
+            <SettingsFolderAccordion
+              title="Teclado"
+              summary={`${(state.keyboardAutocorrect ?? true) ? "Autocorreção ativa" : "Sem autocorreção"} · ${(state.keyboardPressEffect ?? true) ? "Efeito 3D ativo" : "Sem efeito 3D"} · Prévia interativa`}
+              icon={<Keyboard className="w-4 h-4 text-cyan-300" />}
+              expanded={openFolders.teclado}
+              onToggle={() => toggleFolder("teclado")}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-slate-400">
+                  Comportamento do Teclado HILM nativo do sistema (autocorreção, resposta ao toque e área de teste ao vivo).
                 </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                {LAUNCHER_THEMES.map((theme) => {
-                  const activeTheme = state.themeId || "default";
-                  const selected = activeTheme === theme.id;
-                  const isLunaCard = theme.id === "luna-entre-luz-e-sombra";
-                  const isMayaCard = theme.id === "maya-holographic-presence";
-                  return (
-                    <button
-                      key={theme.id}
-                      type="button"
-                      onClick={() => onSelectTheme(theme.id)}
-                      className={`p-3.5 rounded-xl text-left border transition-colors cursor-pointer ${
-                        selected
-                          ? isMayaCard
-                            ? "bg-[#F5B942]/10 border-[#F5B942]/75 shadow-[0_0_20px_rgba(245,185,66,0.14)]"
-                            : isLunaCard
-                              ? "bg-[#00E5FF]/10 border-[#00E5FF]/70 shadow-[0_0_20px_rgba(0,229,255,0.12)]"
-                              : "bg-cyan-500/10 border-cyan-400/60"
-                          : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-100">
-                          {theme.name}
-                        </span>
-                        <span
-                          className={`text-[10px] font-mono-tabular shrink-0 ${
-                            selected
-                              ? isMayaCard
-                                ? "text-[#F5B942]"
-                                : "text-[#00E5FF]"
-                              : "text-slate-400"
-                          }`}
-                        >
-                          {selected ? "Ativo" : theme.badge}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400 mt-1 leading-snug">
-                        {theme.subtitle}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Section 1: Wallpaper & Transparency */}
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-base font-semibold text-slate-100">
-                    Papel de Parede e Transparência HUD
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Os painéis HUD mantêm transparência para exibir o papel de parede ao fundo.
-                  </p>
-                </div>
-                <label className="px-3 py-2 rounded-lg bg-[#0D1523] border border-slate-700 hover:border-cyan-400/50 text-xs font-medium text-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
-                  <ImagePlus className="w-3.5 h-3.5 text-cyan-300" />
-                  <span>Imagem Própria</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={handleWallpaperUpload}
-                  />
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {WALLPAPERS.map((wp) => {
-                  const selected = state.wallpaperId === wp.id;
-                  return (
-                    <button
-                      key={wp.id}
-                      type="button"
-                      onClick={() => onSelectWallpaper(wp.id)}
-                      className={`p-3.5 rounded-xl text-left border transition-colors cursor-pointer ${
-                        selected
-                          ? "bg-cyan-500/10 border-cyan-400/60"
-                          : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-100">
-                          {wp.name}
-                        </span>
-                        {selected && (
-                          <span className="text-[11px] font-mono-tabular text-cyan-300">
-                            Ativo
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-400 mt-1">{wp.description}</p>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="p-4 rounded-xl bg-[#0B111C] border border-slate-800 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="hud-opacity-range"
-                    className="text-xs font-medium text-slate-200"
-                  >
-                    Opacidade dos painéis HUD
-                  </label>
-                  <span className="text-xs font-mono-tabular text-cyan-300">
-                    {state.panelOpacity}%
-                  </span>
-                </div>
-                <input
-                  id="hud-opacity-range"
-                  type="range"
-                  min={25}
-                  max={95}
-                  value={state.panelOpacity}
-                  onChange={(e) => onChangeOpacity(Number(e.target.value))}
-                  className="w-full accent-cyan-400 cursor-pointer"
-                />
-              </div>
-            </section>
-
-            {/* Section 2: Icon Pack Manager */}
-            <IconPackManagerPanel
-              activePackId={state.iconPack}
-              activeThemeId={
-                state.themeId === "maya-holographic-presence" ||
-                state.wallpaperId === "maya-holographic-presence"
-                  ? "maya-holographic-presence"
-                  : state.themeId === "luna-entre-luz-e-sombra" ||
-                      state.wallpaperId === "luna-shadow-light"
-                    ? "luna-entre-luz-e-sombra"
-                    : "default"
-              }
-              isLunaThemeActive={
-                state.themeId === "luna-entre-luz-e-sombra" ||
-                state.wallpaperId === "luna-shadow-light"
-              }
-              onSelectIconPack={onSelectIconPack}
-            />
-
-            {/* Section 2.5: Custom Visual Transitions (Preview before apply) */}
-            <section className="space-y-4 pt-6 border-t border-slate-800/80">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-base font-semibold text-slate-100 flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-cyan-300" />
-                    <span>Transições Visuais HILM</span>
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Escolha o estilo e a velocidade com prévia ao vivo antes de aplicar.
-                  </p>
-                </div>
-
-                <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={draftTransition.enabled}
-                    onChange={(e) => {
-                      const next = { ...draftTransition, enabled: e.target.checked };
-                      setDraftTransition(next);
-                      setTransitionAppliedNotice(false);
-                      setPreviewReplaySeq((s) => s + 1);
-                    }}
-                    className="accent-cyan-400 cursor-pointer"
-                  />
-                  <span>{draftTransition.enabled ? "Efeitos ativos" : "Efeitos desativados"}</span>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {TRANSITION_EFFECTS.map((item) => {
-                  const isPreviewSelected = draftTransition.effect === item.id;
-                  const isSavedActive =
-                    state.transition.enabled && state.transition.effect === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setDraftTransition((prev) => ({
-                          ...prev,
-                          enabled: true,
-                          effect: item.id,
-                        }));
-                        setTransitionAppliedNotice(false);
-                        setPreviewReplaySeq((s) => s + 1);
-                      }}
-                      className={`p-3 rounded-xl text-left border transition-colors cursor-pointer ${
-                        isPreviewSelected && draftTransition.enabled
-                          ? "bg-cyan-500/10 border-cyan-400/60"
-                          : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
-                      } ${!draftTransition.enabled ? "opacity-65" : ""}`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-100">
-                          {item.name}
-                        </span>
-                        <span className="text-[10px] font-mono-tabular shrink-0">
-                          {isSavedActive ? (
-                            <span className="text-emerald-400">Aplicado</span>
-                          ) : isPreviewSelected && draftTransition.enabled ? (
-                            <span className="text-cyan-300">Em prévia</span>
-                          ) : null}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 mt-1 leading-snug">
-                        {item.description}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="p-3.5 rounded-xl bg-[#0B111C] border border-slate-800 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label
-                    htmlFor="hilm-transition-duration"
-                    className="text-xs font-medium text-slate-200"
-                  >
-                    Duração da animação
-                  </label>
-                  <span className="text-xs font-mono-tabular text-cyan-300">
-                    {draftTransition.durationMs} ms
-                  </span>
-                </div>
-                <input
-                  id="hilm-transition-duration"
-                  type="range"
-                  min={180}
-                  max={600}
-                  step={20}
-                  disabled={!draftTransition.enabled}
-                  value={draftTransition.durationMs}
-                  onChange={(e) => {
-                    setDraftTransition((prev) => ({
-                      ...prev,
-                      durationMs: Number(e.target.value),
-                    }));
-                    setTransitionAppliedNotice(false);
-                    setPreviewReplaySeq((s) => s + 1);
-                  }}
-                  className="w-full accent-cyan-400 cursor-pointer disabled:opacity-50"
-                />
-                <div className="flex justify-between text-[10px] text-slate-500">
-                  <span>Rápida (180 ms)</span>
-                  <span>Equilibrada (280 ms)</span>
-                  <span>Suave (600 ms)</span>
-                </div>
-              </div>
-
-              <HilmTransitionPreview
-                config={draftTransition}
-                replayTrigger={previewReplaySeq}
-              />
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[11px] text-slate-400">
-                  {transitionAppliedNotice
-                    ? "Transição aplicada e salva com sucesso."
-                    : draftTransition.enabled !== state.transition.enabled ||
-                        draftTransition.effect !== state.transition.effect ||
-                        draftTransition.durationMs !== state.transition.durationMs
-                      ? "Alterações em prévia — clique em Aplicar para salvar no launcher."
-                      : !state.transition.enabled
-                        ? "Efeitos visuais desativados no momento."
-                        : "Preferência atual salva."}
-                </span>
-
-                <div className="flex items-center gap-2">
-                  {draftTransition.enabled && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const disabled = { ...draftTransition, enabled: false };
-                        setDraftTransition(disabled);
-                        onUpdateTransition(disabled);
-                        setTransitionAppliedNotice(true);
-                      }}
-                      className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 hover:border-amber-400/50 text-xs font-medium text-slate-300 cursor-pointer"
-                    >
-                      Desativar Efeitos
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onUpdateTransition(draftTransition);
-                      setTransitionAppliedNotice(true);
-                    }}
-                    className="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-semibold cursor-pointer transition-colors"
-                  >
-                    Aplicar Transição
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            {/* Section 2.75: Custom System Keyboards */}
-            <section className="space-y-4 pt-6 border-t border-slate-800/80">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-base font-semibold text-slate-100 flex items-center gap-2">
-                    <Keyboard className="w-4 h-4 text-cyan-300" />
-                    <span>Teclados Personalizados HILM</span>
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Escolha o visual do teclado nativo do sistema (funciona em todos os apps no Android após ativar nas configurações do aparelho).
-                  </p>
-                </div>
 
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
@@ -661,118 +438,6 @@ export function StudioWorkspacePanel({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {KEYBOARD_STYLES.map((item) => {
-                  const activeStyle = state.keyboardStyle || "auto";
-                  const selected = activeStyle === item.id;
-                  const selectedStyleClass =
-                    item.id === "maya-holographic-presence"
-                      ? "bg-[#F5B942]/10 border-[#F5B942]/75 shadow-[0_0_18px_rgba(245,185,66,0.12)]"
-                      : item.id === "iris-solar"
-                        ? "bg-[#FB923C]/10 border-[#FB923C]/75 shadow-[0_0_18px_rgba(251,146,60,0.12)]"
-                        : item.id === "colmeia-hexagonal"
-                          ? "bg-amber-500/12 border-amber-400/80 shadow-[0_0_18px_rgba(245,158,11,0.16)]"
-                          : item.id === "pixel-8bits"
-                            ? "bg-fuchsia-500/10 border-cyan-400/80 shadow-[0_0_18px_rgba(244,63,94,0.15)]"
-                            : item.id === "hud-tron"
-                              ? "bg-emerald-500/10 border-emerald-400/75 shadow-[0_0_18px_rgba(16,185,129,0.12)]"
-                              : item.id === "terminal-retro"
-                                ? "bg-green-500/10 border-green-400/75 shadow-[0_0_18px_rgba(34,197,94,0.12)]"
-                                : item.id === "titanio-liquido"
-                                  ? "bg-slate-400/10 border-slate-300/75"
-                                  : item.id === "obsidiana-stealth"
-                                    ? "bg-black border-slate-500/80"
-                                    : "bg-cyan-500/10 border-cyan-400/65";
-                  const selectedBadgeColor =
-                    item.id === "maya-holographic-presence"
-                      ? "text-[#F5B942]"
-                      : item.id === "iris-solar"
-                        ? "text-[#FB923C]"
-                        : item.id === "colmeia-hexagonal"
-                          ? "text-amber-300"
-                          : item.id === "pixel-8bits"
-                            ? "text-yellow-300"
-                            : item.id === "hud-tron"
-                              ? "text-emerald-300"
-                              : item.id === "terminal-retro"
-                                ? "text-green-400"
-                                : item.id === "titanio-liquido"
-                                  ? "text-slate-200"
-                                  : "text-[#00E5FF]";
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => onSelectKeyboardStyle(item.id)}
-                      className={`p-3 rounded-xl text-left border transition-colors cursor-pointer ${
-                        selected
-                          ? selectedStyleClass
-                          : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-slate-100">
-                          {item.name}
-                        </span>
-                        <span
-                          className={`text-[10px] font-mono-tabular shrink-0 ${
-                            selected ? selectedBadgeColor : "text-slate-400"
-                          }`}
-                        >
-                          {selected ? "Ativo" : item.badge}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 mt-1 leading-snug">
-                        {item.description}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="space-y-2.5 pt-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-200">
-                    Formato das Teclas
-                  </span>
-                  <span className="text-[11px] text-slate-400">
-                    Combine qualquer tema com o formato desejado
-                  </span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                  {KEYBOARD_KEY_SHAPES.map((shape) => {
-                    const activeShape = state.keyboardKeyShape || "auto";
-                    const selected = activeShape === shape.id;
-                    return (
-                      <button
-                        key={shape.id}
-                        type="button"
-                        onClick={() => onSelectKeyboardKeyShape(shape.id)}
-                        className={`p-2.5 rounded-xl text-left border transition-colors cursor-pointer ${
-                          selected
-                            ? "bg-cyan-500/10 border-cyan-400/65"
-                            : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold text-slate-100">
-                            {shape.name}
-                          </span>
-                          {selected && (
-                            <span className="text-[10px] font-mono-tabular text-cyan-300 shrink-0">
-                              Ativo
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                          {shape.description}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
               <HilmKeyboardPreview
                 keyboardStyle={state.keyboardStyle || "auto"}
                 keyboardKeyShape={state.keyboardKeyShape || "auto"}
@@ -784,19 +449,602 @@ export function StudioWorkspacePanel({
                 nightStyle={activeNightStyle}
                 appRules={activeAppRules}
               />
+            </SettingsFolderAccordion>
 
-              {/* Ideia 3A: Teclado Adaptativo (Modo Noturno + Regras por App) */}
-              <div className="p-4 rounded-xl bg-[#0B111C] border border-slate-800 space-y-4">
+            {/* 2. Aparência */}
+            <SettingsFolderAccordion
+              title="Aparência"
+              summary={`${activeKeyboardStyleName} · Opacidade ${state.panelOpacity}% · ${state.transition.enabled ? "Transições ativas" : "Transições desligadas"}`}
+              icon={<Palette className="w-4 h-4 text-amber-300" />}
+              expanded={openFolders.aparencia}
+              onToggle={() => toggleFolder("aparencia")}
+            >
+              {/* Exclusive Launcher Theme Switcher */}
+              <div className="space-y-3 pb-5 border-b border-slate-800/80">
+                <div>
+                  <h3 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#00E5FF]" />
+                    <span>Tema Exclusivo do Launcher</span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Alterne instantaneamente entre a HUD padrão, o Tema Luna — Entre Luz e Sombra e o Tema Maya — Holographic Presence.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {LAUNCHER_THEMES.map((theme) => {
+                    const activeTheme = state.themeId || "default";
+                    const selected = activeTheme === theme.id;
+                    const isLunaCard = theme.id === "luna-entre-luz-e-sombra";
+                    const isMayaCard = theme.id === "maya-holographic-presence";
+                    return (
+                      <button
+                        key={theme.id}
+                        type="button"
+                        onClick={() => onSelectTheme(theme.id)}
+                        className={`p-3.5 rounded-xl text-left border transition-colors cursor-pointer ${
+                          selected
+                            ? isMayaCard
+                              ? "bg-[#F5B942]/10 border-[#F5B942]/75 shadow-[0_0_20px_rgba(245,185,66,0.14)]"
+                              : isLunaCard
+                                ? "bg-[#00E5FF]/10 border-[#00E5FF]/70 shadow-[0_0_20px_rgba(0,229,255,0.12)]"
+                                : "bg-cyan-500/10 border-cyan-400/60"
+                            : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-100">
+                            {theme.name}
+                          </span>
+                          <span
+                            className={`text-[10px] font-mono-tabular shrink-0 ${
+                              selected
+                                ? isMayaCard
+                                  ? "text-[#F5B942]"
+                                  : "text-[#00E5FF]"
+                                : "text-slate-400"
+                            }`}
+                          >
+                            {selected ? "Ativo" : theme.badge}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-1 leading-snug">
+                          {theme.subtitle}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Keyboard Visual Styles & Key Shapes */}
+              <div className="space-y-4 pb-5 border-b border-slate-800/80">
+                <div>
+                  <h3 className="font-display text-sm font-semibold text-slate-100">
+                    Estilos Visuais e Formato das Teclas
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Combine qualquer identidade visual do Teclado HILM com o formato geométrico desejado.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {KEYBOARD_STYLES.map((item) => {
+                    const activeStyle = state.keyboardStyle || "auto";
+                    const selected = activeStyle === item.id;
+                    const selectedStyleClass =
+                      item.id === "maya-holographic-presence"
+                        ? "bg-[#F5B942]/10 border-[#F5B942]/75 shadow-[0_0_18px_rgba(245,185,66,0.12)]"
+                        : item.id === "iris-solar"
+                          ? "bg-[#FB923C]/10 border-[#FB923C]/75 shadow-[0_0_18px_rgba(251,146,60,0.12)]"
+                          : item.id === "colmeia-hexagonal"
+                            ? "bg-amber-500/12 border-amber-400/80 shadow-[0_0_18px_rgba(245,158,11,0.16)]"
+                            : item.id === "pixel-8bits"
+                              ? "bg-fuchsia-500/10 border-cyan-400/80 shadow-[0_0_18px_rgba(244,63,94,0.15)]"
+                              : item.id === "hud-tron"
+                                ? "bg-emerald-500/10 border-emerald-400/75 shadow-[0_0_18px_rgba(16,185,129,0.12)]"
+                                : item.id === "terminal-retro"
+                                  ? "bg-green-500/10 border-green-400/75 shadow-[0_0_18px_rgba(34,197,94,0.12)]"
+                                  : item.id === "titanio-liquido"
+                                    ? "bg-slate-400/10 border-slate-300/75"
+                                    : item.id === "obsidiana-stealth"
+                                      ? "bg-black border-slate-500/80"
+                                      : "bg-cyan-500/10 border-cyan-400/65";
+                    const selectedBadgeColor =
+                      item.id === "maya-holographic-presence"
+                        ? "text-[#F5B942]"
+                        : item.id === "iris-solar"
+                          ? "text-[#FB923C]"
+                          : item.id === "colmeia-hexagonal"
+                            ? "text-amber-300"
+                            : item.id === "pixel-8bits"
+                              ? "text-yellow-300"
+                              : item.id === "hud-tron"
+                                ? "text-emerald-300"
+                                : item.id === "terminal-retro"
+                                  ? "text-green-400"
+                                  : item.id === "titanio-liquido"
+                                    ? "text-slate-200"
+                                    : "text-[#00E5FF]";
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => onSelectKeyboardStyle(item.id)}
+                        className={`p-3 rounded-xl text-left border transition-colors cursor-pointer ${
+                          selected
+                            ? selectedStyleClass
+                            : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-100">
+                            {item.name}
+                          </span>
+                          <span
+                            className={`text-[10px] font-mono-tabular shrink-0 ${
+                              selected ? selectedBadgeColor : "text-slate-400"
+                            }`}
+                          >
+                            {selected ? "Ativo" : item.badge}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+                          {item.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="space-y-2.5 pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-amber-300">
+                      Formato das Teclas
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      Combine qualquer tema com o formato desejado
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    {KEYBOARD_KEY_SHAPES.map((shape) => {
+                      const activeShape = state.keyboardKeyShape || "auto";
+                      const selected = activeShape === shape.id;
+                      return (
+                        <button
+                          key={shape.id}
+                          type="button"
+                          onClick={() => onSelectKeyboardKeyShape(shape.id)}
+                          className={`p-2.5 rounded-xl text-left border transition-colors cursor-pointer ${
+                            selected
+                              ? "bg-cyan-500/10 border-cyan-400/65"
+                              : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-slate-100">
+                              {shape.name}
+                            </span>
+                            {selected && (
+                              <span className="text-[10px] font-mono-tabular text-cyan-300 shrink-0">
+                                Ativo
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
+                            {shape.description}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Wallpaper & HUD Transparency */}
+              <div className="space-y-4 pb-5 border-b border-slate-800/80">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
-                    <h3 className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
-                      <Moon className="w-3.5 h-3.5 text-cyan-300" />
-                      <span>Teclado Adaptativo (Horário &amp; por App)</span>
+                    <h3 className="font-display text-sm font-semibold text-slate-100">
+                      Papel de Parede e Transparência HUD
                     </h3>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Altera o estilo do teclado automaticamente entre 20h e 06h ou quando um app específico estiver aberto.
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Os painéis HUD mantêm transparência para exibir o papel de parede ao fundo.
                     </p>
                   </div>
+                  <label className="px-3 py-2 rounded-lg bg-[#0D1523] border border-slate-700 hover:border-cyan-400/50 text-xs font-medium text-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+                    <ImagePlus className="w-3.5 h-3.5 text-cyan-300" />
+                    <span>Imagem Própria</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleWallpaperUpload}
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {WALLPAPERS.map((wp) => {
+                    const selected = state.wallpaperId === wp.id;
+                    return (
+                      <button
+                        key={wp.id}
+                        type="button"
+                        onClick={() => onSelectWallpaper(wp.id)}
+                        className={`p-3.5 rounded-xl text-left border transition-colors cursor-pointer ${
+                          selected
+                            ? "bg-cyan-500/10 border-cyan-400/60"
+                            : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-semibold text-slate-100">
+                            {wp.name}
+                          </span>
+                          {selected && (
+                            <span className="text-[11px] font-mono-tabular text-cyan-300">
+                              Ativo
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-400 mt-1">{wp.description}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="p-4 rounded-xl bg-[#0B111C] border border-slate-800 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="hud-opacity-range"
+                      className="text-xs font-medium text-slate-200"
+                    >
+                      Opacidade dos painéis HUD
+                    </label>
+                    <span className="text-xs font-mono-tabular text-cyan-300">
+                      {state.panelOpacity}%
+                    </span>
+                  </div>
+                  <input
+                    id="hud-opacity-range"
+                    type="range"
+                    min={25}
+                    max={95}
+                    value={state.panelOpacity}
+                    onChange={(e) => onChangeOpacity(Number(e.target.value))}
+                    className="w-full accent-cyan-400 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {/* HUD Accent Tuner */}
+              <div className="space-y-4 pb-5 border-b border-slate-800/80">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-2">
+                      <Palette className="w-4 h-4 text-cyan-300" />
+                      <span>Sintonizador de Acento HUD (HUD Builder)</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Personalize as cores primária, secundária e o brilho neon das molduras, anéis e núcleo HILM.
+                    </p>
+                  </div>
+
+                  <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={activeHudAccent.enabled}
+                      onChange={(e) =>
+                        onUpdateHudAccent({
+                          ...activeHudAccent,
+                          enabled: e.target.checked,
+                        })
+                      }
+                      className="accent-cyan-400 cursor-pointer"
+                    />
+                    <span>{activeHudAccent.enabled ? "Acento ativo" : "Usar cor do tema"}</span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                  {HUD_ACCENT_PALETTES.map((pal) => {
+                    const isCurrent =
+                      activeHudAccent.enabled &&
+                      activeHudAccent.primaryHex.toUpperCase() === pal.primaryHex.toUpperCase() &&
+                      activeHudAccent.secondaryHex.toUpperCase() === pal.secondaryHex.toUpperCase();
+                    return (
+                      <button
+                        key={pal.id}
+                        type="button"
+                        onClick={() =>
+                          onUpdateHudAccent({
+                            ...activeHudAccent,
+                            enabled: true,
+                            primaryHex: pal.primaryHex,
+                            secondaryHex: pal.secondaryHex,
+                          })
+                        }
+                        className={`p-3 rounded-xl text-left border transition-colors cursor-pointer flex items-center gap-2.5 ${
+                          isCurrent
+                            ? "bg-cyan-500/10 border-cyan-400/70"
+                            : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
+                        }`}
+                      >
+                        <svg viewBox="0 0 28 16" className="w-7 h-4 shrink-0" aria-hidden="true">
+                          <circle cx="8" cy="8" r="6.5" fill={pal.primaryHex} />
+                          <circle cx="20" cy="8" r="6.5" fill={pal.secondaryHex} />
+                        </svg>
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-slate-100 truncate">
+                            {pal.name}
+                          </div>
+                          <div className="text-[10px] font-mono-tabular text-slate-400">
+                            {pal.primaryHex}
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-[#0B111C] border border-slate-800">
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="hud-primary-color"
+                      className="block text-xs font-medium text-slate-200"
+                    >
+                      Cor Primária HUD
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="hud-primary-color"
+                        type="color"
+                        value={activeHudAccent.primaryHex}
+                        onChange={(e) =>
+                          onUpdateHudAccent({
+                            ...activeHudAccent,
+                            enabled: true,
+                            primaryHex: e.target.value.toUpperCase(),
+                          })
+                        }
+                        className="w-10 h-9 rounded border border-slate-700 bg-transparent cursor-pointer"
+                      />
+                      <span className="text-xs font-mono-tabular text-cyan-300">
+                        {activeHudAccent.primaryHex}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="hud-secondary-color"
+                      className="block text-xs font-medium text-slate-200"
+                    >
+                      Cor Secundária HUD
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        id="hud-secondary-color"
+                        type="color"
+                        value={activeHudAccent.secondaryHex}
+                        onChange={(e) =>
+                          onUpdateHudAccent({
+                            ...activeHudAccent,
+                            enabled: true,
+                            secondaryHex: e.target.value.toUpperCase(),
+                          })
+                        }
+                        className="w-10 h-9 rounded border border-slate-700 bg-transparent cursor-pointer"
+                      />
+                      <span className="text-xs font-mono-tabular text-amber-300">
+                        {activeHudAccent.secondaryHex}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="hud-glow-range"
+                        className="text-xs font-medium text-slate-200"
+                      >
+                        Brilho / Glow
+                      </label>
+                      <span className="text-xs font-mono-tabular text-cyan-300">
+                        {activeHudAccent.glowIntensity}%
+                      </span>
+                    </div>
+                    <input
+                      id="hud-glow-range"
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={activeHudAccent.glowIntensity}
+                      onChange={(e) =>
+                        onUpdateHudAccent({
+                          ...activeHudAccent,
+                          enabled: true,
+                          glowIntensity: Number(e.target.value),
+                        })
+                      }
+                      className="w-full accent-cyan-400 cursor-pointer"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Visual Transitions */}
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-300" />
+                      <span>Transições Visuais HILM</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Escolha o estilo e a velocidade com prévia ao vivo antes de aplicar.
+                    </p>
+                  </div>
+
+                  <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={draftTransition.enabled}
+                      onChange={(e) => {
+                        const next = { ...draftTransition, enabled: e.target.checked };
+                        setDraftTransition(next);
+                        setTransitionAppliedNotice(false);
+                        setPreviewReplaySeq((s) => s + 1);
+                      }}
+                      className="accent-cyan-400 cursor-pointer"
+                    />
+                    <span>{draftTransition.enabled ? "Efeitos ativos" : "Efeitos desativados"}</span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {TRANSITION_EFFECTS.map((item) => {
+                    const isPreviewSelected = draftTransition.effect === item.id;
+                    const isSavedActive =
+                      state.transition.enabled && state.transition.effect === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setDraftTransition((prev) => ({
+                            ...prev,
+                            enabled: true,
+                            effect: item.id,
+                          }));
+                          setTransitionAppliedNotice(false);
+                          setPreviewReplaySeq((s) => s + 1);
+                        }}
+                        className={`p-3 rounded-xl text-left border transition-colors cursor-pointer ${
+                          isPreviewSelected && draftTransition.enabled
+                            ? "bg-cyan-500/10 border-cyan-400/60"
+                            : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
+                        } ${!draftTransition.enabled ? "opacity-65" : ""}`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-100">
+                            {item.name}
+                          </span>
+                          <span className="text-[10px] font-mono-tabular shrink-0">
+                            {isSavedActive ? (
+                              <span className="text-emerald-400">Aplicado</span>
+                            ) : isPreviewSelected && draftTransition.enabled ? (
+                              <span className="text-cyan-300">Em prévia</span>
+                            ) : null}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+                          {item.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="p-3.5 rounded-xl bg-[#0B111C] border border-slate-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="hilm-transition-duration"
+                      className="text-xs font-medium text-slate-200"
+                    >
+                      Duração da animação
+                    </label>
+                    <span className="text-xs font-mono-tabular text-cyan-300">
+                      {draftTransition.durationMs} ms
+                    </span>
+                  </div>
+                  <input
+                    id="hilm-transition-duration"
+                    type="range"
+                    min={180}
+                    max={600}
+                    step={20}
+                    disabled={!draftTransition.enabled}
+                    value={draftTransition.durationMs}
+                    onChange={(e) => {
+                      setDraftTransition((prev) => ({
+                        ...prev,
+                        durationMs: Number(e.target.value),
+                      }));
+                      setTransitionAppliedNotice(false);
+                      setPreviewReplaySeq((s) => s + 1);
+                    }}
+                    className="w-full accent-cyan-400 cursor-pointer disabled:opacity-50"
+                  />
+                  <div className="flex justify-between text-[10px] text-slate-500">
+                    <span>Rápida (180 ms)</span>
+                    <span>Equilibrada (280 ms)</span>
+                    <span>Suave (600 ms)</span>
+                  </div>
+                </div>
+
+                <HilmTransitionPreview
+                  config={draftTransition}
+                  replayTrigger={previewReplaySeq}
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <span className="text-[11px] text-slate-400">
+                    {transitionAppliedNotice
+                      ? "Transição aplicada e salva com sucesso."
+                      : draftTransition.enabled !== state.transition.enabled ||
+                          draftTransition.effect !== state.transition.effect ||
+                          draftTransition.durationMs !== state.transition.durationMs
+                        ? "Alterações em prévia — clique em Aplicar para salvar no launcher."
+                        : !state.transition.enabled
+                          ? "Efeitos visuais desativados no momento."
+                          : "Preferência atual salva."}
+                  </span>
+
+                  <div className="flex items-center gap-2">
+                    {draftTransition.enabled && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const disabled = { ...draftTransition, enabled: false };
+                          setDraftTransition(disabled);
+                          onUpdateTransition(disabled);
+                          setTransitionAppliedNotice(true);
+                        }}
+                        className="px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 hover:border-amber-400/50 text-xs font-medium text-slate-300 cursor-pointer"
+                      >
+                        Desativar Efeitos
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateTransition(draftTransition);
+                        setTransitionAppliedNotice(true);
+                      }}
+                      className="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      Aplicar Transição
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </SettingsFolderAccordion>
+
+            {/* 3. Adaptação inteligente */}
+            <SettingsFolderAccordion
+              title="Adaptação inteligente"
+              summary={`${activeNightAdaptive ? "Noturno 20h–06h ativo" : "Noturno desligado"} · ${Object.keys(activeAppRules).length} regra(s) por app`}
+              icon={<Moon className="w-4 h-4 text-cyan-300" />}
+              expanded={openFolders.adaptacao}
+              onToggle={() => toggleFolder("adaptacao")}
+            >
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-slate-400">
+                    Altera o estilo do teclado automaticamente entre 20h e 06h ou quando um app específico estiver aberto.
+                  </p>
 
                   <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
                     <input
@@ -927,9 +1175,18 @@ export function StudioWorkspacePanel({
                   </div>
                 )}
               </div>
+            </SettingsFolderAccordion>
 
-              {/* Ideia 3B: Snippets Rápidos Offline (/atalho) */}
-              <div className="p-4 rounded-xl bg-[#0B111C] border border-slate-800 space-y-3.5">
+            {/* 4. Snippets e atalhos */}
+            <SettingsFolderAccordion
+              title="Snippets e atalhos"
+              summary={`${activeSnippets.length} snippet(s) offline · Gestos e grade de atalhos`}
+              icon={<Zap className="w-4 h-4 text-amber-300" />}
+              expanded={openFolders.snippets}
+              onToggle={() => toggleFolder("snippets")}
+            >
+              {/* Offline Snippets */}
+              <div className="space-y-3.5 pb-5 border-b border-slate-800/80">
                 <div>
                   <h3 className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5 text-amber-300" />
@@ -1014,294 +1271,200 @@ export function StudioWorkspacePanel({
                   ))}
                 </div>
               </div>
-            </section>
 
-            {/* Section 2.85: Ideia 4A — Personalização Total de Gestos */}
-            <section className="space-y-4 pt-6 border-t border-slate-800/80">
-              <div>
-                <h2 className="font-display text-base font-semibold text-slate-100 flex items-center gap-2">
-                  <Hand className="w-4 h-4 text-cyan-300" />
-                  <span>Gestos da Tela Inicial</span>
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Configure ações rápidas para gestos na Home (teste diretamente na prévia à esquerda e sincronize com o Android).
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {GESTURE_TRIGGER_LABELS.map((item) => (
-                  <div
-                    key={item.id}
-                    className="p-3.5 rounded-xl bg-[#0B111C] border border-slate-800 space-y-2"
-                  >
-                    <div>
-                      <label
-                        htmlFor={`gesture-${item.id}`}
-                        className="block text-xs font-semibold text-slate-100"
-                      >
-                        {item.label}
-                      </label>
-                      <p className="text-[11px] text-slate-400">{item.hint}</p>
-                    </div>
-                    <select
-                      id={`gesture-${item.id}`}
-                      value={activeGestures[item.id]}
-                      onChange={(e) =>
-                        onUpdateGestures({
-                          ...activeGestures,
-                          [item.id]: e.target.value as LauncherGestureAction,
-                        })
-                      }
-                      className="w-full h-9 px-2.5 rounded-lg bg-[#070C14] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-cyan-400"
-                    >
-                      {GESTURE_ACTION_OPTIONS.map((opt) => (
-                        <option key={opt.id} value={opt.id}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* Section 2.9: Ideia 4B — Sintonizador de Acento HUD (HUD Builder de Cores) */}
-            <section className="space-y-4 pt-6 border-t border-slate-800/80">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* Gestos da Tela Inicial */}
+              <div className="space-y-3 pb-5 border-b border-slate-800/80">
                 <div>
-                  <h2 className="font-display text-base font-semibold text-slate-100 flex items-center gap-2">
-                    <Palette className="w-4 h-4 text-cyan-300" />
-                    <span>Sintonizador de Acento HUD (HUD Builder)</span>
-                  </h2>
+                  <h3 className="font-display text-sm font-semibold text-slate-100 flex items-center gap-2">
+                    <Hand className="w-4 h-4 text-cyan-300" />
+                    <span>Gestos da Tela Inicial</span>
+                  </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    Personalize as cores primária, secundária e o brilho neon das molduras, anéis e núcleo HILM.
+                    Configure ações rápidas para gestos na Home (teste diretamente na prévia à esquerda e sincronize com o Android).
                   </p>
                 </div>
 
-                <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={activeHudAccent.enabled}
-                    onChange={(e) =>
-                      onUpdateHudAccent({
-                        ...activeHudAccent,
-                        enabled: e.target.checked,
-                      })
-                    }
-                    className="accent-cyan-400 cursor-pointer"
-                  />
-                  <span>{activeHudAccent.enabled ? "Acento ativo" : "Usar cor do tema"}</span>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-                {HUD_ACCENT_PALETTES.map((pal) => {
-                  const isCurrent =
-                    activeHudAccent.enabled &&
-                    activeHudAccent.primaryHex.toUpperCase() === pal.primaryHex.toUpperCase() &&
-                    activeHudAccent.secondaryHex.toUpperCase() === pal.secondaryHex.toUpperCase();
-                  return (
-                    <button
-                      key={pal.id}
-                      type="button"
-                      onClick={() =>
-                        onUpdateHudAccent({
-                          ...activeHudAccent,
-                          enabled: true,
-                          primaryHex: pal.primaryHex,
-                          secondaryHex: pal.secondaryHex,
-                        })
-                      }
-                      className={`p-3 rounded-xl text-left border transition-colors cursor-pointer flex items-center gap-2.5 ${
-                        isCurrent
-                          ? "bg-cyan-500/10 border-cyan-400/70"
-                          : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
-                      }`}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {GESTURE_TRIGGER_LABELS.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-xl bg-[#0B111C] border border-slate-800 space-y-2"
                     >
-                      <svg viewBox="0 0 28 16" className="w-7 h-4 shrink-0" aria-hidden="true">
-                        <circle cx="8" cy="8" r="6.5" fill={pal.primaryHex} />
-                        <circle cx="20" cy="8" r="6.5" fill={pal.secondaryHex} />
-                      </svg>
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-100 truncate">
-                          {pal.name}
-                        </div>
-                        <div className="text-[10px] font-mono-tabular text-slate-400">
-                          {pal.primaryHex}
-                        </div>
+                      <div>
+                        <label
+                          htmlFor={`gesture-${item.id}`}
+                          className="block text-xs font-semibold text-slate-100"
+                        >
+                          {item.label}
+                        </label>
+                        <p className="text-[11px] text-slate-400">{item.hint}</p>
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-[#0B111C] border border-slate-800">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="hud-primary-color"
-                    className="block text-xs font-medium text-slate-200"
-                  >
-                    Cor Primária HUD
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="hud-primary-color"
-                      type="color"
-                      value={activeHudAccent.primaryHex}
-                      onChange={(e) =>
-                        onUpdateHudAccent({
-                          ...activeHudAccent,
-                          enabled: true,
-                          primaryHex: e.target.value.toUpperCase(),
-                        })
-                      }
-                      className="w-10 h-9 rounded border border-slate-700 bg-transparent cursor-pointer"
-                    />
-                    <span className="text-xs font-mono-tabular text-cyan-300">
-                      {activeHudAccent.primaryHex}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="hud-secondary-color"
-                    className="block text-xs font-medium text-slate-200"
-                  >
-                    Cor Secundária HUD
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      id="hud-secondary-color"
-                      type="color"
-                      value={activeHudAccent.secondaryHex}
-                      onChange={(e) =>
-                        onUpdateHudAccent({
-                          ...activeHudAccent,
-                          enabled: true,
-                          secondaryHex: e.target.value.toUpperCase(),
-                        })
-                      }
-                      className="w-10 h-9 rounded border border-slate-700 bg-transparent cursor-pointer"
-                    />
-                    <span className="text-xs font-mono-tabular text-amber-300">
-                      {activeHudAccent.secondaryHex}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label
-                      htmlFor="hud-glow-range"
-                      className="text-xs font-medium text-slate-200"
-                    >
-                      Brilho / Glow
-                    </label>
-                    <span className="text-xs font-mono-tabular text-cyan-300">
-                      {activeHudAccent.glowIntensity}%
-                    </span>
-                  </div>
-                  <input
-                    id="hud-glow-range"
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={activeHudAccent.glowIntensity}
-                    onChange={(e) =>
-                      onUpdateHudAccent({
-                        ...activeHudAccent,
-                        enabled: true,
-                        glowIntensity: Number(e.target.value),
-                      })
-                    }
-                    className="w-full accent-cyan-400 cursor-pointer"
-                  />
+                      <select
+                        id={`gesture-${item.id}`}
+                        value={activeGestures[item.id]}
+                        onChange={(e) =>
+                          onUpdateGestures({
+                            ...activeGestures,
+                            [item.id]: e.target.value as LauncherGestureAction,
+                          })
+                        }
+                        className="w-full h-9 px-2.5 rounded-lg bg-[#070C14] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-cyan-400"
+                      >
+                        {GESTURE_ACTION_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ))}
                 </div>
               </div>
-            </section>
 
-            {/* Section 3: Persistent Shortcut Mapping Overview */}
-            <section className="space-y-4 pt-6 border-t border-slate-800/80">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* Organização Atual da Tela Inicial */}
+              <div className="space-y-3">
                 <div>
-                  <h2 className="font-display text-base font-semibold text-slate-100">
-                    Organização Atual da Tela Inicial
-                  </h2>
+                  <h3 className="font-display text-sm font-semibold text-slate-100">
+                    Organização Atual dos Atalhos
+                  </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
                     Salva automaticamente no navegador e espelhada em <code className="text-cyan-300">ShortcutStorage.kt</code>.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleExportLayoutJson}
-                    className="px-3 py-2 rounded-lg bg-[#0D1523] border border-slate-700 hover:border-cyan-400/50 text-xs font-medium text-cyan-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <Download className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>Exportar .JSON</span>
-                  </button>
-                  <label className="px-3 py-2 rounded-lg bg-[#0D1523] border border-slate-700 hover:border-cyan-400/50 text-xs font-medium text-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
-                    <Upload className="w-3.5 h-3.5 text-cyan-300" />
-                    <span>Importar .JSON</span>
-                    <input
-                      type="file"
-                      accept=".json,application/json"
-                      className="hidden"
-                      onChange={handleImportLayoutJson}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    onClick={onResetState}
-                    className="px-3 py-2 rounded-lg bg-[#0D1523] border border-slate-700 hover:border-amber-400/50 text-xs font-medium text-amber-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Restaurar Padrão</span>
-                  </button>
+
+                <div className="overflow-hidden rounded-xl border border-slate-800 bg-[#0A101A]">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-800 text-slate-400">
+                        <th className="py-2.5 px-3.5 font-medium">Posição HUD</th>
+                        <th className="py-2.5 px-3.5 font-medium">Aplicativo</th>
+                        <th className="py-2.5 px-3.5 font-medium">Pacote Android</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70">
+                      {SLOT_IDS.map((slotId) => {
+                        const slot = state.slots[slotId];
+                        const app = slot?.packageName
+                          ? INSTALLED_APPS_CATALOG.find(
+                              (a) => a.packageName === slot.packageName
+                            )
+                          : undefined;
+                        return (
+                          <tr key={slotId} className="text-slate-200">
+                            <td className="py-2.5 px-3.5 font-medium">{SLOT_LABELS[slotId]}</td>
+                            <td className="py-2.5 px-3.5">
+                              {app ? app.label : <span className="text-slate-500">Vazio</span>}
+                            </td>
+                            <td className="py-2.5 px-3.5 font-mono-tabular text-[11px] text-slate-400">
+                              {app ? app.packageName : "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
               </div>
+            </SettingsFolderAccordion>
 
-              {layoutTransferStatus && (
+            {/* 5. Ícones */}
+            <SettingsFolderAccordion
+              title="Ícones"
+              summary={`Conjunto ativo: ${state.iconPack}`}
+              icon={<LayoutGrid className="w-4 h-4 text-cyan-300" />}
+              expanded={openFolders.icones}
+              onToggle={() => toggleFolder("icones")}
+            >
+              <IconPackManagerPanel
+                activePackId={state.iconPack}
+                activeThemeId={
+                  state.themeId === "maya-holographic-presence" ||
+                  state.wallpaperId === "maya-holographic-presence"
+                    ? "maya-holographic-presence"
+                    : state.themeId === "luna-entre-luz-e-sombra" ||
+                        state.wallpaperId === "luna-shadow-light"
+                      ? "luna-entre-luz-e-sombra"
+                      : "default"
+                }
+                isLunaThemeActive={
+                  state.themeId === "luna-entre-luz-e-sombra" ||
+                  state.wallpaperId === "luna-shadow-light"
+                }
+                onSelectIconPack={onSelectIconPack}
+              />
+            </SettingsFolderAccordion>
+
+            {/* 6. Privacidade */}
+            <SettingsFolderAccordion
+              title="Privacidade"
+              summary="100% local e offline · Backup .JSON e limpeza de dados"
+              icon={<ShieldCheck className="w-4 h-4 text-emerald-300" />}
+              expanded={openFolders.privacidade}
+              onToggle={() => toggleFolder("privacidade")}
+            >
+              <div className="p-4 rounded-xl bg-[#0B111C] border border-cyan-500/25 space-y-2">
+                <div className="text-xs font-semibold text-cyan-300">
+                  Processamento 100% Local e Offline
+                </div>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  O Teclado HILM e o launcher operam sem telemetria, sem rastreamento e sem envio de texto digitado para servidores externos. Snippets, regras por app, histórico local e personalizações permanecem exclusivamente no dispositivo.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      window.localStorage.removeItem("hilm_cmd_typos_v1");
+                      window.localStorage.removeItem("hilm_cmd_time_counts_v1");
+                      setPrivacyActionStatus(
+                        "Histórico local de aprendizado e buscas limpo com sucesso."
+                      );
+                    } catch {
+                      setPrivacyActionStatus("Não foi possível limpar os dados locais.");
+                    }
+                  }}
+                  className="px-3 py-2 rounded-lg bg-[#0D1523] border border-slate-700 hover:border-amber-400/50 text-xs font-medium text-amber-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Limpar histórico local de buscas</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportLayoutJson}
+                  className="px-3 py-2 rounded-lg bg-[#0D1523] border border-slate-700 hover:border-cyan-400/50 text-xs font-medium text-cyan-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>Exportar .JSON</span>
+                </button>
+                <label className="px-3 py-2 rounded-lg bg-[#0D1523] border border-slate-700 hover:border-cyan-400/50 text-xs font-medium text-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0">
+                  <Upload className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>Importar .JSON</span>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={handleImportLayoutJson}
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={onResetState}
+                  className="px-3 py-2 rounded-lg bg-[#0D1523] border border-slate-700 hover:border-amber-400/50 text-xs font-medium text-amber-300 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Restaurar Padrão</span>
+                </button>
+              </div>
+
+              {(layoutTransferStatus || privacyActionStatus) && (
                 <div className="px-3.5 py-2 rounded-lg bg-cyan-950/30 border border-cyan-500/30 text-xs text-cyan-200">
-                  {layoutTransferStatus}
+                  {privacyActionStatus || layoutTransferStatus}
                 </div>
               )}
-
-              <div className="overflow-hidden rounded-xl border border-slate-800 bg-[#0A101A]">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-800 text-slate-400">
-                      <th className="py-2.5 px-3.5 font-medium">Posição HUD</th>
-                      <th className="py-2.5 px-3.5 font-medium">Aplicativo</th>
-                      <th className="py-2.5 px-3.5 font-medium">Pacote Android</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/70">
-                    {SLOT_IDS.map((slotId) => {
-                      const slot = state.slots[slotId];
-                      const app = slot?.packageName
-                        ? INSTALLED_APPS_CATALOG.find(
-                            (a) => a.packageName === slot.packageName
-                          )
-                        : undefined;
-                      return (
-                        <tr key={slotId} className="text-slate-200">
-                          <td className="py-2.5 px-3.5 font-medium">{SLOT_LABELS[slotId]}</td>
-                          <td className="py-2.5 px-3.5">
-                            {app ? app.label : <span className="text-slate-500">Vazio</span>}
-                          </td>
-                          <td className="py-2.5 px-3.5 font-mono-tabular text-[11px] text-slate-400">
-                            {app ? app.packageName : "—"}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          </>
+            </SettingsFolderAccordion>
+          </div>
         )}
 
         {activeTab === "androidide" && (

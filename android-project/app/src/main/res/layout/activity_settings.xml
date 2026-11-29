@@ -7,925 +7,1494 @@
     android:fitsSystemWindows="true">
 
     <LinearLayout
+        android:id="@+id/settingsContentContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingStart="20dp"
-        android:paddingTop="20dp"
-        android:paddingEnd="20dp"
-        android:paddingBottom="40dp">
+        android:paddingStart="16dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="16dp"
+        android:paddingBottom="36dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/settings_title"
-            android:textColor="@color/hud_text_primary"
-            android:textSize="20sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/txtDefaultStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:textColor="@color/hud_text_secondary"
-            android:textSize="13sp" />
-
-        <Button
-            android:id="@+id/btnSetDefaultLauncher"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:backgroundTint="@color/hud_cyan"
-            android:gravity="center"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minHeight="48dp"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="12dp"
-            android:singleLine="false"
-            android:text="@string/set_default_launcher"
-            android:textColor="#05080D"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/theme_section"
-            android:textColor="@color/hud_cyan"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <RadioGroup
-            android:id="@+id/radioLauncherTheme"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp">
-
-            <RadioButton
-                android:id="@+id/rbThemeDefault"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="10dp"
-                android:text="@string/theme_default_title"
-                android:textColor="@color/hud_text_primary" />
-
-            <RadioButton
-                android:id="@+id/rbThemeLuna"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="10dp"
-                android:text="@string/theme_luna_title"
-                android:textColor="@color/luna_white_blue" />
-
-            <RadioButton
-                android:id="@+id/rbThemeMaya"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="10dp"
-                android:text="@string/theme_maya_title"
-                android:textColor="@color/maya_gold_light" />
-        </RadioGroup>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/keyboard_section"
-            android:textColor="@color/hud_cyan"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/txtKeyboardStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:textColor="@color/hud_text_secondary"
-            android:textSize="12.5sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:text="@string/keyboard_style_label"
-            android:textColor="@color/hud_text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <RadioGroup
-            android:id="@+id/radioKeyboardStyle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp">
-
-            <RadioButton
-                android:id="@+id/rbKeyboardAuto"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_style_auto"
-                android:textColor="@color/hud_cyan" />
-
-            <RadioButton
-                android:id="@+id/rbKeyboardDefault"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_style_default"
-                android:textColor="@color/hud_text_primary" />
-
-            <RadioButton
-                android:id="@+id/rbKeyboardLuna"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_style_luna"
-                android:textColor="@color/luna_white_blue" />
-
-            <RadioButton
-                android:id="@+id/rbKeyboardMaya"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_style_maya"
-                android:textColor="@color/maya_gold_light" />
-
-            <RadioButton
-                android:id="@+id/rbKeyboardIris"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_style_iris"
-                android:textColor="#FB923C" />
-
-            <RadioButton
-                android:id="@+id/rbKeyboardObsidian"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_style_obsidian"
-                android:textColor="#E2E8F0" />
-
-            <RadioButton
-                android:id="@+id/rbKeyboardTron"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_style_tron"
-                android:textColor="#34D399" />
-
-            <RadioButton
-                android:id="@+id/rbKeyboardTitanium"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_style_titanium"
-                android:textColor="#CBD5E1" />
-
-            <RadioButton
-                android:id="@+id/rbKeyboardTerminal"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_style_terminal"
-                android:textColor="#4ADE80" />
-
-            <RadioButton
-                android:id="@+id/rbKeyboardHexHive"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_style_hex_hive"
-                android:textColor="#FBBF24" />
-
-            <RadioButton
-                android:id="@+id/rbKeyboardPixel8Bit"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_style_pixel_8bit"
-                android:textColor="#F472B6" />
-        </RadioGroup>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:text="@string/keyboard_shape_label"
-            android:textColor="@color/hud_text_primary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <RadioGroup
-            android:id="@+id/radioKeyboardKeyShape"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:background="@drawable/bg_hud_panel"
-            android:padding="6dp">
-
-            <RadioButton
-                android:id="@+id/rbKeyShapeAuto"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_shape_auto"
-                android:textColor="@color/hud_cyan" />
-
-            <RadioButton
-                android:id="@+id/rbKeyShapeRounded"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_shape_rounded"
-                android:textColor="@color/hud_text_primary" />
-
-            <RadioButton
-                android:id="@+id/rbKeyShapeChamfered"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_shape_chamfered"
-                android:textColor="@color/hud_text_primary" />
-
-            <RadioButton
-                android:id="@+id/rbKeyShapePill"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_shape_pill"
-                android:textColor="@color/hud_text_primary" />
-
-            <RadioButton
-                android:id="@+id/rbKeyShapeSquare"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_shape_square"
-                android:textColor="@color/hud_text_primary" />
-
-            <RadioButton
-                android:id="@+id/rbKeyShapeUnderline"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_shape_underline"
-                android:textColor="@color/hud_text_primary" />
-
-            <RadioButton
-                android:id="@+id/rbKeyShapeHexagon"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_shape_hexagon"
-                android:textColor="@color/hud_text_primary" />
-
-            <RadioButton
-                android:id="@+id/rbKeyShapePixel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="8dp"
-                android:text="@string/keyboard_shape_pixel"
-                android:textColor="@color/hud_text_primary" />
-        </RadioGroup>
-
+        <!-- Compact Header & Launcher Default Status -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnEnableKeyboard"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:backgroundTint="#13233A"
-                android:gravity="center"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="50dp"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="10dp"
-                android:singleLine="false"
-                android:text="@string/keyboard_enable_system"
-                android:textAllCaps="false"
-                android:textColor="@color/hud_cyan"
-                android:textSize="12.5sp"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnSelectKeyboard"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:backgroundTint="@color/hud_cyan"
-                android:gravity="center"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="50dp"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="10dp"
-                android:singleLine="false"
-                android:text="@string/keyboard_select_active"
-                android:textAllCaps="false"
-                android:textColor="#05080D"
-                android:textSize="12.5sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/switchKeyboardAutocorrect"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:minHeight="46dp"
-            android:paddingVertical="6dp"
-            android:text="@string/keyboard_autocorrect_label"
-            android:textColor="@color/hud_text_primary"
-            android:textSize="13.5sp" />
-
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/switchKeyboardPressEffect"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:minHeight="46dp"
-            android:paddingVertical="6dp"
-            android:text="@string/keyboard_press_effect_label"
-            android:textColor="@color/hud_text_primary"
-            android:textSize="13.5sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="@string/keyboard_note_privacy"
-            android:textColor="@color/hud_text_secondary"
-            android:textSize="11.5sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
             android:background="@drawable/bg_hud_panel"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:padding="14dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/keyboard_adaptive_section"
-                android:textColor="@color/hud_cyan"
-                android:textSize="13sp"
+                android:text="@string/settings_title"
+                android:textColor="@color/hud_text_primary"
+                android:textSize="18sp"
                 android:textStyle="bold" />
 
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/switchKeyboardNightAdaptive"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:minHeight="44dp"
-                android:text="@string/keyboard_night_adaptive_label"
-                android:textColor="@color/hud_text_primary"
-                android:textSize="13sp" />
-
-            <Button
-                android:id="@+id/btnKeyboardNightStyle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:backgroundTint="#13233A"
-                android:gravity="center_vertical|start"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="44dp"
-                android:paddingHorizontal="12dp"
-                android:textAllCaps="false"
-                android:textColor="@color/hud_cyan"
-                android:textSize="12.5sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Estilo por aplicativo"
-                    android:textColor="@color/hud_text_primary"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/btnAddKeyboardAppRule"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:backgroundTint="#13233A"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minHeight="38dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="@string/keyboard_add_app_rule"
-                    android:textAllCaps="false"
-                    android:textColor="@color/hud_cyan"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/containerKeyboardAppRules"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:orientation="vertical" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Snippets Offline (/atalho)"
-                    android:textColor="@color/hud_text_primary"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/btnAddKeyboardSnippet"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:backgroundTint="#13233A"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minHeight="38dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="@string/keyboard_add_snippet"
-                    android:textAllCaps="false"
-                    android:textColor="@color/hud_amber"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/containerKeyboardSnippets"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:orientation="vertical" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/icon_pack_section"
-            android:textColor="@color/hud_cyan"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/txtSettingsActivePack"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:textColor="@color/hud_text_secondary"
-            android:textSize="12.5sp" />
-
-        <Button
-            android:id="@+id/btnOpenIconPackManager"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:backgroundTint="#13233A"
-            android:gravity="center"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minHeight="48dp"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="12dp"
-            android:singleLine="false"
-            android:text="@string/manage_icon_packs"
-            android:textColor="@color/hud_cyan"
-            android:textStyle="bold" />
-
-        <RadioGroup
-            android:id="@+id/radioIconPacks"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/hud_transparency_section"
-            android:textColor="@color/hud_cyan"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <SeekBar
-            android:id="@+id/seekOpacity"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:max="70" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/hud_builder_section"
-            android:textColor="@color/hud_cyan"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_hud_panel"
-            android:orientation="vertical"
-            android:padding="12dp">
-
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/switchHudCustomAccent"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:minHeight="44dp"
-                android:text="@string/hud_custom_accent_label"
-                android:textColor="@color/hud_text_primary"
-                android:textSize="13.5sp" />
-
-            <LinearLayout
-                android:id="@+id/containerHudPresetRow"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="horizontal" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:baselineAligned="false"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btnHudPrimaryColor"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:backgroundTint="#13233A"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minHeight="46dp"
-                    android:paddingHorizontal="10dp"
-                    android:textAllCaps="false"
-                    android:textColor="@color/hud_text_primary"
-                    android:textSize="12sp" />
-
-                <Button
-                    android:id="@+id/btnHudSecondaryColor"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="6dp"
-                    android:layout_weight="1"
-                    android:backgroundTint="#13233A"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minHeight="46dp"
-                    android:paddingHorizontal="10dp"
-                    android:textAllCaps="false"
-                    android:textColor="@color/hud_text_primary"
-                    android:textSize="12sp" />
-            </LinearLayout>
-
             <TextView
-                android:id="@+id/txtHudGlowValue"
+                android:id="@+id/txtDefaultStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="6dp"
                 android:textColor="@color/hud_text_secondary"
                 android:textSize="12.5sp" />
 
-            <SeekBar
-                android:id="@+id/seekHudGlow"
+            <Button
+                android:id="@+id/btnSetDefaultLauncher"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:max="100" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/gestures_section"
-            android:textColor="@color/hud_cyan"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_hud_panel"
-            android:orientation="vertical"
-            android:padding="10dp">
-
-            <Button
-                android:id="@+id/btnGestureSwipeUp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:backgroundTint="#13233A"
-                android:gravity="center_vertical|start"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="46dp"
-                android:paddingHorizontal="12dp"
-                android:textAllCaps="false"
-                android:textColor="@color/hud_text_primary"
-                android:textSize="12.5sp" />
-
-            <Button
-                android:id="@+id/btnGestureSwipeDown"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:backgroundTint="#13233A"
-                android:gravity="center_vertical|start"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="46dp"
-                android:paddingHorizontal="12dp"
-                android:textAllCaps="false"
-                android:textColor="@color/hud_text_primary"
-                android:textSize="12.5sp" />
-
-            <Button
-                android:id="@+id/btnGestureDoubleTap"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:backgroundTint="#13233A"
-                android:gravity="center_vertical|start"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="46dp"
-                android:paddingHorizontal="12dp"
-                android:textAllCaps="false"
-                android:textColor="@color/hud_text_primary"
-                android:textSize="12.5sp" />
-
-            <Button
-                android:id="@+id/btnGestureCoreLongPress"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:backgroundTint="#13233A"
-                android:gravity="center_vertical|start"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="46dp"
-                android:paddingHorizontal="12dp"
-                android:textAllCaps="false"
-                android:textColor="@color/hud_text_primary"
-                android:textSize="12.5sp" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/transitions_section"
-            android:textColor="@color/hud_cyan"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/txtTransitionAccessibilityNote"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="#1A263B"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="10dp"
-            android:text="@string/transitions_accessibility_note"
-            android:textColor="@color/hud_amber"
-            android:textSize="12sp"
-            android:visibility="gone" />
-
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/switchTransitionsEnabled"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:minHeight="48dp"
-            android:paddingVertical="8dp"
-            android:text="@string/transitions_enable_label"
-            android:textColor="@color/hud_text_primary"
-            android:textSize="14sp" />
-
-        <RadioGroup
-            android:id="@+id/radioTransitionEffects"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp" />
-
-        <TextView
-            android:id="@+id/txtTransitionDurationValue"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:textColor="@color/hud_text_secondary"
-            android:textSize="12.5sp" />
-
-        <SeekBar
-            android:id="@+id/seekTransitionDuration"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:max="42" />
-
-        <com.nossouniverso.launcher.ui.views.TransitionPreviewView
-            android:id="@+id/transitionPreviewStage"
-            android:layout_width="match_parent"
-            android:layout_height="116dp"
-            android:layout_marginTop="12dp" />
-
-        <TextView
-            android:id="@+id/txtTransitionPreviewStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:textColor="@color/hud_text_secondary"
-            android:textSize="12sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/btnPreviewTransition"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:backgroundTint="#13233A"
-                android:gravity="center"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="48dp"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="10dp"
-                android:singleLine="false"
-                android:text="@string/transitions_preview_test"
-                android:textAllCaps="false"
-                android:textColor="@color/hud_cyan"
-                android:textSize="12.5sp"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnApplyTransition"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
+                android:layout_marginTop="10dp"
                 android:backgroundTint="@color/hud_cyan"
                 android:gravity="center"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:minHeight="48dp"
-                android:paddingHorizontal="10dp"
+                android:minHeight="44dp"
+                android:paddingHorizontal="14dp"
                 android:paddingVertical="10dp"
                 android:singleLine="false"
-                android:text="@string/transitions_apply"
+                android:text="@string/set_default_launcher"
                 android:textAllCaps="false"
                 android:textColor="#05080D"
-                android:textSize="12.5sp"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <TextView
+        <!-- FOLDER 1: TECLADO -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="@string/transitions_android_scope_note"
-            android:textColor="@color/hud_text_secondary"
-            android:textSize="11.5sp" />
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_hud_folder_card"
+            android:orientation="vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/backup_section"
-            android:textColor="@color/hud_cyan"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            <LinearLayout
+                android:id="@+id/folderHeaderKeyboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="60dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp">
 
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_hud_folder_icon_badge">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/folder_keyboard_title"
+                        android:src="@drawable/ic_cat_keyboard" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/folder_keyboard_title"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/folderSummaryKeyboard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Seleção no sistema, autocorreção e resposta das teclas"
+                        android:textColor="@color/hud_cyan"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/folderChevronKeyboard"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@string/folder_keyboard_title"
+                    android:rotation="180"
+                    android:src="@drawable/ic_hud_chevron" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/folderBodyKeyboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="14dp"
+                android:visibility="visible">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#2622D3EE" />
+
+                <TextView
+                    android:id="@+id/txtKeyboardStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="12.5sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnEnableKeyboard"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#13233A"
+                        android:gravity="center"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="48dp"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="10dp"
+                        android:singleLine="false"
+                        android:text="@string/keyboard_enable_system"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_cyan"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnSelectKeyboard"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="@color/hud_cyan"
+                        android:gravity="center"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="48dp"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="10dp"
+                        android:singleLine="false"
+                        android:text="@string/keyboard_select_active"
+                        android:textAllCaps="false"
+                        android:textColor="#05080D"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchKeyboardAutocorrect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:minHeight="46dp"
+                    android:paddingVertical="6dp"
+                    android:text="@string/keyboard_autocorrect_label"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="13sp" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchKeyboardPressEffect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:minHeight="46dp"
+                    android:paddingVertical="6dp"
+                    android:text="@string/keyboard_press_effect_label"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- FOLDER 2: APARÊNCIA -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:baselineAligned="false"
-            android:orientation="horizontal">
+            android:background="@drawable/bg_hud_folder_card"
+            android:orientation="vertical">
 
-            <Button
-                android:id="@+id/btnExportBackup"
-                android:layout_width="0dp"
+            <LinearLayout
+                android:id="@+id/folderHeaderAppearance"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:layout_weight="1"
-                android:backgroundTint="#13233A"
-                android:gravity="center"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="52dp"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="10dp"
-                android:singleLine="false"
-                android:text="@string/export_backup_json"
-                android:textAllCaps="false"
-                android:textColor="@color/hud_cyan"
-                android:textSize="12.5sp"
-                android:textStyle="bold" />
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="60dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp">
 
-            <Button
-                android:id="@+id/btnImportBackup"
-                android:layout_width="0dp"
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_hud_folder_icon_badge">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/folder_appearance_title"
+                        android:src="@drawable/ic_cat_appearance" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/folder_appearance_title"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/folderSummaryAppearance"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Temas, estilos do teclado, formatos, cores e transições"
+                        android:textColor="@color/hud_text_secondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/folderChevronAppearance"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@string/folder_appearance_title"
+                    android:rotation="0"
+                    android:src="@drawable/ic_hud_chevron" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/folderBodyAppearance"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_weight="1"
-                android:backgroundTint="#13233A"
-                android:gravity="center"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:minHeight="52dp"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="10dp"
-                android:singleLine="false"
-                android:text="@string/import_backup_json"
-                android:textAllCaps="false"
-                android:textColor="@color/hud_text_primary"
-                android:textSize="12.5sp"
-                android:textStyle="bold" />
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="14dp"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#2622D3EE" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_section"
+                    android:textColor="@color/hud_cyan"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <RadioGroup
+                    android:id="@+id/radioLauncherTheme"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp">
+
+                    <RadioButton
+                        android:id="@+id/rbThemeDefault"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/theme_default_title"
+                        android:textColor="@color/hud_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemeLuna"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/theme_luna_title"
+                        android:textColor="@color/luna_white_blue" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemeMaya"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/theme_maya_title"
+                        android:textColor="@color/maya_gold_light" />
+                </RadioGroup>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/keyboard_style_label"
+                    android:textColor="@color/hud_cyan"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <RadioGroup
+                    android:id="@+id/radioKeyboardStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_hud_panel"
+                    android:padding="6dp">
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardAuto"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_auto"
+                        android:textColor="@color/hud_cyan" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardDefault"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_default"
+                        android:textColor="@color/hud_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardLuna"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_luna"
+                        android:textColor="@color/luna_white_blue" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardMaya"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_maya"
+                        android:textColor="@color/maya_gold_light" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardIris"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_iris"
+                        android:textColor="#FB923C" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardObsidian"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_obsidian"
+                        android:textColor="#E2E8F0" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardTron"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_tron"
+                        android:textColor="#34D399" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardTitanium"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_titanium"
+                        android:textColor="#CBD5E1" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardTerminal"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_terminal"
+                        android:textColor="#4ADE80" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardHexHive"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_hex_hive"
+                        android:textColor="#FBBF24" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardPixel8Bit"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_pixel_8bit"
+                        android:textColor="#F472B6" />
+                </RadioGroup>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/keyboard_shape_label"
+                    android:textColor="@color/hud_amber"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <RadioGroup
+                    android:id="@+id/radioKeyboardKeyShape"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_hud_panel"
+                    android:padding="6dp">
+
+                    <RadioButton
+                        android:id="@+id/rbKeyShapeAuto"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_shape_auto"
+                        android:textColor="@color/hud_cyan" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyShapeRounded"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_shape_rounded"
+                        android:textColor="@color/hud_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyShapeChamfered"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_shape_chamfered"
+                        android:textColor="@color/hud_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyShapePill"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_shape_pill"
+                        android:textColor="@color/hud_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyShapeSquare"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_shape_square"
+                        android:textColor="@color/hud_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyShapeUnderline"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_shape_underline"
+                        android:textColor="@color/hud_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyShapeHexagon"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_shape_hexagon"
+                        android:textColor="@color/hud_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyShapePixel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_shape_pixel"
+                        android:textColor="@color/hud_text_primary" />
+                </RadioGroup>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/hud_transparency_section"
+                    android:textColor="@color/hud_cyan"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <SeekBar
+                    android:id="@+id/seekOpacity"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:max="70" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/hud_builder_section"
+                    android:textColor="@color/hud_cyan"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_hud_panel"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switchHudCustomAccent"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:minHeight="44dp"
+                        android:text="@string/hud_custom_accent_label"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="13sp" />
+
+                    <LinearLayout
+                        android:id="@+id/containerHudPresetRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="horizontal" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:baselineAligned="false"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnHudPrimaryColor"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="#13233A"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minHeight="44dp"
+                            android:paddingHorizontal="10dp"
+                            android:textAllCaps="false"
+                            android:textColor="@color/hud_text_primary"
+                            android:textSize="12sp" />
+
+                        <Button
+                            android:id="@+id/btnHudSecondaryColor"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:layout_weight="1"
+                            android:backgroundTint="#13233A"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:minHeight="44dp"
+                            android:paddingHorizontal="10dp"
+                            android:textAllCaps="false"
+                            android:textColor="@color/hud_text_primary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/txtHudGlowValue"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:textColor="@color/hud_text_secondary"
+                        android:textSize="12sp" />
+
+                    <SeekBar
+                        android:id="@+id/seekHudGlow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:max="100" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/transitions_section"
+                    android:textColor="@color/hud_amber"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/txtTransitionAccessibilityNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="#1A263B"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="10dp"
+                    android:text="@string/transitions_accessibility_note"
+                    android:textColor="@color/hud_amber"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchTransitionsEnabled"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="46dp"
+                    android:paddingVertical="6dp"
+                    android:text="@string/transitions_enable_label"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="13.5sp" />
+
+                <RadioGroup
+                    android:id="@+id/radioTransitionEffects"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" />
+
+                <TextView
+                    android:id="@+id/txtTransitionDurationValue"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="12sp" />
+
+                <SeekBar
+                    android:id="@+id/seekTransitionDuration"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:max="42" />
+
+                <com.nossouniverso.launcher.ui.views.TransitionPreviewView
+                    android:id="@+id/transitionPreviewStage"
+                    android:layout_width="match_parent"
+                    android:layout_height="112dp"
+                    android:layout_marginTop="10dp" />
+
+                <TextView
+                    android:id="@+id/txtTransitionPreviewStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnPreviewTransition"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#13233A"
+                        android:gravity="center"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="46dp"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="10dp"
+                        android:singleLine="false"
+                        android:text="@string/transitions_preview_test"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_cyan"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnApplyTransition"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="@color/hud_cyan"
+                        android:gravity="center"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="46dp"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="10dp"
+                        android:singleLine="false"
+                        android:text="@string/transitions_apply"
+                        android:textAllCaps="false"
+                        android:textColor="#05080D"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/transitions_android_scope_note"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
         </LinearLayout>
 
-        <Button
-            android:id="@+id/btnResetShortcuts"
+        <!-- FOLDER 3: ADAPTAÇÃO INTELIGENTE -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="22dp"
-            android:backgroundTint="#1E293B"
-            android:gravity="center"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:minHeight="48dp"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="12dp"
-            android:singleLine="false"
-            android:text="@string/reset_shortcuts"
-            android:textColor="@color/hud_amber" />
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_hud_folder_card"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/folderHeaderAdaptive"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="60dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp">
+
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_hud_folder_icon_badge">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/folder_adaptive_title"
+                        android:src="@drawable/ic_cat_adaptive" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/folder_adaptive_title"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/folderSummaryAdaptive"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Modo noturno automático e regras por aplicativo"
+                        android:textColor="@color/hud_text_secondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/folderChevronAdaptive"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@string/folder_adaptive_title"
+                    android:rotation="0"
+                    android:src="@drawable/ic_hud_chevron" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/folderBodyAdaptive"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="14dp"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#2622D3EE" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchKeyboardNightAdaptive"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="44dp"
+                    android:text="@string/keyboard_night_adaptive_label"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnKeyboardNightStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:backgroundTint="#13233A"
+                    android:gravity="center_vertical|start"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="44dp"
+                    android:paddingHorizontal="12dp"
+                    android:textAllCaps="false"
+                    android:textColor="@color/hud_cyan"
+                    android:textSize="12.5sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Estilo por aplicativo"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnAddKeyboardAppRule"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:backgroundTint="#13233A"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="38dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="@string/keyboard_add_app_rule"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_cyan"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/containerKeyboardAppRules"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- FOLDER 4: SNIPPETS E ATALHOS -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_hud_folder_card"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/folderHeaderSnippets"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="60dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp">
+
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_hud_folder_icon_badge">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/folder_snippets_title"
+                        android:src="@drawable/ic_cat_snippets" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/folder_snippets_title"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/folderSummarySnippets"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Snippets offline (/atalho) e gestos rápidos"
+                        android:textColor="@color/hud_text_secondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/folderChevronSnippets"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@string/folder_snippets_title"
+                    android:rotation="0"
+                    android:src="@drawable/ic_hud_chevron" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/folderBodySnippets"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="14dp"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#2622D3EE" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Snippets Offline (/atalho)"
+                        android:textColor="@color/hud_amber"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnAddKeyboardSnippet"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:backgroundTint="#13233A"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="38dp"
+                        android:paddingHorizontal="12dp"
+                        android:text="@string/keyboard_add_snippet"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_amber"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/containerKeyboardSnippets"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:text="@string/gestures_section"
+                    android:textColor="@color/hud_cyan"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_hud_panel"
+                    android:orientation="vertical"
+                    android:padding="10dp">
+
+                    <Button
+                        android:id="@+id/btnGestureSwipeUp"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:backgroundTint="#13233A"
+                        android:gravity="center_vertical|start"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="12dp"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="12.5sp" />
+
+                    <Button
+                        android:id="@+id/btnGestureSwipeDown"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:backgroundTint="#13233A"
+                        android:gravity="center_vertical|start"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="12dp"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="12.5sp" />
+
+                    <Button
+                        android:id="@+id/btnGestureDoubleTap"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:backgroundTint="#13233A"
+                        android:gravity="center_vertical|start"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="12dp"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="12.5sp" />
+
+                    <Button
+                        android:id="@+id/btnGestureCoreLongPress"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:backgroundTint="#13233A"
+                        android:gravity="center_vertical|start"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="12dp"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="12.5sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- FOLDER 5: ÍCONES -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_hud_folder_card"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/folderHeaderIcons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="60dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp">
+
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_hud_folder_icon_badge">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/folder_icons_title"
+                        android:src="@drawable/ic_cat_icons" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/folder_icons_title"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/folderSummaryIcons"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Conjuntos de ícones e gerenciador de pacotes"
+                        android:textColor="@color/hud_text_secondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/folderChevronIcons"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@string/folder_icons_title"
+                    android:rotation="0"
+                    android:src="@drawable/ic_hud_chevron" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/folderBodyIcons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="14dp"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#2622D3EE" />
+
+                <TextView
+                    android:id="@+id/txtSettingsActivePack"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="12.5sp" />
+
+                <Button
+                    android:id="@+id/btnOpenIconPackManager"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:backgroundTint="#13233A"
+                    android:gravity="center"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="46dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="10dp"
+                    android:singleLine="false"
+                    android:text="@string/manage_icon_packs"
+                    android:textAllCaps="false"
+                    android:textColor="@color/hud_cyan"
+                    android:textStyle="bold" />
+
+                <RadioGroup
+                    android:id="@+id/radioIconPacks"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- FOLDER 6: PRIVACIDADE -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_hud_folder_card"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/folderHeaderPrivacy"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="60dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp">
+
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_hud_folder_icon_badge">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/folder_privacy_title"
+                        android:src="@drawable/ic_cat_privacy" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/folder_privacy_title"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/folderSummaryPrivacy"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="100% local e offline · Backup e limpeza de dados"
+                        android:textColor="@color/hud_text_secondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/folderChevronPrivacy"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@string/folder_privacy_title"
+                    android:rotation="0"
+                    android:src="@drawable/ic_hud_chevron" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/folderBodyPrivacy"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="14dp"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#2622D3EE" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_hud_panel"
+                    android:orientation="vertical"
+                    android:padding="12dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/privacy_guarantee_title"
+                        android:textColor="@color/hud_cyan"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/privacy_guarantee_detail"
+                        android:textColor="@color/hud_text_secondary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/keyboard_note_privacy"
+                        android:textColor="@color/hud_amber"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnClearClipboardHistory"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:backgroundTint="#13233A"
+                    android:gravity="center_vertical|start"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="46dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="@string/privacy_clear_clipboard"
+                    android:textAllCaps="false"
+                    android:textColor="@color/hud_amber"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnOpenAppPrivacySettings"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:backgroundTint="#13233A"
+                    android:gravity="center_vertical|start"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="46dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="@string/privacy_open_system_permissions"
+                    android:textAllCaps="false"
+                    android:textColor="@color/hud_cyan"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/backup_section"
+                    android:textColor="@color/hud_cyan"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnExportBackup"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#13233A"
+                        android:gravity="center"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="48dp"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="10dp"
+                        android:singleLine="false"
+                        android:text="@string/export_backup_json"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_cyan"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnImportBackup"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#13233A"
+                        android:gravity="center"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="48dp"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="10dp"
+                        android:singleLine="false"
+                        android:text="@string/import_backup_json"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/btnResetShortcuts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:backgroundTint="#1E293B"
+                    android:gravity="center"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="46dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="10dp"
+                    android:singleLine="false"
+                    android:text="@string/reset_shortcuts"
+                    android:textAllCaps="false"
+                    android:textColor="@color/hud_amber"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

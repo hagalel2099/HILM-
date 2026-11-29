@@ -4,14 +4,18 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.transition.AutoTransition
+import android.transition.TransitionManager
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -82,6 +86,27 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var btnGestureDoubleTap: Button
     private lateinit var btnGestureCoreLongPress: Button
 
+    private lateinit var settingsContentContainer: LinearLayout
+    private lateinit var folderSummaryKeyboard: TextView
+    private lateinit var folderSummaryAppearance: TextView
+    private lateinit var folderSummaryAdaptive: TextView
+    private lateinit var folderSummarySnippets: TextView
+    private lateinit var folderSummaryIcons: TextView
+    private lateinit var folderSummaryPrivacy: TextView
+    private lateinit var btnClearClipboardHistory: Button
+    private lateinit var btnOpenAppPrivacySettings: Button
+
+    private data class FolderUi(
+        val key: String,
+        val header: View,
+        val body: View,
+        val chevron: ImageView,
+        val summary: TextView,
+        var expanded: Boolean
+    )
+
+    private var folderEntries: List<FolderUi> = emptyList()
+
     private var savedTransitionConfig: HilmTransitionConfig = HilmTransitionConfig()
     private var draftTransitionConfig: HilmTransitionConfig = HilmTransitionConfig()
     private var isUpdatingTransitionUi = false
@@ -123,6 +148,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 setupHudBuilderSection()
                 setupGesturesSection()
                 loadTransitionsSection(replayPreview = true)
+                refreshFolderSummaries()
                 Toast.makeText(this, "Backup restaurado com sucesso.", Toast.LENGTH_SHORT).show()
             } else {
                 Toast.makeText(this, "Arquivo de backup inválido.", Toast.LENGTH_SHORT).show()
@@ -136,6 +162,16 @@ class LauncherSettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
         app = application as NossoUniversoApp
+
+        settingsContentContainer = findViewById(R.id.settingsContentContainer)
+        folderSummaryKeyboard = findViewById(R.id.folderSummaryKeyboard)
+        folderSummaryAppearance = findViewById(R.id.folderSummaryAppearance)
+        folderSummaryAdaptive = findViewById(R.id.folderSummaryAdaptive)
+        folderSummarySnippets = findViewById(R.id.folderSummarySnippets)
+        folderSummaryIcons = findViewById(R.id.folderSummaryIcons)
+        folderSummaryPrivacy = findViewById(R.id.folderSummaryPrivacy)
+        btnClearClipboardHistory = findViewById(R.id.btnClearClipboardHistory)
+        btnOpenAppPrivacySettings = findViewById(R.id.btnOpenAppPrivacySettings)
 
         txtDefaultStatus = findViewById(R.id.txtDefaultStatus)
         btnSetDefaultLauncher = findViewById(R.id.btnSetDefaultLauncher)
@@ -181,6 +217,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
         btnGestureDoubleTap = findViewById(R.id.btnGestureDoubleTap)
         btnGestureCoreLongPress = findViewById(R.id.btnGestureCoreLongPress)
 
+        setupFolderAccordions(savedInstanceState)
+
         btnSetDefaultLauncher.setOnClickListener {
             startActivity(app.appRepository.createDefaultLauncherIntent())
         }
@@ -214,11 +252,13 @@ class LauncherSettingsActivity : AppCompatActivity() {
         switchKeyboardAutocorrect.isChecked = app.shortcutStorage.isKeyboardAutocorrectEnabled()
         switchKeyboardAutocorrect.setOnCheckedChangeListener { _, isChecked ->
             app.shortcutStorage.setKeyboardAutocorrectEnabled(isChecked)
+            refreshFolderSummaries()
         }
 
         switchKeyboardPressEffect.isChecked = app.shortcutStorage.isKeyboardPressEffectEnabled()
         switchKeyboardPressEffect.setOnCheckedChangeListener { _, isChecked ->
             app.shortcutStorage.setKeyboardPressEffectEnabled(isChecked)
+            refreshFolderSummaries()
         }
 
         btnOpenIconPackManager.setOnClickListener {
@@ -227,6 +267,29 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 this,
                 app.shortcutStorage.getTransitionConfig()
             )
+        }
+
+        btnClearClipboardHistory.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Limpar área de transferência local")
+                .setMessage("Deseja remover todo o histórico salvo localmente pelo Teclado HILM?")
+                .setPositiveButton("Limpar") { _, _ ->
+                    app.shortcutStorage.saveClipboardHistoryJson("[]")
+                    Toast.makeText(this, "Histórico local da área de transferência limpo.", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+        }
+
+        btnOpenAppPrivacySettings.setOnClickListener {
+            try {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                }
+                startActivity(intent)
+            } catch (_: Exception) {
+                Toast.makeText(this, "Não foi possível abrir os detalhes do aplicativo.", Toast.LENGTH_SHORT).show()
+            }
         }
 
         findViewById<Button>(R.id.btnExportBackup).setOnClickListener {
@@ -252,6 +315,135 @@ class LauncherSettingsActivity : AppCompatActivity() {
         setupHudBuilderSection()
         setupGesturesSection()
         setupTransitionsSection()
+        refreshFolderSummaries()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        folderEntries.forEach { entry ->
+            outState.putBoolean("folder_${entry.key}", entry.expanded)
+        }
+    }
+
+    private fun setupFolderAccordions(savedInstanceState: Bundle?) {
+        val initialEntries = listOf(
+            FolderUi(
+                key = "keyboard",
+                header = findViewById(R.id.folderHeaderKeyboard),
+                body = findViewById(R.id.folderBodyKeyboard),
+                chevron = findViewById(R.id.folderChevronKeyboard),
+                summary = folderSummaryKeyboard,
+                expanded = savedInstanceState?.getBoolean("folder_keyboard", true) ?: true
+            ),
+            FolderUi(
+                key = "appearance",
+                header = findViewById(R.id.folderHeaderAppearance),
+                body = findViewById(R.id.folderBodyAppearance),
+                chevron = findViewById(R.id.folderChevronAppearance),
+                summary = folderSummaryAppearance,
+                expanded = savedInstanceState?.getBoolean("folder_appearance", false) ?: false
+            ),
+            FolderUi(
+                key = "adaptive",
+                header = findViewById(R.id.folderHeaderAdaptive),
+                body = findViewById(R.id.folderBodyAdaptive),
+                chevron = findViewById(R.id.folderChevronAdaptive),
+                summary = folderSummaryAdaptive,
+                expanded = savedInstanceState?.getBoolean("folder_adaptive", false) ?: false
+            ),
+            FolderUi(
+                key = "snippets",
+                header = findViewById(R.id.folderHeaderSnippets),
+                body = findViewById(R.id.folderBodySnippets),
+                chevron = findViewById(R.id.folderChevronSnippets),
+                summary = folderSummarySnippets,
+                expanded = savedInstanceState?.getBoolean("folder_snippets", false) ?: false
+            ),
+            FolderUi(
+                key = "icons",
+                header = findViewById(R.id.folderHeaderIcons),
+                body = findViewById(R.id.folderBodyIcons),
+                chevron = findViewById(R.id.folderChevronIcons),
+                summary = folderSummaryIcons,
+                expanded = savedInstanceState?.getBoolean("folder_icons", false) ?: false
+            ),
+            FolderUi(
+                key = "privacy",
+                header = findViewById(R.id.folderHeaderPrivacy),
+                body = findViewById(R.id.folderBodyPrivacy),
+                chevron = findViewById(R.id.folderChevronPrivacy),
+                summary = folderSummaryPrivacy,
+                expanded = savedInstanceState?.getBoolean("folder_privacy", false) ?: false
+            )
+        )
+        folderEntries = initialEntries
+
+        initialEntries.forEach { entry ->
+            applyFolderState(entry, animate = false)
+            entry.header.setOnClickListener {
+                entry.expanded = !entry.expanded
+                applyFolderState(entry, animate = true)
+            }
+        }
+    }
+
+    private fun applyFolderState(entry: FolderUi, animate: Boolean) {
+        if (animate) {
+            TransitionManager.beginDelayedTransition(
+                settingsContentContainer,
+                AutoTransition().setDuration(180)
+            )
+        }
+        entry.body.visibility = if (entry.expanded) View.VISIBLE else View.GONE
+        val targetRotation = if (entry.expanded) 180f else 0f
+        if (animate) {
+            entry.chevron.animate().rotation(targetRotation).setDuration(180).start()
+        } else {
+            entry.chevron.rotation = targetRotation
+        }
+        entry.summary.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (entry.expanded) R.color.hud_cyan else R.color.hud_text_secondary
+            )
+        )
+    }
+
+    private fun refreshFolderSummaries() {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        val isEnabled = imm != null && isHilmKeyboardEnabled(imm)
+        val isSelected = isEnabled && isHilmKeyboardSelected()
+        val autocorrectLabel = if (app.shortcutStorage.isKeyboardAutocorrectEnabled()) "Autocorreção ativa" else "Sem autocorreção"
+        val kbStatusShort = when {
+            isSelected -> "Selecionado como padrão"
+            isEnabled -> "Habilitado (não selecionado)"
+            else -> "Não habilitado no sistema"
+        }
+        folderSummaryKeyboard.text = "$kbStatusShort · $autocorrectLabel"
+
+        val kbStyleRaw = app.shortcutStorage.getKeyboardStyle()
+        val kbStyleLabel = if (kbStyleRaw == ShortcutStorage.KEYBOARD_STYLE_AUTO) {
+            "Auto (${styleTitleForId(app.shortcutStorage.getEffectiveKeyboardTheme())})"
+        } else {
+            styleTitleForId(kbStyleRaw)
+        }
+        val transitionCfg = app.shortcutStorage.getTransitionConfig()
+        val transitionLabel = if (transitionCfg.enabled) transitionCfg.effect.title else "Transições desligadas"
+        folderSummaryAppearance.text = "$kbStyleLabel · $transitionLabel"
+
+        val nightActive = if (app.shortcutStorage.isKeyboardNightAdaptiveEnabled()) "Noturno 20h–06h ativo" else "Noturno desligado"
+        val rulesCount = app.shortcutStorage.getKeyboardAppRules().size
+        folderSummaryAdaptive.text = "$nightActive · $rulesCount regra(s) por app"
+
+        val snippetsCount = app.shortcutStorage.getKeyboardSnippets().size
+        folderSummarySnippets.text = "$snippetsCount snippet(s) offline · 4 gestos ativos"
+
+        val packs = app.iconPackManager.getAvailableIconPacks()
+        val currentPackId = app.shortcutStorage.getSelectedIconPackId()
+        val packTitle = packs.firstOrNull { it.id == currentPackId }?.title ?: "HILM Artefatos 3D"
+        folderSummaryIcons.text = "Pacote ativo: $packTitle"
+
+        folderSummaryPrivacy.text = "100% local e offline · Backup e limpeza de dados"
     }
 
     override fun onResume() {
@@ -266,12 +458,14 @@ class LauncherSettingsActivity : AppCompatActivity() {
         setupHudBuilderSection()
         setupGesturesSection()
         updateAccessibilityBanner()
+        refreshFolderSummaries()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             refreshKeyboardStatus()
+            refreshFolderSummaries()
         }
     }
 
@@ -309,6 +503,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
             }
             if (targetStyle != app.shortcutStorage.getKeyboardStyle()) {
                 app.shortcutStorage.setKeyboardStyle(targetStyle)
+                refreshFolderSummaries()
             }
         }
     }
@@ -384,6 +579,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
             }
             app.iconPackManager.clearCache()
             setupIconPacks()
+            refreshFolderSummaries()
         }
     }
 
@@ -494,6 +690,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                     updated?.title ?: selected
                 )
             }
+            refreshFolderSummaries()
         }
     }
 
@@ -565,6 +762,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
             savedTransitionConfig = clean
             draftTransitionConfig = clean
             refreshTransitionDraftUi(replayPreview = true)
+            refreshFolderSummaries()
             Toast.makeText(this, getString(R.string.transitions_applied_toast), Toast.LENGTH_SHORT).show()
         }
 
@@ -656,6 +854,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         switchKeyboardNightAdaptive.setOnCheckedChangeListener { _, isChecked ->
             app.shortcutStorage.setKeyboardNightAdaptiveEnabled(isChecked)
             btnKeyboardNightStyle.alpha = if (isChecked) 1f else 0.55f
+            refreshFolderSummaries()
         }
 
         val currentNightStyle = app.shortcutStorage.getKeyboardNightStyle()
@@ -673,6 +872,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 .setSingleChoiceItems(labels, activeIdx) { dialog, which ->
                     app.shortcutStorage.setKeyboardNightStyle(options[which].first)
                     setupAdaptiveKeyboardSection()
+                    refreshFolderSummaries()
                     dialog.dismiss()
                 }
                 .setNegativeButton("Cancelar", null)
@@ -684,6 +884,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         renderKeyboardAppRules()
         renderKeyboardSnippets()
+        refreshFolderSummaries()
     }
 
     private fun renderKeyboardAppRules() {
@@ -721,6 +922,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                             } else {
                                 app.shortcutStorage.removeKeyboardAppRule(pkg)
                                 renderKeyboardAppRules()
+                                refreshFolderSummaries()
                             }
                         }
                         .show()
@@ -755,6 +957,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
             .setItems(labels) { _, idx ->
                 app.shortcutStorage.setKeyboardAppRule(packageName, options[idx].first)
                 renderKeyboardAppRules()
+                refreshFolderSummaries()
             }
             .setNegativeButton("Cancelar", null)
             .show()
@@ -822,6 +1025,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 } else {
                     app.shortcutStorage.upsertKeyboardSnippet(trigger, body, existing?.id)
                     renderKeyboardSnippets()
+                    refreshFolderSummaries()
                 }
             }
             .setNegativeButton("Cancelar", null)
@@ -829,6 +1033,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
             builder.setNeutralButton("Excluir") { _, _ ->
                 app.shortcutStorage.deleteKeyboardSnippet(existing.id)
                 renderKeyboardSnippets()
+                refreshFolderSummaries()
             }
         }
         builder.show()
