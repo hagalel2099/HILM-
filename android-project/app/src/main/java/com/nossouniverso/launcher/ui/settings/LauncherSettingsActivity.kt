@@ -3,22 +3,29 @@ package com.nossouniverso.launcher.ui.settings
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
+import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.data.HilmKeyboardSnippet
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.ime.HilmInputMethodService
 import com.nossouniverso.launcher.model.HilmTransitionConfig
@@ -55,6 +62,25 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var txtTransitionPreviewStatus: TextView
     private lateinit var btnPreviewTransition: Button
     private lateinit var btnApplyTransition: Button
+
+    private lateinit var switchKeyboardNightAdaptive: SwitchCompat
+    private lateinit var btnKeyboardNightStyle: Button
+    private lateinit var btnAddKeyboardAppRule: Button
+    private lateinit var containerKeyboardAppRules: LinearLayout
+    private lateinit var btnAddKeyboardSnippet: Button
+    private lateinit var containerKeyboardSnippets: LinearLayout
+
+    private lateinit var switchHudCustomAccent: SwitchCompat
+    private lateinit var containerHudPresetRow: LinearLayout
+    private lateinit var btnHudPrimaryColor: Button
+    private lateinit var btnHudSecondaryColor: Button
+    private lateinit var txtHudGlowValue: TextView
+    private lateinit var seekHudGlow: SeekBar
+
+    private lateinit var btnGestureSwipeUp: Button
+    private lateinit var btnGestureSwipeDown: Button
+    private lateinit var btnGestureDoubleTap: Button
+    private lateinit var btnGestureCoreLongPress: Button
 
     private var savedTransitionConfig: HilmTransitionConfig = HilmTransitionConfig()
     private var draftTransitionConfig: HilmTransitionConfig = HilmTransitionConfig()
@@ -93,6 +119,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 switchKeyboardPressEffect.isChecked = app.shortcutStorage.isKeyboardPressEffectEnabled()
                 setupIconPacks()
                 seekOpacity.progress = (app.shortcutStorage.getPanelOpacityPercent() - 25).coerceIn(0, 70)
+                setupAdaptiveKeyboardSection()
+                setupHudBuilderSection()
+                setupGesturesSection()
                 loadTransitionsSection(replayPreview = true)
                 Toast.makeText(this, "Backup restaurado com sucesso.", Toast.LENGTH_SHORT).show()
             } else {
@@ -132,6 +161,25 @@ class LauncherSettingsActivity : AppCompatActivity() {
         txtTransitionPreviewStatus = findViewById(R.id.txtTransitionPreviewStatus)
         btnPreviewTransition = findViewById(R.id.btnPreviewTransition)
         btnApplyTransition = findViewById(R.id.btnApplyTransition)
+
+        switchKeyboardNightAdaptive = findViewById(R.id.switchKeyboardNightAdaptive)
+        btnKeyboardNightStyle = findViewById(R.id.btnKeyboardNightStyle)
+        btnAddKeyboardAppRule = findViewById(R.id.btnAddKeyboardAppRule)
+        containerKeyboardAppRules = findViewById(R.id.containerKeyboardAppRules)
+        btnAddKeyboardSnippet = findViewById(R.id.btnAddKeyboardSnippet)
+        containerKeyboardSnippets = findViewById(R.id.containerKeyboardSnippets)
+
+        switchHudCustomAccent = findViewById(R.id.switchHudCustomAccent)
+        containerHudPresetRow = findViewById(R.id.containerHudPresetRow)
+        btnHudPrimaryColor = findViewById(R.id.btnHudPrimaryColor)
+        btnHudSecondaryColor = findViewById(R.id.btnHudSecondaryColor)
+        txtHudGlowValue = findViewById(R.id.txtHudGlowValue)
+        seekHudGlow = findViewById(R.id.seekHudGlow)
+
+        btnGestureSwipeUp = findViewById(R.id.btnGestureSwipeUp)
+        btnGestureSwipeDown = findViewById(R.id.btnGestureSwipeDown)
+        btnGestureDoubleTap = findViewById(R.id.btnGestureDoubleTap)
+        btnGestureCoreLongPress = findViewById(R.id.btnGestureCoreLongPress)
 
         btnSetDefaultLauncher.setOnClickListener {
             startActivity(app.appRepository.createDefaultLauncherIntent())
@@ -198,8 +246,11 @@ class LauncherSettingsActivity : AppCompatActivity() {
         setupThemeSelector()
         setupKeyboardStyleSelector()
         setupKeyboardKeyShapeSelector()
+        setupAdaptiveKeyboardSection()
         setupIconPacks()
         setupOpacitySlider()
+        setupHudBuilderSection()
+        setupGesturesSection()
         setupTransitionsSection()
     }
 
@@ -210,7 +261,10 @@ class LauncherSettingsActivity : AppCompatActivity() {
         setupThemeSelector()
         setupKeyboardStyleSelector()
         setupKeyboardKeyShapeSelector()
+        setupAdaptiveKeyboardSection()
         setupIconPacks()
+        setupHudBuilderSection()
+        setupGesturesSection()
         updateAccessibilityBanner()
     }
 
@@ -576,6 +630,364 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         if (replayPreview) {
             transitionPreviewStage.playPreview(draftTransitionConfig)
+        }
+    }
+
+    private fun keyboardStyleDisplayOptions(): List<Pair<String, String>> = listOf(
+        ShortcutStorage.THEME_DEFAULT to "HILM Clássico",
+        ShortcutStorage.THEME_LUNA to "Luna Holográfico",
+        ShortcutStorage.THEME_MAYA to "Maya Cerâmica",
+        ShortcutStorage.KEYBOARD_STYLE_IRIS to "Íris Solar",
+        ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN to "Obsidiana Stealth",
+        ShortcutStorage.KEYBOARD_STYLE_TRON to "HUD Vetorial / Tron",
+        ShortcutStorage.KEYBOARD_STYLE_TITANIUM to "Titânio Líquido",
+        ShortcutStorage.KEYBOARD_STYLE_TERMINAL to "Terminal Retrô",
+        ShortcutStorage.KEYBOARD_STYLE_HEX_HIVE to "Colmeia Hexagonal",
+        ShortcutStorage.KEYBOARD_STYLE_PIXEL_8BIT to "Pixel 8-Bits"
+    )
+
+    private fun styleTitleForId(styleId: String): String {
+        return keyboardStyleDisplayOptions().firstOrNull { it.first == styleId }?.second ?: styleId
+    }
+
+    private fun setupAdaptiveKeyboardSection() {
+        switchKeyboardNightAdaptive.setOnCheckedChangeListener(null)
+        switchKeyboardNightAdaptive.isChecked = app.shortcutStorage.isKeyboardNightAdaptiveEnabled()
+        switchKeyboardNightAdaptive.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setKeyboardNightAdaptiveEnabled(isChecked)
+            btnKeyboardNightStyle.alpha = if (isChecked) 1f else 0.55f
+        }
+
+        val currentNightStyle = app.shortcutStorage.getKeyboardNightStyle()
+        btnKeyboardNightStyle.text = getString(
+            R.string.keyboard_night_style_prefix,
+            styleTitleForId(currentNightStyle)
+        )
+        btnKeyboardNightStyle.alpha = if (switchKeyboardNightAdaptive.isChecked) 1f else 0.55f
+        btnKeyboardNightStyle.setOnClickListener {
+            val options = keyboardStyleDisplayOptions()
+            val labels = options.map { it.second }.toTypedArray()
+            val activeIdx = options.indexOfFirst { it.first == app.shortcutStorage.getKeyboardNightStyle() }
+            AlertDialog.Builder(this)
+                .setTitle("Estilo noturno automático (20h às 06h)")
+                .setSingleChoiceItems(labels, activeIdx) { dialog, which ->
+                    app.shortcutStorage.setKeyboardNightStyle(options[which].first)
+                    setupAdaptiveKeyboardSection()
+                    dialog.dismiss()
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
+        }
+
+        btnAddKeyboardAppRule.setOnClickListener { showAddAppRuleDialog() }
+        btnAddKeyboardSnippet.setOnClickListener { showEditSnippetDialog(null) }
+
+        renderKeyboardAppRules()
+        renderKeyboardSnippets()
+    }
+
+    private fun renderKeyboardAppRules() {
+        containerKeyboardAppRules.removeAllViews()
+        val rules = app.shortcutStorage.getKeyboardAppRules()
+        val installedByPkg = app.appRepository.loadLaunchableApps().associateBy { it.packageName }
+        if (rules.isEmpty()) {
+            val emptyTv = TextView(this).apply {
+                text = "Nenhuma regra por app cadastrada. O estilo padrão será usado."
+                setTextColor(ContextCompat.getColor(context, R.color.hud_text_secondary))
+                textSize = 12f
+                setPadding(4, 6, 4, 6)
+            }
+            containerKeyboardAppRules.addView(emptyTv)
+            return
+        }
+
+        val density = resources.displayMetrics.density
+        rules.forEach { (pkg, styleId) ->
+            val appName = installedByPkg[pkg]?.label ?: pkg
+            val row = Button(this).apply {
+                text = "$appName ($pkg) -> ${styleTitleForId(styleId)}"
+                isAllCaps = false
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                setTextColor(ContextCompat.getColor(context, R.color.hud_text_primary))
+                textSize = 12f
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#13233A"))
+                minHeight = (40 * density).toInt()
+                setOnClickListener {
+                    AlertDialog.Builder(this@LauncherSettingsActivity)
+                        .setTitle(appName)
+                        .setItems(arrayOf("Alterar estilo", "Remover regra")) { _, idx ->
+                            if (idx == 0) {
+                                pickStyleForPackage(pkg, appName)
+                            } else {
+                                app.shortcutStorage.removeKeyboardAppRule(pkg)
+                                renderKeyboardAppRules()
+                            }
+                        }
+                        .show()
+                }
+            }
+            containerKeyboardAppRules.addView(row)
+        }
+    }
+
+    private fun showAddAppRuleDialog() {
+        val apps = app.appRepository.loadLaunchableApps()
+        if (apps.isEmpty()) {
+            Toast.makeText(this, "Nenhum aplicativo listado.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = apps.map { "${it.label} (${it.packageName})" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Escolher aplicativo")
+            .setItems(labels) { _, idx ->
+                val chosen = apps[idx]
+                pickStyleForPackage(chosen.packageName, chosen.label)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun pickStyleForPackage(packageName: String, appLabel: String) {
+        val options = keyboardStyleDisplayOptions()
+        val labels = options.map { it.second }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Estilo para $appLabel")
+            .setItems(labels) { _, idx ->
+                app.shortcutStorage.setKeyboardAppRule(packageName, options[idx].first)
+                renderKeyboardAppRules()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun renderKeyboardSnippets() {
+        containerKeyboardSnippets.removeAllViews()
+        val snippets = app.shortcutStorage.getKeyboardSnippets()
+        if (snippets.isEmpty()) {
+            val emptyTv = TextView(this).apply {
+                text = "Nenhum snippet salvo. Crie um atalho como /pix ou /email."
+                setTextColor(ContextCompat.getColor(context, R.color.hud_text_secondary))
+                textSize = 12f
+                setPadding(4, 6, 4, 6)
+            }
+            containerKeyboardSnippets.addView(emptyTv)
+            return
+        }
+        val density = resources.displayMetrics.density
+        snippets.forEach { snip ->
+            val preview = if (snip.text.length > 42) "${snip.text.take(42)}…" else snip.text
+            val btn = Button(this).apply {
+                text = "/${snip.trigger}  ->  $preview"
+                isAllCaps = false
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                setTextColor(ContextCompat.getColor(context, R.color.hud_text_primary))
+                textSize = 12f
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#13233A"))
+                minHeight = (40 * density).toInt()
+                setOnClickListener { showEditSnippetDialog(snip) }
+            }
+            containerKeyboardSnippets.addView(btn)
+        }
+    }
+
+    private fun showEditSnippetDialog(existing: HilmKeyboardSnippet?) {
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        val inputTrigger = EditText(this).apply {
+            hint = "Atalho sem barra (ex: pix, email)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            setText(existing?.trigger.orEmpty())
+        }
+        val inputText = EditText(this).apply {
+            hint = "Texto expandido ao tocar na sugestão"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+            setText(existing?.text.orEmpty())
+        }
+        container.addView(inputTrigger)
+        container.addView(inputText)
+
+        val builder = AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "Novo Snippet (/atalho)" else "Editar /${existing.trigger}")
+            .setView(container)
+            .setPositiveButton("Salvar") { _, _ ->
+                val trigger = app.shortcutStorage.sanitizeSnippetTrigger(inputTrigger.text.toString())
+                val body = inputText.text.toString().trim()
+                if (trigger.isEmpty() || body.isEmpty()) {
+                    Toast.makeText(this, "Preencha atalho e texto.", Toast.LENGTH_SHORT).show()
+                } else {
+                    app.shortcutStorage.upsertKeyboardSnippet(trigger, body, existing?.id)
+                    renderKeyboardSnippets()
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+        if (existing != null) {
+            builder.setNeutralButton("Excluir") { _, _ ->
+                app.shortcutStorage.deleteKeyboardSnippet(existing.id)
+                renderKeyboardSnippets()
+            }
+        }
+        builder.show()
+    }
+
+    private fun setupHudBuilderSection() {
+        switchHudCustomAccent.setOnCheckedChangeListener(null)
+        val enabled = app.shortcutStorage.isHudCustomAccentEnabled()
+        switchHudCustomAccent.isChecked = enabled
+        switchHudCustomAccent.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setHudCustomAccentEnabled(isChecked)
+            refreshHudBuilderControls()
+        }
+
+        val presets = listOf(
+            Triple("HILM", "#22D3EE", "#F59E0B"),
+            Triple("Luna", "#00E5FF", "#8B5CF6"),
+            Triple("Maya", "#F5B942", "#38BDF8"),
+            Triple("Tron", "#34D399", "#0EA5E9"),
+            Triple("Íris", "#FB923C", "#F43F5E")
+        )
+        containerHudPresetRow.removeAllViews()
+        val density = resources.displayMetrics.density
+        presets.forEach { (label, pri, sec) ->
+            val btn = Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 11.5f
+                setTextColor(Color.parseColor(pri))
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#13233A"))
+                minHeight = (38 * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = (4 * density).toInt()
+                }
+                setOnClickListener {
+                    app.shortcutStorage.setHudCustomAccentEnabled(true)
+                    app.shortcutStorage.setHudPrimaryAccentHex(pri)
+                    app.shortcutStorage.setHudSecondaryAccentHex(sec)
+                    switchHudCustomAccent.isChecked = true
+                    refreshHudBuilderControls()
+                }
+            }
+            containerHudPresetRow.addView(btn)
+        }
+
+        btnHudPrimaryColor.setOnClickListener { showHexColorDialog(isPrimary = true) }
+        btnHudSecondaryColor.setOnClickListener { showHexColorDialog(isPrimary = false) }
+
+        seekHudGlow.setOnSeekBarChangeListener(null)
+        seekHudGlow.progress = app.shortcutStorage.getHudGlowIntensity()
+        seekHudGlow.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) {
+                    app.shortcutStorage.setHudGlowIntensity(progress)
+                    txtHudGlowValue.text = getString(R.string.hud_glow_format, progress)
+                }
+            }
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+        })
+
+        refreshHudBuilderControls()
+    }
+
+    private fun refreshHudBuilderControls() {
+        val enabled = app.shortcutStorage.isHudCustomAccentEnabled()
+        val primary = app.shortcutStorage.getHudPrimaryAccentHex()
+        val secondary = app.shortcutStorage.getHudSecondaryAccentHex()
+        val glow = app.shortcutStorage.getHudGlowIntensity()
+
+        btnHudPrimaryColor.text = "Primária: $primary"
+        btnHudSecondaryColor.text = "Secundária: $secondary"
+        btnHudPrimaryColor.setTextColor(app.shortcutStorage.parseColorSafe(primary, Color.CYAN))
+        btnHudSecondaryColor.setTextColor(app.shortcutStorage.parseColorSafe(secondary, Color.YELLOW))
+        txtHudGlowValue.text = getString(R.string.hud_glow_format, glow)
+
+        val alpha = if (enabled) 1f else 0.55f
+        containerHudPresetRow.alpha = alpha
+        btnHudPrimaryColor.alpha = alpha
+        btnHudSecondaryColor.alpha = alpha
+        seekHudGlow.isEnabled = enabled
+        seekHudGlow.alpha = alpha
+    }
+
+    private fun showHexColorDialog(isPrimary: Boolean) {
+        val currentHex = if (isPrimary) {
+            app.shortcutStorage.getHudPrimaryAccentHex()
+        } else {
+            app.shortcutStorage.getHudSecondaryAccentHex()
+        }
+        val input = EditText(this).apply {
+            hint = "#22D3EE"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setText(currentHex)
+            setSelection(text.length)
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (isPrimary) "Cor Primária do HUD (HEX)" else "Cor Secundária do HUD (HEX)")
+            .setView(input)
+            .setPositiveButton("Aplicar") { _, _ ->
+                val clean = app.shortcutStorage.normalizeHexColor(input.text.toString(), "")
+                if (clean.isEmpty()) {
+                    Toast.makeText(this, "Use formato HEX de 6 dígitos (ex: #22D3EE).", Toast.LENGTH_SHORT).show()
+                } else {
+                    app.shortcutStorage.setHudCustomAccentEnabled(true)
+                    if (isPrimary) {
+                        app.shortcutStorage.setHudPrimaryAccentHex(clean)
+                    } else {
+                        app.shortcutStorage.setHudSecondaryAccentHex(clean)
+                    }
+                    switchHudCustomAccent.isChecked = true
+                    refreshHudBuilderControls()
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun gestureActionOptions(): List<Pair<String, String>> = listOf(
+        ShortcutStorage.ACTION_COMMAND_HUD to "Comando HUD & Busca",
+        ShortcutStorage.ACTION_APP_DRAWER to "Gaveta de Aplicativos",
+        ShortcutStorage.ACTION_NOTIFICATIONS to "Painel de Notificações",
+        ShortcutStorage.ACTION_EDIT_MODE to "Alternar Modo de Edição",
+        ShortcutStorage.ACTION_SETTINGS to "Configurações do Launcher",
+        ShortcutStorage.ACTION_TOP_DRAWER to "Alternar Gaveta Superior",
+        ShortcutStorage.ACTION_CAMERA to "Abrir Câmera",
+        ShortcutStorage.ACTION_NONE to "Nenhuma ação (Desativado)"
+    )
+
+    private fun actionLabel(actionId: String): String {
+        return gestureActionOptions().firstOrNull { it.first == actionId }?.second ?: actionId
+    }
+
+    private fun setupGesturesSection() {
+        val bindings = listOf(
+            Triple(btnGestureSwipeUp, ShortcutStorage.GESTURE_SWIPE_UP, "Deslizar para cima"),
+            Triple(btnGestureSwipeDown, ShortcutStorage.GESTURE_SWIPE_DOWN, "Deslizar para baixo"),
+            Triple(btnGestureDoubleTap, ShortcutStorage.GESTURE_DOUBLE_TAP, "Toque duplo na tela"),
+            Triple(btnGestureCoreLongPress, ShortcutStorage.GESTURE_CORE_LONG_PRESS, "Segurar Núcleo HILM")
+        )
+        val options = gestureActionOptions()
+        val labels = options.map { it.second }.toTypedArray()
+        bindings.forEach { (btn, trigger, title) ->
+            val current = app.shortcutStorage.getGestureAction(trigger)
+            btn.text = "$title  ·  ${actionLabel(current)}"
+            btn.setOnClickListener {
+                val activeIdx = options.indexOfFirst { it.first == app.shortcutStorage.getGestureAction(trigger) }
+                AlertDialog.Builder(this)
+                    .setTitle(title)
+                    .setSingleChoiceItems(labels, activeIdx) { dialog, which ->
+                        app.shortcutStorage.setGestureAction(trigger, options[which].first)
+                        setupGesturesSection()
+                        dialog.dismiss()
+                    }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            }
         }
     }
 }

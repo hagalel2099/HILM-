@@ -1,8 +1,13 @@
 import type {
+  HilmKeyboardSnippet,
+  HudAccentConfig,
   IconPackId,
   InstalledAppItem,
   KeyboardKeyShapeId,
   KeyboardStyleId,
+  LauncherGestureAction,
+  LauncherGestureTrigger,
+  LauncherGesturesConfig,
   LauncherPersistedState,
   SlotId,
   TransitionEffectId,
@@ -463,6 +468,130 @@ export const KEYBOARD_KEY_SHAPES: {
   },
 ];
 
+export const DEFAULT_KEYBOARD_SNIPPETS: HilmKeyboardSnippet[] = [
+  {
+    id: "snip_pix",
+    trigger: "pix",
+    text: "chave-pix@meudominio.com",
+  },
+  {
+    id: "snip_email",
+    trigger: "email",
+    text: "contato@nossouniverso.app",
+  },
+  {
+    id: "snip_ok",
+    trigger: "ok",
+    text: "Combinado! Qualquer novidade te aviso por aqui.",
+  },
+];
+
+export const DEFAULT_GESTURES_CONFIG: LauncherGesturesConfig = {
+  swipeUp: "command_hud",
+  swipeDown: "notifications",
+  doubleTap: "command_hud",
+  coreLongPress: "settings",
+};
+
+export const DEFAULT_HUD_ACCENT_CONFIG: HudAccentConfig = {
+  enabled: false,
+  primaryHex: "#22D3EE",
+  secondaryHex: "#F59E0B",
+  glowIntensity: 68,
+};
+
+export const GESTURE_TRIGGER_LABELS: {
+  id: LauncherGestureTrigger;
+  label: string;
+  hint: string;
+}[] = [
+  {
+    id: "doubleTap",
+    label: "Duplo toque na tela inicial",
+    hint: "Toque duas vezes no fundo vazio da Home",
+  },
+  {
+    id: "swipeUp",
+    label: "Deslizar para cima",
+    hint: "Arraste o dedo para cima na área central",
+  },
+  {
+    id: "swipeDown",
+    label: "Deslizar para baixo",
+    hint: "Arraste o dedo para baixo na tela inicial",
+  },
+  {
+    id: "coreLongPress",
+    label: "Segurar Núcleo HILM",
+    hint: "Pressão longa (ou clique direito) no núcleo central",
+  },
+];
+
+export const GESTURE_ACTION_OPTIONS: {
+  id: LauncherGestureAction;
+  label: string;
+}[] = [
+  { id: "command_hud", label: "Abrir Comando & Busca HILM" },
+  { id: "app_drawer", label: "Abrir Gaveta de Aplicativos" },
+  { id: "notifications", label: "Expandir Painel de Notificações" },
+  { id: "edit_mode", label: "Alternar Modo de Edição" },
+  { id: "top_drawer", label: "Alternar Gaveta Superior" },
+  { id: "settings", label: "Abrir Configurações HILM" },
+  { id: "camera", label: "Abrir Câmera" },
+  { id: "none", label: "Desativado" },
+];
+
+export const HUD_ACCENT_PALETTES: {
+  id: string;
+  name: string;
+  primaryHex: string;
+  secondaryHex: string;
+  dotClass: string;
+}[] = [
+  {
+    id: "orbital",
+    name: "Ciano Orbital",
+    primaryHex: "#22D3EE",
+    secondaryHex: "#F59E0B",
+    dotClass: "bg-cyan-400",
+  },
+  {
+    id: "crimson",
+    name: "Rubi Tático",
+    primaryHex: "#F43F5E",
+    secondaryHex: "#FB923C",
+    dotClass: "bg-rose-500",
+  },
+  {
+    id: "emerald",
+    name: "Esmeralda Matrix",
+    primaryHex: "#10B981",
+    secondaryHex: "#38BDF8",
+    dotClass: "bg-emerald-500",
+  },
+  {
+    id: "violet",
+    name: "Violeta Cósmico",
+    primaryHex: "#A855F7",
+    secondaryHex: "#00E5FF",
+    dotClass: "bg-purple-500",
+  },
+  {
+    id: "solar",
+    name: "Ouro Solar",
+    primaryHex: "#F59E0B",
+    secondaryHex: "#FFE49E",
+    dotClass: "bg-amber-400",
+  },
+  {
+    id: "ice",
+    name: "Titânio Gelo",
+    primaryHex: "#E2E8F0",
+    secondaryHex: "#38BDF8",
+    dotClass: "bg-slate-200",
+  },
+];
+
 export const DEFAULT_LAUNCHER_STATE: LauncherPersistedState = {
   slots: {
     dock_1: { slotId: "dock_1", packageName: "com.android.camera2" },
@@ -489,6 +618,12 @@ export const DEFAULT_LAUNCHER_STATE: LauncherPersistedState = {
   keyboardKeyShape: "auto",
   keyboardAutocorrect: true,
   keyboardPressEffect: true,
+  keyboardSnippets: DEFAULT_KEYBOARD_SNIPPETS,
+  keyboardNightAdaptive: false,
+  keyboardNightStyle: "obsidiana-stealth",
+  keyboardAppRules: {},
+  gestures: DEFAULT_GESTURES_CONFIG,
+  hudAccent: DEFAULT_HUD_ACCENT_CONFIG,
   iconPack: "hilm-artifacts",
   wallpaperId: "ref-horizon",
   panelOpacity: 78,

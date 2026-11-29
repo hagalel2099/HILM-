@@ -22,12 +22,15 @@ import {
 import type {
   IconPackId,
   InstalledAppItem,
+  LauncherGestureAction,
   LauncherPersistedState,
   LauncherThemeId,
   LauncherUpdateCheckResponse,
   SlotId,
 } from "../types/launcher";
 import {
+  DEFAULT_GESTURES_CONFIG,
+  DEFAULT_HUD_ACCENT_CONFIG,
   INSTALLED_APPS_CATALOG,
   LEFT_DRAWER_SLOT_IDS,
   RIGHT_DRAWER_SLOT_IDS,
@@ -49,6 +52,7 @@ import {
   getHilmSurfaceMotion,
 } from "./HilmTransitionPreview";
 import { HudSvgFrame } from "./HudSvgFrame";
+import type { HilmCommandActionId } from "../utils/hilmCommandEngine";
 
 interface LauncherPhonePreviewProps {
   state: LauncherPersistedState;
@@ -63,6 +67,7 @@ interface LauncherPhonePreviewProps {
   onSetCustomIcon: (slotId: SlotId, dataUrl: string) => void;
   onRenameSlot: (slotId: SlotId, customLabel: string) => void;
   onLaunchApp: (app: InstalledAppItem) => void;
+  onOpenCustomization?: () => void;
 }
 
 const SIDE_DOCK_LEFT: SlotId[] = ["dock_1", "dock_2"];
@@ -81,10 +86,14 @@ export function LauncherPhonePreview({
   onSetCustomIcon,
   onRenameSlot,
   onLaunchApp,
+  onOpenCustomization,
 }: LauncherPhonePreviewProps) {
   const [clockText, setClockText] = useState("12:43");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerTargetSlot, setDrawerTargetSlot] = useState<SlotId | null>(null);
+  const [drawerFocusCommand, setDrawerFocusCommand] = useState(false);
+  const [hudToast, setHudToast] = useState<string | null>(null);
+  const hudToastTimerRef = useRef<number | null>(null);
   const [leftDrawerOpen, setLeftDrawerOpen] = useState(false);
   const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
   const [internalTopDrawerOpen, setInternalTopDrawerOpen] = useState(false);
@@ -116,6 +125,8 @@ export function LauncherPhonePreview({
   const [renameDraft, setRenameDraft] = useState("");
   const pointerDraggedSlotRef = useRef<SlotId | null>(null);
   const screenSwipeStartRef = useRef<{ x: number; y: number; localX: number } | null>(null);
+  const coreLongPressTimerRef = useRef<number | null>(null);
+  const coreLongPressFiredRef = useRef(false);
   const screenRef = useRef<HTMLDivElement>(null);
   const portalLaunchTimerRef = useRef<number | null>(null);
   const portalCleanupTimerRef = useRef<number | null>(null);
@@ -140,6 +151,9 @@ export function LauncherPhonePreview({
       ? "luna-holographic"
       : state.iconPack;
 
+  const gestures = state.gestures ?? DEFAULT_GESTURES_CONFIG;
+  const hudAccent = state.hudAccent ?? DEFAULT_HUD_ACCENT_CONFIG;
+
   const coreStatus: HilmCoreStatus = useMemo(() => {
     if (
       portalLaunch !== null ||
@@ -157,29 +171,41 @@ export function LauncherPhonePreview({
     return "nominal";
   }, [portalLaunch, updatePhase, isEditMode]);
 
-  const statusPrimaryStroke = isLunaTheme
-    ? coreStatus === "alert"
-      ? "#FFB45C"
-      : coreStatus === "resolved"
-        ? "#D9F7FF"
-        : coreStatus === "syncing"
-          ? "#398BFF"
-          : "#00E5FF"
-    : isMayaTheme
+  const customAccentActive = Boolean(hudAccent.enabled && coreStatus === "nominal");
+
+  const statusPrimaryStroke = customAccentActive
+    ? hudAccent.primaryHex
+    : isLunaTheme
       ? coreStatus === "alert"
-        ? "#C47A48"
+        ? "#FFB45C"
         : coreStatus === "resolved"
-          ? "#FFE49E"
+          ? "#D9F7FF"
           : coreStatus === "syncing"
-            ? "#38BDF8"
-            : "#F5B942"
-      : coreStatus === "alert"
-        ? "#F59E0B"
-        : coreStatus === "resolved"
-          ? "#34D399"
-          : coreStatus === "syncing"
-            ? "#38BDF8"
-            : "#22D3EE";
+            ? "#398BFF"
+            : "#00E5FF"
+      : isMayaTheme
+        ? coreStatus === "alert"
+          ? "#C47A48"
+          : coreStatus === "resolved"
+            ? "#FFE49E"
+            : coreStatus === "syncing"
+              ? "#38BDF8"
+              : "#F5B942"
+        : coreStatus === "alert"
+          ? "#F59E0B"
+          : coreStatus === "resolved"
+            ? "#34D399"
+            : coreStatus === "syncing"
+              ? "#38BDF8"
+              : "#22D3EE";
+
+  const secondaryAccentStroke = customAccentActive
+    ? hudAccent.secondaryHex
+    : isLunaTheme
+      ? "#398BFF"
+      : isMayaTheme
+        ? "#38BDF8"
+        : "#F59E0B";
 
   const hilmSpring = !effectiveTransitionsEnabled
     ? { duration: 0.01 }
@@ -405,11 +431,120 @@ export function LauncherPhonePreview({
     launchAppWithPortal(app, originEl, slot.customIconDataUrl);
   };
 
-  const handleOpenDrawerForSlot = (slotId: SlotId | null) => {
+  const handleOpenDrawerForSlot = (
+    slotId: SlotId | null,
+    focusCommand = false
+  ) => {
     setDrawerTargetSlot(slotId);
+    setDrawerFocusCommand(focusCommand && slotId === null);
     setDrawerOpen(true);
     setShowRecents(false);
     setShowCoreUpdatePopover(false);
+  };
+
+  const showPreviewToast = (msg: string) => {
+    if (hudToastTimerRef.current !== null) {
+      window.clearTimeout(hudToastTimerRef.current);
+    }
+    setHudToast(msg);
+    hudToastTimerRef.current = window.setTimeout(() => {
+      setHudToast(null);
+      hudToastTimerRef.current = null;
+    }, 2400);
+  };
+
+  const executeGestureAction = (action: LauncherGestureAction) => {
+    switch (action) {
+      case "command_hud":
+        handleOpenDrawerForSlot(null, true);
+        break;
+      case "app_drawer":
+        handleOpenDrawerForSlot(null, false);
+        break;
+      case "notifications":
+        showPreviewToast("No Android: expande o Painel de Notificações do sistema.");
+        break;
+      case "edit_mode": {
+        const nextEdit = !isEditMode;
+        onToggleEditMode(nextEdit);
+        showPreviewToast(
+          nextEdit
+            ? "Modo de edição dos 19 atalhos ativado."
+            : "Modo de edição concluído."
+        );
+        break;
+      }
+      case "settings":
+        onOpenCustomization?.();
+        showPreviewToast("Abrindo Configurações & Personalização HILM.");
+        break;
+      case "top_drawer":
+        setTopDrawerOpen((v) => !v);
+        break;
+      case "camera": {
+        const cameraApp = appMap.get("com.android.camera2");
+        if (cameraApp) {
+          launchAppWithPortal(cameraApp);
+        } else {
+          showPreviewToast("No Android: abre o aplicativo de Câmera.");
+        }
+        break;
+      }
+      case "none":
+      default:
+        break;
+    }
+  };
+
+  const cancelCoreLongPress = () => {
+    if (coreLongPressTimerRef.current !== null) {
+      window.clearTimeout(coreLongPressTimerRef.current);
+      coreLongPressTimerRef.current = null;
+    }
+  };
+
+  const startCoreLongPress = () => {
+    cancelCoreLongPress();
+    coreLongPressFiredRef.current = false;
+    coreLongPressTimerRef.current = window.setTimeout(() => {
+      coreLongPressTimerRef.current = null;
+      coreLongPressFiredRef.current = true;
+      executeGestureAction(gestures.coreLongPress);
+    }, 480);
+  };
+
+  const handleCommandAction = (actionId: HilmCommandActionId) => {
+    setDrawerOpen(false);
+    setDrawerTargetSlot(null);
+    setDrawerFocusCommand(false);
+    switch (actionId) {
+      case "cmd_edit":
+        onToggleEditMode(true);
+        showPreviewToast("Modo de edição dos 19 atalhos ativado.");
+        break;
+      case "cmd_settings":
+      case "cmd_themes":
+      case "cmd_keyboard":
+      case "cmd_icons":
+        onOpenCustomization?.();
+        showPreviewToast("Abrindo painel de Personalização HILM.");
+        break;
+      case "cmd_wifi":
+        showPreviewToast("No Android: abre Configurações de Wi-Fi.");
+        break;
+      case "cmd_bluetooth":
+        showPreviewToast("No Android: abre Configurações de Bluetooth.");
+        break;
+      case "cmd_display":
+        showPreviewToast("No Android: abre Tela e Brilho.");
+        break;
+      case "cmd_sound":
+        showPreviewToast("No Android: abre Som e Vibração.");
+        break;
+      case "cmd_battery":
+        showPreviewToast("No Android: abre Uso da Bateria.");
+        break;
+    }
   };
 
   const handleToggleCoreUpdatePopover = () => {
@@ -702,11 +837,13 @@ export function LauncherPhonePreview({
               stroke={
                 isEditMode
                   ? "#F59E0B"
-                  : isLunaTheme
-                    ? "rgba(0, 229, 255, 0.34)"
-                    : isMayaTheme
-                      ? "rgba(245, 185, 66, 0.56)"
-                      : "rgba(255, 255, 255, 0.28)"
+                  : customAccentActive
+                    ? hudAccent.primaryHex
+                    : isLunaTheme
+                      ? "rgba(0, 229, 255, 0.34)"
+                      : isMayaTheme
+                        ? "rgba(245, 185, 66, 0.56)"
+                        : "rgba(255, 255, 255, 0.28)"
               }
               strokeWidth={isLunaTheme ? "0.95" : "1.2"}
               strokeDasharray={isLunaTheme ? "12 10" : isMayaTheme ? "20 6" : "18 6"}
@@ -891,7 +1028,7 @@ export function LauncherPhonePreview({
                   r="25"
                   fill="none"
                   stroke={statusPrimaryStroke}
-                  strokeOpacity="0.48"
+                  strokeOpacity={customAccentActive ? "0.78" : "0.48"}
                   strokeWidth="1.05"
                   strokeDasharray="20 12 6 12"
                 />
@@ -900,8 +1037,8 @@ export function LauncherPhonePreview({
                   cy="28"
                   r="21.5"
                   fill="none"
-                  stroke="#398BFF"
-                  strokeOpacity="0.32"
+                  stroke={secondaryAccentStroke}
+                  strokeOpacity={customAccentActive ? "0.62" : "0.32"}
                   strokeWidth="0.85"
                   strokeDasharray="8 16"
                 />
@@ -922,7 +1059,7 @@ export function LauncherPhonePreview({
                   cy="28"
                   r="21"
                   fill="none"
-                  stroke="#38BDF8"
+                  stroke={secondaryAccentStroke}
                   strokeWidth="1.15"
                   strokeDasharray="10 16"
                   opacity="0.78"
@@ -944,7 +1081,7 @@ export function LauncherPhonePreview({
                   cy="28"
                   r="21"
                   fill="none"
-                  stroke="#F59E0B"
+                  stroke={secondaryAccentStroke}
                   strokeWidth="1.2"
                   strokeDasharray="10 18"
                   opacity="0.85"
@@ -1077,8 +1214,25 @@ export function LauncherPhonePreview({
               else if (start.localX > width * 0.65) setRightDrawerOpen(true);
             }
           } else if (dy < -65 && Math.abs(dy) > Math.abs(dx) * 1.4 && !isEditMode) {
-            handleOpenDrawerForSlot(null);
+            executeGestureAction(gestures.swipeUp);
+          } else if (dy > 65 && Math.abs(dy) > Math.abs(dx) * 1.4 && !isEditMode) {
+            executeGestureAction(gestures.swipeDown);
           }
+        }}
+        onDoubleClick={(e) => {
+          if (
+            drawerOpen ||
+            showRecents ||
+            activeAppWindow ||
+            renameModalSlot ||
+            isEditMode ||
+            showCoreUpdatePopover
+          ) {
+            return;
+          }
+          const target = e.target as HTMLElement | null;
+          if (target?.closest("button, a, input")) return;
+          executeGestureAction(gestures.doubleTap);
         }}
         data-hilm-status={coreStatus}
         className="relative w-full h-full rounded-[26px] overflow-hidden flex flex-col justify-between"
@@ -1127,7 +1281,7 @@ export function LauncherPhonePreview({
         )}
 
         {/* Vector HUD Frame */}
-        <HudSvgFrame status={coreStatus} themeId={activeThemeId} />
+        <HudSvgFrame status={coreStatus} themeId={activeThemeId} hudAccent={hudAccent} />
 
         {/* 1. Native Android Status Bar (Preserved!) */}
         <div
@@ -1194,12 +1348,27 @@ export function LauncherPhonePreview({
         {isLunaTheme ? (
           <div className="relative z-10 flex-1 flex flex-col justify-between pointer-events-none">
             <div className="flex items-start justify-end px-4 pt-2">
-              {/* Compact Top-Right Luna Orbital Core Trigger (Opens Central Update Popover) */}
+              {/* Compact Top-Right Luna Orbital Core Trigger (Opens Central Update Popover / Long Press Gesture) */}
               <motion.button
                 type="button"
-                onClick={handleToggleCoreUpdatePopover}
+                onPointerDown={startCoreLongPress}
+                onPointerUp={cancelCoreLongPress}
+                onPointerLeave={cancelCoreLongPress}
+                onPointerCancel={cancelCoreLongPress}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  cancelCoreLongPress();
+                  executeGestureAction(gestures.coreLongPress);
+                }}
+                onClick={() => {
+                  if (coreLongPressFiredRef.current) {
+                    coreLongPressFiredRef.current = false;
+                    return;
+                  }
+                  handleToggleCoreUpdatePopover();
+                }}
                 aria-label="Central HILM e atualizações"
-                title="Central HILM · Tema Luna"
+                title="Central HILM · Tema Luna (segure para gesto)"
                 whileHover={prefersReducedMotion ? undefined : { scale: 1.08 }}
                 whileTap={prefersReducedMotion ? undefined : { scale: 0.9 }}
                 transition={hilmSpring}
@@ -1220,23 +1389,41 @@ export function LauncherPhonePreview({
                     cy="20"
                     r="11.5"
                     fill="none"
-                    stroke="#398BFF"
+                    stroke={secondaryAccentStroke}
                     strokeWidth="1"
                     strokeDasharray="8 10"
                   />
-                  <circle cx="20" cy="20" r="3" fill="#D9F7FF" />
-                  <circle cx="31" cy="11" r="1.4" fill="#C47A48" />
+                  <circle cx="20" cy="20" r="3" fill={customAccentActive ? hudAccent.primaryHex : "#D9F7FF"} />
+                  <circle cx="31" cy="11" r="1.4" fill={customAccentActive ? hudAccent.secondaryHex : "#C47A48"} />
                 </svg>
               </motion.button>
             </div>
           </div>
         ) : (
-          <div className="relative z-10 flex-1 flex items-center justify-center pb-16">
+          <div
+            onPointerDown={startCoreLongPress}
+            onPointerUp={cancelCoreLongPress}
+            onPointerLeave={cancelCoreLongPress}
+            onPointerCancel={cancelCoreLongPress}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              cancelCoreLongPress();
+              executeGestureAction(gestures.coreLongPress);
+            }}
+            className="relative z-10 flex-1 flex items-center justify-center pb-16"
+          >
             <HilmCore
               status={coreStatus}
               themeId={activeThemeId}
+              hudAccent={hudAccent}
               isPaused={isCoreAnimationPaused}
-              onClick={handleToggleCoreUpdatePopover}
+              onClick={() => {
+                if (coreLongPressFiredRef.current) {
+                  coreLongPressFiredRef.current = false;
+                  return;
+                }
+                handleToggleCoreUpdatePopover();
+              }}
             />
           </div>
         )}
@@ -1412,20 +1599,20 @@ export function LauncherPhonePreview({
                     cy="34"
                     r="23"
                     fill="none"
-                    stroke="#398BFF"
+                    stroke={secondaryAccentStroke}
                     strokeOpacity="0.7"
                     strokeWidth="1"
                     strokeDasharray="10 14"
                   />
                   <polygon
                     points="34,20 46,28 42,42 26,42 22,28"
-                    fill="rgba(0, 229, 255, 0.08)"
-                    stroke="#D9F7FF"
+                    fill={customAccentActive ? "rgba(255,255,255,0.06)" : "rgba(0, 229, 255, 0.08)"}
+                    stroke={customAccentActive ? statusPrimaryStroke : "#D9F7FF"}
                     strokeOpacity="0.85"
                     strokeWidth="1.15"
                   />
                   <polygon points="34,27 39,36 29,36" fill={statusPrimaryStroke} />
-                  <circle cx="52" cy="18" r="1.4" fill="#FFB45C" />
+                  <circle cx="52" cy="18" r="1.4" fill={customAccentActive ? secondaryAccentStroke : "#FFB45C"} />
                 </>
               ) : isMayaTheme ? (
                 <>
@@ -1443,17 +1630,17 @@ export function LauncherPhonePreview({
                     cy="34"
                     r="24"
                     fill="none"
-                    stroke="#C47A48"
+                    stroke={customAccentActive ? secondaryAccentStroke : "#C47A48"}
                     strokeWidth="1.5"
                     strokeDasharray="12 18"
                   />
                   <polygon
                     points="34,19 46,27 42,42 26,42 22,27"
-                    fill="rgba(245, 185, 66, 0.14)"
-                    stroke="#38BDF8"
+                    fill={customAccentActive ? "rgba(255,255,255,0.07)" : "rgba(245, 185, 66, 0.14)"}
+                    stroke={secondaryAccentStroke}
                     strokeWidth="1.3"
                   />
-                  <polygon points="34,26 40,36 28,36" fill="#FFE49E" />
+                  <polygon points="34,26 40,36 28,36" fill={customAccentActive ? statusPrimaryStroke : "#FFE49E"} />
                 </>
               ) : (
                 <>
@@ -1471,14 +1658,14 @@ export function LauncherPhonePreview({
                     cy="34"
                     r="24"
                     fill="none"
-                    stroke="#F59E0B"
+                    stroke={secondaryAccentStroke}
                     strokeWidth="1.5"
                     strokeDasharray="12 18"
                   />
                   <polygon
                     points="34,19 46,27 42,42 26,42 22,27"
-                    fill="rgba(34, 211, 238, 0.14)"
-                    stroke="#CBD5E1"
+                    fill={customAccentActive ? "rgba(255,255,255,0.07)" : "rgba(34, 211, 238, 0.14)"}
+                    stroke={customAccentActive ? secondaryAccentStroke : "#CBD5E1"}
                     strokeWidth="1.4"
                   />
                   <polygon points="34,26 40,36 28,36" fill={statusPrimaryStroke} />
@@ -1602,6 +1789,12 @@ export function LauncherPhonePreview({
           </div>
         )}
 
+        {hudToast && (
+          <div className="pointer-events-none absolute inset-x-6 bottom-[92px] z-40 px-3 py-2 rounded-xl bg-[#070E1A]/95 border border-cyan-400/60 text-[11px] text-cyan-100 text-center shadow-lg shadow-black/70">
+            {hudToast}
+          </div>
+        )}
+
         <AnimatePresence>
           {drawerOpen && (
             <motion.div
@@ -1614,22 +1807,28 @@ export function LauncherPhonePreview({
             >
               <AppDrawerModal
                 apps={INSTALLED_APPS_CATALOG}
+                recentPackages={state.recentPackages}
                 iconPack={effectiveIconPack}
                 themeId={activeThemeId}
+                keyboardStyle={state.keyboardStyle}
                 targetSlot={drawerTargetSlot}
+                focusCommandBar={drawerFocusCommand}
                 transition={state.transition}
                 onClose={() => {
                   setDrawerOpen(false);
                   setDrawerTargetSlot(null);
+                  setDrawerFocusCommand(false);
                 }}
                 onSelectApp={(app, originEl) => {
                   if (drawerTargetSlot) {
                     onAssignSlot(drawerTargetSlot, app.packageName);
                     setDrawerOpen(false);
                     setDrawerTargetSlot(null);
+                    setDrawerFocusCommand(false);
                   } else {
                     launchAppWithPortal(app, originEl, undefined, () => {
                       setDrawerOpen(false);
+                      setDrawerFocusCommand(false);
                     });
                   }
                 }}
@@ -1648,7 +1847,9 @@ export function LauncherPhonePreview({
                   const target = emptySlot || "dock_1";
                   onAssignSlot(target, app.packageName);
                   setDrawerOpen(false);
+                  setDrawerFocusCommand(false);
                 }}
+                onCommandAction={handleCommandAction}
               />
             </motion.div>
           )}

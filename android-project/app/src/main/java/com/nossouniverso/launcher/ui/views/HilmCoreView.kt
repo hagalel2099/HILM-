@@ -220,6 +220,48 @@ class HilmCoreView @JvmOverloads constructor(
             }
         }
 
+    var customAccentEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var customPrimaryColor: Int = Color.parseColor("#22D3EE")
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var customSecondaryColor: Int = Color.parseColor("#F59E0B")
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var glowIntensityPercent: Int = 68
+        set(value) {
+            val clean = value.coerceIn(0, 100)
+            if (field != clean) {
+                field = clean
+                invalidate()
+            }
+        }
+
+    private fun withAlpha(color: Int, alpha: Int): Int {
+        return Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+    }
+
+    private fun customGlowFactor(): Float {
+        if (!customAccentEnabled) return 1f
+        return (glowIntensityPercent / 68f).coerceIn(0f, 1.55f)
+    }
+
     private var coreSourceBitmap: Bitmap? = null
     private var coreScaledBitmap: Bitmap? = null
     private var coreGlowBitmap: Bitmap? = null
@@ -678,8 +720,29 @@ class HilmCoreView @JvmOverloads constructor(
         } else {
             coreScaledBitmap?.let { bmp ->
                 val breathScale = 1f + 0.042f * pulse
+                val glowFactor = customGlowFactor()
                 canvas.save()
                 canvas.scale(breathScale, breathScale, cx, cy)
+
+                if (customAccentEnabled && glowIntensityPercent > 0) {
+                    val auraR = coreRect.width() * 0.64f
+                    val primaryAuraAlpha = ((glowIntensityPercent / 100f) * (88f + 36f * pulse)).toInt().coerceIn(0, 155)
+                    val secondaryAuraAlpha = ((glowIntensityPercent / 100f) * (44f + 22f * pulse)).toInt().coerceIn(0, 110)
+                    mayaRingPaint.shader = RadialGradient(
+                        cx,
+                        cy,
+                        auraR,
+                        intArrayOf(
+                            withAlpha(customPrimaryColor, primaryAuraAlpha),
+                            withAlpha(customSecondaryColor, secondaryAuraAlpha),
+                            Color.TRANSPARENT
+                        ),
+                        floatArrayOf(0.45f, 0.78f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    canvas.drawCircle(cx, cy, auraR, mayaRingPaint)
+                    mayaRingPaint.shader = null
+                }
 
                 bitmapPaint.alpha = 255
                 canvas.drawBitmap(bmp, null, coreRect, bitmapPaint)
@@ -690,21 +753,27 @@ class HilmCoreView @JvmOverloads constructor(
                     else -> 0.38f
                 }
                 val baseGlow = if (isCharging) 0.06f else 0.03f
-                coreGlowPaint.alpha = ((baseGlow + pulseBoost * pulse) * 255f).toInt().coerceIn(0, 255)
-                canvas.drawBitmap(bmp, null, coreRect, coreGlowPaint)
+                coreGlowPaint.alpha = ((baseGlow + pulseBoost * pulse) * 255f * glowFactor).toInt().coerceIn(0, 255)
+                if (coreGlowPaint.alpha > 0) {
+                    canvas.drawBitmap(bmp, null, coreRect, coreGlowPaint)
+                }
 
                 coreGlowBitmap?.let { glowBmp ->
-                    coreGlowPaint.alpha = ((0.03f + (pulseBoost * 0.58f) * pulse) * 255f).toInt().coerceIn(0, 255)
-                    canvas.drawBitmap(glowBmp, null, coreRect, coreGlowPaint)
+                    coreGlowPaint.alpha = ((0.03f + (pulseBoost * 0.58f) * pulse) * 255f * glowFactor).toInt().coerceIn(0, 255)
+                    if (coreGlowPaint.alpha > 0) {
+                        canvas.drawBitmap(glowBmp, null, coreRect, coreGlowPaint)
+                    }
                 }
 
                 // Ultra-subtle ambient telemetry halo only when charging or low battery (<= 15%)
                 if (isCharging || batteryLevelPercent <= 15) {
                     batteryAuraPaint.strokeWidth = max(1.2f, minDim * 0.008f)
                     batteryAuraPaint.color = if (isCharging) {
-                        Color.argb((38 + (35 * pulse).toInt()), 34, 211, 238)
+                        val c = if (customAccentEnabled) customPrimaryColor else Color.rgb(34, 211, 238)
+                        withAlpha(c, 38 + (35 * pulse).toInt())
                     } else {
-                        Color.argb((42 + (36 * pulse).toInt()), 245, 158, 11)
+                        val c = if (customAccentEnabled) customSecondaryColor else Color.rgb(245, 158, 11)
+                        withAlpha(c, 42 + (36 * pulse).toInt())
                     }
                     canvas.drawCircle(cx, cy, coreRect.width() * 0.56f, batteryAuraPaint)
                 }
@@ -730,21 +799,27 @@ class HilmCoreView @JvmOverloads constructor(
         val coreR = coreRect.width() * 0.50f
         if (coreR <= 0f) return
 
+        val primaryGold = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#F5B942")
+        val secondaryBlue = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#38BDF8")
+        val glowFactor = customGlowFactor()
+
         // Soft holographic presence aura (electric blue + warm gold pulse)
-        mayaRingPaint.shader = RadialGradient(
-            cx,
-            cy,
-            coreR * 1.24f,
-            intArrayOf(
-                Color.argb((72 + (36 * pulse).toInt()).coerceIn(0, 255), 56, 189, 248),
-                Color.argb((42 + (24 * pulse).toInt()).coerceIn(0, 255), 245, 185, 66),
-                Color.TRANSPARENT
-            ),
-            floatArrayOf(0.55f, 0.80f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, coreR * 1.24f, mayaRingPaint)
-        mayaRingPaint.shader = null
+        if (!customAccentEnabled || glowIntensityPercent > 0) {
+            mayaRingPaint.shader = RadialGradient(
+                cx,
+                cy,
+                coreR * 1.24f,
+                intArrayOf(
+                    withAlpha(secondaryBlue, ((72 + (36 * pulse).toInt()) * glowFactor).toInt()),
+                    withAlpha(primaryGold, ((42 + (24 * pulse).toInt()) * glowFactor).toInt()),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0.55f, 0.80f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(cx, cy, coreR * 1.24f, mayaRingPaint)
+            mayaRingPaint.shader = null
+        }
 
         // Sculpted dark-graphite ceramic outer ring base
         mayaRingPaint.color = Color.parseColor("#111622")
@@ -757,11 +832,11 @@ class HilmCoreView @JvmOverloads constructor(
             cx,
             cy,
             intArrayOf(
-                Color.parseColor("#F5B942"),
-                Color.parseColor("#FFE49E"),
-                Color.parseColor("#C47A48"),
-                Color.parseColor("#38BDF8"),
-                Color.parseColor("#F5B942")
+                primaryGold,
+                lerpRgbInt(primaryGold, Color.WHITE, 0.45f),
+                lerpRgbInt(secondaryBlue, primaryGold, 0.45f),
+                secondaryBlue,
+                primaryGold
             ),
             floatArrayOf(0f, 0.25f, 0.52f, 0.78f, 1f)
         )
@@ -770,12 +845,12 @@ class HilmCoreView @JvmOverloads constructor(
 
         // Fine electric-blue inner technical track + 4 cardinal ticks
         val trackR = coreR * 0.86f
-        mayaCircuitPaint.color = Color.argb(175, 56, 189, 248)
+        mayaCircuitPaint.color = withAlpha(secondaryBlue, 175)
         mayaCircuitPaint.strokeWidth = max(1.1f, minDim * 0.006f)
         canvas.drawCircle(cx, cy, trackR, mayaCircuitPaint)
 
         val tickLen = coreR * 0.09f
-        mayaCircuitPaint.color = Color.parseColor("#F5B942")
+        mayaCircuitPaint.color = primaryGold
         canvas.drawLine(cx, cy - coreR * 0.99f, cx, cy - coreR * 0.99f + tickLen, mayaCircuitPaint)
         canvas.drawLine(cx, cy + coreR * 0.99f - tickLen, cx, cy + coreR * 0.99f, mayaCircuitPaint)
         canvas.drawLine(cx - coreR * 0.99f, cy, cx - coreR * 0.99f + tickLen, cy, mayaCircuitPaint)
@@ -792,7 +867,7 @@ class HilmCoreView @JvmOverloads constructor(
             canvas.drawBitmap(bmp, null, mayaPortraitRect, bitmapPaint)
         }
         // Subtle holographic projection scanlines
-        mayaScanlinePaint.color = Color.argb(26, 56, 189, 248)
+        mayaScanlinePaint.color = withAlpha(secondaryBlue, 26)
         mayaScanlinePaint.strokeWidth = 1f
         var scanY = mayaPortraitRect.top + 2f
         val step = max(3f, portraitR * 0.08f)
@@ -803,16 +878,16 @@ class HilmCoreView @JvmOverloads constructor(
         canvas.restore()
 
         // Inner portrait rim highlight
-        mayaCircuitPaint.color = Color.argb(185, 255, 228, 158)
+        mayaCircuitPaint.color = withAlpha(lerpRgbInt(primaryGold, Color.WHITE, 0.5f), 185)
         mayaCircuitPaint.strokeWidth = max(1.1f, minDim * 0.006f)
         canvas.drawCircle(cx, cy, portraitR, mayaCircuitPaint)
 
         if (isCharging || batteryLevelPercent <= 15) {
             batteryAuraPaint.strokeWidth = max(1.2f, minDim * 0.008f)
             batteryAuraPaint.color = if (isCharging) {
-                Color.argb((48 + (40 * pulse).toInt()), 56, 189, 248)
+                withAlpha(secondaryBlue, 48 + (40 * pulse).toInt())
             } else {
-                Color.argb((52 + (40 * pulse).toInt()), 196, 122, 72)
+                withAlpha(primaryGold, 52 + (40 * pulse).toInt())
             }
             canvas.drawCircle(cx, cy, coreR * 1.09f, batteryAuraPaint)
         }

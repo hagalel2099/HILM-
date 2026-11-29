@@ -16,9 +16,11 @@ import android.graphics.drawable.LayerDrawable
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
 import android.text.InputType
 import android.view.DragEvent
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -42,6 +44,7 @@ import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.content.ContextCompat
 import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.data.HilmCommandActionId
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.HilmTransitionConfig
@@ -124,6 +127,7 @@ class HomeActivity : AppCompatActivity() {
     private var gestureStartY = 0f
     private var gestureTriggered = false
     private var touchSlopPx = 24f
+    private lateinit var emptySpaceGestureDetector: GestureDetector
 
     private var updateState: UpdateUiState = UpdateUiState.IDLE
     private var availableUpdate: UpdateCheckResult.UpdateAvailable? = null
@@ -361,12 +365,22 @@ class HomeActivity : AppCompatActivity() {
                             true
                         }
                         dy < -vertThresh && absDy > absDx * 1.45f && gestureStartY < rootH * 0.90f -> {
-                            openAppDrawer(targetSlot = null)
-                            true
+                            val action = app.shortcutStorage.getGestureAction(ShortcutStorage.GESTURE_SWIPE_UP)
+                            if (action != ShortcutStorage.ACTION_NONE) {
+                                executeGestureAction(action)
+                                true
+                            } else {
+                                false
+                            }
                         }
                         dy > vertThresh && absDy > absDx * 1.45f && gestureStartY > 36f * density -> {
-                            expandNotificationShade()
-                            true
+                            val action = app.shortcutStorage.getGestureAction(ShortcutStorage.GESTURE_SWIPE_DOWN)
+                            if (action != ShortcutStorage.ACTION_NONE) {
+                                executeGestureAction(action)
+                                true
+                            } else {
+                                false
+                            }
                         }
                         else -> false
                     }
@@ -495,7 +509,31 @@ class HomeActivity : AppCompatActivity() {
         dockCenterDrawer.bindCenterButton("Abrir gaveta de aplicativos")
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun setupListeners() {
+        emptySpaceGestureDetector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
+                override fun onDoubleTap(e: MotionEvent): Boolean {
+                    if (!isEditMode && coreUpdatePopover.visibility != View.VISIBLE) {
+                        val action = app.shortcutStorage.getGestureAction(ShortcutStorage.GESTURE_DOUBLE_TAP)
+                        if (action != ShortcutStorage.ACTION_NONE) {
+                            hideUpdatePopover()
+                            executeGestureAction(action)
+                            return true
+                        }
+                    }
+                    return false
+                }
+            }
+        )
+        hudFrameView.isClickable = true
+        hudFrameView.setOnTouchListener { _, event ->
+            emptySpaceGestureDetector.onTouchEvent(event)
+            true
+        }
+
         btnTopDrawerHandle.setOnClickListener {
             hideUpdatePopover()
             setTopDrawerOpen(open = !isTopDrawerOpen)
@@ -513,7 +551,7 @@ class HomeActivity : AppCompatActivity() {
 
         dockCenterDrawer.setOnClickListener {
             hideUpdatePopover()
-            openAppDrawer(targetSlot = null)
+            openAppDrawer(targetSlot = null, focusCommandBar = false)
         }
 
         dockCenterDrawer.setOnLongClickListener {
@@ -534,7 +572,8 @@ class HomeActivity : AppCompatActivity() {
         }
 
         hilmCoreView.setOnLongClickListener {
-            openSettingsScreen()
+            val action = app.shortcutStorage.getGestureAction(ShortcutStorage.GESTURE_CORE_LONG_PRESS)
+            executeGestureAction(action)
             true
         }
 
@@ -547,7 +586,8 @@ class HomeActivity : AppCompatActivity() {
         }
 
         btnLunaOrbitalCore.setOnLongClickListener {
-            openSettingsScreen()
+            val action = app.shortcutStorage.getGestureAction(ShortcutStorage.GESTURE_CORE_LONG_PRESS)
+            executeGestureAction(action)
             true
         }
 
@@ -605,25 +645,55 @@ class HomeActivity : AppCompatActivity() {
         }
         btnLunaOrbitalCore.visibility = if (isLuna) View.VISIBLE else View.GONE
 
+        val customAccentEnabled = app.shortcutStorage.isHudCustomAccentEnabled()
+        val primaryAccentColor = app.shortcutStorage.parseColorSafe(
+            app.shortcutStorage.getHudPrimaryAccentHex(),
+            Color.parseColor(ShortcutStorage.DEFAULT_PRIMARY_ACCENT_HEX)
+        )
+        val secondaryAccentColor = app.shortcutStorage.parseColorSafe(
+            app.shortcutStorage.getHudSecondaryAccentHex(),
+            Color.parseColor(ShortcutStorage.DEFAULT_SECONDARY_ACCENT_HEX)
+        )
+        val glowIntensity = app.shortcutStorage.getHudGlowIntensity()
+
         // Keep hilmCoreView INVISIBLE in Luna mode (side-drawer anchor) and VISIBLE in Maya/Default
         hilmCoreView.visibility = if (isLuna) View.INVISIBLE else View.VISIBLE
         hilmCoreView.isClickable = !isLuna
         hilmCoreView.isFocusable = !isLuna
         hilmCoreView.mayaThemeMode = isMaya
+        hilmCoreView.customAccentEnabled = customAccentEnabled
+        hilmCoreView.customPrimaryColor = primaryAccentColor
+        hilmCoreView.customSecondaryColor = secondaryAccentColor
+        hilmCoreView.glowIntensityPercent = glowIntensity
 
         hudFrameView.lunaThemeMode = isLuna
         hudFrameView.mayaThemeMode = isMaya
+        hudFrameView.customAccentEnabled = customAccentEnabled
+        hudFrameView.customPrimaryColor = primaryAccentColor
+        hudFrameView.customSecondaryColor = secondaryAccentColor
+        hudFrameView.glowIntensityPercent = glowIntensity
+
         hilmPortalOverlay.lunaThemeMode = isLuna
         hilmPortalOverlay.mayaThemeMode = isMaya
         dockViews.values.forEach {
             it.lunaThemeMode = isLuna
             it.mayaThemeMode = isMaya
+            it.customAccentEnabled = customAccentEnabled
+            it.customPrimaryColor = primaryAccentColor
+            it.customSecondaryColor = secondaryAccentColor
+            it.glowIntensityPercent = glowIntensity
         }
         dockCenterDrawer.lunaThemeMode = isLuna
         dockCenterDrawer.mayaThemeMode = isMaya
+        dockCenterDrawer.customAccentEnabled = customAccentEnabled
+        dockCenterDrawer.customPrimaryColor = primaryAccentColor
+        dockCenterDrawer.customSecondaryColor = secondaryAccentColor
+        dockCenterDrawer.glowIntensityPercent = glowIntensity
 
         if (isLuna) {
-            btnLunaOrbitalCore.setColorFilter(Color.parseColor("#00E5FF"))
+            btnLunaOrbitalCore.setColorFilter(
+                if (customAccentEnabled) primaryAccentColor else Color.parseColor("#00E5FF")
+            )
         }
         updateThemeButtonPulse(isLuna = isLuna)
         applyLunaSideDrawerBackdrop(isLuna = isLuna)
@@ -810,6 +880,37 @@ class HomeActivity : AppCompatActivity() {
         )
     }
 
+    private fun executeGestureAction(action: String) {
+        when (app.shortcutStorage.normalizeGestureAction(action)) {
+            ShortcutStorage.ACTION_COMMAND_HUD -> openAppDrawer(targetSlot = null, focusCommandBar = true)
+            ShortcutStorage.ACTION_APP_DRAWER -> openAppDrawer(targetSlot = null, focusCommandBar = false)
+            ShortcutStorage.ACTION_NOTIFICATIONS -> expandNotificationShade()
+            ShortcutStorage.ACTION_EDIT_MODE -> toggleEditMode(!isEditMode)
+            ShortcutStorage.ACTION_SETTINGS -> openSettingsScreen()
+            ShortcutStorage.ACTION_TOP_DRAWER -> setTopDrawerOpen(open = !isTopDrawerOpen)
+            ShortcutStorage.ACTION_CAMERA -> openCameraShortcut()
+            ShortcutStorage.ACTION_NONE -> Unit
+        }
+    }
+
+    private fun openCameraShortcut() {
+        val candidates = listOf(
+            Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA),
+            Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        )
+        for (candidate in candidates) {
+            try {
+                if (candidate.resolveActivity(packageManager) != null) {
+                    startActivity(candidate)
+                    return
+                }
+            } catch (_: Exception) {
+                // Ignore & try next intent
+            }
+        }
+        Toast.makeText(this, "Nenhum aplicativo de câmera disponível.", Toast.LENGTH_SHORT).show()
+    }
+
     private fun setTopDrawerOpen(open: Boolean, animate: Boolean = true) {
         isTopDrawerOpen = open
         val baseConfig = app.shortcutStorage.getTransitionConfig()
@@ -966,6 +1067,7 @@ class HomeActivity : AppCompatActivity() {
                 )
                 if (launched) {
                     app.shortcutStorage.recordRecentPackage(slot.packageName)
+                    app.shortcutStorage.recordTimeLaunch(slot.packageName)
                 } else {
                     isPortalLaunching = false
                     Toast.makeText(this, "Aplicativo não encontrado.", Toast.LENGTH_SHORT).show()
@@ -1040,11 +1142,11 @@ class HomeActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun openAppDrawer(targetSlot: SlotPosition?) {
+    private fun openAppDrawer(targetSlot: SlotPosition?, focusCommandBar: Boolean = false) {
         val title = if (targetSlot != null) {
             "Escolher aplicativo para o atalho"
         } else {
-            "Aplicativos Instalados"
+            getString(R.string.command_hud_title)
         }
 
         val byPkg = installedApps.associateBy { it.packageName }
@@ -1056,6 +1158,7 @@ class HomeActivity : AppCompatActivity() {
             apps = installedApps,
             recentApps = recentApps,
             isLaunchMode = (targetSlot == null),
+            focusCommandBar = focusCommandBar && (targetSlot == null),
             transitionConfig = transitionConfig,
             onSelectApp = { selectedApp, anchorView ->
                 if (targetSlot != null) {
@@ -1104,9 +1207,45 @@ class HomeActivity : AppCompatActivity() {
                         Toast.LENGTH_SHORT
                     ).show()
                 }
+            },
+            onCommandAction = { actionId ->
+                executeCommandAction(actionId)
             }
         )
         sheet.show(supportFragmentManager, "AppDrawerBottomSheet")
+    }
+
+    private fun executeCommandAction(actionId: HilmCommandActionId) {
+        when (actionId) {
+            HilmCommandActionId.LAUNCHER_SETTINGS,
+            HilmCommandActionId.LAUNCHER_THEMES,
+            HilmCommandActionId.LAUNCHER_KEYBOARD -> openSettingsScreen()
+            HilmCommandActionId.ICON_PACKS -> {
+                startActivity(Intent(this, IconPackManagerActivity::class.java))
+                HilmTransitionAnimator.applyActivityEnterTransition(
+                    this,
+                    app.shortcutStorage.getTransitionConfig()
+                )
+            }
+            HilmCommandActionId.EDIT_MODE -> toggleEditMode(!isEditMode)
+            HilmCommandActionId.WIFI -> launchSystemSettings(Settings.ACTION_WIFI_SETTINGS)
+            HilmCommandActionId.BLUETOOTH -> launchSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
+            HilmCommandActionId.DISPLAY -> launchSystemSettings(Settings.ACTION_DISPLAY_SETTINGS)
+            HilmCommandActionId.SOUND -> launchSystemSettings(Settings.ACTION_SOUND_SETTINGS)
+            HilmCommandActionId.BATTERY -> launchSystemSettings(Intent.ACTION_POWER_USAGE_SUMMARY)
+        }
+    }
+
+    private fun launchSystemSettings(action: String) {
+        try {
+            startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Não foi possível abrir esta configuração.", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun toggleEditMode(active: Boolean) {

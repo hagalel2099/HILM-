@@ -81,4 +81,17 @@
     <string name="keyboard_shape_underline">Flutuante Minimalista (Barra Inferior)</string>
     <string name="keyboard_shape_hexagon">Hexagonal (Colmeia)</string>
     <string name="keyboard_shape_pixel">Pixel 8-Bits (Cantos em Degrau)</string>
+    <string name="command_hud_title">HILM · Comando &amp; Busca</string>
+    <string name="command_hud_hint">app, apelido, cálculo (15% de 240) ou comando…</string>
+    <string name="command_hud_execute">EXECUTAR</string>
+    <string name="command_hud_empty">Nenhum alvo encontrado. Experimente um cálculo (12*8), comando (wifi, tema, editar) ou nome de app.</string>
+    <string name="keyboard_adaptive_section">Teclado Adaptativo &amp; Snippets (/atalho)</string>
+    <string name="keyboard_night_adaptive_label">Modo noturno automático (20h às 06h)</string>
+    <string name="keyboard_night_style_prefix">Estilo noturno: %1$s</string>
+    <string name="keyboard_add_app_rule">+ Regra por App</string>
+    <string name="keyboard_add_snippet">+ Novo Snippet (/atalho)</string>
+    <string name="gestures_section">Gestos da Tela Inicial</string>
+    <string name="hud_builder_section">Sintonizador de Acento HUD (HUD Builder)</string>
+    <string name="hud_custom_accent_label">Ativar cores personalizadas do HUD</string>
+    <string name="hud_glow_format">Intensidade do brilho e halo: %1$d%%</string>
 </resources>

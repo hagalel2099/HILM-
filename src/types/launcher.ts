@@ -116,6 +116,42 @@ export interface InstalledAppItem {
   iconKey: string;
 }
 
+export interface HilmKeyboardSnippet {
+  id: string;
+  trigger: string;
+  text: string;
+}
+
+export type LauncherGestureTrigger =
+  | "swipeUp"
+  | "swipeDown"
+  | "doubleTap"
+  | "coreLongPress";
+
+export type LauncherGestureAction =
+  | "command_hud"
+  | "app_drawer"
+  | "notifications"
+  | "edit_mode"
+  | "settings"
+  | "top_drawer"
+  | "camera"
+  | "none";
+
+export interface LauncherGesturesConfig {
+  swipeUp: LauncherGestureAction;
+  swipeDown: LauncherGestureAction;
+  doubleTap: LauncherGestureAction;
+  coreLongPress: LauncherGestureAction;
+}
+
+export interface HudAccentConfig {
+  enabled: boolean;
+  primaryHex: string;
+  secondaryHex: string;
+  glowIntensity: number;
+}
+
 export interface ShortcutSlotConfig {
   slotId: SlotId;
   packageName: string | null;
@@ -130,6 +166,12 @@ export interface LauncherPersistedState {
   keyboardKeyShape?: KeyboardKeyShapeId;
   keyboardAutocorrect?: boolean;
   keyboardPressEffect?: boolean;
+  keyboardSnippets?: HilmKeyboardSnippet[];
+  keyboardNightAdaptive?: boolean;
+  keyboardNightStyle?: Exclude<KeyboardStyleId, "auto">;
+  keyboardAppRules?: Record<string, Exclude<KeyboardStyleId, "auto">>;
+  gestures?: LauncherGesturesConfig;
+  hudAccent?: HudAccentConfig;
   iconPack: IconPackId;
   wallpaperId: WallpaperId;
   customWallpaperUrl?: string;

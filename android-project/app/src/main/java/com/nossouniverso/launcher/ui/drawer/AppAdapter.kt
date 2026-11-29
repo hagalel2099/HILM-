@@ -1,6 +1,8 @@
 package com.nossouniverso.launcher.ui.drawer
 
 import android.annotation.SuppressLint
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -25,19 +27,35 @@ class AppAdapter(
     private val fullList = mutableListOf<AppInfo>()
     private val filteredList = mutableListOf<AppInfo>()
     private val animatedPositions = HashSet<Int>()
+    private var highlightedPackageName: String? = null
+    private var accentColor: Int = Color.parseColor("#22D3EE")
+
+    fun setAccentColor(color: Int) {
+        accentColor = color
+        notifyDataSetChanged()
+    }
 
     fun submitList(apps: List<AppInfo>) {
         fullList.clear()
         fullList.addAll(apps)
         filteredList.clear()
         filteredList.addAll(apps)
+        highlightedPackageName = null
         animatedPositions.clear()
+        notifyDataSetChanged()
+    }
+
+    fun submitFiltered(apps: List<AppInfo>, highlightPackage: String? = null) {
+        filteredList.clear()
+        filteredList.addAll(apps)
+        highlightedPackageName = highlightPackage
         notifyDataSetChanged()
     }
 
     fun filter(query: String) {
         val q = query.trim().lowercase()
         filteredList.clear()
+        highlightedPackageName = null
         if (q.isEmpty()) {
             filteredList.addAll(fullList)
         } else {
@@ -45,6 +63,8 @@ class AppAdapter(
         }
         notifyDataSetChanged()
     }
+
+    fun getFirstFilteredApp(): AppInfo? = filteredList.firstOrNull()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AppViewHolder {
         val view = LayoutInflater.from(parent.context)
@@ -76,6 +96,28 @@ class AppAdapter(
             iconView.alpha = 1f
             iconView.setImageDrawable(app.icon)
             labelView.text = app.label
+
+            val isLocked = position == 0 && highlightedPackageName == app.packageName
+            if (isLocked) {
+                val density = itemView.resources.displayMetrics.density
+                itemView.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 12f * density
+                    setColor(
+                        Color.argb(
+                            34,
+                            Color.red(accentColor),
+                            Color.green(accentColor),
+                            Color.blue(accentColor)
+                        )
+                    )
+                    setStroke((1.2f * density).toInt().coerceAtLeast(1), accentColor)
+                }
+                labelView.setTextColor(accentColor)
+            } else {
+                itemView.setBackgroundColor(Color.TRANSPARENT)
+                labelView.setTextColor(Color.parseColor("#F1F5F9"))
+            }
 
             if (position < 20 && animatedPositions.add(position)) {
                 HilmTransitionAnimator.animateIconEntrance(iconView, position, transitionConfig)

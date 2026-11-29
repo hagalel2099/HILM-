@@ -1,11 +1,22 @@
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
-import { DEFAULT_LAUNCHER_STATE, SLOT_IDS, TRANSITION_EFFECTS } from "./data/launcherCatalog";
+import {
+  DEFAULT_GESTURES_CONFIG,
+  DEFAULT_HUD_ACCENT_CONFIG,
+  DEFAULT_KEYBOARD_SNIPPETS,
+  DEFAULT_LAUNCHER_STATE,
+  SLOT_IDS,
+  TRANSITION_EFFECTS,
+} from "./data/launcherCatalog";
 import type {
+  HilmKeyboardSnippet,
+  HudAccentConfig,
   IconPackId,
   InstalledAppItem,
   KeyboardKeyShapeId,
   KeyboardStyleId,
+  LauncherGestureAction,
+  LauncherGesturesConfig,
   LauncherPersistedState,
   LauncherThemeId,
   ShortcutSlotConfig,
@@ -47,6 +58,110 @@ const VALID_KEYBOARD_KEY_SHAPES = new Set<KeyboardKeyShapeId>([
   "hexagon",
   "pixel",
 ]);
+
+const VALID_GESTURE_ACTIONS = new Set<LauncherGestureAction>([
+  "command_hud",
+  "app_drawer",
+  "notifications",
+  "edit_mode",
+  "settings",
+  "top_drawer",
+  "camera",
+  "none",
+]);
+
+function isNonAutoKeyboardStyle(
+  value: unknown
+): value is Exclude<KeyboardStyleId, "auto"> {
+  return (
+    typeof value === "string" &&
+    value !== "auto" &&
+    VALID_KEYBOARD_STYLES.has(value as KeyboardStyleId)
+  );
+}
+
+function normalizeKeyboardSnippets(
+  raw: unknown,
+  fallback: HilmKeyboardSnippet[] = DEFAULT_KEYBOARD_SNIPPETS
+): HilmKeyboardSnippet[] {
+  if (!Array.isArray(raw)) return fallback;
+  const result: HilmKeyboardSnippet[] = [];
+  const seenTriggers = new Set<string>();
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== "object") continue;
+    const obj = item as Partial<HilmKeyboardSnippet>;
+    const cleanTrigger = String(obj.trigger ?? "")
+      .trim()
+      .replace(/^\/+/, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, "");
+    const cleanText = String(obj.text ?? "").trim();
+    if (!cleanTrigger || !cleanText || seenTriggers.has(cleanTrigger)) continue;
+    seenTriggers.add(cleanTrigger);
+    result.push({
+      id: typeof obj.id === "string" && obj.id.trim() ? obj.id : `snip_${cleanTrigger}_${i}`,
+      trigger: cleanTrigger,
+      text: cleanText,
+    });
+  }
+  return result;
+}
+
+function normalizeKeyboardAppRules(
+  raw: unknown,
+  fallback: Record<string, Exclude<KeyboardStyleId, "auto">> = {}
+): Record<string, Exclude<KeyboardStyleId, "auto">> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
+  const result: Record<string, Exclude<KeyboardStyleId, "auto">> = {};
+  for (const [pkg, style] of Object.entries(raw as Record<string, unknown>)) {
+    const cleanPkg = pkg.trim();
+    if (cleanPkg && isNonAutoKeyboardStyle(style)) {
+      result[cleanPkg] = style;
+    }
+  }
+  return result;
+}
+
+function normalizeGesturesConfig(
+  raw?: Partial<LauncherGesturesConfig> | null,
+  fallback: LauncherGesturesConfig = DEFAULT_GESTURES_CONFIG
+): LauncherGesturesConfig {
+  if (!raw || typeof raw !== "object") return fallback;
+  const pick = (val: unknown, fb: LauncherGestureAction): LauncherGestureAction =>
+    typeof val === "string" && VALID_GESTURE_ACTIONS.has(val as LauncherGestureAction)
+      ? (val as LauncherGestureAction)
+      : fb;
+  return {
+    swipeUp: pick(raw.swipeUp, fallback.swipeUp),
+    swipeDown: pick(raw.swipeDown, fallback.swipeDown),
+    doubleTap: pick(raw.doubleTap, fallback.doubleTap),
+    coreLongPress: pick(raw.coreLongPress, fallback.coreLongPress),
+  };
+}
+
+function normalizeHexColor(val: unknown, fallback: string): string {
+  if (typeof val !== "string") return fallback;
+  const trimmed = val.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toUpperCase() : fallback;
+}
+
+function normalizeHudAccentConfig(
+  raw?: Partial<HudAccentConfig> | null,
+  fallback: HudAccentConfig = DEFAULT_HUD_ACCENT_CONFIG
+): HudAccentConfig {
+  if (!raw || typeof raw !== "object") return fallback;
+  const glow =
+    typeof raw.glowIntensity === "number" && Number.isFinite(raw.glowIntensity)
+      ? Math.max(0, Math.min(100, Math.round(raw.glowIntensity)))
+      : fallback.glowIntensity;
+  return {
+    enabled: typeof raw.enabled === "boolean" ? raw.enabled : fallback.enabled,
+    primaryHex: normalizeHexColor(raw.primaryHex, fallback.primaryHex),
+    secondaryHex: normalizeHexColor(raw.secondaryHex, fallback.secondaryHex),
+    glowIntensity: glow,
+  };
+}
 
 function normalizeTransitionConfig(
   raw?: Partial<TransitionConfig> | null,
@@ -139,6 +254,17 @@ function loadInitialState(): LauncherPersistedState {
         typeof parsed.keyboardPressEffect === "boolean"
           ? parsed.keyboardPressEffect
           : true,
+      keyboardSnippets: normalizeKeyboardSnippets(parsed.keyboardSnippets),
+      keyboardNightAdaptive:
+        typeof parsed.keyboardNightAdaptive === "boolean"
+          ? parsed.keyboardNightAdaptive
+          : false,
+      keyboardNightStyle: isNonAutoKeyboardStyle(parsed.keyboardNightStyle)
+        ? parsed.keyboardNightStyle
+        : "obsidiana-stealth",
+      keyboardAppRules: normalizeKeyboardAppRules(parsed.keyboardAppRules),
+      gestures: normalizeGesturesConfig(parsed.gestures),
+      hudAccent: normalizeHudAccentConfig(parsed.hudAccent),
       iconPack:
         parsed.iconPack &&
         parsed.iconPack !== "luna-holographic" &&
@@ -375,6 +501,26 @@ export default function App() {
     setState((prev) => ({ ...prev, keyboardPressEffect }));
   };
 
+  const handleUpdateKeyboardSnippets = (keyboardSnippets: HilmKeyboardSnippet[]) => {
+    setState((prev) => ({ ...prev, keyboardSnippets }));
+  };
+
+  const handleUpdateKeyboardAdaptive = (patch: {
+    keyboardNightAdaptive?: boolean;
+    keyboardNightStyle?: Exclude<KeyboardStyleId, "auto">;
+    keyboardAppRules?: Record<string, Exclude<KeyboardStyleId, "auto">>;
+  }) => {
+    setState((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleUpdateGestures = (gestures: LauncherGesturesConfig) => {
+    setState((prev) => ({ ...prev, gestures }));
+  };
+
+  const handleUpdateHudAccent = (hudAccent: HudAccentConfig) => {
+    setState((prev) => ({ ...prev, hudAccent }));
+  };
+
   const handleResetState = () => {
     setState(DEFAULT_LAUNCHER_STATE);
     setIsEditMode(false);
@@ -411,6 +557,32 @@ export default function App() {
         typeof imported.keyboardPressEffect === "boolean"
           ? imported.keyboardPressEffect
           : prev.keyboardPressEffect,
+      keyboardSnippets:
+        imported.keyboardSnippets !== undefined
+          ? normalizeKeyboardSnippets(
+              imported.keyboardSnippets,
+              prev.keyboardSnippets ?? DEFAULT_KEYBOARD_SNIPPETS
+            )
+          : prev.keyboardSnippets ?? DEFAULT_KEYBOARD_SNIPPETS,
+      keyboardNightAdaptive:
+        typeof imported.keyboardNightAdaptive === "boolean"
+          ? imported.keyboardNightAdaptive
+          : prev.keyboardNightAdaptive ?? false,
+      keyboardNightStyle: isNonAutoKeyboardStyle(imported.keyboardNightStyle)
+        ? imported.keyboardNightStyle
+        : prev.keyboardNightStyle ?? "obsidiana-stealth",
+      keyboardAppRules:
+        imported.keyboardAppRules !== undefined
+          ? normalizeKeyboardAppRules(imported.keyboardAppRules, prev.keyboardAppRules ?? {})
+          : prev.keyboardAppRules ?? {},
+      gestures: normalizeGesturesConfig(
+        imported.gestures,
+        prev.gestures ?? DEFAULT_GESTURES_CONFIG
+      ),
+      hudAccent: normalizeHudAccentConfig(
+        imported.hudAccent,
+        prev.hudAccent ?? DEFAULT_HUD_ACCENT_CONFIG
+      ),
       iconPack:
         imported.iconPack &&
         imported.iconPack !== "luna-holographic" &&
@@ -563,9 +735,10 @@ export default function App() {
             onSetCustomIcon={handleSetCustomIcon}
             onRenameSlot={handleRenameSlot}
             onLaunchApp={handleLaunchApp}
+            onOpenCustomization={() => handleNavClick("personalizacao")}
           />
           <p className="mt-3 text-xs text-slate-400 text-center max-w-[340px]">
-            Toque nas abas laterais para abrir as gavetas esquerda/direita sem cobrir o núcleo HILM; deslize para cima para abrir todos os apps.
+            Toque nas abas laterais para abrir as gavetas; deslize para cima ou toque duas vezes no fundo para abrir o Comando HILM.
           </p>
         </section>
 
@@ -590,6 +763,10 @@ export default function App() {
             onSelectKeyboardKeyShape={handleSelectKeyboardKeyShape}
             onToggleKeyboardAutocorrect={handleToggleKeyboardAutocorrect}
             onToggleKeyboardPressEffect={handleToggleKeyboardPressEffect}
+            onUpdateKeyboardSnippets={handleUpdateKeyboardSnippets}
+            onUpdateKeyboardAdaptive={handleUpdateKeyboardAdaptive}
+            onUpdateGestures={handleUpdateGestures}
+            onUpdateHudAccent={handleUpdateHudAccent}
             onSelectIconPack={handleSelectIconPack}
             onSelectWallpaper={handleSelectWallpaper}
             onChangeOpacity={handleChangeOpacity}

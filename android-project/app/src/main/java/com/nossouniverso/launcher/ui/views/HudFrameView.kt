@@ -51,6 +51,48 @@ class HudFrameView @JvmOverloads constructor(
             }
         }
 
+    var customAccentEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var customPrimaryColor: Int = Color.parseColor("#22D3EE")
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var customSecondaryColor: Int = Color.parseColor("#F59E0B")
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var glowIntensityPercent: Int = 68
+        set(value) {
+            val clean = value.coerceIn(0, 100)
+            if (field != clean) {
+                field = clean
+                invalidate()
+            }
+        }
+
+    private fun glowScaleFactor(): Float {
+        if (!customAccentEnabled) return 1f
+        return (glowIntensityPercent / 68f).coerceIn(0f, 1.55f)
+    }
+
+    private fun scaledGlowAlpha(baseAlpha: Int): Int {
+        return (baseAlpha * glowScaleFactor()).toInt().coerceIn(0, 255)
+    }
+
     private var pulsePhase: Float = 0f
     private var pulseAnimator: ValueAnimator? = null
 
@@ -236,25 +278,32 @@ class HudFrameView @JvmOverloads constructor(
             lineTo(w - margin - 14f * density, topY)
             lineTo(w - margin, topY + 6f * density)
         }
-        glowStrokePaint.color = Color.parseColor("#F5B942")
-        glowStrokePaint.strokeWidth = 4.4f * density
-        glowStrokePaint.alpha = (22 + (46 * topWave).toInt()).coerceIn(0, 255)
-        canvas.drawPath(leftTopPath, glowStrokePaint)
-        canvas.drawPath(rightTopPath, glowStrokePaint)
+        val primaryGold = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#F5B942")
+        val secondaryBlue = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#38BDF8")
+        val copperAccent = if (customAccentEnabled) lerpColor(customSecondaryColor, customPrimaryColor, 0.35f) else Color.parseColor("#C47A48")
 
-        amberPaint.color = Color.parseColor("#F5B942")
+        glowStrokePaint.color = primaryGold
+        glowStrokePaint.strokeWidth = 4.4f * density
+        glowStrokePaint.alpha = scaledGlowAlpha(22 + (46 * topWave).toInt())
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawPath(leftTopPath, glowStrokePaint)
+            canvas.drawPath(rightTopPath, glowStrokePaint)
+        }
+
+        amberPaint.color = primaryGold
         amberPaint.strokeWidth = 1.6f * density
         amberPaint.alpha = (168 + (80 * topWave).toInt()).coerceIn(0, 255)
         canvas.drawPath(leftTopPath, amberPaint)
         canvas.drawPath(rightTopPath, amberPaint)
 
         // Copper shoulder bevel ticks
-        silverPaint.color = Color.parseColor("#C47A48")
+        silverPaint.color = copperAccent
         silverPaint.strokeWidth = 1.6f * density
         silverPaint.alpha = (158 + (78 * topWave).toInt()).coerceIn(0, 255)
         canvas.drawLine(margin + 22f * density, topY + 4.5f * density, margin + 44f * density, topY + 4.5f * density, silverPaint)
         canvas.drawLine(w - margin - 44f * density, topY + 4.5f * density, w - margin - 22f * density, topY + 4.5f * density, silverPaint)
 
+        mayaSignaturePaint.color = if (customAccentEnabled) lerpColor(primaryGold, Color.WHITE, 0.55f) else Color.parseColor("#FFE49E")
         mayaSignaturePaint.textSize = 7.4f * density
         mayaSignaturePaint.alpha = (166 + (74 * topWave).toInt()).coerceIn(0, 255)
         canvas.drawText("MAYA — HOLOGRAPHIC PRESENCE", cx, topY + 4.5f * density, mayaSignaturePaint)
@@ -265,12 +314,14 @@ class HudFrameView @JvmOverloads constructor(
             lineTo(cx, topY + 18.5f * density)
             lineTo(cx + 14f * density, topY + 11f * density)
         }
-        glowStrokePaint.color = Color.parseColor("#38BDF8")
+        glowStrokePaint.color = secondaryBlue
         glowStrokePaint.strokeWidth = 3.8f * density
-        glowStrokePaint.alpha = (24 + (48 * topWave).toInt()).coerceIn(0, 255)
-        canvas.drawPath(chevron, glowStrokePaint)
+        glowStrokePaint.alpha = scaledGlowAlpha(24 + (48 * topWave).toInt())
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawPath(chevron, glowStrokePaint)
+        }
 
-        electricBluePaint.color = Color.parseColor("#38BDF8")
+        electricBluePaint.color = secondaryBlue
         electricBluePaint.strokeWidth = 1.5f * density
         electricBluePaint.alpha = (168 + (82 * topWave).toInt()).coerceIn(0, 255)
         canvas.drawPath(chevron, electricBluePaint)
@@ -278,11 +329,11 @@ class HudFrameView @JvmOverloads constructor(
         val dotR = 1.7f * density
         val dotGap = 6.5f * density
         val dotY = topY + 24.5f * density
-        cyanFillPaint.color = Color.parseColor("#F5B942")
+        cyanFillPaint.color = primaryGold
         cyanFillPaint.alpha = (165 + (75 * topWave).toInt()).coerceIn(0, 255)
         canvas.drawCircle(cx - dotGap, dotY, dotR, cyanFillPaint)
         canvas.drawCircle(cx + dotGap, dotY, dotR, cyanFillPaint)
-        cyanFillPaint.color = Color.parseColor("#38BDF8")
+        cyanFillPaint.color = secondaryBlue
         cyanFillPaint.alpha = (175 + (75 * topWave).toInt()).coerceIn(0, 255)
         canvas.drawCircle(cx, dotY, dotR, cyanFillPaint)
 
@@ -343,26 +394,30 @@ class HudFrameView @JvmOverloads constructor(
         val railWave = wave(0.24f)
         val horizonWave = wave(0.45f)
 
-        val lunaCyan = Color.parseColor("#00E5FF")
-        val lunaViolet = Color.parseColor("#8B5CF6")
-        val lunaBlue = Color.parseColor("#398BFF")
+        val lunaCyan = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#00E5FF")
+        val lunaViolet = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#8B5CF6")
+        val lunaBlue = if (customAccentEnabled) lerpColor(customPrimaryColor, customSecondaryColor, 0.35f) else Color.parseColor("#398BFF")
 
         // Subtle holographic cyan-to-violet upper corner ticks & centered top-drawer V-indicator
         val cornerColor = lerpColor(lunaCyan, lunaViolet, cornerWave * 0.45f)
         glowStrokePaint.color = cornerColor
         glowStrokePaint.strokeWidth = 3.2f * density
-        glowStrokePaint.alpha = (18 + (34 * cornerWave).toInt()).coerceIn(0, 255)
-        canvas.drawLine(margin, topY + cornerLen * 0.45f, margin, topY, glowStrokePaint)
-        canvas.drawLine(margin, topY, margin + cornerLen, topY, glowStrokePaint)
-        canvas.drawLine(w - margin - cornerLen, topY, w - margin, topY, glowStrokePaint)
-        canvas.drawLine(w - margin, topY, w - margin, topY + cornerLen * 0.45f, glowStrokePaint)
+        glowStrokePaint.alpha = scaledGlowAlpha(18 + (34 * cornerWave).toInt())
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawLine(margin, topY + cornerLen * 0.45f, margin, topY, glowStrokePaint)
+            canvas.drawLine(margin, topY, margin + cornerLen, topY, glowStrokePaint)
+            canvas.drawLine(w - margin - cornerLen, topY, w - margin, topY, glowStrokePaint)
+            canvas.drawLine(w - margin, topY, w - margin, topY + cornerLen * 0.45f, glowStrokePaint)
+        }
 
         val lunaChevron = Path().apply {
             moveTo(cx - 13f * density, topY + 6f * density)
             lineTo(cx, topY + 13.5f * density)
             lineTo(cx + 13f * density, topY + 6f * density)
         }
-        canvas.drawPath(lunaChevron, glowStrokePaint)
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawPath(lunaChevron, glowStrokePaint)
+        }
 
         cyanPaint.color = cornerColor
         cyanPaint.strokeWidth = 1.2f * density
@@ -390,9 +445,11 @@ class HudFrameView @JvmOverloads constructor(
         val railColor = lerpColor(lunaBlue, lunaViolet, railWave * 0.52f)
         glowStrokePaint.color = railColor
         glowStrokePaint.strokeWidth = 3.6f * density
-        glowStrokePaint.alpha = (20 + (36 * railWave).toInt()).coerceIn(0, 255)
-        canvas.drawLine(5f * density, midY - railSpan, 5f * density, midY + railSpan, glowStrokePaint)
-        canvas.drawLine(w - 5f * density, midY - railSpan, w - 5f * density, midY + railSpan, glowStrokePaint)
+        glowStrokePaint.alpha = scaledGlowAlpha(20 + (36 * railWave).toInt())
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawLine(5f * density, midY - railSpan, 5f * density, midY + railSpan, glowStrokePaint)
+            canvas.drawLine(w - 5f * density, midY - railSpan, w - 5f * density, midY + railSpan, glowStrokePaint)
+        }
 
         electricBluePaint.color = railColor
         electricBluePaint.strokeWidth = 1.5f * density
@@ -400,7 +457,7 @@ class HudFrameView @JvmOverloads constructor(
         canvas.drawLine(5f * density, midY - railSpan, 5f * density, midY + railSpan, electricBluePaint)
         canvas.drawLine(w - 5f * density, midY - railSpan, w - 5f * density, midY + railSpan, electricBluePaint)
 
-        amberPaint.color = Color.parseColor("#C47A48")
+        amberPaint.color = if (customAccentEnabled) lunaViolet else Color.parseColor("#C47A48")
         amberPaint.strokeWidth = 1.6f * density
         amberPaint.alpha = (145 + (68 * railWave).toInt()).coerceIn(0, 255)
         canvas.drawLine(8.5f * density, midY - 12f * density, 8.5f * density, midY - 2f * density, amberPaint)
@@ -416,10 +473,8 @@ class HudFrameView @JvmOverloads constructor(
     private fun drawTopOrnamentalHeader(canvas: Canvas, w: Float) {
         val topY = paddingTop + 6f * density
         val margin = 18f * density
-
-        cyanPaint.color = Color.parseColor("#22D3EE")
-        cyanPaint.strokeWidth = 1.5f * density
-        cyanPaint.alpha = 200
+        val primaryColor = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#22D3EE")
+        val secondaryColor = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#F59E0B")
 
         val path = Path().apply {
             moveTo(margin, topY + 6f * density)
@@ -427,26 +482,38 @@ class HudFrameView @JvmOverloads constructor(
             lineTo(w - margin - 18f * density, topY)
             lineTo(w - margin, topY + 6f * density)
         }
-        canvas.drawPath(path, cyanPaint)
-
-        // Amber edge ticks
-        amberPaint.color = Color.parseColor("#F59E0B")
-        amberPaint.strokeWidth = 1.5f * density
-        amberPaint.alpha = 210
-        canvas.drawLine(margin + 30f * density, topY + 4f * density, margin + 52f * density, topY + 4f * density, amberPaint)
-        canvas.drawLine(w - margin - 52f * density, topY + 4f * density, w - margin - 30f * density, topY + 4f * density, amberPaint)
-
-        // Center downward chevron
         val cx = w / 2f
         val chevron = Path().apply {
             moveTo(cx - 14f * density, topY + 6f * density)
             lineTo(cx, topY + 14f * density)
             lineTo(cx + 14f * density, topY + 6f * density)
         }
+
+        if (customAccentEnabled && glowIntensityPercent > 0) {
+            glowStrokePaint.color = primaryColor
+            glowStrokePaint.strokeWidth = 4.0f * density
+            glowStrokePaint.alpha = ((glowIntensityPercent / 100f) * 95f).toInt().coerceIn(0, 140)
+            canvas.drawPath(path, glowStrokePaint)
+            canvas.drawPath(chevron, glowStrokePaint)
+        }
+
+        cyanPaint.color = primaryColor
+        cyanPaint.strokeWidth = 1.5f * density
+        cyanPaint.alpha = 205
+        canvas.drawPath(path, cyanPaint)
+
+        // Secondary edge ticks
+        amberPaint.color = secondaryColor
+        amberPaint.strokeWidth = 1.5f * density
+        amberPaint.alpha = 215
+        canvas.drawLine(margin + 30f * density, topY + 4f * density, margin + 52f * density, topY + 4f * density, amberPaint)
+        canvas.drawLine(w - margin - 52f * density, topY + 4f * density, w - margin - 30f * density, topY + 4f * density, amberPaint)
+
+        // Center downward chevron
         canvas.drawPath(chevron, cyanPaint)
 
         // Three centered indicator dots
-        cyanFillPaint.color = Color.parseColor("#22D3EE")
+        cyanFillPaint.color = primaryColor
         drawThreeDots(canvas, cx, topY + 21f * density)
     }
 
@@ -456,12 +523,16 @@ class HudFrameView @JvmOverloads constructor(
         val mid = (top + bottom) / 2f
         val edgeInset = 6f * density
         val step = 10f * density
+        val primaryColor = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#22D3EE")
+        val secondaryColor = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#F59E0B")
 
+        silverPaint.color = if (customAccentEnabled) lerpColor(Color.parseColor("#CBD5E1"), primaryColor, 0.28f) else Color.parseColor("#CBD5E1")
         silverPaint.strokeWidth = 1.8f * density
         silverPaint.alpha = 185
+        cyanPaint.color = primaryColor
         cyanPaint.strokeWidth = 1.8f * density
-        cyanPaint.alpha = 210
-        amberPaint.color = Color.parseColor("#F59E0B")
+        cyanPaint.alpha = 215
+        amberPaint.color = secondaryColor
         amberPaint.strokeWidth = 2f * density
         amberPaint.alpha = 220
 
@@ -477,6 +548,14 @@ class HudFrameView @JvmOverloads constructor(
             lineTo(edgeInset, bottom)
         }
         canvas.drawPath(leftPath, silverPaint)
+        if (customAccentEnabled && glowIntensityPercent > 0) {
+            glowStrokePaint.strokeWidth = 3.8f * density
+            glowStrokePaint.alpha = ((glowIntensityPercent / 100f) * 90f).toInt().coerceIn(0, 140)
+            glowStrokePaint.color = secondaryColor
+            canvas.drawLine(edgeInset + 6f * density, mid - 34f * density, edgeInset + 6f * density, mid - 12f * density, glowStrokePaint)
+            glowStrokePaint.color = primaryColor
+            canvas.drawLine(edgeInset + 6f * density, mid + 12f * density, edgeInset + 6f * density, mid + 34f * density, glowStrokePaint)
+        }
         canvas.drawLine(edgeInset + 6f * density, mid - 34f * density, edgeInset + 6f * density, mid - 12f * density, amberPaint)
         canvas.drawLine(edgeInset + 6f * density, mid + 12f * density, edgeInset + 6f * density, mid + 34f * density, cyanPaint)
 
@@ -492,6 +571,14 @@ class HudFrameView @JvmOverloads constructor(
             lineTo(w - edgeInset, bottom)
         }
         canvas.drawPath(rightPath, silverPaint)
+        if (customAccentEnabled && glowIntensityPercent > 0) {
+            glowStrokePaint.strokeWidth = 3.8f * density
+            glowStrokePaint.alpha = ((glowIntensityPercent / 100f) * 90f).toInt().coerceIn(0, 140)
+            glowStrokePaint.color = secondaryColor
+            canvas.drawLine(w - edgeInset - 6f * density, mid - 34f * density, w - edgeInset - 6f * density, mid - 12f * density, glowStrokePaint)
+            glowStrokePaint.color = primaryColor
+            canvas.drawLine(w - edgeInset - 6f * density, mid + 12f * density, w - edgeInset - 6f * density, mid + 34f * density, glowStrokePaint)
+        }
         canvas.drawLine(w - edgeInset - 6f * density, mid - 34f * density, w - edgeInset - 6f * density, mid - 12f * density, amberPaint)
         canvas.drawLine(w - edgeInset - 6f * density, mid + 12f * density, w - edgeInset - 6f * density, mid + 34f * density, cyanPaint)
     }

@@ -2,6 +2,7 @@ package com.nossouniverso.launcher.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Color
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.HilmTransitionEffect
 import com.nossouniverso.launcher.model.IconPackInfo
@@ -9,6 +10,14 @@ import com.nossouniverso.launcher.model.ShortcutSlot
 import com.nossouniverso.launcher.model.SlotPosition
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Calendar
+import java.util.UUID
+
+data class HilmKeyboardSnippet(
+    val id: String,
+    val trigger: String,
+    val text: String
+)
 
 class ShortcutStorage(context: Context) {
 
@@ -140,6 +149,32 @@ class ShortcutStorage(context: Context) {
         }
         val transition = getTransitionConfig()
         val theme = getLauncherTheme()
+        val snippetsArr = JSONArray()
+        getKeyboardSnippets().forEach { s ->
+            snippetsArr.put(
+                JSONObject().apply {
+                    put("id", s.id)
+                    put("trigger", s.trigger)
+                    put("text", s.text)
+                }
+            )
+        }
+        val appRulesObj = JSONObject()
+        getKeyboardAppRules().forEach { (pkg, style) ->
+            appRulesObj.put(pkg, style)
+        }
+        val gesturesObj = JSONObject().apply {
+            put("swipeUp", getGestureAction(GESTURE_SWIPE_UP))
+            put("swipeDown", getGestureAction(GESTURE_SWIPE_DOWN))
+            put("doubleTap", getGestureAction(GESTURE_DOUBLE_TAP))
+            put("coreLongPress", getGestureAction(GESTURE_CORE_LONG_PRESS))
+        }
+        val hudAccentObj = JSONObject().apply {
+            put("enabled", isHudCustomAccentEnabled())
+            put("primaryHex", getHudPrimaryAccentHex())
+            put("secondaryHex", getHudSecondaryAccentHex())
+            put("glowIntensity", getHudGlowIntensity())
+        }
         return JSONObject().apply {
             put("schema", "nosso_universo_layout_v1")
             put(
@@ -157,6 +192,12 @@ class ShortcutStorage(context: Context) {
             put("keyboardKeyShape", getKeyboardKeyShape())
             put("keyboardAutocorrect", isKeyboardAutocorrectEnabled())
             put("keyboardPressEffect", isKeyboardPressEffectEnabled())
+            put("keyboardSnippets", snippetsArr)
+            put("keyboardNightAdaptive", isKeyboardNightAdaptiveEnabled())
+            put("keyboardNightStyle", getKeyboardNightStyle())
+            put("keyboardAppRules", appRulesObj)
+            put("gestures", gesturesObj)
+            put("hudAccent", hudAccentObj)
             put(
                 "transition",
                 JSONObject().apply {
@@ -252,21 +293,7 @@ class ShortcutStorage(context: Context) {
                 saveTransitionConfig(importedTransition)
             }
             if (root.has("keyboardStyle")) {
-                val rawStyle = root.optString("keyboardStyle")
-                val mappedStyle = when (rawStyle.lowercase()) {
-                    "luna-entre-luz-e-sombra", "luna_entre_luz_e_sombra", THEME_LUNA -> THEME_LUNA
-                    "maya-holographic-presence", "maya_holographic_presence", THEME_MAYA -> THEME_MAYA
-                    "iris-solar", KEYBOARD_STYLE_IRIS -> KEYBOARD_STYLE_IRIS
-                    "obsidiana-stealth", KEYBOARD_STYLE_OBSIDIAN -> KEYBOARD_STYLE_OBSIDIAN
-                    "hud-tron", KEYBOARD_STYLE_TRON -> KEYBOARD_STYLE_TRON
-                    "titanio-liquido", KEYBOARD_STYLE_TITANIUM -> KEYBOARD_STYLE_TITANIUM
-                    "terminal-retro", KEYBOARD_STYLE_TERMINAL -> KEYBOARD_STYLE_TERMINAL
-                    "colmeia-hexagonal", KEYBOARD_STYLE_HEX_HIVE -> KEYBOARD_STYLE_HEX_HIVE
-                    "pixel-8bits", "pixel_8_bits", KEYBOARD_STYLE_PIXEL_8BIT -> KEYBOARD_STYLE_PIXEL_8BIT
-                    "default", THEME_DEFAULT -> THEME_DEFAULT
-                    else -> KEYBOARD_STYLE_AUTO
-                }
-                setKeyboardStyle(mappedStyle)
+                setKeyboardStyle(normalizeKeyboardStyle(root.optString("keyboardStyle"), allowAuto = true))
             }
             if (root.has("keyboardAutocorrect")) {
                 setKeyboardAutocorrectEnabled(root.optBoolean("keyboardAutocorrect", true))
@@ -276,6 +303,56 @@ class ShortcutStorage(context: Context) {
             }
             if (root.has("keyboardPressEffect")) {
                 setKeyboardPressEffectEnabled(root.optBoolean("keyboardPressEffect", true))
+            }
+            val snippetsNode = root.optJSONArray("keyboardSnippets")
+            if (snippetsNode != null) {
+                val parsedSnippets = mutableListOf<HilmKeyboardSnippet>()
+                for (i in 0 until snippetsNode.length()) {
+                    val item = snippetsNode.optJSONObject(i) ?: continue
+                    val trigger = sanitizeSnippetTrigger(item.optString("trigger"))
+                    val text = item.optString("text").trim()
+                    if (trigger.isNotEmpty() && text.isNotEmpty()) {
+                        parsedSnippets.add(
+                            HilmKeyboardSnippet(
+                                id = item.optString("id").ifBlank { "snip_${UUID.randomUUID()}" },
+                                trigger = trigger,
+                                text = text
+                            )
+                        )
+                    }
+                }
+                saveKeyboardSnippets(parsedSnippets)
+            }
+            if (root.has("keyboardNightAdaptive")) {
+                setKeyboardNightAdaptiveEnabled(root.optBoolean("keyboardNightAdaptive", false))
+            }
+            if (root.has("keyboardNightStyle")) {
+                setKeyboardNightStyle(root.optString("keyboardNightStyle", KEYBOARD_STYLE_OBSIDIAN))
+            }
+            val rulesNode = root.optJSONObject("keyboardAppRules")
+            if (rulesNode != null) {
+                val mapped = LinkedHashMap<String, String>()
+                val keys = rulesNode.keys()
+                while (keys.hasNext()) {
+                    val pkg = keys.next().trim()
+                    val style = normalizeKeyboardStyle(rulesNode.optString(pkg), allowAuto = false)
+                    if (pkg.isNotEmpty()) mapped[pkg] = style
+                }
+                saveKeyboardAppRules(mapped)
+            }
+            val gesturesNode = root.optJSONObject("gestures")
+            if (gesturesNode != null) {
+                if (gesturesNode.has("swipeUp")) setGestureAction(GESTURE_SWIPE_UP, gesturesNode.optString("swipeUp"))
+                if (gesturesNode.has("swipeDown")) setGestureAction(GESTURE_SWIPE_DOWN, gesturesNode.optString("swipeDown"))
+                if (gesturesNode.has("doubleTap")) setGestureAction(GESTURE_DOUBLE_TAP, gesturesNode.optString("doubleTap"))
+                if (gesturesNode.has("coreLongPress")) setGestureAction(GESTURE_CORE_LONG_PRESS, gesturesNode.optString("coreLongPress"))
+            }
+            val accentNode = root.optJSONObject("hudAccent")
+            if (accentNode != null) {
+                if (accentNode.has("enabled")) setHudCustomAccentEnabled(accentNode.optBoolean("enabled", false))
+                if (accentNode.has("primaryHex")) setHudPrimaryAccentHex(accentNode.optString("primaryHex", DEFAULT_PRIMARY_ACCENT_HEX))
+                if (accentNode.has("secondaryHex")) setHudSecondaryAccentHex(accentNode.optString("secondaryHex", DEFAULT_SECONDARY_ACCENT_HEX))
+                if (accentNode.has("glowIntensity")) setHudGlowIntensity(accentNode.optInt("glowIntensity", 68))
             }
             true
         } catch (_: Exception) {
@@ -481,6 +558,401 @@ class ShortcutStorage(context: Context) {
         prefs.edit().putString(KEY_RECENT_EMOJIS, JSONArray(updated).toString()).apply()
     }
 
+    fun getAppAliases(): Map<String, List<String>> {
+        val raw = prefs.getString(KEY_APP_ALIASES, null) ?: return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, List<String>>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val pkg = keys.next()
+                val arr = obj.optJSONArray(pkg) ?: continue
+                val list = (0 until arr.length()).mapNotNull { idx ->
+                    arr.optString(idx).trim().takeIf { it.isNotEmpty() }
+                }
+                if (list.isNotEmpty()) {
+                    result[pkg] = list
+                }
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun getAliasesForPackage(packageName: String): List<String> {
+        return getAppAliases()[packageName].orEmpty()
+    }
+
+    fun setAliasesForPackage(packageName: String, rawCsv: String): Map<String, List<String>> {
+        val current = getAppAliases().toMutableMap()
+        val parsed = rawCsv.split(',', ';', '\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(8)
+
+        if (parsed.isEmpty()) {
+            current.remove(packageName)
+        } else {
+            current[packageName] = parsed
+        }
+
+        val obj = JSONObject()
+        current.forEach { (pkg, aliases) ->
+            obj.put(pkg, JSONArray(aliases))
+        }
+        prefs.edit().putString(KEY_APP_ALIASES, obj.toString()).apply()
+        return current
+    }
+
+    fun getLearnedSearchMatches(): Map<String, String> {
+        val raw = prefs.getString(KEY_SEARCH_TYPO_MAP, null) ?: return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            val out = LinkedHashMap<String, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val queryKey = keys.next()
+                val pkg = obj.optString(queryKey)
+                if (queryKey.isNotBlank() && pkg.isNotBlank()) {
+                    out[queryKey] = pkg
+                }
+            }
+            out
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun recordSearchSelection(rawQuery: String, packageName: String) {
+        val norm = HilmCommandEngine.normalize(rawQuery)
+        if (norm.length < 2 || packageName.isBlank()) return
+        val current = getLearnedSearchMatches().toMutableMap()
+        current.remove(norm)
+        current[norm] = packageName
+        while (current.size > 60) {
+            val firstKey = current.keys.firstOrNull() ?: break
+            current.remove(firstKey)
+        }
+        val obj = JSONObject()
+        current.forEach { (q, pkg) -> obj.put(q, pkg) }
+        prefs.edit().putString(KEY_SEARCH_TYPO_MAP, obj.toString()).apply()
+    }
+
+    fun getCurrentTimeBucket(): String {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return when {
+            hour < 6 -> "madrugada"
+            hour < 12 -> "manha"
+            hour < 18 -> "tarde"
+            else -> "noite"
+        }
+    }
+
+    fun getTimeBucketScores(): Map<String, Int> {
+        val raw = prefs.getString(KEY_TIME_LAUNCH_COUNTS, null) ?: return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            val out = LinkedHashMap<String, Int>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val count = obj.optInt(key, 0)
+                if (count > 0) out[key] = count
+            }
+            out
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    fun recordTimeLaunch(packageName: String) {
+        if (packageName.isBlank()) return
+        val key = "${getCurrentTimeBucket()}|$packageName"
+        val current = getTimeBucketScores().toMutableMap()
+        current[key] = (current[key] ?: 0) + 1
+        val obj = JSONObject()
+        current.forEach { (k, v) -> obj.put(k, v) }
+        prefs.edit().putString(KEY_TIME_LAUNCH_COUNTS, obj.toString()).apply()
+    }
+
+    fun normalizeKeyboardStyle(styleId: String?, allowAuto: Boolean = true): String {
+        val clean = when (styleId?.lowercase()) {
+            THEME_DEFAULT, "default" -> THEME_DEFAULT
+            THEME_LUNA, "luna-entre-luz-e-sombra", "luna_entre_luz_e_sombra" -> THEME_LUNA
+            THEME_MAYA, "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
+            KEYBOARD_STYLE_IRIS, "iris-solar" -> KEYBOARD_STYLE_IRIS
+            KEYBOARD_STYLE_OBSIDIAN, "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
+            KEYBOARD_STYLE_TRON, "hud-tron" -> KEYBOARD_STYLE_TRON
+            KEYBOARD_STYLE_TITANIUM, "titanio-liquido" -> KEYBOARD_STYLE_TITANIUM
+            KEYBOARD_STYLE_TERMINAL, "terminal-retro" -> KEYBOARD_STYLE_TERMINAL
+            KEYBOARD_STYLE_HEX_HIVE, "colmeia-hexagonal" -> KEYBOARD_STYLE_HEX_HIVE
+            KEYBOARD_STYLE_PIXEL_8BIT, "pixel-8bits", "pixel_8_bits" -> KEYBOARD_STYLE_PIXEL_8BIT
+            else -> if (allowAuto) KEYBOARD_STYLE_AUTO else THEME_DEFAULT
+        }
+        return clean
+    }
+
+    fun getKeyboardSnippets(): List<HilmKeyboardSnippet> {
+        if (!prefs.contains(KEY_KEYBOARD_SNIPPETS)) {
+            val starter = listOf(
+                HilmKeyboardSnippet("snip_pix", "pix", "chave-pix@meudominio.com"),
+                HilmKeyboardSnippet("snip_email", "email", "contato@nossouniverso.app"),
+                HilmKeyboardSnippet("snip_ok", "ok", "Combinado! Qualquer novidade te aviso por aqui.")
+            )
+            saveKeyboardSnippets(starter)
+            return starter
+        }
+        val raw = prefs.getString(KEY_KEYBOARD_SNIPPETS, "[]") ?: "[]"
+        return try {
+            val arr = JSONArray(raw)
+            val list = ArrayList<HilmKeyboardSnippet>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val trigger = sanitizeSnippetTrigger(obj.optString("trigger"))
+                val text = obj.optString("text").trim()
+                if (trigger.isNotEmpty() && text.isNotEmpty()) {
+                    list.add(
+                        HilmKeyboardSnippet(
+                            id = obj.optString("id").ifBlank { "snip_$i" },
+                            trigger = trigger,
+                            text = text
+                        )
+                    )
+                }
+            }
+            list
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun saveKeyboardSnippets(snippets: List<HilmKeyboardSnippet>) {
+        val arr = JSONArray()
+        snippets.forEach { s ->
+            val cleanTrigger = sanitizeSnippetTrigger(s.trigger)
+            val cleanText = s.text.trim()
+            if (cleanTrigger.isNotEmpty() && cleanText.isNotEmpty()) {
+                arr.put(
+                    JSONObject().apply {
+                        put("id", s.id.ifBlank { "snip_${UUID.randomUUID()}" })
+                        put("trigger", cleanTrigger)
+                        put("text", cleanText)
+                    }
+                )
+            }
+        }
+        prefs.edit().putString(KEY_KEYBOARD_SNIPPETS, arr.toString()).apply()
+    }
+
+    fun upsertKeyboardSnippet(trigger: String, text: String, id: String? = null): List<HilmKeyboardSnippet> {
+        val cleanTrigger = sanitizeSnippetTrigger(trigger)
+        val cleanText = text.trim()
+        if (cleanTrigger.isEmpty() || cleanText.isEmpty()) return getKeyboardSnippets()
+        val current = getKeyboardSnippets().toMutableList()
+        val existingIdx = current.indexOfFirst { (id != null && it.id == id) || it.trigger == cleanTrigger }
+        val entry = HilmKeyboardSnippet(
+            id = if (existingIdx >= 0) current[existingIdx].id else (id ?: "snip_${UUID.randomUUID()}"),
+            trigger = cleanTrigger,
+            text = cleanText
+        )
+        if (existingIdx >= 0) {
+            current[existingIdx] = entry
+        } else {
+            current.add(0, entry)
+        }
+        saveKeyboardSnippets(current)
+        return current
+    }
+
+    fun deleteKeyboardSnippet(id: String): List<HilmKeyboardSnippet> {
+        val updated = getKeyboardSnippets().filterNot { it.id == id }
+        saveKeyboardSnippets(updated)
+        return updated
+    }
+
+    fun sanitizeSnippetTrigger(raw: String): String {
+        val stripped = raw.trim().removePrefix("/").lowercase()
+        val sb = StringBuilder()
+        for (ch in stripped) {
+            if (ch in 'a'..'z' || ch in '0'..'9' || ch == '_' || ch == '-') {
+                sb.append(ch)
+            }
+        }
+        return sb.toString().take(20)
+    }
+
+    fun isKeyboardNightAdaptiveEnabled(): Boolean {
+        return prefs.getBoolean(KEY_KEYBOARD_NIGHT_ADAPTIVE, false)
+    }
+
+    fun setKeyboardNightAdaptiveEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_KEYBOARD_NIGHT_ADAPTIVE, enabled).apply()
+    }
+
+    fun getKeyboardNightStyle(): String {
+        val raw = prefs.getString(KEY_KEYBOARD_NIGHT_STYLE, KEYBOARD_STYLE_OBSIDIAN)
+        return normalizeKeyboardStyle(raw, allowAuto = false)
+    }
+
+    fun setKeyboardNightStyle(styleId: String) {
+        prefs.edit().putString(KEY_KEYBOARD_NIGHT_STYLE, normalizeKeyboardStyle(styleId, allowAuto = false)).apply()
+    }
+
+    fun getKeyboardAppRules(): Map<String, String> {
+        val raw = prefs.getString(KEY_KEYBOARD_APP_RULES, null) ?: return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, String>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val pkg = keys.next().trim()
+                val style = normalizeKeyboardStyle(obj.optString(pkg), allowAuto = false)
+                if (pkg.isNotEmpty()) {
+                    result[pkg] = style
+                }
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun saveKeyboardAppRules(rules: Map<String, String>) {
+        val obj = JSONObject()
+        rules.forEach { (pkg, style) ->
+            if (pkg.isNotBlank()) obj.put(pkg.trim(), normalizeKeyboardStyle(style, allowAuto = false))
+        }
+        prefs.edit().putString(KEY_KEYBOARD_APP_RULES, obj.toString()).apply()
+    }
+
+    fun setKeyboardAppRule(packageName: String, styleId: String): Map<String, String> {
+        val pkg = packageName.trim()
+        if (pkg.isEmpty()) return getKeyboardAppRules()
+        val current = getKeyboardAppRules().toMutableMap()
+        current[pkg] = normalizeKeyboardStyle(styleId, allowAuto = false)
+        saveKeyboardAppRules(current)
+        return current
+    }
+
+    fun removeKeyboardAppRule(packageName: String): Map<String, String> {
+        val current = getKeyboardAppRules().toMutableMap()
+        current.remove(packageName)
+        saveKeyboardAppRules(current)
+        return current
+    }
+
+    fun resolveEffectiveKeyboardThemeForPackage(
+        packageName: String?,
+        hourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    ): String {
+        if (!packageName.isNullOrBlank()) {
+            val appRule = getKeyboardAppRules()[packageName]
+            if (!appRule.isNullOrBlank()) {
+                return appRule
+            }
+        }
+        if (isKeyboardNightAdaptiveEnabled() && (hourOfDay >= 20 || hourOfDay < 6)) {
+            return getKeyboardNightStyle()
+        }
+        return getEffectiveKeyboardTheme()
+    }
+
+    fun getGestureAction(trigger: String): String {
+        val defaultAction = when (trigger) {
+            GESTURE_SWIPE_UP -> ACTION_COMMAND_HUD
+            GESTURE_SWIPE_DOWN -> ACTION_NOTIFICATIONS
+            GESTURE_DOUBLE_TAP -> ACTION_COMMAND_HUD
+            GESTURE_CORE_LONG_PRESS -> ACTION_SETTINGS
+            else -> ACTION_NONE
+        }
+        val key = when (trigger) {
+            GESTURE_SWIPE_UP -> KEY_GESTURE_SWIPE_UP
+            GESTURE_SWIPE_DOWN -> KEY_GESTURE_SWIPE_DOWN
+            GESTURE_DOUBLE_TAP -> KEY_GESTURE_DOUBLE_TAP
+            GESTURE_CORE_LONG_PRESS -> KEY_GESTURE_CORE_LONG_PRESS
+            else -> return ACTION_NONE
+        }
+        return normalizeGestureAction(prefs.getString(key, defaultAction))
+    }
+
+    fun setGestureAction(trigger: String, actionId: String) {
+        val key = when (trigger) {
+            GESTURE_SWIPE_UP -> KEY_GESTURE_SWIPE_UP
+            GESTURE_SWIPE_DOWN -> KEY_GESTURE_SWIPE_DOWN
+            GESTURE_DOUBLE_TAP -> KEY_GESTURE_DOUBLE_TAP
+            GESTURE_CORE_LONG_PRESS -> KEY_GESTURE_CORE_LONG_PRESS
+            else -> return
+        }
+        prefs.edit().putString(key, normalizeGestureAction(actionId)).apply()
+    }
+
+    fun normalizeGestureAction(raw: String?): String {
+        return when (raw?.lowercase()) {
+            ACTION_COMMAND_HUD -> ACTION_COMMAND_HUD
+            ACTION_APP_DRAWER -> ACTION_APP_DRAWER
+            ACTION_NOTIFICATIONS -> ACTION_NOTIFICATIONS
+            ACTION_EDIT_MODE -> ACTION_EDIT_MODE
+            ACTION_SETTINGS -> ACTION_SETTINGS
+            ACTION_TOP_DRAWER -> ACTION_TOP_DRAWER
+            ACTION_CAMERA -> ACTION_CAMERA
+            ACTION_NONE -> ACTION_NONE
+            else -> ACTION_COMMAND_HUD
+        }
+    }
+
+    fun isHudCustomAccentEnabled(): Boolean {
+        return prefs.getBoolean(KEY_HUD_ACCENT_ENABLED, false)
+    }
+
+    fun setHudCustomAccentEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HUD_ACCENT_ENABLED, enabled).apply()
+    }
+
+    fun getHudPrimaryAccentHex(): String {
+        val raw = prefs.getString(KEY_HUD_ACCENT_PRIMARY, DEFAULT_PRIMARY_ACCENT_HEX)
+        return normalizeHexColor(raw, DEFAULT_PRIMARY_ACCENT_HEX)
+    }
+
+    fun setHudPrimaryAccentHex(hex: String) {
+        prefs.edit().putString(KEY_HUD_ACCENT_PRIMARY, normalizeHexColor(hex, DEFAULT_PRIMARY_ACCENT_HEX)).apply()
+    }
+
+    fun getHudSecondaryAccentHex(): String {
+        val raw = prefs.getString(KEY_HUD_ACCENT_SECONDARY, DEFAULT_SECONDARY_ACCENT_HEX)
+        return normalizeHexColor(raw, DEFAULT_SECONDARY_ACCENT_HEX)
+    }
+
+    fun setHudSecondaryAccentHex(hex: String) {
+        prefs.edit().putString(KEY_HUD_ACCENT_SECONDARY, normalizeHexColor(hex, DEFAULT_SECONDARY_ACCENT_HEX)).apply()
+    }
+
+    fun getHudGlowIntensity(): Int {
+        return prefs.getInt(KEY_HUD_GLOW_INTENSITY, 68).coerceIn(0, 100)
+    }
+
+    fun setHudGlowIntensity(percent: Int) {
+        prefs.edit().putInt(KEY_HUD_GLOW_INTENSITY, percent.coerceIn(0, 100)).apply()
+    }
+
+    fun parseColorSafe(hex: String?, fallback: Int): Int {
+        if (hex.isNullOrBlank()) return fallback
+        return try {
+            Color.parseColor(normalizeHexColor(hex, DEFAULT_PRIMARY_ACCENT_HEX))
+        } catch (_: Exception) {
+            fallback
+        }
+    }
+
+    fun normalizeHexColor(raw: String?, fallback: String): String {
+        val cleaned = raw?.trim()?.removePrefix("#")?.uppercase().orEmpty()
+        if (cleaned.length == 6 && cleaned.all { it in '0'..'9' || it in 'A'..'F' }) {
+            return "#$cleaned"
+        }
+        return fallback
+    }
+
     companion object {
         const val THEME_DEFAULT = "default"
         const val THEME_LUNA = "luna_entre_luz_e_sombra"
@@ -503,6 +975,23 @@ class ShortcutStorage(context: Context) {
         const val KEY_SHAPE_HEXAGON = "hexagon"
         const val KEY_SHAPE_PIXEL = "pixel"
 
+        const val GESTURE_SWIPE_UP = "swipeUp"
+        const val GESTURE_SWIPE_DOWN = "swipeDown"
+        const val GESTURE_DOUBLE_TAP = "doubleTap"
+        const val GESTURE_CORE_LONG_PRESS = "coreLongPress"
+
+        const val ACTION_COMMAND_HUD = "command_hud"
+        const val ACTION_APP_DRAWER = "app_drawer"
+        const val ACTION_NOTIFICATIONS = "notifications"
+        const val ACTION_EDIT_MODE = "edit_mode"
+        const val ACTION_SETTINGS = "settings"
+        const val ACTION_TOP_DRAWER = "top_drawer"
+        const val ACTION_CAMERA = "camera"
+        const val ACTION_NONE = "none"
+
+        const val DEFAULT_PRIMARY_ACCENT_HEX = "#22D3EE"
+        const val DEFAULT_SECONDARY_ACCENT_HEX = "#F59E0B"
+
         private const val PREFS_NAME = "nosso_universo_prefs"
         private const val KEY_SLOTS = "shortcut_slots_v1"
         private const val KEY_LAUNCHER_THEME = "launcher_theme_v1"
@@ -516,7 +1005,22 @@ class ShortcutStorage(context: Context) {
         private const val KEY_KEYBOARD_PRESS_EFFECT = "hilm_keyboard_press_effect_v1"
         private const val KEY_KEYBOARD_STYLE = "hilm_keyboard_style_v1"
         private const val KEY_KEYBOARD_SHAPE = "hilm_keyboard_shape_v1"
+        private const val KEY_KEYBOARD_SNIPPETS = "hilm_keyboard_snippets_v1"
+        private const val KEY_KEYBOARD_NIGHT_ADAPTIVE = "hilm_keyboard_night_adaptive_v1"
+        private const val KEY_KEYBOARD_NIGHT_STYLE = "hilm_keyboard_night_style_v1"
+        private const val KEY_KEYBOARD_APP_RULES = "hilm_keyboard_app_rules_v1"
+        private const val KEY_GESTURE_SWIPE_UP = "hilm_gesture_swipe_up_v1"
+        private const val KEY_GESTURE_SWIPE_DOWN = "hilm_gesture_swipe_down_v1"
+        private const val KEY_GESTURE_DOUBLE_TAP = "hilm_gesture_double_tap_v1"
+        private const val KEY_GESTURE_CORE_LONG_PRESS = "hilm_gesture_core_long_v1"
+        private const val KEY_HUD_ACCENT_ENABLED = "hilm_hud_accent_enabled_v1"
+        private const val KEY_HUD_ACCENT_PRIMARY = "hilm_hud_accent_primary_v1"
+        private const val KEY_HUD_ACCENT_SECONDARY = "hilm_hud_accent_secondary_v1"
+        private const val KEY_HUD_GLOW_INTENSITY = "hilm_hud_glow_intensity_v1"
         private const val KEY_CLIPBOARD_HISTORY = "hilm_keyboard_clipboard_v1"
         private const val KEY_RECENT_EMOJIS = "hilm_keyboard_recent_emojis_v1"
+        private const val KEY_APP_ALIASES = "hilm_cmd_aliases_v1"
+        private const val KEY_SEARCH_TYPO_MAP = "hilm_cmd_typos_v1"
+        private const val KEY_TIME_LAUNCH_COUNTS = "hilm_cmd_time_counts_v1"
     }
 }

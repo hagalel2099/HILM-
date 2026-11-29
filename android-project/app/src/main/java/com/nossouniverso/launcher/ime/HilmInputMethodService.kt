@@ -3,11 +3,15 @@ package com.nossouniverso.launcher.ime
 import android.content.ClipboardManager
 import android.content.Context
 import android.inputmethodservice.InputMethodService
+import android.os.Bundle
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import com.nossouniverso.launcher.data.HilmCommandContract
+import com.nossouniverso.launcher.data.HilmKeyboardSnippet
+import com.nossouniverso.launcher.data.KeyboardTargetChip
 import com.nossouniverso.launcher.data.ShortcutStorage
 import java.text.BreakIterator
 
@@ -23,8 +27,12 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
     private val composingWord = StringBuilder()
     private var currentAutoCorrectTarget: String? = null
     private var lastAutoCorrection: Pair<String, String>? = null
+    private var suppressAutoCorrectForCurrentWord = false
     private var suggestionsEnabledForField = true
     private var personalizedLearningAllowed = true
+    private var commandHudMode = false
+    private var commandHudTargets: List<KeyboardTargetChip> = emptyList()
+    private var activeSnippetMatches: List<HilmKeyboardSnippet> = emptyList()
 
     private val clipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
         if (clipboardHelper.captureCurrentClip()) {
@@ -49,7 +57,7 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         val view = HilmKeyboardView(this).apply {
             listener = this@HilmInputMethodService
             applyTheme(
-                shortcutStorage.getEffectiveKeyboardTheme(),
+                shortcutStorage.resolveEffectiveKeyboardThemeForPackage(currentEditorInfo?.packageName),
                 shortcutStorage.getKeyboardKeyShape()
             )
             setPressEffectEnabled(shortcutStorage.isKeyboardPressEffectEnabled())
@@ -67,7 +75,7 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
 
         val view = keyboardView ?: return
         view.applyTheme(
-            shortcutStorage.getEffectiveKeyboardTheme(),
+            shortcutStorage.resolveEffectiveKeyboardThemeForPackage(info?.packageName),
             shortcutStorage.getKeyboardKeyShape()
         )
         view.setPressEffectEnabled(shortcutStorage.isKeyboardPressEffectEnabled())
@@ -90,8 +98,13 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
                 variation == InputType.TYPE_TEXT_VARIATION_URI ||
                 (flags and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
 
+        commandHudMode =
+            info?.privateImeOptions?.contains(HilmCommandContract.PRIVATE_IME_OPT_COMMAND_HUD) == true
+        commandHudTargets = emptyList()
+
         suggestionsEnabledForField =
-            (inputClass == InputType.TYPE_CLASS_TEXT || inputClass == InputType.TYPE_NULL) &&
+            !commandHudMode &&
+                (inputClass == InputType.TYPE_CLASS_TEXT || inputClass == InputType.TYPE_NULL) &&
                 !isPasswordOrPrivate
 
         personalizedLearningAllowed =
@@ -104,10 +117,37 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
             else -> KeyboardMode.ALPHA
         }
 
-        val enterLabel = resolveEnterLabel(info)
-        val shouldAutoShift = shouldAutoCapitalize(info)
+        val enterLabel = if (commandHudMode) "EXECUTAR" else resolveEnterLabel(info)
+        val shouldAutoShift = !commandHudMode && shouldAutoCapitalize(info)
         view.configureInput(mode, enterLabel, shouldAutoShift)
         view.setSuggestions(emptyList())
+    }
+
+    override fun onAppPrivateCommand(action: String?, data: Bundle?) {
+        super.onAppPrivateCommand(action, data)
+        if (!commandHudMode || action != HilmCommandContract.ACTION_HUD_TARGETS || data == null) return
+
+        val labels = data.getStringArrayList(HilmCommandContract.EXTRA_LABELS).orEmpty()
+        val ids = data.getStringArrayList(HilmCommandContract.EXTRA_IDS).orEmpty()
+        val kinds = data.getStringArrayList(HilmCommandContract.EXTRA_KINDS).orEmpty()
+
+        val count = minOf(labels.size, ids.size, kinds.size, 3)
+        val nextTargets = ArrayList<KeyboardTargetChip>(count)
+        for (i in 0 until count) {
+            nextTargets.add(
+                KeyboardTargetChip(
+                    id = ids[i],
+                    kind = kinds[i],
+                    chipLabel = labels[i]
+                )
+            )
+        }
+        commandHudTargets = nextTargets
+        keyboardView?.setSuggestions(
+            nextTargets.mapIndexed { idx, item ->
+                WordSuggestion(text = item.chipLabel, isPrimaryCorrection = (idx == 0))
+            }
+        )
     }
 
     override fun onUpdateSelection(
@@ -126,17 +166,64 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
             candidatesStart,
             candidatesEnd
         )
-        if (composingWord.isNotEmpty() && (candidatesStart == -1 || candidatesEnd == -1)) {
+        val ic = currentInputConnection
+
+        // User selected a text range -> never keep composing or undo state active
+        if (newSelStart != newSelEnd) {
             composingWord.clear()
             currentAutoCorrectTarget = null
+            lastAutoCorrection = null
+            suppressAutoCorrectForCurrentWord = false
+            activeSnippetMatches = emptyList()
             keyboardView?.setSuggestions(emptyList())
+            keyboardView?.updateAutoShift(shouldAutoCapitalize(currentEditorInfo))
+            return
         }
+
+        if (composingWord.isNotEmpty()) {
+            if (candidatesStart == -1 || candidatesEnd == -1) {
+                // Guard against stale async callbacks when user already typed the next word
+                val before = ic?.getTextBeforeCursor(composingWord.length, 0)?.toString()
+                if (before != null && before != composingWord.toString()) {
+                    composingWord.clear()
+                    currentAutoCorrectTarget = null
+                    suppressAutoCorrectForCurrentWord = false
+                    keyboardView?.setSuggestions(emptyList())
+                }
+            } else if (newSelStart < candidatesStart || newSelStart > candidatesEnd) {
+                // Cursor jumped outside the active composing span
+                ic?.finishComposingText()
+                composingWord.clear()
+                currentAutoCorrectTarget = null
+                suppressAutoCorrectForCurrentWord = false
+                keyboardView?.setSuggestions(emptyList())
+            } else if (newSelStart < candidatesEnd) {
+                // User manually moved cursor inside the composing word to edit it
+                ic?.finishComposingText()
+                composingWord.clear()
+                currentAutoCorrectTarget = null
+                suppressAutoCorrectForCurrentWord = true
+                keyboardView?.setSuggestions(emptyList())
+            }
+        }
+
+        // Clear stale auto-correction undo state if cursor moved away from where it was committed
+        if (lastAutoCorrection != null && ic != null) {
+            val expected = lastAutoCorrection!!.second
+            val before = ic.getTextBeforeCursor(expected.length, 0)?.toString()
+            if (before != expected) {
+                lastAutoCorrection = null
+            }
+        }
+
         keyboardView?.updateAutoShift(shouldAutoCapitalize(currentEditorInfo))
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         currentInputConnection?.finishComposingText()
         resetComposingState()
+        commandHudMode = false
+        commandHudTargets = emptyList()
         keyboardView?.resetToKeysPanel()
         keyboardView?.setSuggestions(emptyList())
         keyboardView?.cancelPendingGestures()
@@ -159,15 +246,117 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
 
         if (!suggestionsEnabledForField) {
             lastAutoCorrection = null
+            activeSnippetMatches = emptyList()
             ic.commitText(text, 1)
             return
         }
 
+        if (text.length == 1) {
+            val ch = text[0]
+            val afterChar = ic.getTextAfterCursor(1, 0)?.firstOrNull()
+            val insideWord = afterChar != null && isSnippetTriggerChar(afterChar)
+            val existingSlash = if (!insideWord) readTrailingSlashToken(ic) else ""
+            if (ch == '/' && !insideWord && existingSlash.isEmpty()) {
+                val prevChar = ic.getTextBeforeCursor(1, 0)?.firstOrNull()
+                if (prevChar == null || prevChar.isWhitespace() || prevChar == '\n') {
+                    lastAutoCorrection = null
+                    ic.beginBatchEdit()
+                    try {
+                        if (composingWord.isNotEmpty()) {
+                            ic.finishComposingText()
+                            composingWord.clear()
+                        }
+                        ic.commitText(text, 1)
+                    } finally {
+                        ic.endBatchEdit()
+                    }
+                    currentAutoCorrectTarget = null
+                    suppressAutoCorrectForCurrentWord = true
+                    refreshSlashSnippetSuggestions(ic)
+                    return
+                }
+            } else if (existingSlash.isNotEmpty() && isSnippetTriggerChar(ch)) {
+                lastAutoCorrection = null
+                ic.beginBatchEdit()
+                try {
+                    if (composingWord.isNotEmpty()) {
+                        ic.finishComposingText()
+                        composingWord.clear()
+                    }
+                    ic.commitText(text, 1)
+                } finally {
+                    ic.endBatchEdit()
+                }
+                currentAutoCorrectTarget = null
+                suppressAutoCorrectForCurrentWord = true
+                refreshSlashSnippetSuggestions(ic)
+                return
+            }
+        }
+
+        activeSnippetMatches = emptyList()
+
         if (text.length == 1 && Character.isLetter(text[0])) {
             lastAutoCorrection = null
-            composingWord.append(text)
-            ic.setComposingText(composingWord, 1)
-            refreshSuggestions()
+
+            val afterChar = ic.getTextAfterCursor(1, 0)?.firstOrNull()
+            val editingMiddleOfWord = afterChar != null && Character.isLetter(afterChar)
+
+            if (editingMiddleOfWord) {
+                // Cursor is inside an existing word (manual edit) -> commit cleanly without composing overwrite
+                ic.beginBatchEdit()
+                try {
+                    if (composingWord.isNotEmpty()) {
+                        ic.finishComposingText()
+                        composingWord.clear()
+                    }
+                    ic.commitText(text, 1)
+                } finally {
+                    ic.endBatchEdit()
+                }
+                currentAutoCorrectTarget = null
+                suppressAutoCorrectForCurrentWord = true
+                keyboardView?.setSuggestions(emptyList())
+                return
+            }
+
+            if (composingWord.isEmpty()) {
+                val trailingWord = readTrailingWordBeforeCursor(ic)
+                if (trailingWord.isNotEmpty()) {
+                    // User returned to the end of an already-committed word and is editing it manually:
+                    // never overwrite it with auto-correction when Space is pressed.
+                    suppressAutoCorrectForCurrentWord = true
+                    ic.commitText(text, 1)
+                    refreshReadOnlySuggestions(trailingWord + text)
+                    return
+                }
+                // Starting a brand-new word at a clean boundary
+                composingWord.append(text)
+                ic.setComposingText(composingWord, 1)
+                refreshSuggestions(suppressAutoCorrect = suppressAutoCorrectForCurrentWord)
+                return
+            }
+
+            // Verify composing buffer still matches editor text before mutating it
+            val before = ic.getTextBeforeCursor(composingWord.length, 0)?.toString()
+            if (before == composingWord.toString()) {
+                composingWord.append(text)
+                ic.setComposingText(composingWord, 1)
+                refreshSuggestions(suppressAutoCorrect = suppressAutoCorrectForCurrentWord)
+            } else {
+                // Editor was modified externally -> detach safely & keep user text intact
+                ic.beginBatchEdit()
+                try {
+                    ic.finishComposingText()
+                    composingWord.clear()
+                    ic.commitText(text, 1)
+                } finally {
+                    ic.endBatchEdit()
+                }
+                currentAutoCorrectTarget = null
+                suppressAutoCorrectForCurrentWord = true
+                refreshReadOnlySuggestions(readTrailingWordBeforeCursor(ic))
+            }
             return
         }
 
@@ -175,44 +364,84 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         if (composingWord.isNotEmpty()) {
             val originalWord = composingWord.toString()
             val autoTarget = currentAutoCorrectTarget
-            val isAutoCorrectTrigger =
-                shortcutStorage.isKeyboardAutocorrectEnabled() &&
-                    (text == " " || text == "." || text == "," || text == "!" || text == "?" || text == ";" || text == ":")
+            val isAutoCorrectDelimiter =
+                text == " " || text == "." || text == "," || text == "!" || text == "?" || text == ";" || text == ":"
+            val before = ic.getTextBeforeCursor(originalWord.length, 0)?.toString()
+            val bufferMatches = before == originalWord
+            val shouldAutoCorrect =
+                bufferMatches &&
+                    !suppressAutoCorrectForCurrentWord &&
+                    shortcutStorage.isKeyboardAutocorrectEnabled() &&
+                    isAutoCorrectDelimiter &&
+                    !autoTarget.isNullOrEmpty() &&
+                    autoTarget != originalWord
 
-            if (isAutoCorrectTrigger && autoTarget != null && autoTarget != originalWord) {
-                val replaced = autoTarget + text
-                ic.commitText(replaced, 1)
-                lastAutoCorrection = (originalWord + text) to replaced
-                if (personalizedLearningAllowed) {
-                    wordSuggester.recordUserWord(autoTarget)
+            ic.beginBatchEdit()
+            try {
+                if (shouldAutoCorrect && autoTarget != null) {
+                    val replaced = autoTarget + text
+                    ic.commitText(replaced, 1)
+                    lastAutoCorrection = (originalWord + text) to replaced
+                    if (personalizedLearningAllowed) {
+                        wordSuggester.recordUserWord(autoTarget)
+                    }
+                } else {
+                    ic.finishComposingText()
+                    ic.commitText(text, 1)
+                    lastAutoCorrection = null
+                    if (personalizedLearningAllowed && text == " ") {
+                        val wordToLearn = if (bufferMatches) originalWord else readWordBeforeDelimiter(ic, text)
+                        if (wordToLearn.length >= 2) {
+                            wordSuggester.recordUserWord(wordToLearn)
+                        }
+                    }
                 }
-            } else {
-                ic.finishComposingText()
-                ic.commitText(text, 1)
-                lastAutoCorrection = null
-                if (personalizedLearningAllowed && text == " ") {
-                    wordSuggester.recordUserWord(originalWord)
-                }
+            } finally {
+                ic.endBatchEdit()
             }
             composingWord.clear()
             currentAutoCorrectTarget = null
+            suppressAutoCorrectForCurrentWord = false
             keyboardView?.setSuggestions(emptyList())
         } else {
+            // User manually edited an existing word (composingWord is empty) -> preserve text and insert space/punctuation
+            ic.beginBatchEdit()
+            try {
+                ic.finishComposingText()
+                if (personalizedLearningAllowed && text == " ") {
+                    val manualWord = readTrailingWordBeforeCursor(ic)
+                    if (manualWord.length >= 2) {
+                        wordSuggester.recordUserWord(manualWord)
+                    }
+                }
+                ic.commitText(text, 1)
+            } finally {
+                ic.endBatchEdit()
+            }
             lastAutoCorrection = null
-            ic.commitText(text, 1)
+            currentAutoCorrectTarget = null
+            suppressAutoCorrectForCurrentWord = false
+            keyboardView?.setSuggestions(emptyList())
         }
     }
 
     override fun onCommitRawText(text: String) {
         val ic = currentInputConnection ?: return
-        if (composingWord.isNotEmpty()) {
-            ic.finishComposingText()
-            composingWord.clear()
-            currentAutoCorrectTarget = null
-            keyboardView?.setSuggestions(emptyList())
+        ic.beginBatchEdit()
+        try {
+            if (composingWord.isNotEmpty()) {
+                ic.finishComposingText()
+                composingWord.clear()
+            }
+            ic.commitText(text, 1)
+        } finally {
+            ic.endBatchEdit()
         }
+        currentAutoCorrectTarget = null
+        suppressAutoCorrectForCurrentWord = false
         lastAutoCorrection = null
-        ic.commitText(text, 1)
+        activeSnippetMatches = emptyList()
+        keyboardView?.setSuggestions(emptyList())
     }
 
     override fun onEmojiSelected(emoji: String) {
@@ -244,16 +473,69 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         }
     }
 
-    override fun onSuggestionSelected(word: String) {
+    override fun onSuggestionSelected(index: Int, word: String) {
         val ic = currentInputConnection ?: return
+        if (commandHudMode) {
+            val target = commandHudTargets.getOrNull(index) ?: return
+            val bundle = Bundle().apply {
+                putInt(HilmCommandContract.EXTRA_INDEX, index)
+                putString(HilmCommandContract.EXTRA_ID, target.id)
+                putString(HilmCommandContract.EXTRA_KIND, target.kind)
+            }
+            ic.performPrivateCommand(HilmCommandContract.ACTION_HUD_EXECUTE_TARGET, bundle)
+            return
+        }
+        val matchedSnippet = activeSnippetMatches.getOrNull(index)
+        if (matchedSnippet != null) {
+            val slashToken = readTrailingSlashToken(ic)
+            ic.beginBatchEdit()
+            try {
+                if (composingWord.isNotEmpty()) {
+                    ic.finishComposingText()
+                    composingWord.clear()
+                }
+                if (slashToken.isNotEmpty()) {
+                    ic.deleteSurroundingText(slashToken.length, 0)
+                }
+                ic.commitText(matchedSnippet.text, 1)
+            } finally {
+                ic.endBatchEdit()
+            }
+            activeSnippetMatches = emptyList()
+            currentAutoCorrectTarget = null
+            suppressAutoCorrectForCurrentWord = false
+            lastAutoCorrection = null
+            keyboardView?.setSuggestions(emptyList())
+            keyboardView?.updateAutoShift(shouldAutoCapitalize(currentEditorInfo))
+            return
+        }
         val committed = "$word "
-        ic.commitText(committed, 1)
+        ic.beginBatchEdit()
+        try {
+            if (composingWord.isNotEmpty()) {
+                val expected = composingWord.toString()
+                val before = ic.getTextBeforeCursor(expected.length, 0)?.toString()
+                if (before == expected) {
+                    ic.commitText(committed, 1)
+                } else {
+                    ic.finishComposingText()
+                    replaceTrailingWordWith(ic, committed)
+                }
+            } else {
+                ic.finishComposingText()
+                replaceTrailingWordWith(ic, committed)
+            }
+        } finally {
+            ic.endBatchEdit()
+        }
         if (personalizedLearningAllowed) {
             wordSuggester.recordUserWord(word)
         }
         composingWord.clear()
         currentAutoCorrectTarget = null
+        suppressAutoCorrectForCurrentWord = false
         lastAutoCorrection = null
+        activeSnippetMatches = emptyList()
         keyboardView?.setSuggestions(emptyList())
         keyboardView?.updateAutoShift(shouldAutoCapitalize(currentEditorInfo))
     }
@@ -266,33 +548,57 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
             lastAutoCorrection = null
             val before = ic.getTextBeforeCursor(undoPair.second.length, 0)
             if (before != null && before.toString() == undoPair.second) {
-                ic.deleteSurroundingText(undoPair.second.length, 0)
-                val restoredWord = undoPair.first.dropLast(1)
-                composingWord.clear()
-                composingWord.append(restoredWord)
-                ic.setComposingText(composingWord, 1)
+                ic.beginBatchEdit()
+                try {
+                    ic.deleteSurroundingText(undoPair.second.length, 0)
+                    val restoredWord = undoPair.first.dropLast(1)
+                    composingWord.clear()
+                    composingWord.append(restoredWord)
+                    suppressAutoCorrectForCurrentWord = true
+                    ic.setComposingText(composingWord, 1)
+                } finally {
+                    ic.endBatchEdit()
+                }
                 refreshSuggestions(suppressAutoCorrect = true)
                 return
             }
         }
 
         if (composingWord.isNotEmpty()) {
-            composingWord.deleteCharAt(composingWord.length - 1)
-            if (composingWord.isNotEmpty()) {
-                ic.setComposingText(composingWord, 1)
-                refreshSuggestions()
+            val expected = composingWord.toString()
+            val before = ic.getTextBeforeCursor(expected.length, 0)?.toString()
+            val afterChar = ic.getTextAfterCursor(1, 0)?.firstOrNull()
+            val cursorInsideWord = afterChar != null && Character.isLetter(afterChar)
+
+            if (before == expected && !cursorInsideWord) {
+                composingWord.deleteCharAt(composingWord.length - 1)
+                if (composingWord.isNotEmpty()) {
+                    // Deleting inside a word suppresses aggressive auto-correction if user already undid it
+                    ic.setComposingText(composingWord, 1)
+                    refreshSuggestions(suppressAutoCorrect = suppressAutoCorrectForCurrentWord)
+                } else {
+                    ic.setComposingText("", 1)
+                    ic.finishComposingText()
+                    currentAutoCorrectTarget = null
+                    suppressAutoCorrectForCurrentWord = false
+                    keyboardView?.setSuggestions(emptyList())
+                }
+                return
             } else {
-                ic.setComposingText("", 1)
+                // Diverged or cursor moved mid-word: detach composing safely and delete single char before cursor
                 ic.finishComposingText()
+                composingWord.clear()
                 currentAutoCorrectTarget = null
-                keyboardView?.setSuggestions(emptyList())
+                suppressAutoCorrectForCurrentWord = true
             }
-            return
         }
 
         val selected = ic.getSelectedText(0)
         if (!selected.isNullOrEmpty()) {
             ic.commitText("", 1)
+            suppressAutoCorrectForCurrentWord = false
+            activeSnippetMatches = emptyList()
+            keyboardView?.setSuggestions(emptyList())
         } else {
             val before = ic.getTextBeforeCursor(16, 0)
             if (!before.isNullOrEmpty()) {
@@ -307,8 +613,29 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
                     1
                 }
                 ic.deleteSurroundingText(deleteCount, 0)
+                val afterCursorChar = ic.getTextAfterCursor(1, 0)?.firstOrNull()
+                val slashAfterDelete = if (afterCursorChar == null || !isSnippetTriggerChar(afterCursorChar)) {
+                    readTrailingSlashToken(ic)
+                } else {
+                    ""
+                }
+                if (slashAfterDelete.isNotEmpty() && suggestionsEnabledForField) {
+                    suppressAutoCorrectForCurrentWord = true
+                    refreshSlashSnippetSuggestions(ic)
+                } else {
+                    activeSnippetMatches = emptyList()
+                    val trailingAfterDelete = readTrailingWordBeforeCursor(ic)
+                    if (trailingAfterDelete.isNotEmpty() && (afterCursorChar == null || !Character.isLetter(afterCursorChar))) {
+                        suppressAutoCorrectForCurrentWord = true
+                        refreshReadOnlySuggestions(trailingAfterDelete)
+                    } else {
+                        keyboardView?.setSuggestions(emptyList())
+                    }
+                }
             } else {
+                activeSnippetMatches = emptyList()
                 sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL)
+                keyboardView?.setSuggestions(emptyList())
             }
         }
     }
@@ -318,19 +645,43 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         if (composingWord.isNotEmpty()) {
             val originalWord = composingWord.toString()
             val autoTarget = currentAutoCorrectTarget
-            if (shortcutStorage.isKeyboardAutocorrectEnabled() &&
-                autoTarget != null &&
-                autoTarget != originalWord
-            ) {
-                ic.commitText(autoTarget, 1)
-            } else {
-                ic.finishComposingText()
+            val before = ic.getTextBeforeCursor(originalWord.length, 0)?.toString()
+            ic.beginBatchEdit()
+            try {
+                if (before == originalWord &&
+                    !suppressAutoCorrectForCurrentWord &&
+                    shortcutStorage.isKeyboardAutocorrectEnabled() &&
+                    !autoTarget.isNullOrEmpty() &&
+                    autoTarget != originalWord
+                ) {
+                    ic.commitText(autoTarget, 1)
+                } else {
+                    ic.finishComposingText()
+                }
+            } finally {
+                ic.endBatchEdit()
             }
             composingWord.clear()
             currentAutoCorrectTarget = null
+            suppressAutoCorrectForCurrentWord = false
             keyboardView?.setSuggestions(emptyList())
+        } else {
+            ic.finishComposingText()
+            currentAutoCorrectTarget = null
+            suppressAutoCorrectForCurrentWord = false
+            if (activeSnippetMatches.isNotEmpty()) {
+                keyboardView?.setSuggestions(emptyList())
+            }
         }
+        activeSnippetMatches = emptyList()
         lastAutoCorrection = null
+
+        if (commandHudMode) {
+            if (!ic.performEditorAction(EditorInfo.IME_ACTION_SEARCH)) {
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            }
+            return
+        }
 
         val info = currentEditorInfo
         val imeOptions = info?.imeOptions ?: 0
@@ -352,6 +703,50 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         requestHideSelf(0)
     }
 
+    private fun readTrailingWordBeforeCursor(ic: android.view.inputmethod.InputConnection): String {
+        val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return ""
+        if (before.isEmpty()) return ""
+        var idx = before.length
+        while (idx > 0 && Character.isLetter(before[idx - 1])) {
+            idx--
+        }
+        return before.substring(idx)
+    }
+
+    private fun readWordBeforeDelimiter(ic: android.view.inputmethod.InputConnection, delimiter: String): String {
+        val before = ic.getTextBeforeCursor(36, 0)?.toString() ?: return ""
+        val withoutDelim = if (before.endsWith(delimiter)) before.dropLast(delimiter.length) else before
+        var idx = withoutDelim.length
+        while (idx > 0 && Character.isLetter(withoutDelim[idx - 1])) {
+            idx--
+        }
+        return withoutDelim.substring(idx)
+    }
+
+    private fun replaceTrailingWordWith(ic: android.view.inputmethod.InputConnection, committed: String) {
+        val after = ic.getTextAfterCursor(1, 0)?.firstOrNull()
+        if (after != null && Character.isLetter(after)) {
+            ic.commitText(committed, 1)
+            return
+        }
+        val trailing = readTrailingWordBeforeCursor(ic)
+        if (trailing.isNotEmpty()) {
+            ic.deleteSurroundingText(trailing.length, 0)
+        }
+        ic.commitText(committed, 1)
+    }
+
+    private fun refreshReadOnlySuggestions(word: String) {
+        if (word.isEmpty() || !suggestionsEnabledForField) {
+            currentAutoCorrectTarget = null
+            keyboardView?.setSuggestions(emptyList())
+            return
+        }
+        val result = wordSuggester.suggest(word)
+        currentAutoCorrectTarget = null
+        keyboardView?.setSuggestions(result.suggestions.map { it.copy(isPrimaryCorrection = false) })
+    }
+
     private fun refreshSuggestions(suppressAutoCorrect: Boolean = false) {
         val query = composingWord.toString()
         if (query.isEmpty() || !suggestionsEnabledForField) {
@@ -370,10 +765,70 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         keyboardView?.setSuggestions(displayList)
     }
 
+    private fun isSnippetTriggerChar(ch: Char): Boolean {
+        val lower = ch.lowercaseChar()
+        return (lower in 'a'..'z') || (lower in '0'..'9') || lower == '_' || lower == '-'
+    }
+
+    private fun readTrailingSlashToken(ic: android.view.inputmethod.InputConnection): String {
+        val before = ic.getTextBeforeCursor(26, 0)?.toString() ?: return ""
+        if (before.isEmpty()) return ""
+        var idx = before.length
+        while (idx > 0 && isSnippetTriggerChar(before[idx - 1])) {
+            idx--
+        }
+        if (idx <= 0 || before[idx - 1] != '/') return ""
+        val slashPos = idx - 1
+        if (slashPos > 0) {
+            val charBeforeSlash = before[slashPos - 1]
+            if (!charBeforeSlash.isWhitespace() && charBeforeSlash != '\n') {
+                return ""
+            }
+        }
+        return before.substring(slashPos)
+    }
+
+    private fun refreshSlashSnippetSuggestions(ic: android.view.inputmethod.InputConnection) {
+        if (!suggestionsEnabledForField) {
+            activeSnippetMatches = emptyList()
+            keyboardView?.setSuggestions(emptyList())
+            return
+        }
+        val token = readTrailingSlashToken(ic)
+        if (token.isEmpty()) {
+            activeSnippetMatches = emptyList()
+            keyboardView?.setSuggestions(emptyList())
+            return
+        }
+        val query = token.removePrefix("/").lowercase()
+        val all = shortcutStorage.getKeyboardSnippets()
+        val matches = if (query.isEmpty()) {
+            all.take(3)
+        } else {
+            all.filter { it.trigger.startsWith(query) || it.trigger.contains(query) }
+                .sortedBy { if (it.trigger == query) 0 else if (it.trigger.startsWith(query)) 1 else 2 }
+                .take(3)
+        }
+        activeSnippetMatches = matches
+        currentAutoCorrectTarget = null
+        keyboardView?.setSuggestions(
+            matches.mapIndexed { idx, snip ->
+                val cleanPreview = snip.text.replace('\n', ' ').trim()
+                val preview = if (cleanPreview.length > 18) "${cleanPreview.take(18)}…" else cleanPreview
+                WordSuggestion(
+                    text = "/${snip.trigger} · $preview",
+                    isPrimaryCorrection = (idx == 0)
+                )
+            }
+        )
+    }
+
     private fun resetComposingState() {
         composingWord.clear()
         currentAutoCorrectTarget = null
         lastAutoCorrection = null
+        suppressAutoCorrectForCurrentWord = false
+        activeSnippetMatches = emptyList()
     }
 
     private fun shouldAutoCapitalize(info: EditorInfo?): Boolean {

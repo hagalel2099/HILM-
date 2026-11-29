@@ -5,20 +5,29 @@ import {
   Download,
   FileCode2,
   FolderOpen,
+  Hand,
   ImagePlus,
   Keyboard,
   Layers,
+  Moon,
+  Palette,
   Pencil,
+  Plus,
   RotateCcw,
   Sliders,
   Sparkles,
+  Trash2,
   Upload,
 } from "lucide-react";
 import type {
   AndroidProjectTreeResponse,
+  HilmKeyboardSnippet,
+  HudAccentConfig,
   IconPackId,
   KeyboardKeyShapeId,
   KeyboardStyleId,
+  LauncherGestureAction,
+  LauncherGesturesConfig,
   LauncherPersistedState,
   LauncherThemeId,
   TransitionConfig,
@@ -26,6 +35,12 @@ import type {
 } from "../types/launcher";
 import {
   ACCEPTANCE_CRITERIA,
+  DEFAULT_GESTURES_CONFIG,
+  DEFAULT_HUD_ACCENT_CONFIG,
+  DEFAULT_KEYBOARD_SNIPPETS,
+  GESTURE_ACTION_OPTIONS,
+  GESTURE_TRIGGER_LABELS,
+  HUD_ACCENT_PALETTES,
   INSTALLED_APPS_CATALOG,
   KEYBOARD_KEY_SHAPES,
   KEYBOARD_STYLES,
@@ -52,6 +67,14 @@ interface StudioWorkspacePanelProps {
   onSelectKeyboardKeyShape: (shapeId: KeyboardKeyShapeId) => void;
   onToggleKeyboardAutocorrect: (enabled: boolean) => void;
   onToggleKeyboardPressEffect: (enabled: boolean) => void;
+  onUpdateKeyboardSnippets: (snippets: HilmKeyboardSnippet[]) => void;
+  onUpdateKeyboardAdaptive: (patch: {
+    keyboardNightAdaptive?: boolean;
+    keyboardNightStyle?: Exclude<KeyboardStyleId, "auto">;
+    keyboardAppRules?: Record<string, Exclude<KeyboardStyleId, "auto">>;
+  }) => void;
+  onUpdateGestures: (gestures: LauncherGesturesConfig) => void;
+  onUpdateHudAccent: (hudAccent: HudAccentConfig) => void;
   onSelectIconPack: (pack: IconPackId) => void;
   onSelectWallpaper: (wallpaperId: WallpaperId, customUrl?: string) => void;
   onChangeOpacity: (opacity: number) => void;
@@ -71,6 +94,10 @@ export function StudioWorkspacePanel({
   onSelectKeyboardKeyShape,
   onToggleKeyboardAutocorrect,
   onToggleKeyboardPressEffect,
+  onUpdateKeyboardSnippets,
+  onUpdateKeyboardAdaptive,
+  onUpdateGestures,
+  onUpdateHudAccent,
   onSelectIconPack,
   onSelectWallpaper,
   onChangeOpacity,
@@ -82,6 +109,13 @@ export function StudioWorkspacePanel({
   const [draftTransition, setDraftTransition] = useState<TransitionConfig>(state.transition);
   const [previewReplaySeq, setPreviewReplaySeq] = useState(0);
   const [transitionAppliedNotice, setTransitionAppliedNotice] = useState(false);
+  const [newSnippetTrigger, setNewSnippetTrigger] = useState("");
+  const [newSnippetText, setNewSnippetText] = useState("");
+  const [newRulePackage, setNewRulePackage] = useState(
+    INSTALLED_APPS_CATALOG[0]?.packageName || "com.whatsapp"
+  );
+  const [newRuleStyle, setNewRuleStyle] =
+    useState<Exclude<KeyboardStyleId, "auto">>("terminal-retro");
   const [treeData, setTreeData] = useState<AndroidProjectTreeResponse | null>(null);
   const [treeError, setTreeError] = useState<string | null>(null);
   const [selectedFilePath, setSelectedFilePath] = useState<string>(
@@ -89,6 +123,17 @@ export function StudioWorkspacePanel({
   );
   const [fileContent, setFileContent] = useState<string>("");
   const [loadingFile, setLoadingFile] = useState(false);
+
+  const activeSnippets = state.keyboardSnippets ?? DEFAULT_KEYBOARD_SNIPPETS;
+  const activeNightAdaptive = state.keyboardNightAdaptive ?? false;
+  const activeNightStyle = state.keyboardNightStyle ?? "obsidiana-stealth";
+  const activeAppRules = state.keyboardAppRules ?? {};
+  const activeGestures = state.gestures ?? DEFAULT_GESTURES_CONFIG;
+  const activeHudAccent = state.hudAccent ?? DEFAULT_HUD_ACCENT_CONFIG;
+  const nonAutoKeyboardStyles = KEYBOARD_STYLES.filter(
+    (s): s is { id: Exclude<KeyboardStyleId, "auto">; name: string; badge: string; description: string } =>
+      s.id !== "auto"
+  );
 
   useEffect(() => {
     setDraftTransition(state.transition);
@@ -162,6 +207,12 @@ export function StudioWorkspacePanel({
       keyboardKeyShape: state.keyboardKeyShape || "auto",
       keyboardAutocorrect: state.keyboardAutocorrect ?? true,
       keyboardPressEffect: state.keyboardPressEffect ?? true,
+      keyboardSnippets: activeSnippets,
+      keyboardNightAdaptive: activeNightAdaptive,
+      keyboardNightStyle: activeNightStyle,
+      keyboardAppRules: activeAppRules,
+      gestures: activeGestures,
+      hudAccent: activeHudAccent,
       iconPack: state.iconPack,
       wallpaperId: state.wallpaperId,
       panelOpacity: state.panelOpacity,
@@ -728,7 +779,446 @@ export function StudioWorkspacePanel({
                 activeThemeId={state.themeId || "default"}
                 autocorrectEnabled={state.keyboardAutocorrect ?? true}
                 pressEffectEnabled={state.keyboardPressEffect ?? true}
+                snippets={activeSnippets}
+                nightAdaptive={activeNightAdaptive}
+                nightStyle={activeNightStyle}
+                appRules={activeAppRules}
               />
+
+              {/* Ideia 3A: Teclado Adaptativo (Modo Noturno + Regras por App) */}
+              <div className="p-4 rounded-xl bg-[#0B111C] border border-slate-800 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+                      <Moon className="w-3.5 h-3.5 text-cyan-300" />
+                      <span>Teclado Adaptativo (Horário &amp; por App)</span>
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      Altera o estilo do teclado automaticamente entre 20h e 06h ou quando um app específico estiver aberto.
+                    </p>
+                  </div>
+
+                  <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={activeNightAdaptive}
+                      onChange={(e) =>
+                        onUpdateKeyboardAdaptive({ keyboardNightAdaptive: e.target.checked })
+                      }
+                      className="accent-cyan-400 cursor-pointer"
+                    />
+                    <span>Modo Noturno (20h–06h)</span>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="night-style-select"
+                      className="block text-[11px] font-medium text-slate-300"
+                    >
+                      Estilo no Modo Noturno
+                    </label>
+                    <select
+                      id="night-style-select"
+                      value={activeNightStyle}
+                      disabled={!activeNightAdaptive}
+                      onChange={(e) =>
+                        onUpdateKeyboardAdaptive({
+                          keyboardNightStyle: e.target.value as Exclude<KeyboardStyleId, "auto">,
+                        })
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg bg-[#070C14] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-cyan-400 disabled:opacity-50"
+                    >
+                      {nonAutoKeyboardStyles.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="block text-[11px] font-medium text-slate-300">
+                      Adicionar regra por aplicativo
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        aria-label="Aplicativo para regra do teclado"
+                        value={newRulePackage}
+                        onChange={(e) => setNewRulePackage(e.target.value)}
+                        className="flex-1 min-w-0 h-9 px-2 rounded-lg bg-[#070C14] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-cyan-400"
+                      >
+                        {INSTALLED_APPS_CATALOG.map((app) => (
+                          <option key={app.packageName} value={app.packageName}>
+                            {app.label}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label="Estilo do teclado para o app"
+                        value={newRuleStyle}
+                        onChange={(e) =>
+                          setNewRuleStyle(e.target.value as Exclude<KeyboardStyleId, "auto">)
+                        }
+                        className="flex-1 min-w-0 h-9 px-2 rounded-lg bg-[#070C14] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-cyan-400"
+                      >
+                        {nonAutoKeyboardStyles.map((st) => (
+                          <option key={st.id} value={st.id}>
+                            {st.name}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!newRulePackage) return;
+                          onUpdateKeyboardAdaptive({
+                            keyboardAppRules: {
+                              ...activeAppRules,
+                              [newRulePackage]: newRuleStyle,
+                            },
+                          });
+                        }}
+                        className="h-9 px-2.5 rounded-lg bg-cyan-500/20 border border-cyan-400/60 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/30 shrink-0 cursor-pointer flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Regra</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {Object.keys(activeAppRules).length > 0 && (
+                  <div className="space-y-1.5 pt-1">
+                    {Object.entries(activeAppRules).map(([pkg, styleId]) => {
+                      const appLabel =
+                        INSTALLED_APPS_CATALOG.find((a) => a.packageName === pkg)?.label || pkg;
+                      const styleLabel =
+                        KEYBOARD_STYLES.find((s) => s.id === styleId)?.name || styleId;
+                      return (
+                        <div
+                          key={pkg}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#070C14] border border-slate-800 text-xs"
+                        >
+                          <div className="min-w-0 flex-1 flex items-center gap-2">
+                            <span className="font-semibold text-slate-100 truncate">
+                              {appLabel}
+                            </span>
+                            <span className="text-[11px] font-mono-tabular text-cyan-300 truncate">
+                              → {styleLabel}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const next = { ...activeAppRules };
+                              delete next[pkg];
+                              onUpdateKeyboardAdaptive({ keyboardAppRules: next });
+                            }}
+                            aria-label={`Remover regra de ${appLabel}`}
+                            className="p-1 text-slate-400 hover:text-rose-300 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Ideia 3B: Snippets Rápidos Offline (/atalho) */}
+              <div className="p-4 rounded-xl bg-[#0B111C] border border-slate-800 space-y-3.5">
+                <div>
+                  <h3 className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Snippets Offline (/atalho)</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5">
+                    Digite <code className="text-cyan-300">/gatilho</code> no teclado e toque na barra de sugestões para expandir textos salvos localmente.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <input
+                    type="text"
+                    value={newSnippetTrigger}
+                    onChange={(e) => setNewSnippetTrigger(e.target.value)}
+                    placeholder="Gatilho (ex: pix)"
+                    className="sm:col-span-3 h-9 px-2.5 rounded-lg bg-[#070C14] border border-slate-700 text-xs font-mono-tabular text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                  />
+                  <input
+                    type="text"
+                    value={newSnippetText}
+                    onChange={(e) => setNewSnippetText(e.target.value)}
+                    placeholder="Texto completo a inserir…"
+                    className="sm:col-span-7 h-9 px-2.5 rounded-lg bg-[#070C14] border border-slate-700 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cleanTrigger = newSnippetTrigger
+                        .trim()
+                        .replace(/^\/+/, "")
+                        .toLowerCase()
+                        .replace(/[^a-z0-9_-]/g, "");
+                      const cleanText = newSnippetText.trim();
+                      if (!cleanTrigger || !cleanText) return;
+                      const filtered = activeSnippets.filter(
+                        (s) => s.trigger.toLowerCase() !== cleanTrigger
+                      );
+                      onUpdateKeyboardSnippets([
+                        {
+                          id: `snip_${cleanTrigger}_${Date.now()}`,
+                          trigger: cleanTrigger,
+                          text: cleanText,
+                        },
+                        ...filtered,
+                      ]);
+                      setNewSnippetTrigger("");
+                      setNewSnippetText("");
+                    }}
+                    className="sm:col-span-2 h-9 px-3 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Salvar</span>
+                  </button>
+                </div>
+
+                <div className="space-y-1.5 max-h-[180px] overflow-y-auto hud-scroll">
+                  {activeSnippets.map((snip) => (
+                    <div
+                      key={snip.id}
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#070C14] border border-slate-800 text-xs"
+                    >
+                      <div className="min-w-0 flex-1 flex items-center gap-2.5">
+                        <span className="px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/40 font-mono-tabular text-[11px] text-cyan-300 shrink-0">
+                          /{snip.trigger}
+                        </span>
+                        <span className="text-slate-200 truncate">{snip.text}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateKeyboardSnippets(
+                            activeSnippets.filter((item) => item.id !== snip.id)
+                          )
+                        }
+                        aria-label={`Remover snippet /${snip.trigger}`}
+                        className="p-1 text-slate-400 hover:text-rose-300 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Section 2.85: Ideia 4A — Personalização Total de Gestos */}
+            <section className="space-y-4 pt-6 border-t border-slate-800/80">
+              <div>
+                <h2 className="font-display text-base font-semibold text-slate-100 flex items-center gap-2">
+                  <Hand className="w-4 h-4 text-cyan-300" />
+                  <span>Gestos da Tela Inicial</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Configure ações rápidas para gestos na Home (teste diretamente na prévia à esquerda e sincronize com o Android).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {GESTURE_TRIGGER_LABELS.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-3.5 rounded-xl bg-[#0B111C] border border-slate-800 space-y-2"
+                  >
+                    <div>
+                      <label
+                        htmlFor={`gesture-${item.id}`}
+                        className="block text-xs font-semibold text-slate-100"
+                      >
+                        {item.label}
+                      </label>
+                      <p className="text-[11px] text-slate-400">{item.hint}</p>
+                    </div>
+                    <select
+                      id={`gesture-${item.id}`}
+                      value={activeGestures[item.id]}
+                      onChange={(e) =>
+                        onUpdateGestures({
+                          ...activeGestures,
+                          [item.id]: e.target.value as LauncherGestureAction,
+                        })
+                      }
+                      className="w-full h-9 px-2.5 rounded-lg bg-[#070C14] border border-slate-700 text-xs text-slate-100 focus:outline-none focus:border-cyan-400"
+                    >
+                      {GESTURE_ACTION_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Section 2.9: Ideia 4B — Sintonizador de Acento HUD (HUD Builder de Cores) */}
+            <section className="space-y-4 pt-6 border-t border-slate-800/80">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-base font-semibold text-slate-100 flex items-center gap-2">
+                    <Palette className="w-4 h-4 text-cyan-300" />
+                    <span>Sintonizador de Acento HUD (HUD Builder)</span>
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Personalize as cores primária, secundária e o brilho neon das molduras, anéis e núcleo HILM.
+                  </p>
+                </div>
+
+                <label className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#0D1523] border border-slate-700 text-xs font-medium text-slate-200 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={activeHudAccent.enabled}
+                    onChange={(e) =>
+                      onUpdateHudAccent({
+                        ...activeHudAccent,
+                        enabled: e.target.checked,
+                      })
+                    }
+                    className="accent-cyan-400 cursor-pointer"
+                  />
+                  <span>{activeHudAccent.enabled ? "Acento ativo" : "Usar cor do tema"}</span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {HUD_ACCENT_PALETTES.map((pal) => {
+                  const isCurrent =
+                    activeHudAccent.enabled &&
+                    activeHudAccent.primaryHex.toUpperCase() === pal.primaryHex.toUpperCase() &&
+                    activeHudAccent.secondaryHex.toUpperCase() === pal.secondaryHex.toUpperCase();
+                  return (
+                    <button
+                      key={pal.id}
+                      type="button"
+                      onClick={() =>
+                        onUpdateHudAccent({
+                          ...activeHudAccent,
+                          enabled: true,
+                          primaryHex: pal.primaryHex,
+                          secondaryHex: pal.secondaryHex,
+                        })
+                      }
+                      className={`p-3 rounded-xl text-left border transition-colors cursor-pointer flex items-center gap-2.5 ${
+                        isCurrent
+                          ? "bg-cyan-500/10 border-cyan-400/70"
+                          : "bg-[#0B111C] border-slate-800 hover:border-slate-700"
+                      }`}
+                    >
+                      <svg viewBox="0 0 28 16" className="w-7 h-4 shrink-0" aria-hidden="true">
+                        <circle cx="8" cy="8" r="6.5" fill={pal.primaryHex} />
+                        <circle cx="20" cy="8" r="6.5" fill={pal.secondaryHex} />
+                      </svg>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-100 truncate">
+                          {pal.name}
+                        </div>
+                        <div className="text-[10px] font-mono-tabular text-slate-400">
+                          {pal.primaryHex}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-xl bg-[#0B111C] border border-slate-800">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="hud-primary-color"
+                    className="block text-xs font-medium text-slate-200"
+                  >
+                    Cor Primária HUD
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="hud-primary-color"
+                      type="color"
+                      value={activeHudAccent.primaryHex}
+                      onChange={(e) =>
+                        onUpdateHudAccent({
+                          ...activeHudAccent,
+                          enabled: true,
+                          primaryHex: e.target.value.toUpperCase(),
+                        })
+                      }
+                      className="w-10 h-9 rounded border border-slate-700 bg-transparent cursor-pointer"
+                    />
+                    <span className="text-xs font-mono-tabular text-cyan-300">
+                      {activeHudAccent.primaryHex}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="hud-secondary-color"
+                    className="block text-xs font-medium text-slate-200"
+                  >
+                    Cor Secundária HUD
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="hud-secondary-color"
+                      type="color"
+                      value={activeHudAccent.secondaryHex}
+                      onChange={(e) =>
+                        onUpdateHudAccent({
+                          ...activeHudAccent,
+                          enabled: true,
+                          secondaryHex: e.target.value.toUpperCase(),
+                        })
+                      }
+                      className="w-10 h-9 rounded border border-slate-700 bg-transparent cursor-pointer"
+                    />
+                    <span className="text-xs font-mono-tabular text-amber-300">
+                      {activeHudAccent.secondaryHex}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="hud-glow-range"
+                      className="text-xs font-medium text-slate-200"
+                    >
+                      Brilho / Glow
+                    </label>
+                    <span className="text-xs font-mono-tabular text-cyan-300">
+                      {activeHudAccent.glowIntensity}%
+                    </span>
+                  </div>
+                  <input
+                    id="hud-glow-range"
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={activeHudAccent.glowIntensity}
+                    onChange={(e) =>
+                      onUpdateHudAccent({
+                        ...activeHudAccent,
+                        enabled: true,
+                        glowIntensity: Number(e.target.value),
+                      })
+                    }
+                    className="w-full accent-cyan-400 cursor-pointer"
+                  />
+                </div>
+              </div>
             </section>
 
             {/* Section 3: Persistent Shortcut Mapping Overview */}

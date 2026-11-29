@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
-import type { LauncherThemeId } from "../types/launcher";
+import type { HudAccentConfig, LauncherThemeId } from "../types/launcher";
 
 export type HilmCoreStatus = "nominal" | "syncing" | "alert" | "resolved";
 
 interface HilmCoreProps {
   status?: HilmCoreStatus;
   themeId?: LauncherThemeId;
+  hudAccent?: HudAccentConfig;
   isPaused?: boolean;
   onClick?: () => void;
 }
@@ -165,7 +166,9 @@ function clamp01(v: number): number {
 
 function hexToRgbTuple(hex: string): [number, number, number] {
   const clean = hex.replace("#", "");
+  if (clean.length !== 6) return [34, 211, 238];
   const num = Number.parseInt(clean, 16);
+  if (Number.isNaN(num)) return [34, 211, 238];
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
@@ -284,6 +287,7 @@ function sampleSingleOrbTrail(
 export function HilmCore({
   status = "nominal",
   themeId = "default",
+  hudAccent,
   isPaused = false,
   onClick,
 }: HilmCoreProps) {
@@ -291,6 +295,7 @@ export function HilmCore({
   const coreImgRef = useRef<HTMLImageElement | null>(null);
   const mayaImgRef = useRef<HTMLImageElement | null>(null);
   const isPausedRef = useRef(isPaused);
+  const hudAccentRef = useRef(hudAccent);
   const syncAnimationLoopRef = useRef<(() => void) | null>(null);
   const isMayaTheme = themeId === "maya-holographic-presence";
   const isLunaTheme = themeId === "luna-entre-luz-e-sombra";
@@ -299,6 +304,10 @@ export function HilmCore({
     isPausedRef.current = isPaused;
     syncAnimationLoopRef.current?.();
   }, [isPaused]);
+
+  useEffect(() => {
+    hudAccentRef.current = hudAccent;
+  }, [hudAccent]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -577,6 +586,11 @@ export function HilmCore({
     const drawMayaNucleusCore = (cx: number, cy: number, pulse: number) => {
       const outerR = CORE_DRAW_SIZE * 0.47;
       const innerR = CORE_DRAW_SIZE * 0.36;
+      const accent = hudAccentRef.current;
+      const customEnabled = Boolean(accent?.enabled);
+      const primaryRgb = customEnabled ? hexToRgbTuple(accent!.primaryHex) : [245, 185, 66];
+      const secondaryRgb = customEnabled ? hexToRgbTuple(accent!.secondaryHex) : [56, 189, 248];
+      const glowFactor = customEnabled ? Math.max(0, Math.min(1, accent!.glowIntensity / 100)) : 0.68;
 
       ctx.save();
 
@@ -590,25 +604,34 @@ export function HilmCore({
       ctx.arc(cx, cy, outerR * 1.18, 0, Math.PI * 2);
       ctx.fill();
 
-      // Outer technological ceramic graphite ring with golden-honey & copper chamfer bezel
+      // Outer technological ceramic graphite ring with bezel
       ctx.beginPath();
       ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
       ctx.fillStyle = "rgba(19, 23, 32, 0.90)";
       ctx.fill();
 
       const goldRing = ctx.createLinearGradient(cx - outerR, cy - outerR, cx + outerR, cy + outerR);
-      goldRing.addColorStop(0, "#FFE49E");
-      goldRing.addColorStop(0.38, "#F5B942");
-      goldRing.addColorStop(0.72, "#C47A48");
-      goldRing.addColorStop(1, "#F5B942");
+      if (customEnabled) {
+        goldRing.addColorStop(0, accent!.primaryHex);
+        goldRing.addColorStop(0.5, accent!.secondaryHex);
+        goldRing.addColorStop(1, accent!.primaryHex);
+      } else {
+        goldRing.addColorStop(0, "#FFE49E");
+        goldRing.addColorStop(0.38, "#F5B942");
+        goldRing.addColorStop(0.72, "#C47A48");
+        goldRing.addColorStop(1, "#F5B942");
+      }
       ctx.strokeStyle = goldRing;
       ctx.lineWidth = 2.4;
       ctx.stroke();
 
-      // Electric-blue holographic inner circuit ring
+      // Electric-blue / secondary holographic inner circuit ring
       ctx.beginPath();
       ctx.arc(cx, cy, innerR + 3.5, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(56, 189, 248, ${(0.58 + 0.32 * pulse).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(${secondaryRgb[0]}, ${secondaryRgb[1]}, ${secondaryRgb[2]}, ${(
+        (0.45 + 0.35 * pulse) *
+        (0.5 + 0.5 * glowFactor)
+      ).toFixed(2)})`;
       ctx.lineWidth = 1.25;
       ctx.setLineDash([16, 7, 5, 7]);
       ctx.stroke();
@@ -639,15 +662,20 @@ export function HilmCore({
           innerR * 2
         );
 
-        // Subtle cyan/blue holographic projection tint & horizontal micro-scanlines
         const holoOverlay = ctx.createRadialGradient(cx, cy - 6, 4, cx, cy, innerR);
-        holoOverlay.addColorStop(0, "rgba(0, 229, 255, 0.08)");
-        holoOverlay.addColorStop(0.78, "rgba(37, 99, 235, 0.24)");
+        holoOverlay.addColorStop(
+          0,
+          `rgba(${secondaryRgb[0]}, ${secondaryRgb[1]}, ${secondaryRgb[2]}, 0.08)`
+        );
+        holoOverlay.addColorStop(
+          0.78,
+          `rgba(${secondaryRgb[0]}, ${secondaryRgb[1]}, ${secondaryRgb[2]}, 0.22)`
+        );
         holoOverlay.addColorStop(1, "rgba(13, 17, 24, 0.72)");
         ctx.fillStyle = holoOverlay;
         ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, innerR * 2);
 
-        ctx.strokeStyle = "rgba(125, 211, 252, 0.16)";
+        ctx.strokeStyle = `rgba(${secondaryRgb[0]}, ${secondaryRgb[1]}, ${secondaryRgb[2]}, 0.16)`;
         ctx.lineWidth = 0.7;
         for (let y = cy - innerR; y <= cy + innerR; y += 3.2) {
           ctx.beginPath();
@@ -657,25 +685,28 @@ export function HilmCore({
         }
       } else {
         const fallbackGrad = ctx.createRadialGradient(cx, cy, 4, cx, cy, innerR);
-        fallbackGrad.addColorStop(0, "rgba(56, 189, 248, 0.65)");
-        fallbackGrad.addColorStop(0.6, "rgba(196, 122, 72, 0.35)");
+        fallbackGrad.addColorStop(0, `rgba(${secondaryRgb[0]}, ${secondaryRgb[1]}, ${secondaryRgb[2]}, 0.65)`);
+        fallbackGrad.addColorStop(0.6, `rgba(${primaryRgb[0]}, ${primaryRgb[1]}, ${primaryRgb[2]}, 0.35)`);
         fallbackGrad.addColorStop(1, "#111622");
         ctx.fillStyle = fallbackGrad;
         ctx.fillRect(cx - innerR, cy - innerR, innerR * 2, innerR * 2);
       }
 
-      // Warm golden-honey internal rim refraction
+      // Internal rim refraction
       ctx.beginPath();
       ctx.arc(cx, cy, innerR - 0.8, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(245, 185, 66, ${(0.55 + 0.35 * pulse).toFixed(2)})`;
+      ctx.strokeStyle = `rgba(${primaryRgb[0]}, ${primaryRgb[1]}, ${primaryRgb[2]}, ${(
+        0.55 +
+        0.35 * pulse
+      ).toFixed(2)})`;
       ctx.lineWidth = 1.4;
       ctx.stroke();
       ctx.restore();
 
-      // Subtle copper & golden-honey 4-point holographic reticle brackets on outer edge
+      // 4-point holographic reticle brackets on outer edge
       const tickR1 = outerR + 1.5;
       const tickR2 = outerR + 6.5;
-      ctx.strokeStyle = "#FFE49E";
+      ctx.strokeStyle = customEnabled ? accent!.primaryHex : "#FFE49E";
       ctx.lineWidth = 1.5;
       [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].forEach((angle) => {
         ctx.beginPath();
@@ -727,6 +758,28 @@ export function HilmCore({
       const pulseWave =
         0.5 - 0.5 * Math.cos((elapsed / activePeriodMs) * Math.PI * 2);
       const pulse = reduceMotion ? 0 : Math.pow(pulseWave, 1.15);
+
+      const accent = hudAccentRef.current;
+      if (accent?.enabled && accent.glowIntensity > 0) {
+        const pRgb = hexToRgbTuple(accent.primaryHex);
+        const sRgb = hexToRgbTuple(accent.secondaryHex);
+        const gScale = Math.max(0, Math.min(1, accent.glowIntensity / 100));
+        const auraR = CORE_DRAW_SIZE * 0.84;
+        const aura = ctx.createRadialGradient(cx, cy, CORE_DRAW_SIZE * 0.16, cx, cy, auraR);
+        aura.addColorStop(
+          0,
+          `rgba(${pRgb[0]}, ${pRgb[1]}, ${pRgb[2]}, ${(0.34 * gScale * (0.75 + 0.25 * pulse)).toFixed(3)})`
+        );
+        aura.addColorStop(
+          0.55,
+          `rgba(${sRgb[0]}, ${sRgb[1]}, ${sRgb[2]}, ${(0.18 * gScale * (0.75 + 0.25 * pulse)).toFixed(3)})`
+        );
+        aura.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       if (isMayaTheme) {
         drawMayaNucleusCore(cx, cy, pulse);
@@ -801,6 +854,11 @@ export function HilmCore({
     };
   }, [isMayaTheme]);
 
+  const customHaloActive = Boolean(hudAccent?.enabled);
+  const customHaloOpacity = customHaloActive
+    ? Math.max(0.08, Math.min(0.85, (hudAccent!.glowIntensity / 100) * 0.72))
+    : 0;
+
   return (
     <button
       type="button"
@@ -817,29 +875,61 @@ export function HilmCore({
           : "focus-visible:ring-2 focus-visible:ring-cyan-400/70"
       }`}
     >
-      <span
-        aria-hidden="true"
-        className={`${
-          isMayaTheme
-            ? "maya-hud-pulse-core"
-            : isLunaTheme
-              ? "luna-hud-pulse luna-hud-border-glow"
-              : "hud-breathe-core"
-        }${isPaused ? " hud-breathe-paused" : ""} pointer-events-none absolute w-[132px] h-[132px] rounded-full`}
-        style={
-          isMayaTheme
-            ? {
-                background:
-                  "radial-gradient(circle, rgba(245, 185, 66, 0.24) 0%, rgba(37, 99, 235, 0.14) 56%, transparent 76%)",
-                border: "1px solid rgba(245, 185, 66, 0.34)",
-              }
-            : {
-                background:
-                  "radial-gradient(circle, rgba(var(--hilm-breath-rgb, 34, 211, 238), 0.22) 0%, rgba(var(--hilm-breath-rgb, 34, 211, 238), 0.06) 56%, transparent 74%)",
-                border: "1px solid rgba(var(--hilm-breath-rgb, 34, 211, 238), 0.24)",
-              }
-        }
-      />
+      {customHaloActive ? (
+        <svg
+          viewBox="0 0 132 132"
+          aria-hidden="true"
+          className={`${
+            isMayaTheme
+              ? "maya-hud-pulse"
+              : isLunaTheme
+                ? "luna-hud-pulse"
+                : "hud-breathe-core"
+          }${isPaused ? " hud-breathe-paused" : ""} pointer-events-none absolute w-[132px] h-[132px]`}
+        >
+          <defs>
+            <radialGradient id="hilmCustomCoreAura" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={hudAccent!.primaryHex} stopOpacity={customHaloOpacity * 0.45} />
+              <stop offset="60%" stopColor={hudAccent!.secondaryHex} stopOpacity={customHaloOpacity * 0.18} />
+              <stop offset="100%" stopColor={hudAccent!.primaryHex} stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <circle cx="66" cy="66" r="64" fill="url(#hilmCustomCoreAura)" />
+          <circle
+            cx="66"
+            cy="66"
+            r="64"
+            fill="none"
+            stroke={hudAccent!.primaryHex}
+            strokeOpacity={Math.max(0.18, customHaloOpacity * 0.65)}
+            strokeWidth="1.2"
+          />
+        </svg>
+      ) : (
+        <span
+          aria-hidden="true"
+          className={`${
+            isMayaTheme
+              ? "maya-hud-pulse-core"
+              : isLunaTheme
+                ? "luna-hud-pulse luna-hud-border-glow"
+                : "hud-breathe-core"
+          }${isPaused ? " hud-breathe-paused" : ""} pointer-events-none absolute w-[132px] h-[132px] rounded-full`}
+          style={
+            isMayaTheme
+              ? {
+                  background:
+                    "radial-gradient(circle, rgba(245, 185, 66, 0.24) 0%, rgba(37, 99, 235, 0.14) 56%, transparent 76%)",
+                  border: "1px solid rgba(245, 185, 66, 0.34)",
+                }
+              : {
+                  background:
+                    "radial-gradient(circle, rgba(var(--hilm-breath-rgb, 34, 211, 238), 0.22) 0%, rgba(var(--hilm-breath-rgb, 34, 211, 238), 0.06) 56%, transparent 74%)",
+                  border: "1px solid rgba(var(--hilm-breath-rgb, 34, 211, 238), 0.24)",
+                }
+          }
+        />
+      )}
       <canvas
         ref={canvasRef}
         className="relative z-10 w-[214px] h-[214px] pointer-events-none select-none"

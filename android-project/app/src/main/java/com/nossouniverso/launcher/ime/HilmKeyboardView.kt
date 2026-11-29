@@ -1,11 +1,16 @@
 package com.nossouniverso.launcher.ime
 
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -34,7 +39,7 @@ class HilmKeyboardView @JvmOverloads constructor(
         fun onEnter()
         fun onSwitchIme()
         fun onHideKeyboard()
-        fun onSuggestionSelected(word: String)
+        fun onSuggestionSelected(index: Int, word: String)
         fun onEmojiSelected(emoji: String)
         fun onRequestClipboardRefresh()
         fun onClipboardTogglePin(id: String)
@@ -80,12 +85,13 @@ class HilmKeyboardView @JvmOverloads constructor(
     private var enterLabel: String = "↵"
 
     private val density = resources.displayMetrics.density
-    private val headerHeightPx = 38f * density
-    private val rowHeightPx = 51f * density
-    private val bottomPaddingPx = 10f * density
-    private val horizontalPaddingPx = 5f * density
-    private val keyGapX = 4.5f * density
-    private val keyGapY = 6f * density
+    private var headerHeightPx = 44f * density
+    private var rowHeightPx = 60f * density
+    private var bottomPaddingPx = 14f * density
+    private val topGridGapPx = 3f * density
+    private val horizontalPaddingPx = 4f * density
+    private val keyGapX = 4f * density
+    private val keyGapY = 5.5f * density
     private var keyCornerRadius = 7.5f * density
 
     private val keySlots = ArrayList<KeySlot>(44)
@@ -101,9 +107,11 @@ class HilmKeyboardView @JvmOverloads constructor(
     private val shadowRect = RectF()
     private val insetRect = RectF()
     private val bevelRect = RectF()
+    private val dishRect = RectF()
     private val keyPath = Path()
     private val shadowPath = Path()
     private val clipPath = Path()
+    private val shaderMatrix = Matrix()
 
     // Panel shared bottom bar & subheader rects
     private val panelAbcRect = RectF()
@@ -120,6 +128,9 @@ class HilmKeyboardView @JvmOverloads constructor(
     private var clipboardScrollY = 0f
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bgAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bgPatternPaint = Paint()
+    private val keySurfacePatternPaint = Paint()
     private val topLinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyFillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val keyStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -150,7 +161,7 @@ class HilmKeyboardView @JvmOverloads constructor(
     }
     private val altTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.RIGHT
-        textSize = 9.5f * density
+        textSize = 10f * density
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     }
     private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -166,6 +177,12 @@ class HilmKeyboardView @JvmOverloads constructor(
     }
 
     private var bgShaderHeight = -1
+    private var bgAuraShaderWidth = -1
+    private var cachedPatternThemeId: String = ""
+    private var normalKeyShader: Shader? = null
+    private var specialKeyShader: Shader? = null
+    private var actionKeyShader: Shader? = null
+    private var pressedKeyShader: Shader? = null
 
     private var activeSlot: KeySlot? = null
     private var activeSlotIndex: Int = -1
@@ -184,7 +201,7 @@ class HilmKeyboardView @JvmOverloads constructor(
     private val suggestionRects = arrayOf(RectF(), RectF(), RectF())
     private val suggestionTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        textSize = 12.5f * density
+        textSize = 13.2f * density
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
 
@@ -263,6 +280,9 @@ class HilmKeyboardView @JvmOverloads constructor(
             leftTextPaint.typeface = secondaryFace
             altTextPaint.typeface = secondaryFace
             bgShaderHeight = -1
+            bgAuraShaderWidth = -1
+            cachedPatternThemeId = ""
+            rebuildMaterialShaders()
             invalidate()
         }
     }
@@ -329,14 +349,40 @@ class HilmKeyboardView @JvmOverloads constructor(
         }
     }
 
+    private fun computeDesiredDimensions(): Triple<Float, Float, Float> {
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        return if (isLandscape) {
+            Triple(38f * density, 46f * density, 8f * density)
+        } else {
+            Triple(44f * density, 60f * density, 14f * density)
+        }
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val desiredWidth = MeasureSpec.getSize(widthMeasureSpec)
-        val desiredHeight = (headerHeightPx + rowHeightPx * 4f + bottomPaddingPx).toInt()
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val (baseHeader, baseRow, baseBottom) = computeDesiredDimensions()
+        val rawDesired = (baseHeader + topGridGapPx + baseRow * 4f + baseBottom).toInt()
+        val maxRatio = if (isLandscape) 0.56f else 0.48f
+        val maxAllowed = (resources.displayMetrics.heightPixels * maxRatio).toInt().coerceAtLeast(rawDesired.coerceAtMost((220f * density).toInt()))
+        val desiredHeight = min(rawDesired, maxAllowed)
         setMeasuredDimension(desiredWidth, resolveSize(desiredHeight, heightMeasureSpec))
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        val (baseHeader, baseRow, baseBottom) = computeDesiredDimensions()
+        val rawDesired = baseHeader + topGridGapPx + baseRow * 4f + baseBottom
+        if (h > 0 && h < rawDesired) {
+            val scale = (h.toFloat() / rawDesired).coerceIn(0.72f, 1f)
+            headerHeightPx = baseHeader * scale
+            bottomPaddingPx = baseBottom * scale
+            rowHeightPx = ((h.toFloat() - headerHeightPx - topGridGapPx - bottomPaddingPx) / 4f).coerceAtLeast(36f * density)
+        } else {
+            headerHeightPx = baseHeader
+            rowHeightPx = baseRow
+            bottomPaddingPx = baseBottom
+        }
         bgShaderHeight = -1
         rebuildHeaderRects(w.toFloat())
         rebuildPanelRects(w.toFloat(), h.toFloat())
@@ -414,7 +460,7 @@ class HilmKeyboardView @JvmOverloads constructor(
     }
 
     private fun rebuildHeaderRects(viewWidth: Float) {
-        val btnW = 31f * density
+        val btnW = 34f * density
         val btnH = headerHeightPx - 8f * density
         val top = 4f * density
         val gap = 4.5f * density
@@ -431,7 +477,7 @@ class HilmKeyboardView @JvmOverloads constructor(
     private fun rebuildPanelRects(viewWidth: Float, viewHeight: Float) {
         val pad = 7f * density
         val subTop = headerHeightPx + 4f * density
-        val subBottom = subTop + 32f * density
+        val subBottom = subTop + 34f * density
 
         val catCount = emojiTabRects.size
         val catGap = 4f * density
@@ -445,7 +491,7 @@ class HilmKeyboardView @JvmOverloads constructor(
         clipClearRect.set(viewWidth - pad - clearW, subTop + 1f * density, viewWidth - pad, subBottom - 1f * density)
 
         val botBottom = viewHeight - bottomPaddingPx
-        val botTop = botBottom - 44f * density
+        val botTop = botBottom - 48f * density
         val usableW = (viewWidth - pad * 2f - 10f * density).coerceAtLeast(80f * density)
         val abcW = usableW * 0.22f
         val backW = usableW * 0.22f
@@ -480,7 +526,7 @@ class HilmKeyboardView @JvmOverloads constructor(
 
         val rows = HilmKeyboardLayoutBuilder.buildRows(mode, shiftState, enterLabel)
         val usableW = totalW - horizontalPaddingPx * 2f
-        val startY = headerHeightPx + 2f * density
+        val startY = headerHeightPx + topGridGapPx
 
         rows.forEachIndexed { rowIndex, row ->
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
@@ -510,21 +556,17 @@ class HilmKeyboardView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        if (bgShaderHeight != height) {
-            bgPaint.shader = LinearGradient(
-                0f, 0f, 0f, h,
-                palette.backgroundTop,
-                palette.backgroundBottom,
-                Shader.TileMode.CLAMP
-            )
-            bgShaderHeight = height
-        }
+        ensureMaterialAssets(w, h)
 
         canvas.drawRect(0f, 0f, w, h, bgPaint)
-        topLinePaint.color = palette.topBarBorder
-        topLinePaint.strokeWidth = 1.5f * density
-        canvas.drawLine(0f, 1f * density, w, 1f * density, topLinePaint)
+        if (bgAuraPaint.shader != null) {
+            canvas.drawRect(0f, 0f, w, h, bgAuraPaint)
+        }
+        if (bgPatternPaint.shader != null) {
+            canvas.drawRect(0f, 0f, w, h, bgPatternPaint)
+        }
 
+        drawTopHorizonRail(canvas, w)
         drawHeaderStrip(canvas)
 
         when (activePanel) {
@@ -605,10 +647,13 @@ class HilmKeyboardView @JvmOverloads constructor(
             val badgeWidth = min(measured, maxBadgeW)
             scratchRect.set(badgeLeft, badgeTop, badgeLeft + badgeWidth, badgeBottom)
 
-            keyFillPaint.color = palette.keySpecialFill
-            canvas.drawRoundRect(scratchRect, 5f * density, 5f * density, keyFillPaint)
-            keyStrokePaint.color = if (activePanel == KeyboardPanel.KEYS) palette.keyBorder else palette.accentPrimary
-            canvas.drawRoundRect(scratchRect, 5f * density, 5f * density, keyStrokePaint)
+            drawStyledContainer(
+                canvas = canvas,
+                rect = scratchRect,
+                fillColor = palette.keySpecialFill,
+                strokeColor = if (activePanel == KeyboardPanel.KEYS) palette.keyBorder else palette.accentPrimary,
+                isActive = activePanel != KeyboardPanel.KEYS
+            )
 
             badgeTextPaint.color = palette.accentPrimary
             val badgeCy = scratchRect.centerY() - (badgeTextPaint.descent() + badgeTextPaint.ascent()) * 0.5f
@@ -622,30 +667,35 @@ class HilmKeyboardView @JvmOverloads constructor(
                 val rect = suggestionRects[i]
                 val isPressed = pressedSuggestionIndex == i
 
-                keyFillPaint.color = when {
+                val fillColor = when {
                     isPressed -> palette.keyPressedFill
                     item.isPrimaryCorrection -> palette.keyActionFill
                     else -> palette.keySpecialFill
                 }
-                canvas.drawRoundRect(rect, 6f * density, 6f * density, keyFillPaint)
-
-                keyStrokePaint.color = when {
+                val strokeColor = when {
                     isPressed -> palette.keyPressedBorder
                     item.isPrimaryCorrection -> palette.accentPrimary
                     else -> palette.keyBorder
                 }
-                canvas.drawRoundRect(rect, 6f * density, 6f * density, keyStrokePaint)
+                drawStyledContainer(
+                    canvas = canvas,
+                    rect = rect,
+                    fillColor = fillColor,
+                    strokeColor = strokeColor,
+                    isActive = isPressed || item.isPrimaryCorrection
+                )
 
                 val maxTextW = (rect.width() - 8f * density).coerceAtLeast(14f * density)
                 suggestionTextPaint.textSize = if (suggestionTextPaint.measureText(item.text) > maxTextW) {
-                    10.2f * density
+                    11f * density
                 } else {
-                    12.2f * density
+                    13.2f * density
                 }
                 suggestionTextPaint.isFakeBoldText = item.isPrimaryCorrection
                 suggestionTextPaint.color = if (item.isPrimaryCorrection) palette.accentPrimary else palette.textPrimary
                 val baseline = rect.centerY() - (suggestionTextPaint.descent() + suggestionTextPaint.ascent()) * 0.5f
-                canvas.drawText(item.text, rect.centerX(), baseline, suggestionTextPaint)
+                val displayText = truncateText(item.text, maxTextW, suggestionTextPaint)
+                canvas.drawText(displayText, rect.centerX(), baseline, suggestionTextPaint)
             }
             suggestionTextPaint.isFakeBoldText = false
         }
@@ -705,14 +755,17 @@ class HilmKeyboardView @JvmOverloads constructor(
     }
 
     private fun drawHeaderButtonFrame(canvas: Canvas, rect: RectF, pressed: Boolean, active: Boolean) {
-        keyFillPaint.color = when {
-            active -> palette.keyActionFill
-            pressed -> palette.keyPressedFill
-            else -> palette.keySpecialFill
-        }
-        canvas.drawRoundRect(rect, 5.5f * density, 5.5f * density, keyFillPaint)
-        keyStrokePaint.color = if (pressed || active) palette.accentPrimary else palette.keyBorder
-        canvas.drawRoundRect(rect, 5.5f * density, 5.5f * density, keyStrokePaint)
+        drawStyledContainer(
+            canvas = canvas,
+            rect = rect,
+            fillColor = when {
+                active -> palette.keyActionFill
+                pressed -> palette.keyPressedFill
+                else -> palette.keySpecialFill
+            },
+            strokeColor = if (pressed || active) palette.accentPrimary else palette.keyBorder,
+            isActive = pressed || active
+        )
     }
 
     private fun currentEmojiList(): List<String> {
@@ -786,7 +839,7 @@ class HilmKeyboardView @JvmOverloads constructor(
 
         canvas.save()
         canvas.clipRect(0f, gridTop, viewWidth, gridBottom)
-        primaryTextPaint.textSize = 23f * density
+        primaryTextPaint.textSize = 25f * density
         primaryTextPaint.color = palette.textPrimary
 
         for (i in emojis.indices) {
@@ -970,6 +1023,7 @@ class HilmKeyboardView @JvmOverloads constructor(
             rect = rect,
             fillColor = fillColor,
             strokeColor = strokeColor,
+            roleShader = if (isActive) actionKeyShader else specialKeyShader,
             isPressed = isActive,
             pressDepth = if (isActive) 0.55f else 0f,
             glowStrength = 0f,
@@ -988,6 +1042,7 @@ class HilmKeyboardView @JvmOverloads constructor(
         val key = slot.key
         val baseRect = slot.rect
         val isShiftActive = key.action == KeyAction.Shift && shiftState != ShiftState.OFF
+        val isActionKey = key.isAction || isShiftActive
 
         val fillColor = when {
             isPressed -> palette.keyPressedFill
@@ -998,59 +1053,72 @@ class HilmKeyboardView @JvmOverloads constructor(
         }
         val strokeColor = when {
             isPressed -> palette.keyPressedBorder
-            key.isAction || isShiftActive -> palette.accentPrimary
+            isActionKey -> palette.accentPrimary
             key.isSpecial -> palette.keySpecialBorder
             else -> palette.keyBorder
         }
 
-        val scale = if (pressEffectEnabled) 1f - 0.036f * pressDepth else 1f
-        val sinkY = if (pressEffectEnabled) 1.55f * density * pressDepth else 0f
+        val isHardPixel = palette.materialFinish == HilmMaterialFinish.HARD_PIXEL
+        val scale = when {
+            !pressEffectEnabled -> 1f
+            isHardPixel -> 1f
+            else -> 1f - 0.036f * pressDepth
+        }
+        val sinkY = when {
+            !pressEffectEnabled -> 0f
+            isHardPixel -> if (pressDepth > 0.25f) 2.0f * density else 0f
+            else -> 1.55f * density * pressDepth
+        }
         val halfW = baseRect.width() * 0.5f * scale
         val halfH = baseRect.height() * 0.5f * scale
         val cx = baseRect.centerX()
         val cy = baseRect.centerY() + sinkY
         animRect.set(cx - halfW, cy - halfH, cx + halfW, cy + halfH)
 
+        val roleShader = when {
+            isPressed -> pressedKeyShader
+            isActionKey -> actionKeyShader
+            key.isSpecial -> specialKeyShader
+            else -> normalKeyShader
+        }
+
         drawKeyShapeVolume(
             canvas = canvas,
             rect = animRect,
             fillColor = fillColor,
             strokeColor = strokeColor,
+            roleShader = roleShader,
             isPressed = isPressed,
             pressDepth = pressDepth,
             glowStrength = glowStrength,
             isSpaceBar = key.action == KeyAction.Space,
-            isActionKey = key.isAction || isShiftActive
+            isActionKey = isActionKey
         )
 
-        // Subtle HUD corner ticks on action / space / shift keys (ROUNDED & SQUARE)
-        if ((activeKeyShape == HilmKeyShape.ROUNDED || activeKeyShape == HilmKeyShape.SQUARE) &&
-            (key.isAction || key.action == KeyAction.Space || isShiftActive)
+        // Subtle shape-aware HUD accent ticks for TACTICAL_HUD & VECTOR_WIREFRAME on action/space/shift
+        if ((palette.materialFinish == HilmMaterialFinish.TACTICAL_HUD ||
+                palette.materialFinish == HilmMaterialFinish.VECTOR_WIREFRAME) &&
+            (isActionKey || key.action == KeyAction.Space)
         ) {
-            tickPaint.color = if (key.isAction || isShiftActive) palette.accentPrimary else palette.accentSecondary
-            val tickLen = 4.5f * density
-            val inset = 2.8f * density
-            canvas.drawLine(animRect.left + inset, animRect.top + inset + tickLen, animRect.left + inset, animRect.top + inset, tickPaint)
-            canvas.drawLine(animRect.left + inset, animRect.top + inset, animRect.left + inset + tickLen, animRect.top + inset, tickPaint)
-            canvas.drawLine(animRect.right - inset - tickLen, animRect.bottom - inset, animRect.right - inset, animRect.bottom - inset, tickPaint)
-            canvas.drawLine(animRect.right - inset, animRect.bottom - inset - tickLen, animRect.right - inset, animRect.bottom - inset, tickPaint)
+            drawHudKeyAccentTicks(canvas, animRect, isActionKey)
         }
 
         // Caps lock indicator dot
         if (key.action == KeyAction.Shift && shiftState == ShiftState.CAPS_LOCK) {
             keyFillPaint.color = palette.accentPrimary
-            canvas.drawCircle(animRect.right - 7f * density, animRect.top + 7f * density, 2.4f * density, keyFillPaint)
+            val dotInset = if (activeKeyShape == HilmKeyShape.PILL || activeKeyShape == HilmKeyShape.HEXAGON) 9.5f * density else 7f * density
+            canvas.drawCircle(animRect.right - dotInset, animRect.top + 7f * density, 2.4f * density, keyFillPaint)
         }
 
         // Main key label
         val labelLen = key.label.length
         primaryTextPaint.textSize = when {
-            key.action == KeyAction.Space -> 11f * density
-            key.isAction && labelLen > 2 -> 12.5f * density
-            labelLen > 2 -> 13f * density
-            else -> 18.5f * density
+            key.action == KeyAction.Space -> 11.5f * density
+            key.isAction && labelLen > 2 -> 13f * density
+            labelLen > 2 -> 13.5f * density
+            else -> 20.5f * density
         }
-        primaryTextPaint.color = when {
+        val labelColor = when {
             key.isAction -> palette.actionTextColor
             key.action == KeyAction.Space -> palette.textSecondary
             isShiftActive -> palette.accentPrimary
@@ -1058,6 +1126,22 @@ class HilmKeyboardView @JvmOverloads constructor(
         }
 
         val textBaseline = animRect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+
+        // Phosphor text glow pass for Terminal Retro
+        if (palette.materialFinish == HilmMaterialFinish.CRT_PHOSPHOR) {
+            primaryTextPaint.color = withAlpha(palette.accentPrimary, if (isPressed) 115 else 68)
+            primaryTextPaint.style = Paint.Style.FILL_AND_STROKE
+            primaryTextPaint.strokeWidth = 1.6f * density
+            canvas.drawText(key.label, animRect.centerX(), textBaseline, primaryTextPaint)
+            primaryTextPaint.style = Paint.Style.FILL
+            primaryTextPaint.strokeWidth = 0f
+        } else if (palette.materialFinish == HilmMaterialFinish.HARD_PIXEL) {
+            // Crisp 1px hard drop shadow behind 8-bit glyph
+            primaryTextPaint.color = palette.dropShadowColor
+            canvas.drawText(key.label, animRect.centerX() + 1f * density, textBaseline + 1f * density, primaryTextPaint)
+        }
+
+        primaryTextPaint.color = labelColor
         canvas.drawText(key.label, animRect.centerX(), textBaseline, primaryTextPaint)
 
         val hint = key.altHint
@@ -1065,13 +1149,353 @@ class HilmKeyboardView @JvmOverloads constructor(
             altTextPaint.color = palette.textSecondary
             val hintInsetX = when (activeKeyShape) {
                 HilmKeyShape.PILL, HilmKeyShape.HEXAGON -> 7.5f * density
+                HilmKeyShape.SQUARE -> 5.5f * density
                 else -> 4.5f * density
             }
-            canvas.drawText(hint, animRect.right - hintInsetX, animRect.top + 11.5f * density, altTextPaint)
+            val hintTop = if (activeKeyShape == HilmKeyShape.SQUARE) 12.2f * density else 11.5f * density
+            canvas.drawText(hint, animRect.right - hintInsetX, animRect.top + hintTop, altTextPaint)
         }
     }
 
+    private fun drawHudKeyAccentTicks(canvas: Canvas, rect: RectF, isActionKey: Boolean) {
+        val prevWidth = tickPaint.strokeWidth
+        tickPaint.color = if (isActionKey) palette.accentPrimary else palette.accentSecondary
+        tickPaint.strokeWidth = 1.3f * density
+        when (activeKeyShape) {
+            HilmKeyShape.UNDERLINE -> {
+                val y = rect.bottom - 4.2f * density
+                canvas.drawLine(rect.left + 6f * density, y, rect.left + 6f * density, y + 2.5f * density, tickPaint)
+                canvas.drawLine(rect.right - 6f * density, y, rect.right - 6f * density, y + 2.5f * density, tickPaint)
+            }
+            HilmKeyShape.PILL -> {
+                canvas.drawLine(rect.centerX() - 5f * density, rect.top + 2.2f * density, rect.centerX() + 5f * density, rect.top + 2.2f * density, tickPaint)
+            }
+            HilmKeyShape.CHAMFERED, HilmKeyShape.HEXAGON -> {
+                val inset = if (activeKeyShape == HilmKeyShape.HEXAGON) 7f * density else 5.5f * density
+                canvas.drawLine(rect.left + inset, rect.top + 2.2f * density, rect.left + inset + 4f * density, rect.top + 2.2f * density, tickPaint)
+                canvas.drawLine(rect.right - inset - 4f * density, rect.bottom - 2.2f * density, rect.right - inset, rect.bottom - 2.2f * density, tickPaint)
+            }
+            HilmKeyShape.PIXEL -> {
+                keyFillPaint.color = tickPaint.color
+                val s = 2f * density
+                canvas.drawRect(rect.left + 4f * density, rect.top + 3.5f * density, rect.left + 4f * density + s, rect.top + 3.5f * density + s, keyFillPaint)
+                canvas.drawRect(rect.right - 4f * density - s, rect.bottom - 3.5f * density - s, rect.right - 4f * density, rect.bottom - 3.5f * density, keyFillPaint)
+            }
+            else -> {
+                val tickLen = 4.5f * density
+                val inset = if (activeKeyShape == HilmKeyShape.SQUARE) 4.0f * density else 2.8f * density
+                canvas.drawLine(rect.left + inset, rect.top + inset + tickLen, rect.left + inset, rect.top + inset, tickPaint)
+                canvas.drawLine(rect.left + inset, rect.top + inset, rect.left + inset + tickLen, rect.top + inset, tickPaint)
+                canvas.drawLine(rect.right - inset - tickLen, rect.bottom - inset, rect.right - inset, rect.bottom - inset, tickPaint)
+                canvas.drawLine(rect.right - inset, rect.bottom - inset - tickLen, rect.right - inset, rect.bottom - inset, tickPaint)
+            }
+        }
+        tickPaint.strokeWidth = prevWidth
+    }
+
     private fun drawKeyShapeVolume(
+        canvas: Canvas,
+        rect: RectF,
+        fillColor: Int,
+        strokeColor: Int,
+        roleShader: Shader? = null,
+        isPressed: Boolean,
+        pressDepth: Float,
+        glowStrength: Float,
+        isSpaceBar: Boolean,
+        isActionKey: Boolean
+    ) {
+        val finish = palette.materialFinish
+        val isHardPixel = finish == HilmMaterialFinish.HARD_PIXEL || activeKeyShape == HilmKeyShape.PIXEL
+        setGeometryAntiAlias(!isHardPixel)
+
+        val cut = (min(rect.width(), rect.height()) * 0.21f).coerceIn(4f * density, 8.5f * density)
+        val hexCut = min(rect.width() * 0.20f, rect.height() * 0.34f).coerceAtLeast(4f * density)
+        val pxStep = (min(rect.width(), rect.height()) * 0.14f).coerceIn(2.2f * density, 4f * density)
+        val pillR = min(rect.width(), rect.height()) * 0.48f
+        val sqR = if (finish == HilmMaterialFinish.HARD_PIXEL) 0f else 2.5f * density
+        val radius = when (activeKeyShape) {
+            HilmKeyShape.PILL -> pillR
+            HilmKeyShape.SQUARE -> sqR
+            else -> if (finish == HilmMaterialFinish.HARD_PIXEL) 0f else keyCornerRadius
+        }
+        val isCustomPolygon = activeKeyShape == HilmKeyShape.CHAMFERED ||
+            activeKeyShape == HilmKeyShape.HEXAGON ||
+            activeKeyShape == HilmKeyShape.PIXEL
+
+        if (activeKeyShape == HilmKeyShape.UNDERLINE) {
+            drawUnderlineKeyMaterial(
+                canvas = canvas,
+                rect = rect,
+                fillColor = fillColor,
+                strokeColor = strokeColor,
+                isPressed = isPressed,
+                pressDepth = pressDepth,
+                glowStrength = glowStrength,
+                isSpaceBar = isSpaceBar,
+                isActionKey = isActionKey
+            )
+            setGeometryAntiAlias(true)
+            return
+        }
+
+        // 1. Outer drop shadow (solid offset pixel block for 8-bit; ambient bed shadow for others)
+        if (isHardPixel) {
+            val offsetScale = 1f - 0.85f * pressDepth
+            if (offsetScale > 0.15f) {
+                val dx = 1.6f * density * offsetScale
+                val dy = 2.2f * density * offsetScale
+                depthPaint.color = palette.dropShadowColor
+                shadowRect.set(rect.left + dx, rect.top + dy, rect.right + dx, rect.bottom + dy)
+                if (isCustomPolygon) {
+                    buildActivePolygonPath(shadowRect, cut, hexCut, pxStep, shadowPath)
+                    canvas.drawPath(shadowPath, depthPaint)
+                } else {
+                    canvas.drawRoundRect(shadowRect, radius, radius, depthPaint)
+                }
+            }
+        } else if (finish != HilmMaterialFinish.STEALTH_OLED) {
+            val shadowDrop = (1.9f * density) * (1f - 0.72f * pressDepth)
+            if (shadowDrop > 0.25f) {
+                depthPaint.color = palette.dropShadowColor
+                shadowRect.set(rect.left + 0.4f * density, rect.top + shadowDrop, rect.right - 0.4f * density, rect.bottom + shadowDrop)
+                if (isCustomPolygon) {
+                    buildActivePolygonPath(shadowRect, cut, hexCut, pxStep, shadowPath)
+                    canvas.drawPath(shadowPath, depthPaint)
+                } else {
+                    canvas.drawRoundRect(shadowRect, radius, radius, depthPaint)
+                }
+            }
+        }
+
+        // 2. Theme press halo behind keycap border (when active & animating)
+        if (pressEffectEnabled && glowStrength > 0.02f) {
+            drawThemePressOuterEffect(canvas, rect, cut, hexCut, pxStep, radius, glowStrength)
+        }
+
+        // 3. Sculpted mechanical outer housing for SQUARE (Bloco Mecânico)
+        val faceRect: RectF
+        val faceRadius: Float
+        if (activeKeyShape == HilmKeyShape.SQUARE) {
+            // Outer base skirt
+            keyFillPaint.shader = null
+            keyFillPaint.color = blendColor(fillColor, palette.innerShadowColor, 0.56f)
+            canvas.drawRoundRect(rect, radius, radius, keyFillPaint)
+
+            // Crisp outer mechanical base border
+            keyStrokePaint.strokeWidth = 1.0f * density
+            keyStrokePaint.color = withAlpha(strokeColor, 145)
+            canvas.drawRoundRect(rect, radius, radius, keyStrokePaint)
+
+            val bottomWall = (2.9f * density) * (1f - 0.45f * pressDepth)
+            val sideInset = 1.5f * density
+            val topWall = 0.85f * density + 0.65f * density * pressDepth
+            dishRect.set(
+                rect.left + sideInset,
+                rect.top + topWall,
+                rect.right - sideInset,
+                rect.bottom - bottomWall
+            )
+            faceRect = dishRect
+            faceRadius = max(0f, radius - 0.5f * density)
+        } else {
+            faceRect = rect
+            faceRadius = radius
+        }
+
+        // 4. Material face fill (unit-mapped zero-alloc shader OR pure 8-bit solid)
+        if (finish == HilmMaterialFinish.HARD_PIXEL) {
+            keyFillPaint.shader = null
+            keyFillPaint.color = fillColor
+        } else if (roleShader != null) {
+            shaderMatrix.reset()
+            shaderMatrix.setScale(max(1f, faceRect.width()), max(1f, faceRect.height()))
+            shaderMatrix.postTranslate(faceRect.left, faceRect.top)
+            roleShader.setLocalMatrix(shaderMatrix)
+            keyFillPaint.shader = roleShader
+            keyFillPaint.color = Color.WHITE
+        } else {
+            keyFillPaint.shader = null
+            keyFillPaint.color = if (glowStrength > 0.05f && palette.pressEffectKind == HilmPressEffectKind.SOLAR_PULSE) {
+                blendColor(fillColor, palette.pressGlowColor, 0.22f * glowStrength)
+            } else {
+                fillColor
+            }
+        }
+
+        if (isCustomPolygon) {
+            buildActivePolygonPath(faceRect, cut, hexCut, pxStep, keyPath)
+            canvas.drawPath(keyPath, keyFillPaint)
+        } else {
+            canvas.drawRoundRect(faceRect, faceRadius, faceRadius, keyFillPaint)
+        }
+        keyFillPaint.shader = null
+
+        // 5. Clipped interior texture, lighting, bevels & press FX
+        canvas.save()
+        if (isCustomPolygon) {
+            canvas.clipPath(keyPath)
+        } else {
+            clipPath.reset()
+            clipPath.addRoundRect(faceRect, faceRadius, faceRadius, Path.Direction.CW)
+            canvas.clipPath(clipPath)
+        }
+
+        // Clipped material surface micro-texture (Brushed Metal grain, CRT scanlines, Pixel dither, Honeycomb shimmer)
+        if (keySurfacePatternPaint.shader != null) {
+            canvas.drawRect(faceRect, keySurfacePatternPaint)
+        }
+
+        if (finish == HilmMaterialFinish.HARD_PIXEL) {
+            // Hard-edge L-shaped pixel art highlight & shadow ledges (zero soft gradient!)
+            val pxW = 1.8f * density
+            depthPaint.color = if (pressDepth > 0.25f) palette.innerShadowColor else palette.surfaceHighlight
+            canvas.drawRect(faceRect.left, faceRect.top, faceRect.right, faceRect.top + pxW, depthPaint)
+            canvas.drawRect(faceRect.left, faceRect.top, faceRect.left + pxW, faceRect.bottom, depthPaint)
+
+            depthPaint.color = if (pressDepth > 0.25f) palette.surfaceHighlight else palette.innerShadowColor
+            canvas.drawRect(faceRect.left, faceRect.bottom - pxW, faceRect.right, faceRect.bottom, depthPaint)
+            canvas.drawRect(faceRect.right - pxW, faceRect.top, faceRect.right, faceRect.bottom, depthPaint)
+
+            if (pressEffectEnabled && glowStrength > 0.05f) {
+                depthPaint.color = withAlpha(palette.pressGlowColor, (glowStrength * 85).toInt())
+                canvas.drawRect(faceRect, depthPaint)
+            }
+        } else {
+            // Subtle upper dome/metallic sheen band (skipped for stealth OLED & wireframe so they keep clean identity)
+            if (finish != HilmMaterialFinish.STEALTH_OLED && finish != HilmMaterialFinish.VECTOR_WIREFRAME) {
+                val sheenRatio = when (finish) {
+                    HilmMaterialFinish.BRUSHED_METAL -> 0.52f
+                    HilmMaterialFinish.SATIN_CERAMIC -> 0.36f
+                    else -> 0.42f
+                }
+                bevelRect.set(faceRect.left, faceRect.top, faceRect.right, faceRect.top + faceRect.height() * sheenRatio)
+                depthPaint.color = palette.surfaceTopTint
+                canvas.drawRect(bevelRect, depthPaint)
+            }
+
+            // Theme press interior animation (liquid metal glint, laser scan, solar bloom, etc.)
+            if (pressEffectEnabled && glowStrength > 0.03f) {
+                drawThemePressInteriorEffect(canvas, faceRect, glowStrength)
+            }
+
+            // Faceted bevel lighting for CHAMFERED / HEXAGON vs curved inner depth for others
+            if (activeKeyShape == HilmKeyShape.CHAMFERED || activeKeyShape == HilmKeyShape.HEXAGON) {
+                drawPolygonFacetBevels(canvas, faceRect, cut, hexCut, pressDepth)
+            } else if (finish != HilmMaterialFinish.STEALTH_OLED) {
+                val bottomInsetShift = if (activeKeyShape == HilmKeyShape.SQUARE) 2.2f * density else 1.7f * density
+                innerRimPaint.color = palette.innerShadowColor
+                innerRimPaint.strokeWidth = if (finish == HilmMaterialFinish.BRUSHED_METAL) 2.3f * density else 1.9f * density
+                if (pressDepth > 0.2f) {
+                    insetRect.set(
+                        faceRect.left + 0.6f * density,
+                        faceRect.top + 1.2f * density * pressDepth,
+                        faceRect.right - 0.6f * density,
+                        faceRect.bottom + 2f * density
+                    )
+                } else {
+                    insetRect.set(
+                        faceRect.left + 0.4f * density,
+                        faceRect.top - 2f * density,
+                        faceRect.right - 0.4f * density,
+                        faceRect.bottom - bottomInsetShift * 0.55f
+                    )
+                }
+                if (isCustomPolygon) {
+                    buildActivePolygonPath(
+                        insetRect,
+                        max(2f * density, cut - 0.8f * density),
+                        max(3f * density, hexCut - 0.8f * density),
+                        max(1.5f * density, pxStep - 0.4f * density),
+                        shadowPath
+                    )
+                    canvas.drawPath(shadowPath, innerRimPaint)
+                } else {
+                    canvas.drawRoundRect(insetRect, max(0f, faceRadius - 0.8f * density), max(0f, faceRadius - 0.8f * density), innerRimPaint)
+                }
+            }
+
+            // Top specular rim edge highlight
+            val highlightAlphaScale = 1f - 0.55f * pressDepth
+            innerRimPaint.color = scaleAlpha(palette.surfaceHighlight, highlightAlphaScale)
+            innerRimPaint.strokeWidth = when (finish) {
+                HilmMaterialFinish.BRUSHED_METAL -> 1.45f * density
+                HilmMaterialFinish.STEALTH_OLED -> 0.8f * density
+                else -> 1.0f * density
+            }
+            insetRect.set(
+                faceRect.left + 0.7f * density,
+                faceRect.top + 0.75f * density,
+                faceRect.right - 0.7f * density,
+                faceRect.bottom + 3f * density
+            )
+            if (isCustomPolygon) {
+                buildActivePolygonPath(
+                    insetRect,
+                    max(2f * density, cut - 0.7f * density),
+                    max(3f * density, hexCut - 0.7f * density),
+                    max(1.5f * density, pxStep - 0.4f * density),
+                    shadowPath
+                )
+                canvas.drawPath(shadowPath, innerRimPaint)
+            } else {
+                canvas.drawRoundRect(insetRect, max(0f, faceRadius - 0.7f * density), max(0f, faceRadius - 0.7f * density), innerRimPaint)
+            }
+        }
+
+        // Vector Wireframe & Holo Glass inner second-frame trace
+        if (finish == HilmMaterialFinish.VECTOR_WIREFRAME || finish == HilmMaterialFinish.HOLO_GLASS) {
+            val insetAmt = 2.4f * density
+            insetRect.set(
+                faceRect.left + insetAmt,
+                faceRect.top + insetAmt,
+                faceRect.right - insetAmt,
+                faceRect.bottom - insetAmt
+            )
+            innerRimPaint.strokeWidth = 0.85f * density
+            innerRimPaint.color = if (finish == HilmMaterialFinish.VECTOR_WIREFRAME) {
+                withAlpha(strokeColor, if (isPressed) 200 else 108)
+            } else {
+                withAlpha(palette.secondaryGlowColor, if (isPressed) 180 else 95)
+            }
+            if (isCustomPolygon) {
+                buildActivePolygonPath(
+                    insetRect,
+                    max(1.5f * density, cut - insetAmt * 0.7f),
+                    max(2.5f * density, hexCut - insetAmt * 0.7f),
+                    max(1.2f * density, pxStep - insetAmt * 0.4f),
+                    shadowPath
+                )
+                canvas.drawPath(shadowPath, innerRimPaint)
+            } else {
+                canvas.drawRoundRect(insetRect, max(0f, faceRadius - insetAmt), max(0f, faceRadius - insetAmt), innerRimPaint)
+            }
+        }
+
+        canvas.restore()
+
+        // 6. Outer border tailored to material finish
+        keyStrokePaint.strokeWidth = when (finish) {
+            HilmMaterialFinish.STEALTH_OLED -> if (isPressed || isActionKey) 1.05f * density else 0.75f * density
+            HilmMaterialFinish.HONEYCOMB_WAX -> 1.4f * density
+            HilmMaterialFinish.HARD_PIXEL -> 1.45f * density
+            HilmMaterialFinish.VECTOR_WIREFRAME -> 1.25f * density
+            else -> 1.15f * density
+        }
+        keyStrokePaint.color = if (glowStrength > 0.05f) {
+            blendColor(strokeColor, palette.keyPressedBorder, glowStrength * 0.85f)
+        } else {
+            strokeColor
+        }
+        if (isCustomPolygon) {
+            canvas.drawPath(keyPath, keyStrokePaint)
+        } else {
+            canvas.drawRoundRect(faceRect, faceRadius, faceRadius, keyStrokePaint)
+        }
+        setGeometryAntiAlias(true)
+    }
+
+    private fun drawUnderlineKeyMaterial(
         canvas: Canvas,
         rect: RectF,
         fillColor: Int,
@@ -1082,189 +1506,156 @@ class HilmKeyboardView @JvmOverloads constructor(
         isSpaceBar: Boolean,
         isActionKey: Boolean
     ) {
-        val cut = (min(rect.width(), rect.height()) * 0.21f).coerceIn(4f * density, 8.5f * density)
-        val hexCut = min(rect.width() * 0.20f, rect.height() * 0.34f).coerceAtLeast(4f * density)
-        val pxStep = (min(rect.width(), rect.height()) * 0.14f).coerceIn(2.2f * density, 4f * density)
-        val pillR = min(rect.width(), rect.height()) * 0.48f
-        val sqR = 2.5f * density
-        val radius = when (activeKeyShape) {
-            HilmKeyShape.PILL -> pillR
-            HilmKeyShape.SQUARE -> sqR
-            else -> keyCornerRadius
+        val finish = palette.materialFinish
+        val wellAlpha = when (finish) {
+            HilmMaterialFinish.STEALTH_OLED -> if (isPressed) 28 else 0
+            HilmMaterialFinish.HARD_PIXEL -> if (isPressed || isActionKey) 72 else 34
+            else -> if (isPressed || isActionKey || pressDepth > 0f) (42 + (pressDepth * 44).toInt()).coerceIn(0, 115) else 22
         }
-        val isCustomPolygon = activeKeyShape == HilmKeyShape.CHAMFERED ||
-            activeKeyShape == HilmKeyShape.HEXAGON ||
-            activeKeyShape == HilmKeyShape.PIXEL
-
-        if (activeKeyShape == HilmKeyShape.UNDERLINE) {
-            // Subtle volumetric recessed floor well so Underline retains depth without boxing the key
-            val wellAlpha = if (isPressed || isActionKey || pressDepth > 0f) {
-                (38 + (pressDepth * 44).toInt()).coerceIn(0, 110)
-            } else {
-                22
-            }
+        if (wellAlpha > 0) {
             depthPaint.color = withAlpha(fillColor, wellAlpha)
-            canvas.drawRoundRect(rect, 4.5f * density, 4.5f * density, depthPaint)
-
-            val barInset = if (isSpaceBar) 10f * density else 5f * density
-            val barY = rect.bottom - 1.6f * density
-            val prevWidth = tickPaint.strokeWidth
-
-            if (glowStrength > 0.02f) {
-                pressHaloPaint.color = withAlpha(palette.pressGlowColor, (glowStrength * 165).toInt())
-                pressHaloPaint.strokeWidth = (3.4f + glowStrength * 1.6f) * density
-                canvas.drawLine(rect.left + barInset, barY, rect.right - barInset, barY, pressHaloPaint)
-            }
-
-            // Soft under-bar shadow
-            tickPaint.color = palette.innerShadowColor
-            tickPaint.strokeWidth = 2.6f * density
-            canvas.drawLine(rect.left + barInset, barY + 0.9f * density, rect.right - barInset, barY + 0.9f * density, tickPaint)
-
-            // Main luminous rail
-            tickPaint.color = strokeColor
-            tickPaint.strokeWidth = if (isPressed || isActionKey) 2.2f * density else 1.5f * density
-            canvas.drawLine(rect.left + barInset, barY, rect.right - barInset, barY, tickPaint)
-
-            // Crisp specular top highlight thread along center of bar
-            tickPaint.color = palette.surfaceHighlight
-            tickPaint.strokeWidth = 0.8f * density
-            canvas.drawLine(rect.left + barInset + 2f * density, barY - 0.5f * density, rect.right - barInset - 2f * density, barY - 0.5f * density, tickPaint)
-
-            tickPaint.strokeWidth = prevWidth
-            return
-        }
-
-        // 1. Outer ambient bed shadow (reduces naturally as key depresses)
-        val shadowDrop = (1.8f * density) * (1f - 0.72f * pressDepth)
-        if (shadowDrop > 0.25f) {
-            depthPaint.color = palette.dropShadowColor
-            shadowRect.set(rect.left + 0.4f * density, rect.top + shadowDrop, rect.right - 0.4f * density, rect.bottom + shadowDrop)
-            if (isCustomPolygon) {
-                buildActivePolygonPath(shadowRect, cut, hexCut, pxStep, shadowPath)
-                canvas.drawPath(shadowPath, depthPaint)
+            if (finish == HilmMaterialFinish.HARD_PIXEL) {
+                canvas.drawRect(rect, depthPaint)
             } else {
-                canvas.drawRoundRect(shadowRect, radius, radius, depthPaint)
+                canvas.drawRoundRect(rect, 4.5f * density, 4.5f * density, depthPaint)
             }
         }
 
-        // 2. Theme press halo behind keycap border (when active & animating)
-        if (pressEffectEnabled && glowStrength > 0.02f) {
-            drawThemePressOuterEffect(canvas, rect, cut, hexCut, pxStep, radius, glowStrength)
+        val barInset = if (isSpaceBar) 10f * density else 4.5f * density
+        val barLeft = rect.left + barInset
+        val barRight = rect.right - barInset
+        val barY = rect.bottom - 1.8f * density
+        val prevWidth = tickPaint.strokeWidth
+        val prevCap = tickPaint.strokeCap
+
+        if (glowStrength > 0.02f && finish != HilmMaterialFinish.HARD_PIXEL) {
+            pressHaloPaint.color = withAlpha(palette.pressGlowColor, (glowStrength * 165).toInt())
+            pressHaloPaint.strokeWidth = (3.4f + glowStrength * 1.6f) * density
+            canvas.drawLine(barLeft, barY, barRight, barY, pressHaloPaint)
         }
 
-        // 3. Base keycap fill
-        keyFillPaint.color = if (glowStrength > 0.05f && palette.pressEffectKind == HilmPressEffectKind.SOLAR_PULSE) {
-            blendColor(fillColor, palette.pressGlowColor, 0.22f * glowStrength)
-        } else {
-            fillColor
-        }
-        if (isCustomPolygon) {
-            buildActivePolygonPath(rect, cut, hexCut, pxStep, keyPath)
-            canvas.drawPath(keyPath, keyFillPaint)
-        } else {
-            canvas.drawRoundRect(rect, radius, radius, keyFillPaint)
+        when (finish) {
+            HilmMaterialFinish.HARD_PIXEL -> {
+                tickPaint.strokeCap = Paint.Cap.SQUARE
+                val span = (barRight - barLeft).coerceAtLeast(8f * density)
+                val segs = if (isSpaceBar) 7 else 4
+                val gap = 1.6f * density
+                val segW = ((span - gap * (segs - 1)) / segs).coerceAtLeast(2f * density)
+                keyFillPaint.color = if (isPressed || isActionKey) palette.keyPressedBorder else strokeColor
+                var x = barLeft
+                for (s in 0 until segs) {
+                    canvas.drawRect(x, barY - 1.2f * density, min(barRight, x + segW), barY + 1.1f * density, keyFillPaint)
+                    x += segW + gap
+                }
+            }
+            HilmMaterialFinish.VECTOR_WIREFRAME -> {
+                tickPaint.strokeCap = Paint.Cap.SQUARE
+                tickPaint.color = strokeColor
+                tickPaint.strokeWidth = if (isPressed || isActionKey) 1.9f * density else 1.4f * density
+                canvas.drawLine(barLeft, barY, barRight, barY, tickPaint)
+                tickPaint.color = withAlpha(palette.secondaryGlowColor, 175)
+                tickPaint.strokeWidth = 0.85f * density
+                canvas.drawLine(barLeft + 2f * density, barY - 2.6f * density, barRight - 2f * density, barY - 2.6f * density, tickPaint)
+            }
+            HilmMaterialFinish.BRUSHED_METAL -> {
+                tickPaint.strokeCap = Paint.Cap.BUTT
+                tickPaint.color = palette.innerShadowColor
+                tickPaint.strokeWidth = 3.0f * density
+                canvas.drawLine(barLeft, barY + 0.6f * density, barRight, barY + 0.6f * density, tickPaint)
+                tickPaint.color = strokeColor
+                tickPaint.strokeWidth = 1.9f * density
+                canvas.drawLine(barLeft, barY, barRight, barY, tickPaint)
+                tickPaint.color = palette.surfaceHighlight
+                tickPaint.strokeWidth = 0.9f * density
+                canvas.drawLine(barLeft + 1.5f * density, barY - 0.6f * density, barRight - 1.5f * density, barY - 0.6f * density, tickPaint)
+            }
+            HilmMaterialFinish.HOLO_GLASS -> {
+                tickPaint.strokeCap = Paint.Cap.ROUND
+                tickPaint.color = withAlpha(palette.secondaryGlowColor, if (isPressed) 185 else 110)
+                tickPaint.strokeWidth = 3.4f * density
+                canvas.drawLine(barLeft, barY, barRight, barY, tickPaint)
+                tickPaint.color = strokeColor
+                tickPaint.strokeWidth = 1.6f * density
+                canvas.drawLine(barLeft, barY, barRight, barY, tickPaint)
+            }
+            HilmMaterialFinish.STEALTH_OLED -> {
+                tickPaint.strokeCap = Paint.Cap.ROUND
+                tickPaint.color = if (isPressed || isActionKey) strokeColor else withAlpha(palette.surfaceHighlight, 95)
+                tickPaint.strokeWidth = if (isPressed || isActionKey) 1.7f * density else 0.95f * density
+                canvas.drawLine(barLeft + 2f * density, barY, barRight - 2f * density, barY, tickPaint)
+            }
+            HilmMaterialFinish.HONEYCOMB_WAX -> {
+                tickPaint.strokeCap = Paint.Cap.BUTT
+                tickPaint.color = strokeColor
+                tickPaint.strokeWidth = 2.2f * density
+                canvas.drawLine(barLeft + 2f * density, barY, barRight - 2f * density, barY, tickPaint)
+                keyFillPaint.color = palette.accentPrimary
+                canvas.drawCircle(barLeft + 1.5f * density, barY, 1.3f * density, keyFillPaint)
+                canvas.drawCircle(barRight - 1.5f * density, barY, 1.3f * density, keyFillPaint)
+            }
+            else -> {
+                tickPaint.color = palette.innerShadowColor
+                tickPaint.strokeWidth = 2.6f * density
+                canvas.drawLine(barLeft, barY + 0.9f * density, barRight, barY + 0.9f * density, tickPaint)
+
+                tickPaint.color = strokeColor
+                tickPaint.strokeWidth = if (isPressed || isActionKey) 2.2f * density else 1.5f * density
+                canvas.drawLine(barLeft, barY, barRight, barY, tickPaint)
+
+                tickPaint.color = palette.surfaceHighlight
+                tickPaint.strokeWidth = 0.8f * density
+                canvas.drawLine(barLeft + 2f * density, barY - 0.5f * density, barRight - 2f * density, barY - 0.5f * density, tickPaint)
+            }
         }
 
-        // 4. Clipped interior 3D depth: upper dome sheen + recessed inset shadows + top rim highlight
-        canvas.save()
-        if (isCustomPolygon) {
-            canvas.clipPath(keyPath)
+        tickPaint.strokeWidth = prevWidth
+        tickPaint.strokeCap = prevCap
+    }
+
+    private fun drawPolygonFacetBevels(
+        canvas: Canvas,
+        rect: RectF,
+        cut: Float,
+        hexCut: Float,
+        pressDepth: Float
+    ) {
+        val alphaScale = 1f - 0.45f * pressDepth
+        val prevCap = tickPaint.strokeCap
+        val prevWidth = tickPaint.strokeWidth
+        tickPaint.strokeCap = Paint.Cap.ROUND
+        tickPaint.strokeWidth = if (palette.materialFinish == HilmMaterialFinish.BRUSHED_METAL) 1.7f * density else 1.35f * density
+
+        if (activeKeyShape == HilmKeyShape.HEXAGON) {
+            val cx = hexCut.coerceAtMost(rect.width() * 0.38f)
+            val midY = rect.centerY()
+            val inset = 0.8f * density
+
+            // Top + upper-left diagonal light facets
+            tickPaint.color = scaleAlpha(palette.surfaceHighlight, alphaScale)
+            canvas.drawLine(rect.left + inset, midY, rect.left + cx, rect.top + inset, tickPaint)
+            canvas.drawLine(rect.left + cx, rect.top + inset, rect.right - cx, rect.top + inset, tickPaint)
+
+            // Bottom + lower-right diagonal shadow facets
+            tickPaint.color = palette.innerShadowColor
+            canvas.drawLine(rect.right - inset, midY, rect.right - cx, rect.bottom - inset, tickPaint)
+            canvas.drawLine(rect.left + cx, rect.bottom - inset, rect.right - cx, rect.bottom - inset, tickPaint)
         } else {
-            clipPath.reset()
-            clipPath.addRoundRect(rect, radius, radius, Path.Direction.CW)
-            canvas.clipPath(clipPath)
+            val inset = 0.8f * density
+            // Upper-left + top + upper-left chamfer highlight
+            tickPaint.color = scaleAlpha(palette.surfaceHighlight, alphaScale)
+            canvas.drawLine(rect.left + inset, rect.bottom - cut, rect.left + inset, rect.top + cut, tickPaint)
+            canvas.drawLine(rect.left + inset, rect.top + cut, rect.left + cut, rect.top + inset, tickPaint)
+            canvas.drawLine(rect.left + cut, rect.top + inset, rect.right - cut, rect.top + inset, tickPaint)
+
+            // Bottom + lower-right chamfer + right wall shadow
+            tickPaint.color = palette.innerShadowColor
+            canvas.drawLine(rect.right - inset, rect.top + cut, rect.right - inset, rect.bottom - cut, tickPaint)
+            canvas.drawLine(rect.right - inset, rect.bottom - cut, rect.right - cut, rect.bottom - inset, tickPaint)
+            canvas.drawLine(rect.left + cut, rect.bottom - inset, rect.right - cut, rect.bottom - inset, tickPaint)
         }
 
-        // Upper bevel / metallic sheen band
-        val sheenRatio = if (palette.pressEffectKind == HilmPressEffectKind.METALLIC_SHEEN) 0.50f else 0.42f
-        bevelRect.set(rect.left, rect.top, rect.right, rect.top + rect.height() * sheenRatio)
-        depthPaint.color = palette.surfaceTopTint
-        canvas.drawRect(bevelRect, depthPaint)
-
-        // Metallic sheen sweep across face on Titanium Liquid (and subtle tech scanline on Maya/Tron)
-        if (pressEffectEnabled && glowStrength > 0.03f) {
-            drawThemePressInteriorEffect(canvas, rect, glowStrength)
-        }
-
-        // Bottom inner recessed depth shadow (reverses toward top inner edge when depressed)
-        val bottomInsetShift = if (activeKeyShape == HilmKeyShape.SQUARE || activeKeyShape == HilmKeyShape.PIXEL) {
-            2.5f * density
-        } else {
-            1.7f * density
-        }
-        innerRimPaint.color = palette.innerShadowColor
-        innerRimPaint.strokeWidth = if (activeKeyShape == HilmKeyShape.SQUARE || activeKeyShape == HilmKeyShape.PIXEL) {
-            2.6f * density
-        } else {
-            2.0f * density
-        }
-        if (pressDepth > 0.2f) {
-            // Pressed-in top inner shadow (concave sunk cavity illusion)
-            insetRect.set(
-                rect.left + 0.6f * density,
-                rect.top + 1.2f * density * pressDepth,
-                rect.right - 0.6f * density,
-                rect.bottom + 2f * density
-            )
-        } else {
-            // Resting raised keycap bottom-wall inset shadow
-            insetRect.set(
-                rect.left + 0.4f * density,
-                rect.top - 2f * density,
-                rect.right - 0.4f * density,
-                rect.bottom - bottomInsetShift * 0.55f
-            )
-        }
-        if (isCustomPolygon) {
-            buildActivePolygonPath(
-                insetRect,
-                max(2f * density, cut - 0.8f * density),
-                max(3f * density, hexCut - 0.8f * density),
-                max(1.5f * density, pxStep - 0.4f * density),
-                shadowPath
-            )
-            canvas.drawPath(shadowPath, innerRimPaint)
-        } else {
-            canvas.drawRoundRect(insetRect, max(1f, radius - 0.8f * density), max(1f, radius - 0.8f * density), innerRimPaint)
-        }
-
-        // Top inner specular edge highlight (dimmed slightly during physical depression)
-        val highlightAlphaScale = 1f - 0.55f * pressDepth
-        innerRimPaint.color = scaleAlpha(palette.surfaceHighlight, highlightAlphaScale)
-        innerRimPaint.strokeWidth = if (palette.pressEffectKind == HilmPressEffectKind.METALLIC_SHEEN) 1.35f * density else 1.0f * density
-        insetRect.set(
-            rect.left + 0.7f * density,
-            rect.top + 0.75f * density,
-            rect.right - 0.7f * density,
-            rect.bottom + 3f * density
-        )
-        if (isCustomPolygon) {
-            buildActivePolygonPath(
-                insetRect,
-                max(2f * density, cut - 0.7f * density),
-                max(3f * density, hexCut - 0.7f * density),
-                max(1.5f * density, pxStep - 0.4f * density),
-                shadowPath
-            )
-            canvas.drawPath(shadowPath, innerRimPaint)
-        } else {
-            canvas.drawRoundRect(insetRect, max(1f, radius - 0.7f * density), max(1f, radius - 0.7f * density), innerRimPaint)
-        }
-
-        canvas.restore()
-
-        // 5. Crisp outer border (glows on active/press)
-        keyStrokePaint.color = if (glowStrength > 0.05f) {
-            blendColor(strokeColor, palette.keyPressedBorder, glowStrength * 0.85f)
-        } else {
-            strokeColor
-        }
-        if (isCustomPolygon) {
-            canvas.drawPath(keyPath, keyStrokePaint)
-        } else {
-            canvas.drawRoundRect(rect, radius, radius, keyStrokePaint)
-        }
+        tickPaint.strokeWidth = prevWidth
+        tickPaint.strokeCap = prevCap
     }
 
     private fun drawThemePressOuterEffect(
@@ -1276,6 +1667,7 @@ class HilmKeyboardView @JvmOverloads constructor(
         radius: Float,
         glowStrength: Float
     ) {
+        if (palette.materialFinish == HilmMaterialFinish.HARD_PIXEL) return
         val expand = when (palette.pressEffectKind) {
             HilmPressEffectKind.SOLAR_PULSE -> (1.0f + (1f - glowStrength) * 2.4f) * density
             HilmPressEffectKind.ORBITAL_GLOW -> (1.2f + (1f - glowStrength) * 1.4f) * density
@@ -1322,11 +1714,10 @@ class HilmKeyboardView @JvmOverloads constructor(
     ) {
         when (palette.pressEffectKind) {
             HilmPressEffectKind.METALLIC_SHEEN -> {
-                // Brushed liquid-metal diagonal reflection glint sweeping across keycap
                 val sweep = 1f - glowStrength
                 val stripeX = rect.left - rect.width() * 0.2f + rect.width() * 1.4f * sweep
                 val stripeW = rect.width() * 0.34f
-                depthPaint.color = withAlpha(Color.WHITE, (glowStrength * 72).toInt())
+                depthPaint.color = withAlpha(Color.WHITE, (glowStrength * 88).toInt())
                 shadowPath.reset()
                 shadowPath.moveTo(stripeX, rect.top)
                 shadowPath.lineTo(stripeX + stripeW, rect.top)
@@ -1336,27 +1727,270 @@ class HilmKeyboardView @JvmOverloads constructor(
                 canvas.drawPath(shadowPath, depthPaint)
             }
             HilmPressEffectKind.TECH_SCAN -> {
-                // Fast vertical tech scan bar inside keycap (Maya / HUD Tron)
                 val scanY = rect.top + rect.height() * (1f - glowStrength)
-                depthPaint.color = withAlpha(palette.pressGlowColor, (glowStrength * 95).toInt())
+                depthPaint.color = withAlpha(palette.pressGlowColor, (glowStrength * 105).toInt())
                 bevelRect.set(rect.left, scanY - 1.5f * density, rect.right, scanY + 1.5f * density)
                 canvas.drawRect(bevelRect, depthPaint)
             }
             HilmPressEffectKind.SOLAR_PULSE -> {
-                // Warm amber core bloom inside keycap
-                depthPaint.color = withAlpha(palette.accentSecondary, (glowStrength * 52).toInt())
+                depthPaint.color = withAlpha(palette.accentSecondary, (glowStrength * 58).toInt())
                 canvas.drawRect(rect, depthPaint)
             }
             HilmPressEffectKind.ORBITAL_GLOW -> {
-                // Soft inner aura bloom (Luna / HILM)
-                depthPaint.color = withAlpha(palette.pressGlowColor, (glowStrength * 44).toInt())
+                depthPaint.color = withAlpha(palette.pressGlowColor, (glowStrength * 48).toInt())
                 canvas.drawRect(rect, depthPaint)
             }
             HilmPressEffectKind.CRT_FLASH -> {
-                // Crisp terminal phosphor scan flash
-                depthPaint.color = withAlpha(palette.pressGlowColor, (glowStrength * 38).toInt())
+                depthPaint.color = withAlpha(palette.pressGlowColor, (glowStrength * 42).toInt())
                 canvas.drawRect(rect, depthPaint)
             }
+        }
+    }
+
+    private fun setGeometryAntiAlias(enabled: Boolean) {
+        keyFillPaint.isAntiAlias = enabled
+        keyStrokePaint.isAntiAlias = enabled
+        depthPaint.isAntiAlias = enabled
+        innerRimPaint.isAntiAlias = enabled
+        pressHaloPaint.isAntiAlias = enabled
+        tickPaint.isAntiAlias = enabled
+    }
+
+    private fun rebuildMaterialShaders() {
+        val finish = palette.materialFinish
+        normalKeyShader = createUnitRoleShader(finish, palette.keyFill, palette.keyFillCenter, palette.keyFillBottom)
+        specialKeyShader = createUnitRoleShader(
+            finish,
+            palette.keySpecialFill,
+            blendColor(palette.keySpecialFill, palette.keyFillCenter, 0.42f),
+            blendColor(palette.keySpecialFill, palette.innerShadowColor, 0.48f)
+        )
+        actionKeyShader = createUnitRoleShader(
+            finish,
+            palette.keyActionFill,
+            blendColor(palette.keyActionFill, palette.accentPrimary, 0.24f),
+            blendColor(palette.keyActionFill, palette.innerShadowColor, 0.45f)
+        )
+        pressedKeyShader = createUnitRoleShader(
+            finish,
+            palette.keyPressedFill,
+            blendColor(palette.keyPressedFill, palette.pressGlowColor, 0.28f),
+            blendColor(palette.keyPressedFill, palette.innerShadowColor, 0.35f)
+        )
+    }
+
+    private fun createUnitRoleShader(
+        finish: HilmMaterialFinish,
+        mid: Int,
+        center: Int,
+        bottom: Int
+    ): Shader? {
+        return when (finish) {
+            HilmMaterialFinish.HARD_PIXEL -> null
+            HilmMaterialFinish.BRUSHED_METAL -> LinearGradient(
+                0f, 0f, 0f, 1f,
+                intArrayOf(
+                    blendColor(center, Color.WHITE, 0.22f),
+                    center,
+                    mid,
+                    bottom,
+                    blendColor(mid, Color.WHITE, 0.08f)
+                ),
+                floatArrayOf(0f, 0.24f, 0.56f, 0.86f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            HilmMaterialFinish.HOLO_GLASS -> LinearGradient(
+                0f, 0f, 1f, 1f,
+                intArrayOf(mid, center, bottom),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            HilmMaterialFinish.SOLAR_CORE,
+            HilmMaterialFinish.HONEYCOMB_WAX,
+            HilmMaterialFinish.SATIN_CERAMIC,
+            HilmMaterialFinish.TACTICAL_HUD -> RadialGradient(
+                0.5f, 0.45f, 0.72f,
+                intArrayOf(center, mid, bottom),
+                floatArrayOf(0f, 0.58f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            HilmMaterialFinish.VECTOR_WIREFRAME,
+            HilmMaterialFinish.CRT_PHOSPHOR,
+            HilmMaterialFinish.STEALTH_OLED -> LinearGradient(
+                0f, 0f, 0f, 1f,
+                intArrayOf(center, mid, bottom),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+    }
+
+    private fun ensureMaterialAssets(w: Float, h: Float) {
+        if (bgShaderHeight != height) {
+            bgPaint.shader = LinearGradient(
+                0f, 0f, 0f, h,
+                palette.backgroundTop,
+                palette.backgroundBottom,
+                Shader.TileMode.CLAMP
+            )
+            bgShaderHeight = height
+        }
+
+        if (bgAuraShaderWidth != width) {
+            bgAuraPaint.shader = when (palette.materialFinish) {
+                HilmMaterialFinish.HOLO_GLASS,
+                HilmMaterialFinish.SOLAR_CORE,
+                HilmMaterialFinish.HONEYCOMB_WAX -> RadialGradient(
+                    w * 0.5f,
+                    0f,
+                    max(w * 0.7f, 120f),
+                    intArrayOf(
+                        withAlpha(palette.accentPrimary, 42),
+                        withAlpha(palette.secondaryGlowColor, 20),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.52f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                else -> null
+            }
+            bgAuraShaderWidth = width
+        }
+
+        if (cachedPatternThemeId != palette.id || normalKeyShader == null) {
+            rebuildMaterialShaders()
+            buildBackgroundAndKeyPatterns()
+            cachedPatternThemeId = palette.id
+        }
+    }
+
+    private fun buildBackgroundAndKeyPatterns() {
+        val finish = palette.materialFinish
+        bgPatternPaint.shader = null
+        keySurfacePatternPaint.shader = null
+
+        when (finish) {
+            HilmMaterialFinish.VECTOR_WIREFRAME -> {
+                val sz = (18f * density).toInt().coerceAtLeast(16)
+                val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                val p = Paint().apply {
+                    color = palette.bgPatternColor
+                    strokeWidth = max(1f, 0.8f * density)
+                }
+                c.drawLine(0f, 0f, sz.toFloat(), 0f, p)
+                c.drawLine(0f, 0f, 0f, sz.toFloat(), p)
+                bgPatternPaint.shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+            }
+            HilmMaterialFinish.BRUSHED_METAL -> {
+                val tw = (44f * density).toInt().coerceAtLeast(24)
+                val th = (12f * density).toInt().coerceAtLeast(10)
+                val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                val p = Paint().apply { strokeWidth = 1f }
+                for (row in 0 until th step 2) {
+                    p.color = if (row % 4 == 0) Color.argb(18, 255, 255, 255) else Color.argb(18, 0, 0, 0)
+                    c.drawLine(0f, row.toFloat(), tw.toFloat(), row.toFloat(), p)
+                }
+                val shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+                bgPatternPaint.shader = shader
+                keySurfacePatternPaint.shader = shader
+            }
+            HilmMaterialFinish.CRT_PHOSPHOR -> {
+                val sz = (4f * density).toInt().coerceAtLeast(4)
+                val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                val p = Paint().apply { color = Color.argb(48, 0, 0, 0) }
+                c.drawRect(0f, 0f, sz.toFloat(), sz * 0.45f, p)
+                val pGlow = Paint().apply { color = withAlpha(palette.bgPatternColor, 18) }
+                c.drawRect(0f, sz * 0.45f, sz.toFloat(), sz * 0.72f, pGlow)
+                val shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+                bgPatternPaint.shader = shader
+                keySurfacePatternPaint.shader = shader
+            }
+            HilmMaterialFinish.HONEYCOMB_WAX -> {
+                val tw = (24f * density).toInt().coerceAtLeast(20)
+                val th = (18f * density).toInt().coerceAtLeast(16)
+                val bmp = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = max(1f, 0.9f * density)
+                    color = palette.bgPatternColor
+                }
+                val wF = tw.toFloat()
+                val hF = th.toFloat()
+                val path = Path().apply {
+                    moveTo(0f, hF * 0.5f)
+                    lineTo(wF * 0.25f, 0f)
+                    lineTo(wF * 0.75f, 0f)
+                    lineTo(wF, hF * 0.5f)
+                    lineTo(wF * 0.75f, hF)
+                    lineTo(wF * 0.25f, hF)
+                    close()
+                }
+                c.drawPath(path, p)
+                bgPatternPaint.shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+            }
+            HilmMaterialFinish.HARD_PIXEL -> {
+                val sz = (6f * density).toInt().coerceAtLeast(6)
+                val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                val half = sz / 2f
+                val p = Paint().apply { color = palette.bgPatternColor }
+                c.drawRect(0f, 0f, half, half, p)
+                c.drawRect(half, half, sz.toFloat(), sz.toFloat(), p)
+                val shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+                bgPatternPaint.isFilterBitmap = false
+                bgPatternPaint.shader = shader
+            }
+            HilmMaterialFinish.TACTICAL_HUD -> {
+                val sz = (20f * density).toInt().coerceAtLeast(16)
+                val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                val p = Paint().apply { color = palette.bgPatternColor }
+                val dot = max(1f, 1.2f * density)
+                c.drawRect(0f, 0f, dot, dot, p)
+                bgPatternPaint.shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+            }
+            HilmMaterialFinish.SATIN_CERAMIC -> {
+                val sz = (10f * density).toInt().coerceAtLeast(8)
+                val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                val p = Paint().apply {
+                    color = palette.bgPatternColor
+                    strokeWidth = 1f
+                }
+                c.drawLine(0f, sz.toFloat(), sz.toFloat(), 0f, p)
+                bgPatternPaint.shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+            }
+            else -> Unit
+        }
+    }
+
+    private fun drawTopHorizonRail(canvas: Canvas, w: Float) {
+        topLinePaint.color = palette.topBarBorder
+        topLinePaint.strokeWidth = 1.6f * density
+        canvas.drawLine(0f, 1f * density, w, 1f * density, topLinePaint)
+
+        when (palette.materialFinish) {
+            HilmMaterialFinish.VECTOR_WIREFRAME,
+            HilmMaterialFinish.TACTICAL_HUD -> {
+                topLinePaint.color = withAlpha(palette.accentSecondary, 145)
+                topLinePaint.strokeWidth = 0.85f * density
+                canvas.drawLine(12f * density, 3.2f * density, w - 12f * density, 3.2f * density, topLinePaint)
+            }
+            HilmMaterialFinish.SATIN_CERAMIC -> {
+                topLinePaint.color = withAlpha(palette.accentSecondary, 175)
+                topLinePaint.strokeWidth = 1.4f * density
+                canvas.drawLine(w * 0.34f, 1f * density, w * 0.66f, 1f * density, topLinePaint)
+            }
+            HilmMaterialFinish.BRUSHED_METAL -> {
+                topLinePaint.color = palette.surfaceHighlight
+                topLinePaint.strokeWidth = 0.9f * density
+                canvas.drawLine(0f, 2.2f * density, w, 2.2f * density, topLinePaint)
+            }
+            else -> Unit
         }
     }
 
@@ -1449,8 +2083,8 @@ class HilmKeyboardView @JvmOverloads constructor(
 
     private fun drawKeyPreview(canvas: Canvas, slot: KeySlot) {
         val r = slot.rect
-        val previewW = max(r.width() * 1.18f, 36f * density)
-        val previewH = 40f * density
+        val previewW = max(r.width() * 1.18f, 38f * density)
+        val previewH = 44f * density
         val left = (r.centerX() - previewW * 0.5f).coerceIn(4f * density, width - previewW - 4f * density)
         val bottom = r.top - 4f * density
         val top = max(2f * density, bottom - previewH)
@@ -1461,16 +2095,16 @@ class HilmKeyboardView @JvmOverloads constructor(
         popupStrokePaint.color = palette.popupBorder
         canvas.drawRoundRect(previewRect, 8f * density, 8f * density, popupStrokePaint)
 
-        primaryTextPaint.textSize = 21f * density
+        primaryTextPaint.textSize = 22f * density
         primaryTextPaint.color = palette.accentPrimary
         val baseline = previewRect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
         canvas.drawText(slot.key.label, previewRect.centerX(), baseline, primaryTextPaint)
     }
 
     private fun openAccentPopup(slot: KeySlot, variants: List<String>) {
-        val cellW = 36f * density
+        val cellW = 38f * density
         val popupW = variants.size * cellW + 10f * density
-        val popupH = 40f * density
+        val popupH = 44f * density
         val maxLeft = (width - popupW - 4f * density).coerceAtLeast(4f * density)
         val left = (slot.rect.centerX() - popupW * 0.5f).coerceIn(4f * density, maxLeft)
         val top = (slot.rect.top - popupH - 4f * density).coerceAtLeast(2f * density)
@@ -1606,7 +2240,7 @@ class HilmKeyboardView @JvmOverloads constructor(
                         val idx = pressedSuggestionIndex
                         val rect = suggestionRects[idx]
                         if (x >= rect.left - 4f * density && x <= rect.right + 4f * density && y <= headerHeightPx + 10f * density) {
-                            listener?.onSuggestionSelected(suggestions[idx].text)
+                            listener?.onSuggestionSelected(idx, suggestions[idx].text)
                         }
                     }
                     pressedHeaderButton == 1 -> if (headerSwitchRect.contains(x, y)) listener?.onSwitchIme()
@@ -1976,8 +2610,8 @@ class HilmKeyboardView @JvmOverloads constructor(
 
     companion object {
         private const val EMOJI_COLUMNS = 8
-        private const val EMOJI_ROW_DP = 40f
-        private const val CLIP_CARD_DP = 46f
+        private const val EMOJI_ROW_DP = 46f
+        private const val CLIP_CARD_DP = 52f
         private const val CLIP_GAP_DP = 6f
         private const val MAX_ANIM_SLOTS = 8
         private const val PRESS_DOWN_MS = 48f

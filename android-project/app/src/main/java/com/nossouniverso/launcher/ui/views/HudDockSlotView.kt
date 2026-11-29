@@ -83,6 +83,48 @@ class HudDockSlotView @JvmOverloads constructor(
 
     var pulsePhaseOffsetFraction: Float = 0f
 
+    var customAccentEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var customPrimaryColor: Int = Color.parseColor("#22D3EE")
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var customSecondaryColor: Int = Color.parseColor("#F59E0B")
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var glowIntensityPercent: Int = 68
+        set(value) {
+            val clean = value.coerceIn(0, 100)
+            if (field != clean) {
+                field = clean
+                invalidate()
+            }
+        }
+
+    private fun glowScaleFactor(): Float {
+        if (!customAccentEnabled) return 1f
+        return (glowIntensityPercent / 68f).coerceIn(0f, 1.55f)
+    }
+
+    private fun scaledGlowAlpha(baseAlpha: Int): Int {
+        return (baseAlpha * glowScaleFactor()).toInt().coerceIn(0, 255)
+    }
+
     private var pulsePhase: Float = 0f
     private var pulseAnimator: ValueAnimator? = null
 
@@ -301,6 +343,7 @@ class HudDockSlotView @JvmOverloads constructor(
                 val pulseRect = RectF(cx - pulseR, cy - pulseR, cx + pulseR, cy + pulseR)
                 val themeColor = when {
                     isEditModeActive -> Color.argb(205, 245, 158, 11)
+                    customAccentEnabled -> lerpColor(customPrimaryColor, customSecondaryColor, wave * 0.45f)
                     mayaThemeMode -> Color.argb((122 + (90 * wave).toInt()).coerceIn(0, 255), 245, 185, 66)
                     else -> lerpColor(
                         Color.argb(92, 0, 229, 255),
@@ -310,18 +353,34 @@ class HudDockSlotView @JvmOverloads constructor(
                 }
                 haloPaint.color = themeColor
                 haloPaint.strokeWidth = 3.0f * density
-                haloPaint.alpha = (18 + (34 * wave).toInt()).coerceIn(0, 255)
-                canvas.drawArc(pulseRect, 20f, 140f, false, haloPaint)
-                canvas.drawArc(pulseRect, 200f, 140f, false, haloPaint)
+                haloPaint.alpha = scaledGlowAlpha(18 + (34 * wave).toInt())
+                if (haloPaint.alpha > 0) {
+                    canvas.drawArc(pulseRect, 20f, 140f, false, haloPaint)
+                    canvas.drawArc(pulseRect, 200f, 140f, false, haloPaint)
+                }
 
                 transparentRingPaint.color = themeColor
+                if (customAccentEnabled && !isEditModeActive) {
+                    transparentRingPaint.alpha = (135 + (70 * wave).toInt()).coerceIn(0, 255)
+                }
                 canvas.drawArc(pulseRect, 20f, 140f, false, transparentRingPaint)
                 canvas.drawArc(pulseRect, 200f, 140f, false, transparentRingPaint)
             } else {
-                transparentRingPaint.color = if (isEditModeActive) {
-                    Color.argb(190, 245, 158, 11)
-                } else {
-                    Color.argb(62, 255, 255, 255)
+                val ringColor = when {
+                    isEditModeActive -> Color.argb(190, 245, 158, 11)
+                    customAccentEnabled -> customPrimaryColor
+                    else -> Color.argb(62, 255, 255, 255)
+                }
+                if (customAccentEnabled && !isEditModeActive && glowIntensityPercent > 0) {
+                    haloPaint.color = customPrimaryColor
+                    haloPaint.strokeWidth = 3.2f * density
+                    haloPaint.alpha = ((glowIntensityPercent / 100f) * 68f).toInt().coerceIn(0, 120)
+                    canvas.drawArc(outerRect, 20f, 140f, false, haloPaint)
+                    canvas.drawArc(outerRect, 200f, 140f, false, haloPaint)
+                }
+                transparentRingPaint.color = ringColor
+                if (customAccentEnabled && !isEditModeActive) {
+                    transparentRingPaint.alpha = 148
                 }
                 canvas.drawArc(outerRect, 20f, 140f, false, transparentRingPaint)
                 canvas.drawArc(outerRect, 200f, 140f, false, transparentRingPaint)
@@ -341,45 +400,45 @@ class HudDockSlotView @JvmOverloads constructor(
                 canvas.drawCircle(cx, cy, pulseR, bgPaint)
             }
 
-            val lunaCyan = Color.parseColor("#00E5FF")
-            val lunaViolet = Color.parseColor("#8B5CF6")
+            val lunaCyan = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#00E5FF")
+            val lunaViolet = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#8B5CF6")
             val arcColor = when {
                 isEditModeActive && !isCenterDrawerButton -> Color.parseColor("#FFB45C")
-                isCenterDrawerButton -> lerpColor(
-                    Color.argb(185, 0, 229, 255),
-                    Color.argb(245, 167, 139, 250),
-                    wave * 0.6f
-                )
-                else -> lerpColor(
-                    Color.argb(105, 57, 139, 255),
-                    Color.argb(195, 139, 92, 246),
-                    wave * 0.72f
-                )
+                isCenterDrawerButton -> lerpColor(lunaCyan, lunaViolet, wave * 0.6f)
+                else -> lerpColor(lunaCyan, lunaViolet, wave * 0.72f)
             }
 
             haloPaint.color = lerpColor(lunaCyan, lunaViolet, wave * 0.6f)
             haloPaint.strokeWidth = 3.6f * density
-            haloPaint.alpha = if (isCenterDrawerButton) {
-                (28 + (48 * wave).toInt()).coerceIn(0, 255)
-            } else {
-                (16 + (34 * wave).toInt()).coerceIn(0, 255)
+            haloPaint.alpha = scaledGlowAlpha(
+                if (isCenterDrawerButton) 28 + (48 * wave).toInt() else 16 + (34 * wave).toInt()
+            )
+            if (haloPaint.alpha > 0) {
+                canvas.drawArc(pulseRect, 24f, 132f, false, haloPaint)
+                canvas.drawArc(pulseRect, 204f, 132f, false, haloPaint)
             }
-            canvas.drawArc(pulseRect, 24f, 132f, false, haloPaint)
-            canvas.drawArc(pulseRect, 204f, 132f, false, haloPaint)
 
             cyanPaint.strokeWidth = (if (isEditModeActive) 1.7f else 1.25f) * density
             cyanPaint.color = arcColor
+            if (!isEditModeActive) {
+                cyanPaint.alpha = if (isCenterDrawerButton) {
+                    (185 + (60 * wave).toInt()).coerceIn(0, 255)
+                } else {
+                    (115 + (80 * wave).toInt()).coerceIn(0, 255)
+                }
+            }
             canvas.drawArc(pulseRect, 24f, 132f, false, cyanPaint)
             canvas.drawArc(pulseRect, 204f, 132f, false, cyanPaint)
 
             if (isCenterDrawerButton) {
                 val innerR = pulseR * 0.84f
                 val innerRect = RectF(cx - innerR, cy - innerR, cx + innerR, cy + innerR)
-                amberPaint.color = lerpColor(
+                amberPaint.color = if (customAccentEnabled) lunaViolet else lerpColor(
                     Color.argb(165, 255, 180, 92),
                     Color.argb(225, 167, 139, 250),
                     wave * 0.35f
                 )
+                amberPaint.alpha = (165 + (60 * wave).toInt()).coerceIn(0, 255)
                 amberPaint.strokeWidth = 1.4f * density
                 canvas.drawArc(innerRect, 148f, 34f, false, amberPaint)
                 canvas.drawArc(innerRect, 328f, 34f, false, amberPaint)
@@ -398,24 +457,32 @@ class HudDockSlotView @JvmOverloads constructor(
             bgPaint.alpha = (bgAlphaRatio * 255f).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, pulseR, bgPaint)
 
-            haloPaint.color = lerpColor(Color.parseColor("#F5B942"), Color.parseColor("#38BDF8"), wave * 0.25f)
+            val mayaGold = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#F5B942")
+            val mayaBlue = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#38BDF8")
+
+            haloPaint.color = lerpColor(mayaGold, mayaBlue, wave * 0.25f)
             haloPaint.strokeWidth = 4.0f * density
-            haloPaint.alpha = (22 + (48 * wave).toInt()).coerceIn(0, 255)
-            canvas.drawArc(pulseRect, 20f, 140f, false, haloPaint)
-            canvas.drawArc(pulseRect, 200f, 140f, false, haloPaint)
+            haloPaint.alpha = scaledGlowAlpha(22 + (48 * wave).toInt())
+            if (haloPaint.alpha > 0) {
+                canvas.drawArc(pulseRect, 20f, 140f, false, haloPaint)
+                canvas.drawArc(pulseRect, 200f, 140f, false, haloPaint)
+            }
 
             cyanPaint.strokeWidth = 1.75f * density
             cyanPaint.color = if (isEditModeActive && !isCenterDrawerButton) {
                 Color.parseColor("#C47A48")
             } else {
-                Color.argb((178 + (76 * wave).toInt()).coerceIn(0, 255), 245, 185, 66)
+                mayaGold
+            }
+            if (!isEditModeActive || isCenterDrawerButton) {
+                cyanPaint.alpha = (178 + (76 * wave).toInt()).coerceIn(0, 255)
             }
             canvas.drawArc(pulseRect, 20f, 140f, false, cyanPaint)
             canvas.drawArc(pulseRect, 200f, 140f, false, cyanPaint)
 
             val innerR = pulseR * 0.84f
             val innerRect = RectF(cx - innerR, cy - innerR, cx + innerR, cy + innerR)
-            amberPaint.color = if (isCenterDrawerButton) Color.parseColor("#C47A48") else Color.parseColor("#38BDF8")
+            amberPaint.color = if (customAccentEnabled) mayaBlue else if (isCenterDrawerButton) Color.parseColor("#C47A48") else Color.parseColor("#38BDF8")
             amberPaint.alpha = (165 + (82 * wave).toInt()).coerceIn(0, 255)
             amberPaint.strokeWidth = 1.45f * density
             canvas.drawArc(innerRect, 145f, 40f, false, amberPaint)
@@ -434,18 +501,29 @@ class HudDockSlotView @JvmOverloads constructor(
         bgPaint.alpha = (bgAlphaRatio * 255f).toInt().coerceIn(0, 255)
         canvas.drawCircle(cx, cy, r, bgPaint)
 
+        val primaryColor = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#22D3EE")
+        val secondaryColor = if (customAccentEnabled) customSecondaryColor else innerAccentColor
+
+        if (customAccentEnabled && glowIntensityPercent > 0) {
+            haloPaint.color = if (isEditModeActive && !isCenterDrawerButton) Color.parseColor("#F59E0B") else primaryColor
+            haloPaint.strokeWidth = 4.0f * density
+            haloPaint.alpha = ((glowIntensityPercent / 100f) * 86f).toInt().coerceIn(0, 145)
+            canvas.drawArc(outerRect, 20f, 140f, false, haloPaint)
+            canvas.drawArc(outerRect, 200f, 140f, false, haloPaint)
+        }
+
         cyanPaint.strokeWidth = 1.8f * density
         cyanPaint.color = if (isEditModeActive && !isCenterDrawerButton) {
             Color.parseColor("#F59E0B")
         } else {
-            Color.parseColor("#22D3EE")
+            primaryColor
         }
         canvas.drawArc(outerRect, 20f, 140f, false, cyanPaint)
         canvas.drawArc(outerRect, 200f, 140f, false, cyanPaint)
 
         val innerR = r * 0.84f
         val innerRect = RectF(cx - innerR, cy - innerR, cx + innerR, cy + innerR)
-        amberPaint.color = innerAccentColor
+        amberPaint.color = secondaryColor
         amberPaint.strokeWidth = 1.6f * density
         canvas.drawArc(innerRect, 145f, 40f, false, amberPaint)
         canvas.drawArc(innerRect, 325f, 40f, false, amberPaint)
