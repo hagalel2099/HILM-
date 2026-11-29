@@ -689,7 +689,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private fun renderKeyboardAppRules() {
         containerKeyboardAppRules.removeAllViews()
         val rules = app.shortcutStorage.getKeyboardAppRules()
-        val installedByPkg = app.appRepository.loadLaunchableApps().associateBy { it.packageName }
+        val installedByPkg = app.appRepository.loadInstalledApps().associateBy { it.packageName }
         if (rules.isEmpty()) {
             val emptyTv = TextView(this).apply {
                 text = "Nenhuma regra por app cadastrada. O estilo padrão será usado."
@@ -731,7 +731,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
     }
 
     private fun showAddAppRuleDialog() {
-        val apps = app.appRepository.loadLaunchableApps()
+        val apps = app.appRepository.loadInstalledApps().distinctBy { it.packageName }
         if (apps.isEmpty()) {
             Toast.makeText(this, "Nenhum aplicativo listado.", Toast.LENGTH_SHORT).show()
             return
