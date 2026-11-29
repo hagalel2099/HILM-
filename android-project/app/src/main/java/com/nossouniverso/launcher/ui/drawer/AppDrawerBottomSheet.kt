@@ -1,12 +1,14 @@
 package com.nossouniverso.launcher.ui.drawer
 
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
@@ -20,6 +22,7 @@ import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -67,12 +70,31 @@ class AppDrawerBottomSheet(
     private var isLaunching: Boolean = false
     private var latestEval: HilmEvaluationResult? = null
     private var currentQuery: String = ""
+    private var viewportLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
+    private var lastAppliedSheetHeight: Int = -1
+    private var lastAppliedPaddingBottom: Int = -1
 
     private lateinit var storage: ShortcutStorage
     private var userAliases: Map<String, List<String>> = emptyMap()
     private var learnedMatches: Map<String, String> = emptyMap()
     private var timeScores: Map<String, Int> = emptyMap()
     private var recentPackages: List<String> = emptyList()
+
+    override fun getTheme(): Int = R.style.Theme_NossoUniverso_BottomSheetDialog
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        val dialog = super.onCreateDialog(savedInstanceState)
+        dialog.window?.setSoftInputMode(
+            if (isLaunchMode && focusCommandBar) {
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            } else {
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED or
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            }
+        )
+        return dialog
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -85,43 +107,60 @@ class AppDrawerBottomSheet(
     override fun onStart() {
         super.onStart()
         val bottomSheetDialog = dialog as? BottomSheetDialog ?: return
-        if (isLaunchMode && focusCommandBar) {
-            bottomSheetDialog.window?.setSoftInputMode(
+        bottomSheetDialog.window?.setSoftInputMode(
+            if (isLaunchMode && focusCommandBar) {
                 WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or
                     WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            )
-        } else {
-            bottomSheetDialog.window?.setSoftInputMode(
-                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            )
-        }
+            } else {
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED or
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            }
+        )
 
         val bottomSheet = bottomSheetDialog.findViewById<View>(
             com.google.android.material.R.id.design_bottom_sheet
         ) ?: return
+        bottomSheet.setBackgroundColor(Color.TRANSPARENT)
 
-        val sheetHeight = (resources.displayMetrics.heightPixels * 0.90f).toInt()
-        bottomSheet.layoutParams = bottomSheet.layoutParams.apply {
-            height = sheetHeight
+        val fallbackHeight = (resources.displayMetrics.heightPixels * 0.90f).toInt()
+        if (lastAppliedSheetHeight <= 0) {
+            bottomSheet.layoutParams = bottomSheet.layoutParams.apply {
+                height = fallbackHeight
+            }
+            bottomSheet.requestLayout()
+            val behavior = BottomSheetBehavior.from(bottomSheet)
+            behavior.peekHeight = fallbackHeight
+            behavior.isFitToContents = true
+            behavior.skipCollapsed = true
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
         }
-        bottomSheet.requestLayout()
 
-        val behavior = BottomSheetBehavior.from(bottomSheet)
-        behavior.peekHeight = sheetHeight
-        behavior.isFitToContents = true
-        behavior.skipCollapsed = true
-        behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        val decor = bottomSheetDialog.window?.decorView
+        if (decor != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(decor) { _, insets ->
+                decor.post { updateSheetGeometryForViewport() }
+                insets
+            }
+            if (viewportLayoutListener == null) {
+                val listener = ViewTreeObserver.OnGlobalLayoutListener {
+                    updateSheetGeometryForViewport()
+                }
+                viewportLayoutListener = listener
+                decor.viewTreeObserver.addOnGlobalLayoutListener(listener)
+            }
+            decor.post { updateSheetGeometryForViewport() }
+        }
 
         if (isLaunchMode && portalOverlay == null) {
-            val decor = bottomSheetDialog.window?.decorView as? ViewGroup
-            if (decor != null) {
+            val decorGroup = decor as? ViewGroup
+            if (decorGroup != null) {
                 val activeTheme = ShortcutStorage(requireContext()).getLauncherTheme()
                 val overlay = HilmPortalOverlayView(requireContext()).apply {
                     elevation = 32f * resources.displayMetrics.density
                     lunaThemeMode = activeTheme == ShortcutStorage.THEME_LUNA
                     mayaThemeMode = activeTheme == ShortcutStorage.THEME_MAYA
                 }
-                decor.addView(
+                decorGroup.addView(
                     overlay,
                     FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -133,16 +172,93 @@ class AppDrawerBottomSheet(
         }
     }
 
+    private fun updateSheetGeometryForViewport() {
+        if (!isAdded) return
+        val bottomSheetDialog = dialog as? BottomSheetDialog ?: return
+        val decor = bottomSheetDialog.window?.decorView ?: return
+        val bottomSheet = bottomSheetDialog.findViewById<View>(
+            com.google.android.material.R.id.design_bottom_sheet
+        ) ?: return
+        val parentView = bottomSheet.parent as? View ?: return
+        val rootLayout = view?.findViewById<LinearLayout>(R.id.drawerRootLayout) ?: return
+
+        val parentHeight = parentView.height
+        if (parentHeight <= 0) return
+
+        val visibleFrame = Rect()
+        decor.getWindowVisibleDisplayFrame(visibleFrame)
+        val visibleHeight = visibleFrame.height()
+        if (visibleHeight <= 0) return
+
+        val density = resources.displayMetrics.density
+        val rootInsets = ViewCompat.getRootWindowInsets(decor)
+        val imeBottom = rootInsets?.getInsets(WindowInsetsCompat.Type.ime())?.bottom ?: 0
+        val isImeVisible =
+            (rootInsets?.isVisible(WindowInsetsCompat.Type.ime()) == true) ||
+                imeBottom > (80f * density) ||
+                visibleHeight < (resources.displayMetrics.heightPixels * 0.78f)
+
+        val parentLoc = IntArray(2)
+        parentView.getLocationOnScreen(parentLoc)
+        val parentBottomOnScreen = parentLoc[1] + parentHeight
+        val obscuredBottomPx = (parentBottomOnScreen - visibleFrame.bottom).coerceAtLeast(0)
+
+        val targetVisibleHeight = if (isImeVisible) {
+            (visibleHeight * 0.96f).toInt()
+        } else {
+            (visibleHeight * 0.90f).toInt()
+        }
+        val minSheetHeight = (220f * density).toInt().coerceAtMost(parentHeight)
+        val desiredSheetHeight = (targetVisibleHeight + obscuredBottomPx).coerceIn(minSheetHeight, parentHeight)
+
+        val basePadH = (14f * density).toInt()
+        val basePadTop = (14f * density).toInt()
+        val basePadBottom = (10f * density).toInt()
+        val targetPadBottom = basePadBottom + obscuredBottomPx
+
+        if (kotlin.math.abs(lastAppliedPaddingBottom - targetPadBottom) >= 2 ||
+            rootLayout.paddingBottom != targetPadBottom
+        ) {
+            lastAppliedPaddingBottom = targetPadBottom
+            rootLayout.setPadding(basePadH, basePadTop, basePadH, targetPadBottom)
+        }
+        if (rootLayout.scrollY != 0) {
+            rootLayout.scrollTo(0, 0)
+        }
+
+        if (kotlin.math.abs(lastAppliedSheetHeight - desiredSheetHeight) >= 2 ||
+            bottomSheet.layoutParams.height != desiredSheetHeight
+        ) {
+            lastAppliedSheetHeight = desiredSheetHeight
+            bottomSheet.layoutParams = bottomSheet.layoutParams.apply {
+                height = desiredSheetHeight
+            }
+            bottomSheet.requestLayout()
+
+            val behavior = BottomSheetBehavior.from(bottomSheet)
+            behavior.peekHeight = desiredSheetHeight
+            behavior.isFitToContents = true
+            behavior.skipCollapsed = true
+            behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        HilmTransitionAnimator.animatePanelVisibility(
-            panel = view,
-            show = true,
-            config = transitionConfig,
-            fromTop = false
-        )
+        if (focusCommandBar) {
+            HilmTransitionAnimator.cancelRunning(view)
+            view.alpha = 0f
+            view.animate().alpha(1f).setDuration(140L).start()
+        } else {
+            HilmTransitionAnimator.animatePanelVisibility(
+                panel = view,
+                show = true,
+                config = transitionConfig,
+                fromTop = false
+            )
+        }
 
         storage = ShortcutStorage(requireContext())
         userAliases = storage.getAppAliases()
@@ -224,9 +340,6 @@ class AppDrawerBottomSheet(
         }
 
         if (!isLaunchMode) {
-            // Shortcut picker keeps the search bar directly under the header
-            rootLayout.removeView(commandBarContainer)
-            rootLayout.addView(commandBarContainer, 1)
             commandPrompt.visibility = View.GONE
             btnExecute.visibility = View.GONE
             searchEdit.hint = getString(R.string.drawer_search_hint)
@@ -268,19 +381,7 @@ class AppDrawerBottomSheet(
         val basePadH = (14f * density).toInt()
         val basePadTop = (14f * density).toInt()
         val basePadBottom = (10f * density).toInt()
-        ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
-            val navAndImeBottom = insets.getInsets(
-                WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime()
-            ).bottom
-            rootLayout.setPadding(
-                basePadH,
-                basePadTop,
-                basePadH,
-                basePadBottom + navAndImeBottom
-            )
-            insets
-        }
-        ViewCompat.requestApplyInsets(view)
+        rootLayout.setPadding(basePadH, basePadTop, basePadH, basePadBottom)
 
         var touchDownY = 0f
         recycler.setOnTouchListener { v, event ->
@@ -481,6 +582,7 @@ class AppDrawerBottomSheet(
                 null
             }
             adapter.submitFiltered(result.rankedApps, highlightPackage = lockedAppPkg)
+            recycler.scrollToPosition(0)
 
             val showRecentsNow = hasRecents && rawQuery.isBlank()
             recentHeader.visibility = if (showRecentsNow) View.VISIBLE else View.GONE
@@ -515,6 +617,7 @@ class AppDrawerBottomSheet(
                 result.rankedApps.isEmpty() &&
                     result.calcResult == null &&
                     result.quickActions.isEmpty()
+            recycler.visibility = if (result.rankedApps.isEmpty()) View.GONE else View.VISIBLE
             emptyResultsView.visibility = if (nothingFound) View.VISIBLE else View.GONE
         }
 
@@ -702,6 +805,18 @@ class AppDrawerBottomSheet(
     }
 
     override fun onDestroyView() {
+        val decor = dialog?.window?.decorView
+        viewportLayoutListener?.let { listener ->
+            if (decor != null && decor.viewTreeObserver.isAlive) {
+                decor.viewTreeObserver.removeOnGlobalLayoutListener(listener)
+            }
+        }
+        viewportLayoutListener = null
+        if (decor != null) {
+            ViewCompat.setOnApplyWindowInsetsListener(decor, null)
+        }
+        lastAppliedSheetHeight = -1
+        lastAppliedPaddingBottom = -1
         cleanupPortalOverlay()
         super.onDestroyView()
     }
