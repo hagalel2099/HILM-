@@ -48,6 +48,14 @@ class HudClockWidgetView @JvmOverloads constructor(
             }
         }
 
+    var irisThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -219,6 +227,7 @@ class HudClockWidgetView @JvmOverloads constructor(
         customAccentEnabled -> customPrimaryColor
         lunaThemeMode -> Color.parseColor("#00E5FF")
         mayaThemeMode -> Color.parseColor("#F5B942")
+        irisThemeMode -> Color.parseColor("#22D3EE")
         else -> Color.parseColor("#22D3EE")
     }
 
@@ -226,6 +235,7 @@ class HudClockWidgetView @JvmOverloads constructor(
         customAccentEnabled -> customSecondaryColor
         lunaThemeMode -> Color.parseColor("#8B5CF6")
         mayaThemeMode -> Color.parseColor("#38BDF8")
+        irisThemeMode -> Color.parseColor("#FB923C")
         else -> Color.parseColor("#F59E0B")
     }
 
@@ -263,6 +273,7 @@ class HudClockWidgetView @JvmOverloads constructor(
         val fillAlpha = ((panelOpacityPercent / 100f) * 195f).toInt().coerceIn(72, 225)
         fillPaint.color = when {
             mayaThemeMode -> Color.argb(fillAlpha, 14, 18, 28)
+            irisThemeMode -> Color.argb(fillAlpha, 7, 16, 34)
             lunaThemeMode -> Color.argb(fillAlpha, 8, 14, 26)
             else -> Color.argb(fillAlpha, 7, 13, 22)
         }

@@ -51,6 +51,15 @@ class HudFrameView @JvmOverloads constructor(
             }
         }
 
+    var irisThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -166,7 +175,7 @@ class HudFrameView @JvmOverloads constructor(
     }
 
     private fun updatePulseAnimatorState() {
-        val shouldAnimate = (lunaThemeMode || mayaThemeMode) &&
+        val shouldAnimate = (lunaThemeMode || mayaThemeMode || irisThemeMode) &&
             isAttachedToWindow &&
             windowVisibility == VISIBLE &&
             visibility == VISIBLE &&
@@ -179,7 +188,7 @@ class HudFrameView @JvmOverloads constructor(
             return
         }
 
-        val targetDuration = if (lunaThemeMode) 5400L else 4200L
+        val targetDuration = if (lunaThemeMode || irisThemeMode) 5200L else 4200L
         val existing = pulseAnimator
         if (existing != null && existing.duration == targetDuration) {
             if (!existing.isStarted) existing.start()
@@ -222,7 +231,7 @@ class HudFrameView @JvmOverloads constructor(
     }
 
     private fun wave(offsetFraction: Float = 0f): Float {
-        if (!lunaThemeMode && !mayaThemeMode) return 0f
+        if (!lunaThemeMode && !mayaThemeMode && !irisThemeMode) return 0f
         if (isReducedMotionEnabled()) return 0.5f
         val angle = ((pulsePhase + offsetFraction) % 1f) * (2f * PI.toFloat())
         return 0.5f - 0.5f * cos(angle)
@@ -251,10 +260,112 @@ class HudFrameView @JvmOverloads constructor(
             drawMayaCeramicFrame(canvas, w, h)
             return
         }
+        if (irisThemeMode) {
+            drawIrisLumenFrame(canvas, w, h)
+            return
+        }
 
         drawTopOrnamentalHeader(canvas, w)
         drawSideRails(canvas, w, h)
         drawBottomSpectrumMatrix(canvas, w, h)
+    }
+
+    private fun drawIrisLumenFrame(canvas: Canvas, w: Float, h: Float) {
+        val margin = 13f * density
+        val topY = paddingTop + 5.5f * density
+        val bottomY = h - paddingBottom - 8f * density
+        val cornerLen = 24f * density
+        val cx = w / 2f
+
+        val topWave = wave(0f)
+        val railWave = wave(0.22f)
+        val horizonWave = wave(0.42f)
+
+        val irisCyan = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#22D3EE")
+        val irisViolet = Color.parseColor("#8B5CF6")
+        val irisCopper = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#FB923C")
+
+        val frameTint = lerpColor(irisCyan, irisViolet, topWave * 0.42f)
+        glowStrokePaint.color = frameTint
+        glowStrokePaint.strokeWidth = 3.4f * density
+        glowStrokePaint.alpha = scaledGlowAlpha(20 + (36 * topWave).toInt())
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawLine(margin, topY + cornerLen * 0.42f, margin, topY, glowStrokePaint)
+            canvas.drawLine(margin, topY, margin + cornerLen, topY, glowStrokePaint)
+            canvas.drawLine(w - margin - cornerLen, topY, w - margin, topY, glowStrokePaint)
+            canvas.drawLine(w - margin, topY, w - margin, topY + cornerLen * 0.42f, glowStrokePaint)
+        }
+
+        val irisChevron = Path().apply {
+            moveTo(cx - 14f * density, topY + 6.5f * density)
+            lineTo(cx, topY + 14.5f * density)
+            lineTo(cx + 14f * density, topY + 6.5f * density)
+        }
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawPath(irisChevron, glowStrokePaint)
+        }
+
+        cyanPaint.color = frameTint
+        cyanPaint.strokeWidth = 1.35f * density
+        cyanPaint.alpha = (145 + (82 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawLine(margin, topY + cornerLen * 0.42f, margin, topY, cyanPaint)
+        canvas.drawLine(margin, topY, margin + cornerLen, topY, cyanPaint)
+        canvas.drawLine(w - margin - cornerLen, topY, w - margin, topY, cyanPaint)
+        canvas.drawLine(w - margin, topY, w - margin, topY + cornerLen * 0.42f, cyanPaint)
+        canvas.drawPath(irisChevron, cyanPaint)
+
+        // Subtle warm copper upper shoulder ticks reinforcing Iris Lumen identity
+        amberPaint.color = irisCopper
+        amberPaint.strokeWidth = 1.45f * density
+        amberPaint.alpha = (150 + (75 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawLine(margin + cornerLen + 5f * density, topY + 3f * density, margin + cornerLen + 19f * density, topY + 3f * density, amberPaint)
+        canvas.drawLine(w - margin - cornerLen - 19f * density, topY + 3f * density, w - margin - cornerLen - 5f * density, topY + 3f * density, amberPaint)
+
+        val dotR = 1.65f * density
+        val dotGap = 6.5f * density
+        val dotY = topY + 21f * density
+        cyanFillPaint.color = frameTint
+        cyanFillPaint.alpha = (145 + (80 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawCircle(cx - dotGap, dotY, dotR, cyanFillPaint)
+        canvas.drawCircle(cx + dotGap, dotY, dotR, cyanFillPaint)
+        cyanFillPaint.color = irisCopper
+        cyanFillPaint.alpha = (175 + (70 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawCircle(cx, dotY, dotR, cyanFillPaint)
+
+        // Spatial holographic side drawer rails (cyan <-> violet with copper telemetry ticks)
+        val midY = h * 0.40f
+        val railSpan = 38f * density
+        val railColor = lerpColor(irisCyan, irisViolet, railWave * 0.48f)
+        glowStrokePaint.color = railColor
+        glowStrokePaint.strokeWidth = 3.8f * density
+        glowStrokePaint.alpha = scaledGlowAlpha(22 + (38 * railWave).toInt())
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawLine(5.5f * density, midY - railSpan, 5.5f * density, midY + railSpan, glowStrokePaint)
+            canvas.drawLine(w - 5.5f * density, midY - railSpan, w - 5.5f * density, midY + railSpan, glowStrokePaint)
+        }
+
+        electricBluePaint.color = railColor
+        electricBluePaint.strokeWidth = 1.55f * density
+        electricBluePaint.alpha = (142 + (88 * railWave).toInt()).coerceIn(0, 255)
+        canvas.drawLine(5.5f * density, midY - railSpan, 5.5f * density, midY + railSpan, electricBluePaint)
+        canvas.drawLine(w - 5.5f * density, midY - railSpan, w - 5.5f * density, midY + railSpan, electricBluePaint)
+
+        amberPaint.color = irisCopper
+        amberPaint.strokeWidth = 1.65f * density
+        amberPaint.alpha = (165 + (68 * railWave).toInt()).coerceIn(0, 255)
+        canvas.drawLine(9.5f * density, midY - 14f * density, 9.5f * density, midY - 2f * density, amberPaint)
+        canvas.drawLine(w - 9.5f * density, midY + 2f * density, w - 9.5f * density, midY + 14f * density, amberPaint)
+
+        // Controlled bottom glass horizon line with copper end caps
+        cyanPaint.color = lerpColor(irisCyan, irisViolet, horizonWave * 0.4f)
+        cyanPaint.alpha = (70 + (68 * horizonWave).toInt()).coerceIn(0, 255)
+        cyanPaint.strokeWidth = 1.1f * density
+        canvas.drawLine(margin + 22f * density, bottomY, w - margin - 22f * density, bottomY, cyanPaint)
+
+        amberPaint.alpha = (120 + (75 * horizonWave).toInt()).coerceIn(0, 255)
+        amberPaint.strokeWidth = 1.5f * density
+        canvas.drawLine(margin + 14f * density, bottomY, margin + 20f * density, bottomY, amberPaint)
+        canvas.drawLine(w - margin - 20f * density, bottomY, w - margin - 14f * density, bottomY, amberPaint)
     }
 
     private fun drawMayaCeramicFrame(canvas: Canvas, w: Float, h: Float) {

@@ -424,6 +424,12 @@ class IconPackManager(
                 fallback = fallback
             )
         }
+        if (activeTheme == ShortcutStorage.THEME_IRIS) {
+            return renderUnifiedIrisLumenIcon(
+                cacheIdentity = "theme_iris:${packageName.lowercase()}/${activityName.lowercase()}",
+                fallback = fallback
+            )
+        }
         val selectedId = storage.getSelectedIconPackId()
         return resolveForPack(selectedId, packageName, activityName, fallback)
     }
@@ -5717,6 +5723,304 @@ class IconPackManager(
             }
         }
         return true
+    }
+
+    /**
+     * Renders unified icons for the official ÍRIS LUMEN theme:
+     * dark midnight-blue translucent refractive glass squircle, luminous cyan-to-violet border,
+     * delicate copper corner micro-accents, and crisp controlled holographic foreground artwork.
+     */
+    private fun renderUnifiedIrisLumenIcon(
+        cacheIdentity: String,
+        fallback: Drawable
+    ): Drawable {
+        val size = 192
+        val cacheKey = "iris_lumen_glass_v1:$cacheIdentity#$size"
+        bitmapCache.get(cacheKey)?.let { cached ->
+            return BitmapDrawable(context.resources, cached)
+        }
+
+        val diskFile = diskCacheFileForKey(cacheKey)
+        if (diskFile.exists()) {
+            try {
+                FileInputStream(diskFile).use { stream ->
+                    BitmapFactory.decodeStream(stream)?.let { decoded ->
+                        bitmapCache.put(cacheKey, decoded)
+                        return BitmapDrawable(context.resources, decoded)
+                    }
+                }
+            } catch (_: Exception) {
+                // Re-render cleanly if disk entry was corrupted
+            }
+        }
+
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+
+        val margin = size * 0.08f
+        val rect = RectF(margin, margin, size - margin, size - margin)
+        val radius = size * 0.22f
+        val squirclePath = Path().apply {
+            addRoundRect(rect, radius, radius, Path.Direction.CW)
+        }
+
+        // 1. Controlled outer cyan-to-violet atmospheric glow
+        val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4.5f
+            shader = LinearGradient(
+                rect.left,
+                rect.top,
+                rect.right,
+                rect.bottom,
+                Color.argb(128, 34, 211, 238),
+                Color.argb(128, 139, 92, 246),
+                Shader.TileMode.CLAMP
+            )
+            maskFilter = BlurMaskFilter(5.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawPath(squirclePath, auraPaint)
+
+        // 2. Translucent deep midnight-blue glass body
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                rect.left,
+                rect.top,
+                rect.right,
+                rect.bottom,
+                intArrayOf(
+                    Color.argb(214, 10, 24, 51),
+                    Color.argb(226, 7, 16, 34),
+                    Color.argb(220, 17, 18, 46)
+                ),
+                floatArrayOf(0f, 0.54f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(squirclePath, bgPaint)
+
+        // 3. Subtle spatial inner frame & hairline corner guides
+        canvas.save()
+        canvas.clipPath(squirclePath)
+        val reticlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+            color = Color.argb(56, 34, 211, 238)
+        }
+        val inset = size * 0.145f
+        val innerBox = RectF(
+            rect.left + inset,
+            rect.top + inset,
+            rect.right - inset,
+            rect.bottom - inset
+        )
+        canvas.drawRoundRect(innerBox, radius * 0.62f, radius * 0.62f, reticlePaint)
+        canvas.restore()
+
+        // 4. Foreground symbol or refined glass-framed third-party artwork
+        val prepared = prepareForegroundSymbol(fallback, 128)
+        if (prepared.isIsolatedSilhouette) {
+            drawIrisLumenHolographicSymbol(canvas, prepared.bitmap, size)
+        } else {
+            drawIrisLumenGlassArtwork(canvas, prepared.bitmap, size)
+        }
+        if (!prepared.bitmap.isRecycled) {
+            prepared.bitmap.recycle()
+        }
+
+        // 5. Top-left refractive glass specular sheen
+        canvas.save()
+        canvas.clipPath(squirclePath)
+        val sheenPath = Path().apply {
+            addOval(
+                RectF(
+                    rect.left - size * 0.14f,
+                    rect.top - size * 0.34f,
+                    rect.right + size * 0.12f,
+                    rect.top + rect.height() * 0.44f
+                ),
+                Path.Direction.CW
+            )
+        }
+        val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                rect.left,
+                rect.top,
+                rect.right,
+                rect.top + rect.height() * 0.42f,
+                Color.argb(52, 236, 254, 255),
+                Color.argb(0, 34, 211, 238),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(sheenPath, sheenPaint)
+        canvas.restore()
+
+        // 6. Luminous cyan-to-violet border + subtle warm copper corner nodes
+        val outerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3.2f
+            shader = LinearGradient(
+                rect.left,
+                rect.top,
+                rect.right,
+                rect.bottom,
+                intArrayOf(
+                    Color.argb(235, 34, 211, 238),
+                    Color.argb(215, 139, 92, 246),
+                    Color.argb(225, 34, 211, 238)
+                ),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(squirclePath, outerBorderPaint)
+
+        val innerRimRect = RectF(rect.left + 3.2f, rect.top + 3.2f, rect.right - 3.2f, rect.bottom - 3.2f)
+        val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+            color = Color.argb(120, 236, 254, 255)
+        }
+        canvas.drawRoundRect(innerRimRect, max(4f, radius - 3.2f), max(4f, radius - 3.2f), innerRimPaint)
+
+        val copperTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(220, 251, 146, 60)
+        }
+        val tickOffset = size * 0.145f
+        val tickRadius = 2.4f
+        canvas.drawCircle(rect.left + tickOffset, rect.top + tickOffset, tickRadius, copperTickPaint)
+        canvas.drawCircle(rect.right - tickOffset, rect.top + tickOffset, tickRadius, copperTickPaint)
+        canvas.drawCircle(rect.left + tickOffset, rect.bottom - tickOffset, tickRadius, copperTickPaint)
+        canvas.drawCircle(rect.right - tickOffset, rect.bottom - tickOffset, tickRadius, copperTickPaint)
+
+        bitmapCache.put(cacheKey, out)
+        try {
+            renderDiskCacheDir.mkdirs()
+            FileOutputStream(diskFile).use { fos ->
+                out.compress(Bitmap.CompressFormat.PNG, 100, fos)
+            }
+        } catch (_: Exception) {
+            // Disk cache write is best-effort
+        }
+        return BitmapDrawable(context.resources, out)
+    }
+
+    private fun drawIrisLumenHolographicSymbol(
+        canvas: Canvas,
+        symbolBmp: Bitmap,
+        canvasSize: Int
+    ) {
+        val drawSize = (canvasSize * 0.53f).toInt()
+        val offset = (canvasSize - drawSize) / 2f
+        val destRect = RectF(offset, offset, offset + drawSize, offset + drawSize)
+
+        val alphaMask = symbolBmp.extractAlpha()
+
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(190, 4, 8, 20)
+            maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 2f, destRect.top + 3f, destRect.right + 2f, destRect.bottom + 3f),
+            shadowPaint
+        )
+
+        val cyanHalo = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(150, 34, 211, 238)
+            maskFilter = BlurMaskFilter(5.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawBitmap(alphaMask, null, destRect, cyanHalo)
+
+        val sculpted = Bitmap.createBitmap(drawSize, drawSize, Bitmap.Config.ARGB_8888)
+        val sCanvas = Canvas(sculpted)
+        val lumaMatrix = ColorMatrix(
+            floatArrayOf(
+                0.24f, 0.44f, 0.18f, 0f, 130f,
+                0.24f, 0.48f, 0.18f, 0f, 138f,
+                0.26f, 0.48f, 0.20f, 0f, 145f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        val basePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(lumaMatrix)
+        }
+        sCanvas.drawBitmap(symbolBmp, null, RectF(0f, 0f, drawSize.toFloat(), drawSize.toFloat()), basePaint)
+
+        val holoTint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+            shader = LinearGradient(
+                0f,
+                0f,
+                drawSize.toFloat(),
+                drawSize.toFloat(),
+                intArrayOf(
+                    Color.argb(215, 236, 254, 255),
+                    Color.argb(200, 34, 211, 238),
+                    Color.argb(185, 139, 92, 246)
+                ),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        sCanvas.drawRect(0f, 0f, drawSize.toFloat(), drawSize.toFloat(), holoTint)
+        canvas.drawBitmap(sculpted, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+
+        sculpted.recycle()
+        alphaMask.recycle()
+    }
+
+    private fun drawIrisLumenGlassArtwork(
+        canvas: Canvas,
+        artworkBmp: Bitmap,
+        canvasSize: Int
+    ) {
+        val inset = canvasSize * 0.19f
+        val innerRect = RectF(inset, inset, canvasSize - inset, canvasSize - inset)
+        val innerRadius = canvasSize * 0.15f
+        val clipPath = Path().apply {
+            addRoundRect(innerRect, innerRadius, innerRadius, Path.Direction.CW)
+        }
+
+        canvas.save()
+        canvas.clipPath(clipPath)
+        val refinedSat = ColorMatrix().apply { setSaturation(0.92f) }
+        val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(refinedSat)
+        }
+        canvas.drawBitmap(artworkBmp, null, innerRect, artPaint)
+
+        val glassRimTint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                innerRect.left,
+                innerRect.top,
+                innerRect.right,
+                innerRect.bottom,
+                Color.argb(30, 34, 211, 238),
+                Color.argb(24, 251, 146, 60),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(innerRect, glassRimTint)
+        canvas.restore()
+
+        val innerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+            shader = LinearGradient(
+                innerRect.left,
+                innerRect.top,
+                innerRect.right,
+                innerRect.bottom,
+                Color.argb(165, 34, 211, 238),
+                Color.argb(150, 251, 146, 60),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(innerRect, innerRadius, innerRadius, innerBorderPaint)
     }
 
     private fun applyHudCyanTint(source: Drawable): Drawable {

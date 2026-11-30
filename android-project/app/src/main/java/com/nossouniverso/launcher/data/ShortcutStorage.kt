@@ -385,6 +385,7 @@ class ShortcutStorage(context: Context) {
                 when (theme) {
                     THEME_LUNA -> "luna-entre-luz-e-sombra"
                     THEME_MAYA -> "maya-holographic-presence"
+                    THEME_IRIS -> "iris-lumen"
                     else -> "default"
                 }
             )
@@ -510,6 +511,7 @@ class ShortcutStorage(context: Context) {
                 val mappedTheme = when (importedThemeRaw.lowercase()) {
                     "luna-entre-luz-e-sombra", "luna_entre_luz_e_sombra", THEME_LUNA -> THEME_LUNA
                     "maya-holographic-presence", "maya_holographic_presence", THEME_MAYA -> THEME_MAYA
+                    "iris-lumen", "iris-lumen-holographic-presence", "iris_lumen_holographic_presence", "iris", THEME_IRIS -> THEME_IRIS
                     else -> THEME_DEFAULT
                 }
                 setLauncherTheme(mappedTheme)
@@ -623,6 +625,7 @@ class ShortcutStorage(context: Context) {
         return when (raw) {
             THEME_LUNA, "luna-entre-luz-e-sombra" -> THEME_LUNA
             THEME_MAYA, "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
+            THEME_IRIS, "iris-lumen", "iris-lumen-holographic-presence", "iris_lumen_holographic_presence" -> THEME_IRIS
             else -> THEME_DEFAULT
         }
     }
@@ -631,6 +634,7 @@ class ShortcutStorage(context: Context) {
         val clean = when (themeId) {
             THEME_LUNA, "luna-entre-luz-e-sombra" -> THEME_LUNA
             THEME_MAYA, "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
+            THEME_IRIS, "iris-lumen", "iris-lumen-holographic-presence", "iris_lumen_holographic_presence" -> THEME_IRIS
             else -> THEME_DEFAULT
         }
         prefs.edit().putString(KEY_LAUNCHER_THEME, clean).apply()
@@ -718,6 +722,7 @@ class ShortcutStorage(context: Context) {
             THEME_DEFAULT,
             THEME_LUNA,
             THEME_MAYA,
+            THEME_IRIS,
             KEYBOARD_STYLE_IRIS,
             KEYBOARD_STYLE_OBSIDIAN,
             KEYBOARD_STYLE_TRON,
@@ -728,6 +733,7 @@ class ShortcutStorage(context: Context) {
             KEYBOARD_STYLE_AUTO -> raw
             "luna-entre-luz-e-sombra" -> THEME_LUNA
             "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
+            "iris-lumen", "iris-lumen-holographic-presence" -> KEYBOARD_STYLE_IRIS_LUMEN
             "iris-solar" -> KEYBOARD_STYLE_IRIS
             "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
             "hud-tron" -> KEYBOARD_STYLE_TRON
@@ -744,6 +750,7 @@ class ShortcutStorage(context: Context) {
             THEME_DEFAULT -> THEME_DEFAULT
             THEME_LUNA, "luna-entre-luz-e-sombra" -> THEME_LUNA
             THEME_MAYA, "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
+            KEYBOARD_STYLE_IRIS_LUMEN, "iris-lumen", "iris-lumen-holographic-presence" -> KEYBOARD_STYLE_IRIS_LUMEN
             KEYBOARD_STYLE_IRIS, "iris-solar" -> KEYBOARD_STYLE_IRIS
             KEYBOARD_STYLE_OBSIDIAN, "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
             KEYBOARD_STYLE_TRON, "hud-tron" -> KEYBOARD_STYLE_TRON
@@ -940,6 +947,7 @@ class ShortcutStorage(context: Context) {
             THEME_DEFAULT, "default" -> THEME_DEFAULT
             THEME_LUNA, "luna-entre-luz-e-sombra", "luna_entre_luz_e_sombra" -> THEME_LUNA
             THEME_MAYA, "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
+            KEYBOARD_STYLE_IRIS_LUMEN, "iris-lumen", "iris-lumen-holographic-presence", "iris_lumen_holographic_presence" -> KEYBOARD_STYLE_IRIS_LUMEN
             KEYBOARD_STYLE_IRIS, "iris-solar" -> KEYBOARD_STYLE_IRIS
             KEYBOARD_STYLE_OBSIDIAN, "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
             KEYBOARD_STYLE_TRON, "hud-tron" -> KEYBOARD_STYLE_TRON
@@ -1216,7 +1224,9 @@ class ShortcutStorage(context: Context) {
         const val THEME_DEFAULT = "default"
         const val THEME_LUNA = "luna_entre_luz_e_sombra"
         const val THEME_MAYA = "maya_holographic_presence"
+        const val THEME_IRIS = "iris_lumen"
         const val KEYBOARD_STYLE_AUTO = "auto"
+        const val KEYBOARD_STYLE_IRIS_LUMEN = "iris_lumen"
         const val KEYBOARD_STYLE_IRIS = "iris_solar"
         const val KEYBOARD_STYLE_OBSIDIAN = "obsidiana_stealth"
         const val KEYBOARD_STYLE_TRON = "hud_tron"

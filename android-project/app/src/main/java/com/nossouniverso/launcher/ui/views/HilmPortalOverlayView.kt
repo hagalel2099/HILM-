@@ -75,6 +75,16 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             }
         }
 
+    var irisThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                wellShader = null
+                wellShaderRadius = -1f
+                applyThemePaletteToPaints()
+            }
+        }
+
     private var onLaunchTrigger: (() -> Unit)? = null
     private var onFinishedCallback: (() -> Unit)? = null
     private var hiddenOriginRef: WeakReference<View>? = null
@@ -92,6 +102,12 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                 cyanFinePaint.color = Color.parseColor("#FFE49E")
                 orangeRingPaint.color = Color.parseColor("#C47A48")
                 amberTickPaint.color = Color.parseColor("#38BDF8")
+            }
+            irisThemeMode -> {
+                cyanRingPaint.color = Color.parseColor("#22D3EE")
+                cyanFinePaint.color = Color.parseColor("#ECFEFF")
+                orangeRingPaint.color = Color.parseColor("#FB923C")
+                amberTickPaint.color = Color.parseColor("#8B5CF6")
             }
             else -> {
                 cyanRingPaint.color = Color.parseColor("#22D3EE")
@@ -450,6 +466,12 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                     2 -> Color.parseColor("#C47A48")
                     else -> Color.parseColor("#FFE49E")
                 }
+                irisThemeMode -> when (idx % 4) {
+                    0 -> Color.parseColor("#22D3EE")
+                    1 -> Color.parseColor("#8B5CF6")
+                    2 -> Color.parseColor("#FB923C")
+                    else -> Color.parseColor("#ECFEFF")
+                }
                 else -> mote.color
             }
             motePaint.alpha = (230 * fadeOut).toInt().coerceIn(0, 255)
@@ -734,6 +756,21 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f, 0.42f, 0.68f, 0.84f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            irisThemeMode -> RadialGradient(
+                0f,
+                0f,
+                unitR,
+                intArrayOf(
+                    Color.argb(228, 4, 8, 20),
+                    Color.argb(185, 7, 16, 34),
+                    Color.argb(86, 34, 211, 238),
+                    Color.argb(58, 139, 92, 246),
+                    Color.argb(42, 251, 146, 60),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.36f, 0.60f, 0.78f, 0.90f, 1f),
                 Shader.TileMode.CLAMP
             )
             else -> RadialGradient(

@@ -48,13 +48,14 @@
     <string name="theme_default_title">Nosso Universo Padrão (HUD Clássico)</string>
     <string name="theme_luna_title">Tema Luna — Entre Luz e Sombra | HILM</string>
     <string name="theme_maya_title">Tema Maya — Holographic Presence | HILM</string>
-    <string name="luna_orbital_core_desc">Central HILM e configurações do Tema Luna</string>
+    <string name="theme_iris_title">Tema Íris Lumen — Holographic Presence | HILM</string>
+    <string name="luna_orbital_core_desc">Central HILM e configurações do tema</string>
     <string name="keyboard_service_name">Teclado HILM — Nosso Universo</string>
     <string name="keyboard_subtype_pt_br">Português (Brasil) · HILM</string>
     <string name="keyboard_section">Teclado Personalizado HILM</string>
     <string name="keyboard_enable_system">Ativar Teclado no Sistema</string>
     <string name="keyboard_select_active">Selecionar Teclado Ativo</string>
-    <string name="keyboard_status_active">Teclado HILM ativo e selecionado como padrão. Ele acompanha automaticamente os temas HILM, Luna e Maya.</string>
+    <string name="keyboard_status_active">Teclado HILM ativo e selecionado como padrão. Ele acompanha automaticamente os temas HILM, Luna, Maya e Íris Lumen.</string>
     <string name="keyboard_status_enabled_not_selected">Teclado HILM habilitado no sistema, mas outro teclado está em uso. Toque em Selecionar Teclado Ativo para usar o HILM.</string>
     <string name="keyboard_status_disabled">Teclado HILM ainda não está habilitado no Android. Toque em Ativar Teclado no Sistema e ligue o Teclado HILM.</string>
     <string name="keyboard_note_privacy">Leve e 100% local: sem coleta ou envio de texto digitado.</string>
@@ -65,6 +66,7 @@
     <string name="keyboard_style_default">Teclado HILM Clássico (Ciano &amp; Grafite)</string>
     <string name="keyboard_style_luna">Teclado Luna Holográfico (Ciano &amp; Violeta)</string>
     <string name="keyboard_style_maya">Teclado Maya Cerâmica &amp; Ouro Mel</string>
+    <string name="keyboard_style_iris_lumen">Teclado Íris Lumen (Vidro Azul, Ciano &amp; Cobre)</string>
     <string name="keyboard_style_iris">Íris Solar (Cobre &amp; Âmbar Quente)</string>
     <string name="keyboard_style_obsidian">Obsidiana Stealth (Preto AMOLED Minimalista)</string>
     <string name="keyboard_style_tron">HUD Vetorial / Tron (Contorno Neon)</string>

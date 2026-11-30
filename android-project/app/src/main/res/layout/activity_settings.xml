@@ -353,6 +353,15 @@
                         android:paddingVertical="8dp"
                         android:text="@string/theme_maya_title"
                         android:textColor="@color/maya_gold_light" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemeIris"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/theme_iris_title"
+                        android:textColor="@color/iris_text_light" />
                 </RadioGroup>
 
                 <TextView
@@ -407,6 +416,15 @@
                         android:paddingVertical="7dp"
                         android:text="@string/keyboard_style_maya"
                         android:textColor="@color/maya_gold_light" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardIrisLumen"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_iris_lumen"
+                        android:textColor="@color/iris_cyan" />
 
                     <RadioButton
                         android:id="@+id/rbKeyboardIris"

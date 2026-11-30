@@ -59,6 +59,9 @@ import androidx.appcompat.widget.TooltipCompat
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.constraintlayout.widget.ConstraintSet
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.HilmCommandActionId
@@ -99,6 +102,7 @@ import kotlin.math.max
 class HomeActivity : AppCompatActivity() {
 
     private lateinit var app: NossoUniversoApp
+    private lateinit var homeOuterRoot: View
     private lateinit var homeRoot: View
     private lateinit var imgThemeWallpaper: ImageView
     private lateinit var scrimLunaTop: View
@@ -293,6 +297,9 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
         window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
         window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.attributes = window.attributes.apply { dimAmount = 0f }
@@ -301,8 +308,21 @@ class HomeActivity : AppCompatActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         setContentView(R.layout.activity_home)
+        homeOuterRoot = findViewById(R.id.homeOuterRoot)
         homeRoot = findViewById(R.id.homeRoot)
         homeRoot.setBackgroundColor(Color.TRANSPARENT)
+        ViewCompat.setOnApplyWindowInsetsListener(homeRoot) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        androidx.core.view.WindowInsetsControllerCompat(window, homeOuterRoot).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+        ViewCompat.requestApplyInsets(homeOuterRoot)
 
         touchSlopPx = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
 
@@ -766,11 +786,14 @@ class HomeActivity : AppCompatActivity() {
         val activeTheme = app.shortcutStorage.getLauncherTheme()
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
         val isMaya = activeTheme == ShortcutStorage.THEME_MAYA
+        val isIris = activeTheme == ShortcutStorage.THEME_IRIS
+        val usesOrbitalCornerCore = isLuna || isIris
 
-        homeRoot.setBackgroundColor(
+        homeOuterRoot.setBackgroundColor(
             when {
                 isLuna -> Color.parseColor("#05070B")
                 isMaya -> Color.parseColor("#0B0E14")
+                isIris -> Color.parseColor("#040814")
                 else -> Color.parseColor("#080A10")
             }
         )
@@ -778,13 +801,46 @@ class HomeActivity : AppCompatActivity() {
             when {
                 isMaya -> R.drawable.wallpaper_maya_holographic_presence
                 isLuna -> R.drawable.wallpaper_luna_hilm
+                isIris -> R.drawable.wallpaper_iris_lumen
                 else -> R.drawable.wallpaper_hilm_command_core
             }
         )
         imgThemeWallpaper.visibility = View.VISIBLE
+        scrimLunaTop.background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            if (isIris) {
+                intArrayOf(
+                    Color.parseColor("#A8040814"),
+                    Color.parseColor("#3D071022"),
+                    Color.TRANSPARENT
+                )
+            } else {
+                intArrayOf(
+                    Color.parseColor("#9905070B"),
+                    Color.parseColor("#3305070B"),
+                    Color.TRANSPARENT
+                )
+            }
+        )
+        scrimLunaBottom.background = GradientDrawable(
+            GradientDrawable.Orientation.BOTTOM_TOP,
+            if (isIris) {
+                intArrayOf(
+                    Color.parseColor("#EC040814"),
+                    Color.parseColor("#9E071022"),
+                    Color.TRANSPARENT
+                )
+            } else {
+                intArrayOf(
+                    Color.parseColor("#EB05070B"),
+                    Color.parseColor("#990A1424"),
+                    Color.TRANSPARENT
+                )
+            }
+        )
         scrimLunaTop.visibility = View.VISIBLE
         scrimLunaBottom.visibility = View.VISIBLE
-        btnLunaOrbitalCore.visibility = if (isLuna) View.VISIBLE else View.GONE
+        btnLunaOrbitalCore.visibility = if (usesOrbitalCornerCore) View.VISIBLE else View.GONE
 
         val customAccentEnabled = app.shortcutStorage.isHudCustomAccentEnabled()
         val primaryAccentColor = app.shortcutStorage.parseColorSafe(
@@ -797,10 +853,10 @@ class HomeActivity : AppCompatActivity() {
         )
         val glowIntensity = app.shortcutStorage.getHudGlowIntensity()
 
-        // Keep hilmCoreView INVISIBLE in Luna mode (side-drawer anchor) and VISIBLE in Maya/Default
-        hilmCoreView.visibility = if (isLuna) View.INVISIBLE else View.VISIBLE
-        hilmCoreView.isClickable = !isLuna
-        hilmCoreView.isFocusable = !isLuna
+        // Keep hilmCoreView INVISIBLE in Luna & Iris modes (top-right orbital core leaves center presence clear)
+        hilmCoreView.visibility = if (usesOrbitalCornerCore) View.INVISIBLE else View.VISIBLE
+        hilmCoreView.isClickable = !usesOrbitalCornerCore
+        hilmCoreView.isFocusable = !usesOrbitalCornerCore
         hilmCoreView.mayaThemeMode = isMaya
         hilmCoreView.customAccentEnabled = customAccentEnabled
         hilmCoreView.customPrimaryColor = primaryAccentColor
@@ -809,6 +865,7 @@ class HomeActivity : AppCompatActivity() {
 
         hudFrameView.lunaThemeMode = isLuna
         hudFrameView.mayaThemeMode = isMaya
+        hudFrameView.irisThemeMode = isIris
         hudFrameView.customAccentEnabled = customAccentEnabled
         hudFrameView.customPrimaryColor = primaryAccentColor
         hudFrameView.customSecondaryColor = secondaryAccentColor
@@ -816,9 +873,11 @@ class HomeActivity : AppCompatActivity() {
 
         hilmPortalOverlay.lunaThemeMode = isLuna
         hilmPortalOverlay.mayaThemeMode = isMaya
+        hilmPortalOverlay.irisThemeMode = isIris
         dockViews.values.forEach {
             it.lunaThemeMode = isLuna
             it.mayaThemeMode = isMaya
+            it.irisThemeMode = isIris
             it.customAccentEnabled = customAccentEnabled
             it.customPrimaryColor = primaryAccentColor
             it.customSecondaryColor = secondaryAccentColor
@@ -826,6 +885,7 @@ class HomeActivity : AppCompatActivity() {
         }
         dockCenterDrawer.lunaThemeMode = isLuna
         dockCenterDrawer.mayaThemeMode = isMaya
+        dockCenterDrawer.irisThemeMode = isIris
         dockCenterDrawer.customAccentEnabled = customAccentEnabled
         dockCenterDrawer.customPrimaryColor = primaryAccentColor
         dockCenterDrawer.customSecondaryColor = secondaryAccentColor
@@ -836,6 +896,7 @@ class HomeActivity : AppCompatActivity() {
                 is HudClockWidgetView -> {
                     widget.lunaThemeMode = isLuna
                     widget.mayaThemeMode = isMaya
+                    widget.irisThemeMode = isIris
                     widget.customAccentEnabled = customAccentEnabled
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
@@ -844,6 +905,7 @@ class HomeActivity : AppCompatActivity() {
                 is HudBatteryWidgetView -> {
                     widget.lunaThemeMode = isLuna
                     widget.mayaThemeMode = isMaya
+                    widget.irisThemeMode = isIris
                     widget.customAccentEnabled = customAccentEnabled
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
@@ -852,6 +914,7 @@ class HomeActivity : AppCompatActivity() {
                 is HudMediaWidgetView -> {
                     widget.lunaThemeMode = isLuna
                     widget.mayaThemeMode = isMaya
+                    widget.irisThemeMode = isIris
                     widget.customAccentEnabled = customAccentEnabled
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
@@ -860,23 +923,30 @@ class HomeActivity : AppCompatActivity() {
             }
         }
 
-        if (isLuna) {
+        if (usesOrbitalCornerCore) {
+            lunaOrbitalDrawable?.setColor(
+                Color.parseColor(if (isIris) "#9E071022" else "#990A1424")
+            )
             btnLunaOrbitalCore.setColorFilter(
-                if (customAccentEnabled) primaryAccentColor else Color.parseColor("#00E5FF")
+                when {
+                    customAccentEnabled -> primaryAccentColor
+                    isIris -> Color.parseColor("#22D3EE")
+                    else -> Color.parseColor("#00E5FF")
+                }
             )
         }
-        updateThemeButtonPulse(isLuna = isLuna)
-        applyLunaSideDrawerBackdrop(isLuna = isLuna)
+        updateThemeButtonPulse(isLuna = isLuna, isIris = isIris)
+        applyLunaSideDrawerBackdrop(isLuna = isLuna, isIris = isIris)
 
         val rootLayout = homeRoot as? ConstraintLayout ?: return
-        val marginPx = (if (isLuna) 14f else 4f) * resources.displayMetrics.density
+        val marginPx = (if (usesOrbitalCornerCore) 14f else 4f) * resources.displayMetrics.density
         val constraints = ConstraintSet()
         constraints.clone(rootLayout)
         constraints.clear(R.id.coreUpdatePopover, ConstraintSet.TOP)
         constraints.clear(R.id.coreUpdatePopover, ConstraintSet.BOTTOM)
         constraints.clear(R.id.coreDashboardPanel, ConstraintSet.TOP)
         constraints.clear(R.id.coreDashboardPanel, ConstraintSet.BOTTOM)
-        if (isLuna) {
+        if (usesOrbitalCornerCore) {
             constraints.connect(
                 R.id.coreUpdatePopover,
                 ConstraintSet.BOTTOM,
@@ -927,13 +997,14 @@ class HomeActivity : AppCompatActivity() {
         applyDashboardTheme(
             isLuna = isLuna,
             isMaya = isMaya,
+            isIris = isIris,
             customAccentEnabled = customAccentEnabled,
             primaryAccentColor = primaryAccentColor,
             secondaryAccentColor = secondaryAccentColor
         )
     }
 
-    private fun buildLunaDrawerBackdropDrawable(density: Float): LayerDrawable {
+    private fun buildLunaDrawerBackdropDrawable(density: Float, isIris: Boolean = false): LayerDrawable {
         val outerHalo = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 23f * density
@@ -942,14 +1013,24 @@ class HomeActivity : AppCompatActivity() {
         }
         val panel = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(
-                Color.argb(144, 16, 26, 46),
-                Color.argb(164, 10, 17, 31)
-            )
+            if (isIris) {
+                intArrayOf(
+                    Color.argb(150, 7, 20, 43),
+                    Color.argb(168, 4, 8, 20)
+                )
+            } else {
+                intArrayOf(
+                    Color.argb(144, 16, 26, 46),
+                    Color.argb(164, 10, 17, 31)
+                )
+            }
         ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 21.5f * density
-            setStroke((1.15f * density).toInt().coerceAtLeast(1), Color.argb(122, 0, 229, 255))
+            setStroke(
+                (1.15f * density).toInt().coerceAtLeast(1),
+                if (isIris) Color.argb(132, 34, 211, 238) else Color.argb(122, 0, 229, 255)
+            )
         }
         return LayerDrawable(arrayOf(outerHalo, panel)).apply {
             val inset = (1.5f * density).toInt().coerceAtLeast(1)
@@ -957,16 +1038,17 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyLunaSideDrawerBackdrop(isLuna: Boolean) {
+    private fun applyLunaSideDrawerBackdrop(isLuna: Boolean, isIris: Boolean = false) {
+        val usesGlassBackdrop = isLuna || isIris
         val density = resources.displayMetrics.density
-        val padH = if (isLuna) (6f * density).toInt() else 0
-        val padV = if (isLuna) (8f * density).toInt() else 0
-        val marginPx = ((if (isLuna) 36f else 42f) * density).toInt()
+        val padH = if (usesGlassBackdrop) (6f * density).toInt() else 0
+        val padV = if (usesGlassBackdrop) (8f * density).toInt() else 0
+        val marginPx = ((if (usesGlassBackdrop) 36f else 42f) * density).toInt()
 
         val drawers = listOf(leftSideDrawer to true, rightSideDrawer to false)
         for ((drawer, isLeft) in drawers) {
-            if (isLuna) {
-                drawer.background = buildLunaDrawerBackdropDrawable(density)
+            if (usesGlassBackdrop) {
+                drawer.background = buildLunaDrawerBackdropDrawable(density, isIris = isIris)
                 drawer.setPadding(padH, padV, padH, padV)
             } else {
                 drawer.setBackgroundColor(Color.TRANSPARENT)
@@ -984,7 +1066,7 @@ class HomeActivity : AppCompatActivity() {
             }
         }
 
-        if (isLuna) {
+        if (usesGlassBackdrop) {
             val outerHalo = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 23f * density
@@ -993,14 +1075,24 @@ class HomeActivity : AppCompatActivity() {
             }
             val panel = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    Color.argb(144, 16, 26, 46),
-                    Color.argb(164, 10, 17, 31)
-                )
+                if (isIris) {
+                    intArrayOf(
+                        Color.argb(150, 7, 20, 43),
+                        Color.argb(168, 4, 8, 20)
+                    )
+                } else {
+                    intArrayOf(
+                        Color.argb(144, 16, 26, 46),
+                        Color.argb(164, 10, 17, 31)
+                    )
+                }
             ).apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 21.5f * density
-                setStroke((1.15f * density).toInt().coerceAtLeast(1), Color.argb(122, 0, 229, 255))
+                setStroke(
+                    (1.15f * density).toInt().coerceAtLeast(1),
+                    if (isIris) Color.argb(132, 34, 211, 238) else Color.argb(122, 0, 229, 255)
+                )
             }
             lunaTopDrawerHaloDrawable = outerHalo
             lunaTopDrawerPanelDrawable = panel
@@ -1018,7 +1110,7 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateThemeButtonPulse(isLuna: Boolean) {
+    private fun updateThemeButtonPulse(isLuna: Boolean, isIris: Boolean = false) {
         val animScale = try {
             Settings.Global.getFloat(
                 contentResolver,
@@ -1042,7 +1134,7 @@ class HomeActivity : AppCompatActivity() {
         btnLunaOrbitalCore.scaleY = 1f
         btnLunaOrbitalCore.alpha = 1f
 
-        if (!isLuna || reducedMotion) {
+        if ((!isLuna && !isIris) || reducedMotion) {
             return
         }
 
@@ -1065,8 +1157,10 @@ class HomeActivity : AppCompatActivity() {
                 btnLunaOrbitalCore.alpha = 0.80f + 0.20f * wave
 
                 val strokeAlpha = (110 + (95 * wave).toInt()).coerceIn(0, 255)
-                val r = (0 + (139 * wave * 0.65f)).toInt()
-                val g = (229 + ((92 - 229) * wave * 0.65f)).toInt()
+                val baseR = if (isIris) 34 else 0
+                val baseG = if (isIris) 211 else 229
+                val r = (baseR + ((139 - baseR) * wave * 0.65f)).toInt()
+                val g = (baseG + ((92 - baseG) * wave * 0.65f)).toInt()
                 val b = (255 + ((246 - 255) * wave * 0.65f)).toInt()
                 lunaOrbitalDrawable?.setStroke(strokePx, Color.argb(strokeAlpha, r, g, b))
 
@@ -1331,6 +1425,7 @@ class HomeActivity : AppCompatActivity() {
             )
             activeTheme == ShortcutStorage.THEME_LUNA -> ContextCompat.getColor(this, R.color.luna_cyan)
             activeTheme == ShortcutStorage.THEME_MAYA -> ContextCompat.getColor(this, R.color.maya_gold_honey)
+            activeTheme == ShortcutStorage.THEME_IRIS -> ContextCompat.getColor(this, R.color.iris_cyan)
             else -> ContextCompat.getColor(this, R.color.hud_cyan)
         }
         val badgesEnabled = app.shortcutStorage.isNotificationBadgesEnabled()
@@ -1349,7 +1444,13 @@ class HomeActivity : AppCompatActivity() {
             val pad = (16f * density).toInt()
             setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F00A111D"))
+                setColor(
+                    if (activeTheme == ShortcutStorage.THEME_IRIS) {
+                        Color.parseColor("#EB050C1D")
+                    } else {
+                        Color.parseColor("#F00A111D")
+                    }
+                )
                 cornerRadius = 18f * density
                 setStroke((1.3f * density).toInt().coerceAtLeast(1), primaryAccent)
             }
@@ -2520,6 +2621,7 @@ class HomeActivity : AppCompatActivity() {
     private fun applyDashboardTheme(
         isLuna: Boolean,
         isMaya: Boolean,
+        isIris: Boolean,
         customAccentEnabled: Boolean,
         primaryAccentColor: Int,
         secondaryAccentColor: Int
@@ -2529,12 +2631,14 @@ class HomeActivity : AppCompatActivity() {
             customAccentEnabled -> primaryAccentColor
             isLuna -> ContextCompat.getColor(this, R.color.luna_cyan)
             isMaya -> ContextCompat.getColor(this, R.color.maya_gold_honey)
+            isIris -> ContextCompat.getColor(this, R.color.iris_cyan)
             else -> ContextCompat.getColor(this, R.color.hud_cyan)
         }
         val accentSecondary = when {
             customAccentEnabled -> secondaryAccentColor
             isLuna -> ContextCompat.getColor(this, R.color.hilm_violet)
             isMaya -> ContextCompat.getColor(this, R.color.maya_cyan_holo)
+            isIris -> ContextCompat.getColor(this, R.color.iris_copper)
             else -> ContextCompat.getColor(this, R.color.hud_amber)
         }
 
@@ -2544,6 +2648,7 @@ class HomeActivity : AppCompatActivity() {
         val fillColor = when {
             isMaya -> Color.argb(fillAlpha, 14, 18, 28)
             isLuna -> Color.argb(fillAlpha, 8, 13, 24)
+            isIris -> Color.argb(fillAlpha, 6, 13, 28)
             else -> Color.argb(fillAlpha, 7, 12, 21)
         }
         coreDashboardPanel.background = GradientDrawable().apply {

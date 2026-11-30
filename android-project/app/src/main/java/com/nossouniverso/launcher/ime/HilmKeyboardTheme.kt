@@ -77,6 +77,7 @@ object HilmKeyboardThemeProvider {
         return when (themeId) {
             ShortcutStorage.THEME_LUNA -> lunaPalette()
             ShortcutStorage.THEME_MAYA -> mayaPalette()
+            ShortcutStorage.THEME_IRIS -> irisLumenPalette()
             ShortcutStorage.KEYBOARD_STYLE_IRIS -> irisSolarPalette()
             ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN -> obsidianStealthPalette()
             ShortcutStorage.KEYBOARD_STYLE_TRON -> hudTronPalette()
@@ -204,6 +205,42 @@ object HilmKeyboardThemeProvider {
         pressEffectKind = HilmPressEffectKind.TECH_SCAN,
         materialFinish = HilmMaterialFinish.SATIN_CERAMIC,
         defaultShape = HilmKeyShape.CHAMFERED
+    )
+
+    private fun irisLumenPalette() = HilmKeyboardPalette(
+        id = ShortcutStorage.THEME_IRIS,
+        badgeText = "ÍRIS LUMEN · VIDRO HOLO",
+        backgroundTop = Color.parseColor("#040814"),
+        backgroundBottom = Color.parseColor("#071022"),
+        topBarBorder = Color.parseColor("#9922D3EE"),
+        keyFill = Color.parseColor("#BA0A1830"),
+        keyFillCenter = Color.parseColor("#CC102544"),
+        keyFillBottom = Color.parseColor("#CC081228"),
+        keySpecialFill = Color.parseColor("#BA111635"),
+        keyActionFill = Color.parseColor("#D9123352"),
+        keyPressedFill = Color.parseColor("#EB184870"),
+        keyBorder = Color.parseColor("#7322D3EE"),
+        keySpecialBorder = Color.parseColor("#80FB923C"),
+        keyPressedBorder = Color.parseColor("#A5F3FC"),
+        accentPrimary = Color.parseColor("#22D3EE"),
+        accentSecondary = Color.parseColor("#FB923C"),
+        textPrimary = Color.parseColor("#ECFEFF"),
+        textSecondary = Color.parseColor("#FDBA74"),
+        actionTextColor = Color.parseColor("#67E8F9"),
+        popupFill = Color.parseColor("#0C1C38"),
+        popupBorder = Color.parseColor("#22D3EE"),
+        popupHighlightFill = Color.parseColor("#8B5CF6"),
+        surfaceHighlight = Color.parseColor("#66BAE6FD"),
+        surfaceTopTint = Color.parseColor("#2422D3EE"),
+        innerShadowColor = Color.parseColor("#A6030712"),
+        dropShadowColor = Color.parseColor("#BF01040A"),
+        pressGlowColor = Color.parseColor("#AD22D3EE"),
+        secondaryGlowColor = Color.parseColor("#73FB923C"),
+        bgPatternColor = Color.parseColor("#1E8B5CF6"),
+        pressEffectKind = HilmPressEffectKind.ORBITAL_GLOW,
+        materialFinish = HilmMaterialFinish.HOLO_GLASS,
+        cornerRadiusDp = 9f,
+        defaultShape = HilmKeyShape.ROUNDED
     )
 
     private fun irisSolarPalette() = HilmKeyboardPalette(

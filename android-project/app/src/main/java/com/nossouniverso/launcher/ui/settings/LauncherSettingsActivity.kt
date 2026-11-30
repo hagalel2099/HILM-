@@ -526,6 +526,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 ShortcutStorage.THEME_DEFAULT -> R.id.rbKeyboardDefault
                 ShortcutStorage.THEME_LUNA -> R.id.rbKeyboardLuna
                 ShortcutStorage.THEME_MAYA -> R.id.rbKeyboardMaya
+                ShortcutStorage.KEYBOARD_STYLE_IRIS_LUMEN -> R.id.rbKeyboardIrisLumen
                 ShortcutStorage.KEYBOARD_STYLE_IRIS -> R.id.rbKeyboardIris
                 ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN -> R.id.rbKeyboardObsidian
                 ShortcutStorage.KEYBOARD_STYLE_TRON -> R.id.rbKeyboardTron
@@ -541,6 +542,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 R.id.rbKeyboardDefault -> ShortcutStorage.THEME_DEFAULT
                 R.id.rbKeyboardLuna -> ShortcutStorage.THEME_LUNA
                 R.id.rbKeyboardMaya -> ShortcutStorage.THEME_MAYA
+                R.id.rbKeyboardIrisLumen -> ShortcutStorage.KEYBOARD_STYLE_IRIS_LUMEN
                 R.id.rbKeyboardIris -> ShortcutStorage.KEYBOARD_STYLE_IRIS
                 R.id.rbKeyboardObsidian -> ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN
                 R.id.rbKeyboardTron -> ShortcutStorage.KEYBOARD_STYLE_TRON
@@ -596,6 +598,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
             when (currentTheme) {
                 ShortcutStorage.THEME_LUNA -> R.id.rbThemeLuna
                 ShortcutStorage.THEME_MAYA -> R.id.rbThemeMaya
+                ShortcutStorage.THEME_IRIS -> R.id.rbThemeIris
                 else -> R.id.rbThemeDefault
             }
         )
@@ -603,6 +606,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
             val targetTheme = when (checkedId) {
                 R.id.rbThemeLuna -> ShortcutStorage.THEME_LUNA
                 R.id.rbThemeMaya -> ShortcutStorage.THEME_MAYA
+                R.id.rbThemeIris -> ShortcutStorage.THEME_IRIS
                 else -> ShortcutStorage.THEME_DEFAULT
             }
             if (targetTheme == app.shortcutStorage.getLauncherTheme()) return@setOnCheckedChangeListener
@@ -618,6 +622,10 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 ShortcutStorage.THEME_MAYA -> {
                     app.shortcutStorage.setPanelOpacityPercent(62)
                     seekOpacity.progress = 37
+                }
+                ShortcutStorage.THEME_IRIS -> {
+                    app.shortcutStorage.setPanelOpacityPercent(44)
+                    seekOpacity.progress = 19
                 }
                 else -> {
                     if (app.shortcutStorage.getPanelOpacityPercent() <= 45) {
@@ -703,6 +711,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 "Tema Luna ativo (ícones holográficos exclusivos) · Padrão salvo: ${activePack?.title ?: "HILM Artefatos 3D (Universal)"}"
             ShortcutStorage.THEME_MAYA ->
                 "Tema Maya ativo (cerâmica tecnológica & ouro mel exclusivos) · Padrão salvo: ${activePack?.title ?: "HILM Artefatos 3D (Universal)"}"
+            ShortcutStorage.THEME_IRIS ->
+                "Tema Íris Lumen ativo (vidro tecnológico ciano & cobre exclusivos) · Padrão salvo: ${activePack?.title ?: "HILM Artefatos 3D (Universal)"}"
             else -> getString(
                 R.string.active_icon_pack_format,
                 activePack?.title ?: "HILM Artefatos 3D (Universal)"
@@ -734,6 +744,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
                     "Tema Luna ativo (ícones holográficos exclusivos) · Padrão salvo: ${updated?.title ?: selected}"
                 ShortcutStorage.THEME_MAYA ->
                     "Tema Maya ativo (cerâmica tecnológica & ouro mel exclusivos) · Padrão salvo: ${updated?.title ?: selected}"
+                ShortcutStorage.THEME_IRIS ->
+                    "Tema Íris Lumen ativo (vidro tecnológico ciano & cobre exclusivos) · Padrão salvo: ${updated?.title ?: selected}"
                 else -> getString(
                     R.string.active_icon_pack_format,
                     updated?.title ?: selected
@@ -884,6 +896,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         ShortcutStorage.THEME_DEFAULT to "HILM Clássico",
         ShortcutStorage.THEME_LUNA to "Luna Holográfico",
         ShortcutStorage.THEME_MAYA to "Maya Cerâmica",
+        ShortcutStorage.KEYBOARD_STYLE_IRIS_LUMEN to "Íris Lumen (Vidro & Cobre)",
         ShortcutStorage.KEYBOARD_STYLE_IRIS to "Íris Solar",
         ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN to "Obsidiana Stealth",
         ShortcutStorage.KEYBOARD_STYLE_TRON to "HUD Vetorial / Tron",

@@ -174,6 +174,7 @@ class AppDrawerBottomSheet(
                     elevation = 32f * resources.displayMetrics.density
                     lunaThemeMode = activeTheme == ShortcutStorage.THEME_LUNA
                     mayaThemeMode = activeTheme == ShortcutStorage.THEME_MAYA
+                    irisThemeMode = activeTheme == ShortcutStorage.THEME_IRIS
                 }
                 decorGroup.addView(
                     overlay,
@@ -301,31 +302,37 @@ class AppDrawerBottomSheet(
         val activeTheme = storage.getLauncherTheme()
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
         val isMaya = activeTheme == ShortcutStorage.THEME_MAYA
+        val isIris = activeTheme == ShortcutStorage.THEME_IRIS
 
         val primaryAccent = when {
             isLuna -> ContextCompat.getColor(requireContext(), R.color.luna_cyan)
             isMaya -> ContextCompat.getColor(requireContext(), R.color.maya_gold_honey)
+            isIris -> ContextCompat.getColor(requireContext(), R.color.iris_cyan)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_cyan)
         }
         val secondaryAccent = when {
             isLuna -> Color.parseColor("#8B5CF6")
             isMaya -> ContextCompat.getColor(requireContext(), R.color.maya_copper)
+            isIris -> ContextCompat.getColor(requireContext(), R.color.iris_copper)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_amber)
         }
         val primaryTextColor = when {
             isLuna -> ContextCompat.getColor(requireContext(), R.color.luna_white_blue)
             isMaya -> ContextCompat.getColor(requireContext(), R.color.maya_gold_light)
+            isIris -> ContextCompat.getColor(requireContext(), R.color.iris_text_light)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_text_primary)
         }
         val cardSurfaceColor = when {
             isLuna -> Color.parseColor("#CC0A1424")
             isMaya -> Color.parseColor("#E6141923")
+            isIris -> Color.parseColor("#CC071226")
             else -> Color.parseColor("#E60B121F")
         }
 
         when {
             isLuna -> view.setBackgroundColor(Color.parseColor("#F205070B"))
             isMaya -> view.setBackgroundColor(Color.parseColor("#F20B0E14"))
+            isIris -> view.setBackgroundColor(Color.parseColor("#EE040814"))
             else -> view.setBackgroundColor(Color.parseColor("#F0070B12"))
         }
 

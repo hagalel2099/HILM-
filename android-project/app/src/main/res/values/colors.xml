@@ -23,4 +23,11 @@
     <color name="maya_copper">#C47A48</color>
     <color name="maya_electric_blue">#2563EB</color>
     <color name="maya_cyan_holo">#38BDF8</color>
+    <color name="iris_bg_black">#040814</color>
+    <color name="iris_deep_blue">#071022</color>
+    <color name="iris_cyan">#22D3EE</color>
+    <color name="iris_violet">#8B5CF6</color>
+    <color name="iris_copper">#FB923C</color>
+    <color name="iris_copper_light">#FDBA74</color>
+    <color name="iris_text_light">#ECFEFF</color>
 </resources>

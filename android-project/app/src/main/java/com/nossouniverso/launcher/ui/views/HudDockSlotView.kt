@@ -83,6 +83,16 @@ class HudDockSlotView @JvmOverloads constructor(
             }
         }
 
+    var irisThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateIconPadding()
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
     var pulsePhaseOffsetFraction: Float = 0f
 
     var customAccentEnabled: Boolean = false
@@ -144,8 +154,8 @@ class HudDockSlotView @JvmOverloads constructor(
 
     private fun updateIconPadding() {
         val padDp = when {
-            transparentHudMode || (lunaThemeMode && !isCenterDrawerButton) -> 4.5f
-            lunaThemeMode && isCenterDrawerButton -> 8.5f
+            transparentHudMode || ((lunaThemeMode || irisThemeMode) && !isCenterDrawerButton) -> 4.5f
+            (lunaThemeMode || irisThemeMode) && isCenterDrawerButton -> 8.5f
             mayaThemeMode && !isCenterDrawerButton -> 6.0f
             else -> 9f
         }
@@ -241,7 +251,7 @@ class HudDockSlotView @JvmOverloads constructor(
     }
 
     private fun updatePulseAnimatorState() {
-        val shouldAnimate = (lunaThemeMode || mayaThemeMode) &&
+        val shouldAnimate = (lunaThemeMode || mayaThemeMode || irisThemeMode) &&
             isAttachedToWindow &&
             windowVisibility == VISIBLE &&
             visibility == VISIBLE &&
@@ -254,7 +264,7 @@ class HudDockSlotView @JvmOverloads constructor(
             return
         }
 
-        val targetDuration = if (lunaThemeMode) 5400L else 4200L
+        val targetDuration = if (lunaThemeMode || irisThemeMode) 5200L else 4200L
         val existing = pulseAnimator
         if (existing != null && existing.duration == targetDuration) {
             if (!existing.isStarted) existing.start()
@@ -297,7 +307,7 @@ class HudDockSlotView @JvmOverloads constructor(
     }
 
     private fun currentPulseWave(): Float {
-        if (!lunaThemeMode && !mayaThemeMode) return 0f
+        if (!lunaThemeMode && !mayaThemeMode && !irisThemeMode) return 0f
         if (isReducedMotionEnabled()) return 0.5f
         val angle = ((pulsePhase + pulsePhaseOffsetFraction) % 1f) * (2f * PI.toFloat())
         return 0.5f - 0.5f * cos(angle)
@@ -387,15 +397,20 @@ class HudDockSlotView @JvmOverloads constructor(
         val outerRect = RectF(cx - r, cy - r, cx + r, cy + r)
 
         if (transparentHudMode) {
-            if (mayaThemeMode || lunaThemeMode) {
+            if (mayaThemeMode || lunaThemeMode || irisThemeMode) {
                 val wave = currentPulseWave()
                 val ringScale = 0.985f + 0.025f * wave
                 val pulseR = r * ringScale
                 val pulseRect = RectF(cx - pulseR, cy - pulseR, cx + pulseR, cy + pulseR)
                 val themeColor = when {
-                    isEditModeActive -> Color.argb(205, 245, 158, 11)
+                    isEditModeActive -> Color.argb(205, 251, 146, 60)
                     customAccentEnabled -> lerpColor(customPrimaryColor, customSecondaryColor, wave * 0.45f)
                     mayaThemeMode -> Color.argb((122 + (90 * wave).toInt()).coerceIn(0, 255), 245, 185, 66)
+                    irisThemeMode -> lerpColor(
+                        Color.argb(115, 34, 211, 238),
+                        Color.argb(175, 139, 92, 246),
+                        wave * 0.72f
+                    )
                     else -> lerpColor(
                         Color.argb(92, 0, 229, 255),
                         Color.argb(165, 139, 92, 246),
@@ -496,6 +511,67 @@ class HudDockSlotView @JvmOverloads constructor(
                 canvas.drawArc(innerRect, 148f, 34f, false, amberPaint)
                 canvas.drawArc(innerRect, 328f, 34f, false, amberPaint)
             }
+            super.onDraw(canvas)
+            drawFolderMiniGrid(canvas, cx, cy, r)
+            drawNotificationBadge(canvas, cx, cy, r)
+            return
+        }
+
+        if (irisThemeMode) {
+            val wave = currentPulseWave()
+            val pulseR = r * (0.988f + 0.024f * wave)
+            val pulseRect = RectF(cx - pulseR, cy - pulseR, cx + pulseR, cy + pulseR)
+
+            bgPaint.color = Color.rgb(7, 16, 34)
+            bgPaint.alpha = if (isCenterDrawerButton) {
+                (142 + (36 * wave).toInt()).coerceIn(0, 255)
+            } else {
+                ((panelOpacityPercent / 100f) * 185f).toInt().coerceIn(72, 195)
+            }
+            canvas.drawCircle(cx, cy, pulseR, bgPaint)
+
+            val irisCyan = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#22D3EE")
+            val irisViolet = Color.parseColor("#8B5CF6")
+            val irisCopper = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#FB923C")
+            val arcColor = when {
+                isEditModeActive && !isCenterDrawerButton -> irisCopper
+                else -> lerpColor(irisCyan, irisViolet, wave * 0.58f)
+            }
+
+            haloPaint.color = lerpColor(irisCyan, irisViolet, wave * 0.52f)
+            haloPaint.strokeWidth = 3.8f * density
+            haloPaint.alpha = scaledGlowAlpha(
+                if (isCenterDrawerButton) 30 + (48 * wave).toInt() else 18 + (34 * wave).toInt()
+            )
+            if (haloPaint.alpha > 0) {
+                canvas.drawArc(pulseRect, 24f, 132f, false, haloPaint)
+                canvas.drawArc(pulseRect, 204f, 132f, false, haloPaint)
+            }
+
+            cyanPaint.strokeWidth = (if (isEditModeActive) 1.75f else 1.35f) * density
+            cyanPaint.color = arcColor
+            if (!isEditModeActive) {
+                cyanPaint.alpha = if (isCenterDrawerButton) {
+                    (195 + (55 * wave).toInt()).coerceIn(0, 255)
+                } else {
+                    (132 + (78 * wave).toInt()).coerceIn(0, 255)
+                }
+            }
+            canvas.drawArc(pulseRect, 24f, 132f, false, cyanPaint)
+            canvas.drawArc(pulseRect, 204f, 132f, false, cyanPaint)
+
+            val innerR = pulseR * 0.84f
+            val innerRect = RectF(cx - innerR, cy - innerR, cx + innerR, cy + innerR)
+            amberPaint.color = irisCopper
+            amberPaint.alpha = if (isCenterDrawerButton) {
+                (180 + (58 * wave).toInt()).coerceIn(0, 255)
+            } else {
+                (128 + (62 * wave).toInt()).coerceIn(0, 255)
+            }
+            amberPaint.strokeWidth = 1.4f * density
+            canvas.drawArc(innerRect, 148f, 34f, false, amberPaint)
+            canvas.drawArc(innerRect, 328f, 34f, false, amberPaint)
+
             super.onDraw(canvas)
             drawFolderMiniGrid(canvas, cx, cy, r)
             drawNotificationBadge(canvas, cx, cy, r)
@@ -627,6 +703,7 @@ class HudDockSlotView @JvmOverloads constructor(
         val accent = when {
             customAccentEnabled -> customSecondaryColor
             mayaThemeMode -> Color.parseColor("#F5B942")
+            irisThemeMode -> Color.parseColor("#FB923C")
             lunaThemeMode -> Color.parseColor("#00E5FF")
             else -> Color.parseColor("#22D3EE")
         }
