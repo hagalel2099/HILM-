@@ -553,6 +553,13 @@ class HomeActivity : AppCompatActivity() {
 
         hudFrameView = findViewById(R.id.hudFrameView)
         hilmCoreView = findViewById(R.id.hilmCoreView)
+        val syncIrisPalmCore = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (::app.isInitialized && app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_IRIS) {
+                positionHilmCoreOverIrisPalm()
+            }
+        }
+        imgThemeWallpaper.addOnLayoutChangeListener(syncIrisPalmCore)
+        hilmCoreView.addOnLayoutChangeListener(syncIrisPalmCore)
         editModeBar = findViewById(R.id.editModeBar)
         btnFinishEdit = findViewById(R.id.btnFinishEdit)
 
@@ -787,7 +794,8 @@ class HomeActivity : AppCompatActivity() {
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
         val isMaya = activeTheme == ShortcutStorage.THEME_MAYA
         val isIris = activeTheme == ShortcutStorage.THEME_IRIS
-        val usesOrbitalCornerCore = isLuna || isIris
+        val usesCornerOrbitalButton = isLuna
+        val usesBottomAnchoredPopovers = isLuna || isIris
 
         homeOuterRoot.setBackgroundColor(
             when {
@@ -840,7 +848,7 @@ class HomeActivity : AppCompatActivity() {
         )
         scrimLunaTop.visibility = View.VISIBLE
         scrimLunaBottom.visibility = View.VISIBLE
-        btnLunaOrbitalCore.visibility = if (usesOrbitalCornerCore) View.VISIBLE else View.GONE
+        btnLunaOrbitalCore.visibility = if (usesCornerOrbitalButton) View.VISIBLE else View.GONE
 
         val customAccentEnabled = app.shortcutStorage.isHudCustomAccentEnabled()
         val primaryAccentColor = app.shortcutStorage.parseColorSafe(
@@ -853,15 +861,26 @@ class HomeActivity : AppCompatActivity() {
         )
         val glowIntensity = app.shortcutStorage.getHudGlowIntensity()
 
-        // Keep hilmCoreView INVISIBLE in Luna & Iris modes (top-right orbital core leaves center presence clear)
-        hilmCoreView.visibility = if (usesOrbitalCornerCore) View.INVISIBLE else View.VISIBLE
-        hilmCoreView.isClickable = !usesOrbitalCornerCore
-        hilmCoreView.isFocusable = !usesOrbitalCornerCore
+        // Keep hilmCoreView INVISIBLE only in Luna mode; in Íris Lumen, show the live original HILM core floating over her right palm
+        hilmCoreView.visibility = if (isLuna) View.INVISIBLE else View.VISIBLE
+        hilmCoreView.isClickable = !isLuna
+        hilmCoreView.isFocusable = !isLuna
         hilmCoreView.mayaThemeMode = isMaya
         hilmCoreView.customAccentEnabled = customAccentEnabled
         hilmCoreView.customPrimaryColor = primaryAccentColor
         hilmCoreView.customSecondaryColor = secondaryAccentColor
         hilmCoreView.glowIntensityPercent = glowIntensity
+
+        if (isIris) {
+            positionHilmCoreOverIrisPalm()
+            hilmCoreView.post {
+                if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_IRIS) {
+                    positionHilmCoreOverIrisPalm()
+                }
+            }
+        } else {
+            resetHilmCoreDefaultPlacement()
+        }
 
         hudFrameView.lunaThemeMode = isLuna
         hudFrameView.mayaThemeMode = isMaya
@@ -923,30 +942,24 @@ class HomeActivity : AppCompatActivity() {
             }
         }
 
-        if (usesOrbitalCornerCore) {
-            lunaOrbitalDrawable?.setColor(
-                Color.parseColor(if (isIris) "#9E071022" else "#990A1424")
-            )
+        if (usesCornerOrbitalButton) {
+            lunaOrbitalDrawable?.setColor(Color.parseColor("#990A1424"))
             btnLunaOrbitalCore.setColorFilter(
-                when {
-                    customAccentEnabled -> primaryAccentColor
-                    isIris -> Color.parseColor("#22D3EE")
-                    else -> Color.parseColor("#00E5FF")
-                }
+                if (customAccentEnabled) primaryAccentColor else Color.parseColor("#00E5FF")
             )
         }
         updateThemeButtonPulse(isLuna = isLuna, isIris = isIris)
         applyLunaSideDrawerBackdrop(isLuna = isLuna, isIris = isIris)
 
         val rootLayout = homeRoot as? ConstraintLayout ?: return
-        val marginPx = (if (usesOrbitalCornerCore) 14f else 4f) * resources.displayMetrics.density
+        val marginPx = (if (usesBottomAnchoredPopovers) 14f else 4f) * resources.displayMetrics.density
         val constraints = ConstraintSet()
         constraints.clone(rootLayout)
         constraints.clear(R.id.coreUpdatePopover, ConstraintSet.TOP)
         constraints.clear(R.id.coreUpdatePopover, ConstraintSet.BOTTOM)
         constraints.clear(R.id.coreDashboardPanel, ConstraintSet.TOP)
         constraints.clear(R.id.coreDashboardPanel, ConstraintSet.BOTTOM)
-        if (usesOrbitalCornerCore) {
+        if (usesBottomAnchoredPopovers) {
             constraints.connect(
                 R.id.coreUpdatePopover,
                 ConstraintSet.BOTTOM,
@@ -1002,6 +1015,51 @@ class HomeActivity : AppCompatActivity() {
             primaryAccentColor = primaryAccentColor,
             secondaryAccentColor = secondaryAccentColor
         )
+    }
+
+    private fun positionHilmCoreOverIrisPalm() {
+        if (!::imgThemeWallpaper.isInitialized || !::hilmCoreView.isInitialized) return
+        val iw = imgThemeWallpaper.width
+        val ih = imgThemeWallpaper.height
+        if (iw <= 0 || ih <= 0) return
+
+        val dWidth = imgThemeWallpaper.drawable?.intrinsicWidth?.takeIf { it > 0 } ?: 768
+        val dHeight = imgThemeWallpaper.drawable?.intrinsicHeight?.takeIf { it > 0 } ?: 1376
+        val density = resources.displayMetrics.density
+        val scale = max(iw.toFloat() / dWidth, ih.toFloat() / dHeight)
+        val dx = (iw - dWidth * scale) * 0.5f
+        val dy = (ih - dHeight * scale) * 0.5f
+
+        val targetCenterX = dx + (0.3092f * dWidth) * scale
+        val targetCenterY = dy + (0.2991f * dHeight) * scale
+        val targetSizePx = (0.305f * dWidth * scale).toInt()
+            .coerceIn((120f * density).toInt(), (188f * density).toInt())
+
+        val lp = hilmCoreView.layoutParams
+        if (lp.width != targetSizePx || lp.height != targetSizePx) {
+            lp.width = targetSizePx
+            lp.height = targetSizePx
+            hilmCoreView.layoutParams = lp
+        }
+
+        if (hilmCoreView.width <= 0 || hilmCoreView.height <= 0) return
+        val layoutCenterX = hilmCoreView.left + hilmCoreView.width * 0.5f
+        val layoutCenterY = hilmCoreView.top + hilmCoreView.height * 0.5f
+        hilmCoreView.translationX = targetCenterX - layoutCenterX
+        hilmCoreView.translationY = targetCenterY - layoutCenterY
+    }
+
+    private fun resetHilmCoreDefaultPlacement() {
+        if (!::hilmCoreView.isInitialized) return
+        val defaultSizePx = (220f * resources.displayMetrics.density).toInt()
+        val lp = hilmCoreView.layoutParams
+        if (lp.width != defaultSizePx || lp.height != defaultSizePx) {
+            lp.width = defaultSizePx
+            lp.height = defaultSizePx
+            hilmCoreView.layoutParams = lp
+        }
+        hilmCoreView.translationX = 0f
+        hilmCoreView.translationY = 0f
     }
 
     private fun buildLunaDrawerBackdropDrawable(density: Float, isIris: Boolean = false): LayerDrawable {
@@ -1151,18 +1209,20 @@ class HomeActivity : AppCompatActivity() {
             addUpdateListener { anim ->
                 val phase = anim.animatedValue as Float
                 val wave = 0.5f - 0.5f * cos(phase * (2f * PI.toFloat()))
-                val orbScale = 0.985f + 0.039f * wave
-                btnLunaOrbitalCore.scaleX = orbScale
-                btnLunaOrbitalCore.scaleY = orbScale
-                btnLunaOrbitalCore.alpha = 0.80f + 0.20f * wave
-
                 val strokeAlpha = (110 + (95 * wave).toInt()).coerceIn(0, 255)
                 val baseR = if (isIris) 34 else 0
                 val baseG = if (isIris) 211 else 229
                 val r = (baseR + ((139 - baseR) * wave * 0.65f)).toInt()
                 val g = (baseG + ((92 - baseG) * wave * 0.65f)).toInt()
                 val b = (255 + ((246 - 255) * wave * 0.65f)).toInt()
-                lunaOrbitalDrawable?.setStroke(strokePx, Color.argb(strokeAlpha, r, g, b))
+
+                if (isLuna) {
+                    val orbScale = 0.985f + 0.039f * wave
+                    btnLunaOrbitalCore.scaleX = orbScale
+                    btnLunaOrbitalCore.scaleY = orbScale
+                    btnLunaOrbitalCore.alpha = 0.80f + 0.20f * wave
+                    lunaOrbitalDrawable?.setStroke(strokePx, Color.argb(strokeAlpha, r, g, b))
+                }
 
                 if (isTopDrawerOpen) {
                     val panelStrokeAlpha = (92 + (84 * wave).toInt()).coerceIn(0, 255)
