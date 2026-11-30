@@ -29,10 +29,18 @@ class AppAdapter(
     private val animatedPositions = HashSet<Int>()
     private var highlightedPackageName: String? = null
     private var accentColor: Int = Color.parseColor("#22D3EE")
+    private var notificationCounts: Map<String, Int> = emptyMap()
 
     fun setAccentColor(color: Int) {
         accentColor = color
         notifyDataSetChanged()
+    }
+
+    fun updateNotificationCounts(counts: Map<String, Int>) {
+        if (notificationCounts != counts) {
+            notificationCounts = counts
+            notifyDataSetChanged()
+        }
     }
 
     fun submitList(apps: List<AppInfo>) {
@@ -81,6 +89,7 @@ class AppAdapter(
     inner class AppViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val iconView: ImageView = itemView.findViewById(R.id.imgAppIcon)
         private val labelView: TextView = itemView.findViewById(R.id.txtAppLabel)
+        private val notifBadgeView: TextView? = itemView.findViewById(R.id.txtAppNotifBadge)
 
         @SuppressLint("ClickableViewAccessibility")
         fun bind(app: AppInfo, position: Int) {
@@ -96,6 +105,23 @@ class AppAdapter(
             iconView.alpha = 1f
             iconView.setImageDrawable(app.icon)
             labelView.text = app.label
+
+            val count = notificationCounts[app.packageName] ?: 0
+            if (notifBadgeView != null) {
+                if (count > 0) {
+                    val density = itemView.resources.displayMetrics.density
+                    notifBadgeView.visibility = View.VISIBLE
+                    notifBadgeView.text = if (count > 99) "99+" else count.toString()
+                    notifBadgeView.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = 8f * density
+                        setColor(Color.rgb(10, 18, 32))
+                        setStroke((1.1f * density).toInt().coerceAtLeast(1), accentColor)
+                    }
+                } else {
+                    notifBadgeView.visibility = View.GONE
+                }
+            }
 
             val isLocked = position == 0 && highlightedPackageName == app.packageName
             if (isLocked) {

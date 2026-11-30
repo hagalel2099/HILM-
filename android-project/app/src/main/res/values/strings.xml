@@ -104,4 +104,18 @@
     <string name="privacy_guarantee_detail">O Teclado HILM e o launcher operam sem telemetria, sem rastreamento e sem envio de texto digitado para servidores externos. Suas configurações, regras por app, snippets e histórico da área de transferência permanecem apenas no armazenamento privado do aparelho.</string>
     <string name="privacy_clear_clipboard">Limpar histórico local da área de transferência</string>
     <string name="privacy_open_system_permissions">Permissões e dados do app no Android</string>
+    <string name="notification_listener_label">HILM · Notificações HUD</string>
+    <string name="accessibility_service_label">HILM · Bloqueio Rápido de Tela</string>
+    <string name="accessibility_lock_description">Permite ao Nosso Universo Launcher bloquear a tela pelo comando do terminal ou gesto sem precisar pressionar o botão físico.</string>
+    <string name="hud_notification_badges_section">Notificações Vivas no HUD</string>
+    <string name="hud_notification_badges_enable">Exibir contadores e avisos de notificação nos atalhos e no núcleo</string>
+    <string name="hud_notification_access_active">Acesso às notificações: Ativo no sistema</string>
+    <string name="hud_notification_access_inactive">Autorizar leitura de notificações no Android</string>
+    <string name="accessibility_lock_status_active">Bloqueio de tela por gesto/terminal: Ativo</string>
+    <string name="accessibility_lock_status_inactive">Ativar acessibilidade para bloquear a tela</string>
+    <string name="manage_hidden_apps_format">Aplicativos ocultos da gaveta (%1$d)</string>
+    <string name="folder_default_name">Pasta HUD</string>
+    <string name="folder_create_action">Criar pasta neste espaço</string>
+    <string name="folder_manage_action">Gerenciar pasta</string>
+    <string name="folder_convert_action">Transformar em pasta</string>
 </resources>

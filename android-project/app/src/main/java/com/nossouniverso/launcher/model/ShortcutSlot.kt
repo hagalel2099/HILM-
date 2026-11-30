@@ -39,13 +39,22 @@ enum class SlotPosition(val id: String, val isPlate: Boolean) {
     }
 }
 
+data class SlotFolderApp(
+    val packageName: String,
+    val activityName: String? = null
+)
+
 data class ShortcutSlot(
     val position: SlotPosition,
     val packageName: String? = null,
     val activityName: String? = null,
     val customLabel: String? = null,
-    val customIconUri: String? = null
+    val customIconUri: String? = null,
+    val folderItems: List<SlotFolderApp> = emptyList()
 ) {
+    val isFolder: Boolean
+        get() = folderItems.isNotEmpty()
+
     val isEmpty: Boolean
-        get() = packageName.isNullOrBlank()
+        get() = packageName.isNullOrBlank() && folderItems.isEmpty()
 }

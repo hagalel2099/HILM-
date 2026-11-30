@@ -35,9 +35,14 @@ import com.nossouniverso.launcher.ime.HilmInputMethodService
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.HilmTransitionEffect
 import com.nossouniverso.launcher.model.IconPackInfo
+import com.nossouniverso.launcher.notifications.HilmNotificationHub
+import com.nossouniverso.launcher.system.HilmAccessibilityService
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
 import com.nossouniverso.launcher.ui.views.TransitionPreviewView
 import java.nio.charset.StandardCharsets
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class LauncherSettingsActivity : AppCompatActivity() {
 
@@ -85,6 +90,10 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var btnGestureSwipeDown: Button
     private lateinit var btnGestureDoubleTap: Button
     private lateinit var btnGestureCoreLongPress: Button
+    private lateinit var btnAccessibilityLockAccess: Button
+
+    private lateinit var switchNotificationBadges: SwitchCompat
+    private lateinit var btnNotificationAccess: Button
 
     private lateinit var settingsContentContainer: LinearLayout
     private lateinit var folderSummaryKeyboard: TextView
@@ -95,6 +104,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var folderSummaryPrivacy: TextView
     private lateinit var btnClearClipboardHistory: Button
     private lateinit var btnOpenAppPrivacySettings: Button
+    private lateinit var btnManageHiddenApps: Button
 
     private data class FolderUi(
         val key: String,
@@ -146,7 +156,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 seekOpacity.progress = (app.shortcutStorage.getPanelOpacityPercent() - 25).coerceIn(0, 70)
                 setupAdaptiveKeyboardSection()
                 setupHudBuilderSection()
+                setupNotificationBadgesSection()
                 setupGesturesSection()
+                setupHiddenAppsManager()
                 loadTransitionsSection(replayPreview = true)
                 refreshFolderSummaries()
                 Toast.makeText(this, "Backup restaurado com sucesso.", Toast.LENGTH_SHORT).show()
@@ -172,6 +184,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         folderSummaryPrivacy = findViewById(R.id.folderSummaryPrivacy)
         btnClearClipboardHistory = findViewById(R.id.btnClearClipboardHistory)
         btnOpenAppPrivacySettings = findViewById(R.id.btnOpenAppPrivacySettings)
+        btnManageHiddenApps = findViewById(R.id.btnManageHiddenApps)
 
         txtDefaultStatus = findViewById(R.id.txtDefaultStatus)
         btnSetDefaultLauncher = findViewById(R.id.btnSetDefaultLauncher)
@@ -216,6 +229,10 @@ class LauncherSettingsActivity : AppCompatActivity() {
         btnGestureSwipeDown = findViewById(R.id.btnGestureSwipeDown)
         btnGestureDoubleTap = findViewById(R.id.btnGestureDoubleTap)
         btnGestureCoreLongPress = findViewById(R.id.btnGestureCoreLongPress)
+        btnAccessibilityLockAccess = findViewById(R.id.btnAccessibilityLockAccess)
+
+        switchNotificationBadges = findViewById(R.id.switchNotificationBadges)
+        btnNotificationAccess = findViewById(R.id.btnNotificationAccess)
 
         setupFolderAccordions(savedInstanceState)
 
@@ -293,7 +310,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnExportBackup).setOnClickListener {
-            exportBackupLauncher.launch("nosso-universo-backup.json")
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+            exportBackupLauncher.launch("nosso-universo-backup-$stamp.json")
         }
 
         findViewById<Button>(R.id.btnImportBackup).setOnClickListener {
@@ -313,7 +331,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
         setupIconPacks()
         setupOpacitySlider()
         setupHudBuilderSection()
+        setupNotificationBadgesSection()
         setupGesturesSection()
+        setupHiddenAppsManager()
         setupTransitionsSection()
         refreshFolderSummaries()
     }
@@ -429,7 +449,12 @@ class LauncherSettingsActivity : AppCompatActivity() {
         }
         val transitionCfg = app.shortcutStorage.getTransitionConfig()
         val transitionLabel = if (transitionCfg.enabled) transitionCfg.effect.title else "Transições desligadas"
-        folderSummaryAppearance.text = "$kbStyleLabel · $transitionLabel"
+        val notifState = if (app.shortcutStorage.isNotificationBadgesEnabled()) {
+            if (HilmNotificationHub.isNotificationAccessEnabled(this)) "Notif. HUD ativa" else "Notif. aguardando permissão"
+        } else {
+            "Notif. HUD oculta"
+        }
+        folderSummaryAppearance.text = "$kbStyleLabel · $transitionLabel · $notifState"
 
         val nightActive = if (app.shortcutStorage.isKeyboardNightAdaptiveEnabled()) "Noturno 20h–06h ativo" else "Noturno desligado"
         val rulesCount = app.shortcutStorage.getKeyboardAppRules().size
@@ -443,7 +468,12 @@ class LauncherSettingsActivity : AppCompatActivity() {
         val packTitle = packs.firstOrNull { it.id == currentPackId }?.title ?: "HILM Artefatos 3D"
         folderSummaryIcons.text = "Pacote ativo: $packTitle"
 
-        folderSummaryPrivacy.text = "100% local e offline · Backup e limpeza de dados"
+        val hiddenCount = app.shortcutStorage.getHiddenPackages().size
+        folderSummaryPrivacy.text = if (hiddenCount > 0) {
+            "100% local · $hiddenCount app(s) oculto(s) · Backup .json"
+        } else {
+            "100% local e offline · Backup e limpeza de dados"
+        }
     }
 
     override fun onResume() {
@@ -456,7 +486,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
         setupAdaptiveKeyboardSection()
         setupIconPacks()
         setupHudBuilderSection()
+        refreshNotificationBadgesControls()
         setupGesturesSection()
+        refreshHiddenAppsButton()
         updateAccessibilityBanner()
         refreshFolderSummaries()
     }
@@ -465,6 +497,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
             refreshKeyboardStatus()
+            refreshNotificationBadgesControls()
+            refreshAccessibilityLockStatus()
             refreshFolderSummaries()
         }
     }
@@ -1158,6 +1192,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         ShortcutStorage.ACTION_COMMAND_HUD to "Comando HUD & Busca",
         ShortcutStorage.ACTION_APP_DRAWER to "Gaveta de Aplicativos",
         ShortcutStorage.ACTION_NOTIFICATIONS to "Painel de Notificações",
+        ShortcutStorage.ACTION_LOCK_SCREEN to "Bloquear tela (Acessibilidade)",
         ShortcutStorage.ACTION_EDIT_MODE to "Alternar Modo de Edição",
         ShortcutStorage.ACTION_SETTINGS to "Configurações do Launcher",
         ShortcutStorage.ACTION_TOP_DRAWER to "Alternar Gaveta Superior",
@@ -1186,13 +1221,168 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 AlertDialog.Builder(this)
                     .setTitle(title)
                     .setSingleChoiceItems(labels, activeIdx) { dialog, which ->
-                        app.shortcutStorage.setGestureAction(trigger, options[which].first)
+                        val chosenAction = options[which].first
+                        app.shortcutStorage.setGestureAction(trigger, chosenAction)
                         setupGesturesSection()
                         dialog.dismiss()
+                        if (chosenAction == ShortcutStorage.ACTION_LOCK_SCREEN &&
+                            !HilmAccessibilityService.isServiceEnabled(this)
+                        ) {
+                            Toast.makeText(
+                                this,
+                                "Ative o serviço de acessibilidade do HILM abaixo para usar o bloqueio de tela.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
                     .setNegativeButton("Cancelar", null)
                     .show()
             }
         }
+        btnAccessibilityLockAccess.setOnClickListener {
+            if (!HilmAccessibilityService.openAccessibilitySettings(this)) {
+                Toast.makeText(this, "Abra Configurações > Acessibilidade.", Toast.LENGTH_LONG).show()
+            }
+        }
+        refreshAccessibilityLockStatus()
+    }
+
+    private fun refreshAccessibilityLockStatus() {
+        val active = HilmAccessibilityService.isServiceEnabled(this)
+        btnAccessibilityLockAccess.text = getString(
+            if (active) R.string.accessibility_lock_status_active
+            else R.string.accessibility_lock_status_inactive
+        )
+        btnAccessibilityLockAccess.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (active) R.color.hud_cyan else R.color.hud_amber
+            )
+        )
+    }
+
+    private fun setupNotificationBadgesSection() {
+        switchNotificationBadges.setOnCheckedChangeListener(null)
+        switchNotificationBadges.isChecked = app.shortcutStorage.isNotificationBadgesEnabled()
+        switchNotificationBadges.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setNotificationBadgesEnabled(isChecked)
+            refreshNotificationBadgesControls()
+            refreshFolderSummaries()
+            if (isChecked && !HilmNotificationHub.isNotificationAccessEnabled(this)) {
+                Toast.makeText(
+                    this,
+                    "Toque no botão abaixo para autorizar a leitura de notificações.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+        btnNotificationAccess.setOnClickListener {
+            if (!HilmNotificationHub.openNotificationAccessSettings(this)) {
+                Toast.makeText(
+                    this,
+                    "Abra Configurações > Notificações > Acesso às notificações.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+        refreshNotificationBadgesControls()
+    }
+
+    private fun refreshNotificationBadgesControls() {
+        switchNotificationBadges.setOnCheckedChangeListener(null)
+        switchNotificationBadges.isChecked = app.shortcutStorage.isNotificationBadgesEnabled()
+        switchNotificationBadges.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setNotificationBadgesEnabled(isChecked)
+            refreshNotificationBadgesControls()
+            refreshFolderSummaries()
+        }
+        val granted = HilmNotificationHub.isNotificationAccessEnabled(this)
+        btnNotificationAccess.text = getString(
+            if (granted) R.string.hud_notification_access_active
+            else R.string.hud_notification_access_inactive
+        )
+        btnNotificationAccess.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (granted) R.color.hud_cyan else R.color.hud_amber
+            )
+        )
+    }
+
+    private fun setupHiddenAppsManager() {
+        btnManageHiddenApps.setOnClickListener { showManageHiddenAppsDialog() }
+        refreshHiddenAppsButton()
+    }
+
+    private fun refreshHiddenAppsButton() {
+        val count = app.shortcutStorage.getHiddenPackages().size
+        btnManageHiddenApps.text = getString(R.string.manage_hidden_apps_format, count)
+        btnManageHiddenApps.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (count > 0) R.color.hud_amber else R.color.hud_text_primary
+            )
+        )
+    }
+
+    private fun showManageHiddenAppsDialog() {
+        val allApps = app.appRepository.loadInstalledApps()
+        val installedByPkg = allApps.associateBy { it.packageName }
+        val hiddenPkgs = app.shortcutStorage.getHiddenPackages().sortedBy { pkg ->
+            installedByPkg[pkg]?.label?.lowercase(Locale.getDefault()) ?: pkg
+        }
+
+        if (hiddenPkgs.isEmpty()) {
+            showPickAppsToHideDialog(allApps)
+            return
+        }
+
+        val labels = hiddenPkgs.map { pkg ->
+            val name = installedByPkg[pkg]?.label ?: pkg
+            "Reexibir: $name"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this)
+            .setTitle("Aplicativos ocultos (${hiddenPkgs.size})")
+            .setItems(labels) { _, which ->
+                val target = hiddenPkgs[which]
+                app.shortcutStorage.unhideApp(target)
+                refreshHiddenAppsButton()
+                refreshFolderSummaries()
+                val label = installedByPkg[target]?.label ?: target
+                Toast.makeText(this, "$label voltou para a gaveta.", Toast.LENGTH_SHORT).show()
+            }
+            .setPositiveButton("+ Ocultar app") { _, _ ->
+                showPickAppsToHideDialog(allApps)
+            }
+            .setNeutralButton("Reexibir todos") { _, _ ->
+                app.shortcutStorage.setHiddenPackages(emptySet())
+                refreshHiddenAppsButton()
+                refreshFolderSummaries()
+                Toast.makeText(this, "Todos os aplicativos ocultos foram restaurados.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Fechar", null)
+            .show()
+    }
+
+    private fun showPickAppsToHideDialog(allApps: List<com.nossouniverso.launcher.model.AppInfo>) {
+        val hidden = app.shortcutStorage.getHiddenPackages()
+        val visibleApps = allApps.filter { it.packageName !in hidden }
+        if (visibleApps.isEmpty()) {
+            Toast.makeText(this, "Todos os aplicativos disponíveis já estão ocultos.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = visibleApps.map { it.label }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Ocultar aplicativo da gaveta")
+            .setItems(labels) { _, which ->
+                val chosen = visibleApps[which]
+                app.shortcutStorage.hideApp(chosen.packageName)
+                refreshHiddenAppsButton()
+                refreshFolderSummaries()
+                Toast.makeText(this, "${chosen.label} ocultado da gaveta.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
     }
 }

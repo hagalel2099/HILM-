@@ -7,6 +7,7 @@ import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.HilmTransitionEffect
 import com.nossouniverso.launcher.model.IconPackInfo
 import com.nossouniverso.launcher.model.ShortcutSlot
+import com.nossouniverso.launcher.model.SlotFolderApp
 import com.nossouniverso.launcher.model.SlotPosition
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,18 +35,52 @@ class ShortcutStorage(context: Context) {
             for (i in 0 until array.length()) {
                 val obj = array.getJSONObject(i)
                 val pos = SlotPosition.fromId(obj.optString("position")) ?: continue
+                val folderArr = obj.optJSONArray("folderItems")
+                val folderList = parseFolderItems(folderArr)
                 result[pos] = ShortcutSlot(
                     position = pos,
-                    packageName = obj.optString("packageName").takeIf { it.isNotBlank() },
+                    packageName = obj.optString("packageName").takeIf { it.isNotBlank() && it != "null" },
                     activityName = obj.optString("activityName").takeIf { it.isNotBlank() },
                     customLabel = obj.optString("customLabel").takeIf { it.isNotBlank() },
-                    customIconUri = obj.optString("customIconUri").takeIf { it.isNotBlank() }
+                    customIconUri = obj.optString("customIconUri").takeIf { it.isNotBlank() },
+                    folderItems = folderList
                 )
             }
         } catch (_: Exception) {
             // Keep clean empty slots if persisted JSON is malformed
         }
         return result
+    }
+
+    private fun parseFolderItems(arr: JSONArray?): List<SlotFolderApp> {
+        if (arr == null || arr.length() == 0) return emptyList()
+        val list = ArrayList<SlotFolderApp>(arr.length())
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val pkg = item.optString("packageName").trim()
+            if (pkg.isNotEmpty() && pkg != "null") {
+                list.add(
+                    SlotFolderApp(
+                        packageName = pkg,
+                        activityName = item.optString("activityName").takeIf { it.isNotBlank() }
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    private fun folderItemsToJson(items: List<SlotFolderApp>): JSONArray {
+        val arr = JSONArray()
+        items.forEach { app ->
+            arr.put(
+                JSONObject().apply {
+                    put("packageName", app.packageName)
+                    if (!app.activityName.isNullOrBlank()) put("activityName", app.activityName)
+                }
+            )
+        }
+        return arr
     }
 
     fun saveSlots(slots: Map<SlotPosition, ShortcutSlot>) {
@@ -58,6 +93,9 @@ class ShortcutStorage(context: Context) {
                 put("activityName", slot.activityName ?: "")
                 put("customLabel", slot.customLabel ?: "")
                 put("customIconUri", slot.customIconUri ?: "")
+                if (slot.folderItems.isNotEmpty()) {
+                    put("folderItems", folderItemsToJson(slot.folderItems))
+                }
             }
             array.put(obj)
         }
@@ -113,6 +151,139 @@ class ShortcutStorage(context: Context) {
         prefs.edit().remove(KEY_SLOTS).apply()
     }
 
+    fun createFolder(
+        position: SlotPosition,
+        initialApps: List<SlotFolderApp>,
+        label: String? = null
+    ): Map<SlotPosition, ShortcutSlot> {
+        val current = loadSlots().toMutableMap()
+        val deduped = initialApps.distinctBy { "${it.packageName}/${it.activityName.orEmpty()}" }.take(12)
+        current[position] = ShortcutSlot(
+            position = position,
+            customLabel = label?.trim()?.takeIf { it.isNotEmpty() } ?: "Pasta HUD",
+            folderItems = deduped
+        )
+        saveSlots(current)
+        return current
+    }
+
+    fun addAppToFolder(
+        position: SlotPosition,
+        packageName: String,
+        activityName: String?
+    ): Map<SlotPosition, ShortcutSlot> {
+        val current = loadSlots().toMutableMap()
+        val existing = current[position] ?: ShortcutSlot(position)
+        val baseItems = when {
+            existing.isFolder -> existing.folderItems.toMutableList()
+            !existing.packageName.isNullOrBlank() -> mutableListOf(
+                SlotFolderApp(existing.packageName, existing.activityName)
+            )
+            else -> mutableListOf()
+        }
+        val alreadyExists = baseItems.any {
+            it.packageName == packageName &&
+                (it.activityName.isNullOrBlank() || activityName.isNullOrBlank() || it.activityName == activityName)
+        }
+        if (!alreadyExists && baseItems.size < 16) {
+            baseItems.add(SlotFolderApp(packageName, activityName))
+        }
+        current[position] = existing.copy(
+            packageName = null,
+            activityName = null,
+            customLabel = existing.customLabel?.takeIf { it.isNotBlank() } ?: "Pasta HUD",
+            folderItems = baseItems
+        )
+        saveSlots(current)
+        return current
+    }
+
+    fun removeAppFromFolder(
+        position: SlotPosition,
+        packageName: String,
+        activityName: String?
+    ): Map<SlotPosition, ShortcutSlot> {
+        val current = loadSlots().toMutableMap()
+        val existing = current[position] ?: return current
+        if (!existing.isFolder) return current
+        val updated = existing.folderItems.filterNot {
+            it.packageName == packageName &&
+                (activityName.isNullOrBlank() || it.activityName.isNullOrBlank() || it.activityName == activityName)
+        }
+        current[position] = when {
+            updated.isEmpty() -> ShortcutSlot(position)
+            updated.size == 1 -> ShortcutSlot(
+                position = position,
+                packageName = updated[0].packageName,
+                activityName = updated[0].activityName
+            )
+            else -> existing.copy(folderItems = updated)
+        }
+        saveSlots(current)
+        return current
+    }
+
+    fun dissolveFolder(position: SlotPosition): Map<SlotPosition, ShortcutSlot> {
+        val current = loadSlots().toMutableMap()
+        val existing = current[position] ?: return current
+        if (!existing.isFolder) return current
+        val first = existing.folderItems.firstOrNull()
+        current[position] = if (first != null) {
+            ShortcutSlot(
+                position = position,
+                packageName = first.packageName,
+                activityName = first.activityName
+            )
+        } else {
+            ShortcutSlot(position)
+        }
+        saveSlots(current)
+        return current
+    }
+
+    fun getHiddenPackages(): Set<String> {
+        val raw = prefs.getString(KEY_HIDDEN_PACKAGES, null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            val set = LinkedHashSet<String>(arr.length())
+            for (i in 0 until arr.length()) {
+                val pkg = arr.optString(i).trim()
+                if (pkg.isNotEmpty()) set.add(pkg)
+            }
+            set
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    fun setHiddenPackages(packages: Collection<String>) {
+        val clean = packages.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        prefs.edit().putString(KEY_HIDDEN_PACKAGES, JSONArray(clean).toString()).apply()
+    }
+
+    fun hideApp(packageName: String): Set<String> {
+        val clean = packageName.trim()
+        if (clean.isEmpty()) return getHiddenPackages()
+        val updated = getHiddenPackages().toMutableSet().apply { add(clean) }
+        setHiddenPackages(updated)
+        return updated
+    }
+
+    fun unhideApp(packageName: String): Set<String> {
+        val clean = packageName.trim()
+        val updated = getHiddenPackages().toMutableSet().apply { remove(clean) }
+        setHiddenPackages(updated)
+        return updated
+    }
+
+    fun isNotificationBadgesEnabled(): Boolean {
+        return prefs.getBoolean(KEY_NOTIFICATION_BADGES_ENABLED, true)
+    }
+
+    fun setNotificationBadgesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NOTIFICATION_BADGES_ENABLED, enabled).apply()
+    }
+
     fun getRecentPackages(): List<String> {
         val raw = prefs.getString(KEY_RECENT_PACKAGES, null) ?: return emptyList()
         return try {
@@ -144,6 +315,9 @@ class ShortcutStorage(context: Context) {
                     if (!slot.activityName.isNullOrBlank()) put("activityName", slot.activityName)
                     if (!slot.customLabel.isNullOrBlank()) put("customLabel", slot.customLabel)
                     if (!slot.customIconUri.isNullOrBlank()) put("customIconUri", slot.customIconUri)
+                    if (slot.folderItems.isNotEmpty()) {
+                        put("folderItems", folderItemsToJson(slot.folderItems))
+                    }
                 }
             )
         }
@@ -163,6 +337,10 @@ class ShortcutStorage(context: Context) {
         getKeyboardAppRules().forEach { (pkg, style) ->
             appRulesObj.put(pkg, style)
         }
+        val aliasesObj = JSONObject()
+        getAppAliases().forEach { (pkg, aliases) ->
+            aliasesObj.put(pkg, JSONArray(aliases))
+        }
         val gesturesObj = JSONObject().apply {
             put("swipeUp", getGestureAction(GESTURE_SWIPE_UP))
             put("swipeDown", getGestureAction(GESTURE_SWIPE_DOWN))
@@ -176,7 +354,8 @@ class ShortcutStorage(context: Context) {
             put("glowIntensity", getHudGlowIntensity())
         }
         return JSONObject().apply {
-            put("schema", "nosso_universo_layout_v1")
+            put("schema", "nosso_universo_layout_v2")
+            put("exportedAtMillis", System.currentTimeMillis())
             put(
                 "themeId",
                 when (theme) {
@@ -188,6 +367,10 @@ class ShortcutStorage(context: Context) {
             put("launcherTheme", theme)
             put("iconPack", getSelectedIconPackId())
             put("panelOpacity", getPanelOpacityPercent())
+            put("notificationBadgesEnabled", isNotificationBadgesEnabled())
+            put("hiddenPackages", JSONArray(getHiddenPackages().toList()))
+            put("recentPackages", JSONArray(getRecentPackages()))
+            put("appAliases", aliasesObj)
             put("keyboardStyle", getKeyboardStyle())
             put("keyboardKeyShape", getKeyboardKeyShape())
             put("keyboardAutocorrect", isKeyboardAutocorrectEnabled())
@@ -219,6 +402,7 @@ class ShortcutStorage(context: Context) {
                 is JSONObject -> {
                     SlotPosition.values().forEach { pos ->
                         val item = slotsNode.optJSONObject(pos.id) ?: return@forEach
+                        val folderList = parseFolderItems(item.optJSONArray("folderItems"))
                         current[pos] = ShortcutSlot(
                             position = pos,
                             packageName = item.optString("packageName").takeIf {
@@ -226,7 +410,8 @@ class ShortcutStorage(context: Context) {
                             },
                             activityName = item.optString("activityName").takeIf { it.isNotBlank() },
                             customLabel = item.optString("customLabel").takeIf { it.isNotBlank() },
-                            customIconUri = item.optString("customIconUri").takeIf { it.isNotBlank() }
+                            customIconUri = item.optString("customIconUri").takeIf { it.isNotBlank() },
+                            folderItems = folderList
                         )
                     }
                 }
@@ -234,6 +419,7 @@ class ShortcutStorage(context: Context) {
                     for (i in 0 until slotsNode.length()) {
                         val item = slotsNode.optJSONObject(i) ?: continue
                         val pos = SlotPosition.fromId(item.optString("position")) ?: continue
+                        val folderList = parseFolderItems(item.optJSONArray("folderItems"))
                         current[pos] = ShortcutSlot(
                             position = pos,
                             packageName = item.optString("packageName").takeIf {
@@ -241,7 +427,8 @@ class ShortcutStorage(context: Context) {
                             },
                             activityName = item.optString("activityName").takeIf { it.isNotBlank() },
                             customLabel = item.optString("customLabel").takeIf { it.isNotBlank() },
-                            customIconUri = item.optString("customIconUri").takeIf { it.isNotBlank() }
+                            customIconUri = item.optString("customIconUri").takeIf { it.isNotBlank() },
+                            folderItems = folderList
                         )
                     }
                 }
@@ -251,6 +438,39 @@ class ShortcutStorage(context: Context) {
             saveSlots(current)
             if (root.has("panelOpacity")) {
                 setPanelOpacityPercent(root.optInt("panelOpacity", 78))
+            }
+            if (root.has("notificationBadgesEnabled")) {
+                setNotificationBadgesEnabled(root.optBoolean("notificationBadgesEnabled", true))
+            }
+            val hiddenNode = root.optJSONArray("hiddenPackages")
+            if (hiddenNode != null) {
+                val hiddenList = (0 until hiddenNode.length()).mapNotNull { idx ->
+                    hiddenNode.optString(idx).trim().takeIf { it.isNotEmpty() && it != "null" }
+                }
+                setHiddenPackages(hiddenList)
+            }
+            val recentNode = root.optJSONArray("recentPackages")
+            if (recentNode != null) {
+                val recents = (0 until recentNode.length()).mapNotNull { idx ->
+                    recentNode.optString(idx).trim().takeIf { it.isNotEmpty() && it != "null" }
+                }.take(5)
+                prefs.edit().putString(KEY_RECENT_PACKAGES, JSONArray(recents).toString()).apply()
+            }
+            val aliasesNode = root.optJSONObject("appAliases")
+            if (aliasesNode != null) {
+                val cleanedAliases = JSONObject()
+                val keys = aliasesNode.keys()
+                while (keys.hasNext()) {
+                    val pkg = keys.next().trim()
+                    val arr = aliasesNode.optJSONArray(pkg) ?: continue
+                    val list = (0 until arr.length()).mapNotNull { idx ->
+                        arr.optString(idx).trim().takeIf { it.isNotEmpty() }
+                    }.distinct().take(8)
+                    if (pkg.isNotEmpty() && list.isNotEmpty()) {
+                        cleanedAliases.put(pkg, JSONArray(list))
+                    }
+                }
+                prefs.edit().putString(KEY_APP_ALIASES, cleanedAliases.toString()).apply()
             }
             val importedThemeRaw = root.optString("themeId")
                 .ifBlank { root.optString("launcherTheme") }
@@ -897,6 +1117,7 @@ class ShortcutStorage(context: Context) {
             ACTION_SETTINGS -> ACTION_SETTINGS
             ACTION_TOP_DRAWER -> ACTION_TOP_DRAWER
             ACTION_CAMERA -> ACTION_CAMERA
+            ACTION_LOCK_SCREEN -> ACTION_LOCK_SCREEN
             ACTION_NONE -> ACTION_NONE
             else -> ACTION_COMMAND_HUD
         }
@@ -987,6 +1208,7 @@ class ShortcutStorage(context: Context) {
         const val ACTION_SETTINGS = "settings"
         const val ACTION_TOP_DRAWER = "top_drawer"
         const val ACTION_CAMERA = "camera"
+        const val ACTION_LOCK_SCREEN = "lock_screen"
         const val ACTION_NONE = "none"
 
         const val DEFAULT_PRIMARY_ACCENT_HEX = "#22D3EE"
@@ -998,6 +1220,8 @@ class ShortcutStorage(context: Context) {
         private const val KEY_ICON_PACK = "selected_icon_pack_v1"
         private const val KEY_PANEL_OPACITY = "hud_panel_opacity_v1"
         private const val KEY_RECENT_PACKAGES = "recent_packages_v1"
+        private const val KEY_HIDDEN_PACKAGES = "hilm_hidden_packages_v1"
+        private const val KEY_NOTIFICATION_BADGES_ENABLED = "hilm_notification_badges_v1"
         private const val KEY_TRANSITION_ENABLED = "hilm_transition_enabled_v1"
         private const val KEY_TRANSITION_EFFECT = "hilm_transition_effect_v1"
         private const val KEY_TRANSITION_DURATION_MS = "hilm_transition_duration_ms_v1"

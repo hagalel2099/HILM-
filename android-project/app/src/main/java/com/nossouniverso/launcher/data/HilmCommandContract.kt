@@ -15,4 +15,5 @@ object HilmCommandContract {
     const val KIND_APP = "app"
     const val KIND_ACTION = "action"
     const val KIND_CALC = "calc"
+    const val KIND_DYNAMIC = "dynamic"
 }

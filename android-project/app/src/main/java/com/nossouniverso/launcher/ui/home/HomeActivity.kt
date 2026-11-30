@@ -13,25 +13,33 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.Settings
 import android.text.InputType
+import android.text.TextUtils
 import android.view.DragEvent
 import android.view.GestureDetector
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.animation.LinearInterpolator
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.GridLayout
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -50,6 +58,8 @@ import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.ShortcutSlot
 import com.nossouniverso.launcher.model.SlotPosition
+import com.nossouniverso.launcher.notifications.HilmNotificationHub
+import com.nossouniverso.launcher.system.HilmAccessibilityService
 import com.nossouniverso.launcher.ui.drawer.AppDrawerBottomSheet
 import com.nossouniverso.launcher.ui.settings.IconPackManagerActivity
 import com.nossouniverso.launcher.ui.settings.LauncherSettingsActivity
@@ -119,6 +129,9 @@ class HomeActivity : AppCompatActivity() {
     private var packageReceiver: BroadcastReceiver? = null
     private var installUiReceiver: BroadcastReceiver? = null
     private var batteryReceiver: BroadcastReceiver? = null
+    private var isTorchEnabled: Boolean = false
+    private var torchCallback: CameraManager.TorchCallback? = null
+    private var notificationListener: (() -> Unit)? = null
 
     private val bgExecutor = Executors.newSingleThreadExecutor()
     private val reloadSeq = AtomicInteger(0)
@@ -252,6 +265,7 @@ class HomeActivity : AppCompatActivity() {
                 reloadAppsAndRender()
             }
         }
+        registerTorchStateCallback()
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -279,10 +293,24 @@ class HomeActivity : AppCompatActivity() {
         if (::hilmCoreView.isInitialized) {
             hilmCoreView.setHostResumed(true)
         }
+        if (notificationListener == null) {
+            val listener = {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        renderNotificationTelemetry()
+                    }
+                }
+            }
+            notificationListener = listener
+            HilmNotificationHub.addListener(listener)
+        }
+        renderNotificationTelemetry()
         reloadAppsAndRender()
     }
 
     override fun onPause() {
+        notificationListener?.let { HilmNotificationHub.removeListener(it) }
+        notificationListener = null
         if (::hilmCoreView.isInitialized) {
             hilmCoreView.setHostResumed(false)
         }
@@ -316,6 +344,9 @@ class HomeActivity : AppCompatActivity() {
     override fun onDestroy() {
         hudButtonPulseAnimator?.cancel()
         hudButtonPulseAnimator = null
+        notificationListener?.let { HilmNotificationHub.removeListener(it) }
+        notificationListener = null
+        unregisterTorchStateCallback()
         reloadSeq.incrementAndGet()
         bgExecutor.shutdownNow()
         updateManager.shutdown()
@@ -889,6 +920,7 @@ class HomeActivity : AppCompatActivity() {
             ShortcutStorage.ACTION_SETTINGS -> openSettingsScreen()
             ShortcutStorage.ACTION_TOP_DRAWER -> setTopDrawerOpen(open = !isTopDrawerOpen)
             ShortcutStorage.ACTION_CAMERA -> openCameraShortcut()
+            ShortcutStorage.ACTION_LOCK_SCREEN -> lockScreenWithAccessibility()
             ShortcutStorage.ACTION_NONE -> Unit
         }
     }
@@ -1035,18 +1067,35 @@ class HomeActivity : AppCompatActivity() {
         }
 
         val slot = slots[position]
+        if (slot != null && slot.isFolder) {
+            openFolderModal(position, slot)
+            return
+        }
         if (slot == null || slot.isEmpty || slot.packageName == null) {
             openAppDrawer(targetSlot = position)
             return
         }
 
+        launchAppWithPortal(
+            packageName = slot.packageName,
+            activityName = slot.activityName,
+            dockView = dockViews[position],
+            customIconUri = slot.customIconUri
+        )
+    }
+
+    private fun launchAppWithPortal(
+        packageName: String,
+        activityName: String?,
+        dockView: HudDockSlotView?,
+        customIconUri: String? = null
+    ) {
         if (isPortalLaunching) return
         isPortalLaunching = true
 
-        val dockView = dockViews[position]
         val originView: View? = dockView?.getPortalOriginView()
         val originDrawable = dockView?.getPortalIconDrawable()
-            ?: app.iconPackManager.resolveCustomUriDrawable(slot.customIconUri)
+            ?: app.iconPackManager.resolveCustomUriDrawable(customIconUri)
 
         val transitionConfig = app.shortcutStorage.getTransitionConfig()
         dockView?.triggerPortalLaunchReaction(transitionConfig)
@@ -1061,13 +1110,13 @@ class HomeActivity : AppCompatActivity() {
                     transitionConfig
                 )
                 val launched = app.appRepository.launchApp(
-                    packageName = slot.packageName,
-                    activityName = slot.activityName,
+                    packageName = packageName,
+                    activityName = activityName,
                     launchOptions = options
                 )
                 if (launched) {
-                    app.shortcutStorage.recordRecentPackage(slot.packageName)
-                    app.shortcutStorage.recordTimeLaunch(slot.packageName)
+                    app.shortcutStorage.recordRecentPackage(packageName)
+                    app.shortcutStorage.recordTimeLaunch(packageName)
                 } else {
                     isPortalLaunching = false
                     Toast.makeText(this, "Aplicativo não encontrado.", Toast.LENGTH_SHORT).show()
@@ -1079,44 +1128,328 @@ class HomeActivity : AppCompatActivity() {
         )
     }
 
+    private fun openFolderModal(position: SlotPosition, slot: ShortcutSlot) {
+        val density = resources.displayMetrics.density
+        val appByComponent = installedApps.associateBy { "${it.packageName}/${it.activityName}" }
+        val appByPackage = installedApps.associateBy { it.packageName }
+        val resolvedApps = slot.folderItems.mapNotNull { item ->
+            val key = "${item.packageName}/${item.activityName.orEmpty()}"
+            appByComponent[key] ?: appByPackage[item.packageName]
+        }
+        if (resolvedApps.isEmpty()) {
+            slots = app.shortcutStorage.clearSlot(position)
+            renderAllSlots()
+            return
+        }
+
+        val folderTitle = slot.customLabel?.takeIf { it.isNotBlank() }
+            ?: getString(R.string.folder_default_name)
+        val activeTheme = app.shortcutStorage.getLauncherTheme()
+        val primaryAccent = when {
+            app.shortcutStorage.isHudCustomAccentEnabled() -> app.shortcutStorage.parseColorSafe(
+                app.shortcutStorage.getHudPrimaryAccentHex(),
+                Color.parseColor("#22D3EE")
+            )
+            activeTheme == ShortcutStorage.THEME_LUNA -> ContextCompat.getColor(this, R.color.luna_cyan)
+            activeTheme == ShortcutStorage.THEME_MAYA -> ContextCompat.getColor(this, R.color.maya_gold_honey)
+            else -> ContextCompat.getColor(this, R.color.hud_cyan)
+        }
+        val badgesEnabled = app.shortcutStorage.isNotificationBadgesEnabled()
+        val counts = if (badgesEnabled) HilmNotificationHub.getPackageCounts() else emptyMap()
+
+        lateinit var dialog: AlertDialog
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (16f * density).toInt()
+            setPadding(pad, pad, pad, pad)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F00A111D"))
+                cornerRadius = 18f * density
+                setStroke((1.3f * density).toInt().coerceAtLeast(1), primaryAccent)
+            }
+        }
+
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val titleTv = TextView(this).apply {
+            text = folderTitle
+            textSize = 16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(primaryAccent)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val countTv = TextView(this).apply {
+            text = "${resolvedApps.size} apps"
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+        }
+        headerRow.addView(titleTv)
+        headerRow.addView(countTv)
+        root.addView(headerRow)
+
+        val grid = GridLayout(this).apply {
+            columnCount = 3
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = (12f * density).toInt()
+            layoutParams = lp
+        }
+
+        resolvedApps.forEach { folderApp ->
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                val pad = (8f * density).toInt()
+                setPadding(pad, pad, pad, pad)
+                layoutParams = GridLayout.LayoutParams().apply {
+                    width = 0
+                    columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                }
+            }
+            val iconFrame = FrameLayout(this).apply {
+                val box = (52f * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(box, box)
+            }
+            val iv = ImageView(this).apply {
+                val sz = (46f * density).toInt()
+                layoutParams = FrameLayout.LayoutParams(sz, sz, Gravity.CENTER)
+                setImageDrawable(folderApp.icon)
+            }
+            iconFrame.addView(iv)
+            val appBadgeCount = counts[folderApp.packageName] ?: 0
+            if (appBadgeCount > 0) {
+                val badgeTv = TextView(this).apply {
+                    text = if (appBadgeCount > 99) "99+" else appBadgeCount.toString()
+                    textSize = 9.5f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    setPadding((4f * density).toInt(), 0, (4f * density).toInt(), 0)
+                    background = GradientDrawable().apply {
+                        setColor(Color.rgb(10, 18, 32))
+                        cornerRadius = 8f * density
+                        setStroke(density.toInt().coerceAtLeast(1), primaryAccent)
+                    }
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        (16f * density).toInt(),
+                        Gravity.TOP or Gravity.END
+                    )
+                }
+                iconFrame.addView(badgeTv)
+            }
+            val lbl = TextView(this).apply {
+                text = folderApp.label
+                textSize = 11.5f
+                setTextColor(Color.parseColor("#F1F5F9"))
+                gravity = Gravity.CENTER
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                val lp = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                lp.topMargin = (5f * density).toInt()
+                layoutParams = lp
+            }
+            cell.addView(iconFrame)
+            cell.addView(lbl)
+
+            cell.setOnClickListener {
+                dialog.dismiss()
+                val ok = app.appRepository.launchApp(
+                    packageName = folderApp.packageName,
+                    activityName = folderApp.activityName
+                )
+                if (ok) {
+                    app.shortcutStorage.recordRecentPackage(folderApp.packageName)
+                    app.shortcutStorage.recordTimeLaunch(folderApp.packageName)
+                } else {
+                    Toast.makeText(this, "Aplicativo não encontrado.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            cell.setOnLongClickListener {
+                dialog.dismiss()
+                slots = app.shortcutStorage.removeAppFromFolder(
+                    position = position,
+                    packageName = folderApp.packageName,
+                    activityName = folderApp.activityName
+                )
+                renderAllSlots()
+                Toast.makeText(this, "${folderApp.label} removido da pasta.", Toast.LENGTH_SHORT).show()
+                true
+            }
+            grid.addView(cell)
+        }
+
+        val scroll = ScrollView(this).apply {
+            addView(grid)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        root.addView(scroll)
+
+        val footerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            val lp = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = (14f * density).toInt()
+            layoutParams = lp
+        }
+        fun addFooterBtn(label: String, tint: Int, onClick: () -> Unit) {
+            val btn = Button(this).apply {
+                text = label
+                isAllCaps = false
+                textSize = 11.5f
+                setTextColor(tint)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#13233A"))
+                minHeight = (38f * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginEnd = (4f * density).toInt()
+                }
+                setOnClickListener { onClick() }
+            }
+            footerRow.addView(btn)
+        }
+        addFooterBtn("+ App", primaryAccent) {
+            dialog.dismiss()
+            openAppDrawer(targetSlot = null, folderAddTarget = position)
+        }
+        addFooterBtn("Renomear", Color.parseColor("#F1F5F9")) {
+            dialog.dismiss()
+            showRenameSlotDialog(position, folderTitle)
+        }
+        addFooterBtn("Opções", Color.parseColor("#F59E0B")) {
+            dialog.dismiss()
+            showSlotOptionsDialog(position)
+        }
+        root.addView(footerRow)
+
+        dialog = AlertDialog.Builder(this)
+            .setView(root)
+            .create()
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.show()
+    }
+
     private fun showSlotOptionsDialog(position: SlotPosition) {
         val slot = slots[position]
-        val hasApp = slot != null && !slot.isEmpty
-        val options = mutableListOf(
-            "Selecionar aplicativo",
-            if (isEditMode) "Sair do modo de edição" else "Reorganizar posições",
-            "Gerenciar pacotes de ícones"
-        )
-        if (hasApp) {
-            options.add("Renomear atalho")
-            options.add("Escolher imagem própria para ícone")
-            options.add("Remover atalho da tela inicial")
+        val isFolder = slot != null && slot.isFolder
+        val hasSingleApp = slot != null && !slot.isEmpty && !isFolder && !slot.packageName.isNullOrBlank()
+
+        val labels = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+
+        if (isFolder && slot != null) {
+            labels.add("Abrir pasta (${slot.folderItems.size} apps)")
+            actions.add { openFolderModal(position, slot) }
+            labels.add("Adicionar aplicativo à pasta")
+            actions.add { openAppDrawer(targetSlot = null, folderAddTarget = position) }
+            labels.add("Renomear pasta")
+            actions.add { showRenameSlotDialog(position, slot.customLabel.orEmpty()) }
+            labels.add("Desfazer pasta (manter 1º app)")
+            actions.add {
+                slots = app.shortcutStorage.dissolveFolder(position)
+                renderAllSlots()
+            }
+            labels.add("Remover pasta da tela inicial")
+            actions.add {
+                slots = app.shortcutStorage.clearSlot(position)
+                renderAllSlots()
+            }
+        } else {
+            if (hasSingleApp && slot != null && slot.packageName != null) {
+                if (app.shortcutStorage.isNotificationBadgesEnabled()) {
+                    val activeNotifs = HilmNotificationHub.getNotificationsForPackage(slot.packageName).take(2)
+                    activeNotifs.forEach { notif ->
+                        val preview = buildString {
+                            if (notif.title.isNotBlank()) append(notif.title)
+                            if (notif.text.isNotBlank()) {
+                                if (isNotEmpty()) append(": ")
+                                append(notif.text)
+                            }
+                        }.ifBlank { "Notificação ativa" }.let {
+                            if (it.length > 42) "${it.take(42)}…" else it
+                        }
+                        labels.add("🔔 $preview")
+                        actions.add {
+                            try {
+                                if (notif.contentIntent != null) {
+                                    notif.contentIntent.send()
+                                } else {
+                                    app.appRepository.launchApp(slot.packageName, slot.activityName)
+                                }
+                            } catch (_: Exception) {
+                                app.appRepository.launchApp(slot.packageName, slot.activityName)
+                            }
+                        }
+                    }
+                    if (activeNotifs.isNotEmpty()) {
+                        labels.add("Limpar notificações deste app")
+                        actions.add {
+                            HilmNotificationHub.dismissPackageNotifications(this, slot.packageName)
+                        }
+                    }
+                }
+
+                val appShortcuts = app.appRepository.loadAppShortcuts(slot.packageName)
+                appShortcuts.forEach { sc ->
+                    labels.add("⚡ ${sc.shortLabel}")
+                    actions.add {
+                        if (!app.appRepository.launchAppShortcut(sc)) {
+                            Toast.makeText(this, "Atalho indisponível.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+
+            labels.add("Selecionar aplicativo")
+            actions.add { openAppDrawer(targetSlot = position) }
+
+            if (hasSingleApp) {
+                labels.add(getString(R.string.folder_convert_action))
+                actions.add { openAppDrawer(targetSlot = null, folderAddTarget = position) }
+                labels.add("Renomear atalho")
+                actions.add { showRenameSlotDialog(position, slot?.customLabel.orEmpty()) }
+                labels.add("Escolher imagem própria para ícone")
+                actions.add {
+                    pendingCustomIconTarget = position
+                    pickCustomIconLauncher.launch(arrayOf("image/*"))
+                }
+                labels.add("Remover atalho da tela inicial")
+                actions.add {
+                    slots = app.shortcutStorage.clearSlot(position)
+                    renderAllSlots()
+                }
+            } else {
+                labels.add(getString(R.string.folder_create_action))
+                actions.add { openAppDrawer(targetSlot = null, folderAddTarget = position) }
+            }
+        }
+
+        labels.add(if (isEditMode) "Sair do modo de edição" else "Reorganizar posições")
+        actions.add { toggleEditMode(!isEditMode) }
+        labels.add("Gerenciar pacotes de ícones")
+        actions.add {
+            startActivity(Intent(this, IconPackManagerActivity::class.java))
+            HilmTransitionAnimator.applyActivityEnterTransition(
+                this,
+                app.shortcutStorage.getTransitionConfig()
+            )
         }
 
         AlertDialog.Builder(this)
-            .setTitle("Gerenciar atalho")
-            .setItems(options.toTypedArray()) { _, which ->
-                when (options[which]) {
-                    "Selecionar aplicativo" -> openAppDrawer(targetSlot = position)
-                    "Reorganizar posições" -> toggleEditMode(true)
-                    "Sair do modo de edição" -> toggleEditMode(false)
-                    "Gerenciar pacotes de ícones" -> {
-                        startActivity(Intent(this, IconPackManagerActivity::class.java))
-                        HilmTransitionAnimator.applyActivityEnterTransition(
-                            this,
-                            app.shortcutStorage.getTransitionConfig()
-                        )
-                    }
-                    "Renomear atalho" -> showRenameSlotDialog(position, slot?.customLabel.orEmpty())
-                    "Escolher imagem própria para ícone" -> {
-                        pendingCustomIconTarget = position
-                        pickCustomIconLauncher.launch(arrayOf("image/*"))
-                    }
-                    "Remover atalho da tela inicial" -> {
-                        slots = app.shortcutStorage.clearSlot(position)
-                        renderAllSlots()
-                    }
-                }
+            .setTitle(if (isFolder) (slot?.customLabel ?: getString(R.string.folder_default_name)) else "Gerenciar atalho")
+            .setItems(labels.toTypedArray()) { _, which ->
+                actions.getOrNull(which)?.invoke()
             }
             .show()
     }
@@ -1142,47 +1475,64 @@ class HomeActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun openAppDrawer(targetSlot: SlotPosition?, focusCommandBar: Boolean = false) {
-        val title = if (targetSlot != null) {
-            "Escolher aplicativo para o atalho"
-        } else {
-            getString(R.string.command_hud_title)
+    private fun openAppDrawer(
+        targetSlot: SlotPosition?,
+        focusCommandBar: Boolean = false,
+        folderAddTarget: SlotPosition? = null,
+        initialShowHiddenOnly: Boolean = false
+    ) {
+        val title = when {
+            folderAddTarget != null -> "Adicionar aplicativo à pasta"
+            targetSlot != null -> "Escolher aplicativo para o atalho"
+            else -> getString(R.string.command_hud_title)
         }
 
         val byPkg = installedApps.associateBy { it.packageName }
         val recentApps = app.shortcutStorage.getRecentPackages().mapNotNull { byPkg[it] }
 
         val transitionConfig = app.shortcutStorage.getTransitionConfig()
+        val isPickMode = targetSlot != null || folderAddTarget != null
         val sheet = AppDrawerBottomSheet(
             title = title,
             apps = installedApps,
             recentApps = recentApps,
-            isLaunchMode = (targetSlot == null),
-            focusCommandBar = focusCommandBar && (targetSlot == null),
+            isLaunchMode = !isPickMode,
+            focusCommandBar = focusCommandBar && !isPickMode,
             transitionConfig = transitionConfig,
             onSelectApp = { selectedApp, anchorView ->
-                if (targetSlot != null) {
-                    slots = app.shortcutStorage.assignSlot(
-                        position = targetSlot,
-                        packageName = selectedApp.packageName,
-                        activityName = selectedApp.activityName
-                    )
-                    renderAllSlots()
-                } else {
-                    val options = HilmPortalOverlayView.buildLaunchActivityOptions(
-                        this,
-                        anchorView,
-                        transitionConfig
-                    )
-                    if (app.appRepository.launchApp(
+                when {
+                    folderAddTarget != null -> {
+                        slots = app.shortcutStorage.addAppToFolder(
+                            position = folderAddTarget,
                             packageName = selectedApp.packageName,
-                            activityName = selectedApp.activityName,
-                            launchOptions = options
+                            activityName = selectedApp.activityName
                         )
-                    ) {
-                        app.shortcutStorage.recordRecentPackage(selectedApp.packageName)
-                    } else {
-                        Toast.makeText(this, "Aplicativo não encontrado.", Toast.LENGTH_SHORT).show()
+                        renderAllSlots()
+                    }
+                    targetSlot != null -> {
+                        slots = app.shortcutStorage.assignSlot(
+                            position = targetSlot,
+                            packageName = selectedApp.packageName,
+                            activityName = selectedApp.activityName
+                        )
+                        renderAllSlots()
+                    }
+                    else -> {
+                        val options = HilmPortalOverlayView.buildLaunchActivityOptions(
+                            this,
+                            anchorView,
+                            transitionConfig
+                        )
+                        if (app.appRepository.launchApp(
+                                packageName = selectedApp.packageName,
+                                activityName = selectedApp.activityName,
+                                launchOptions = options
+                            )
+                        ) {
+                            app.shortcutStorage.recordRecentPackage(selectedApp.packageName)
+                        } else {
+                            Toast.makeText(this, "Aplicativo não encontrado.", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             },
@@ -1210,6 +1560,10 @@ class HomeActivity : AppCompatActivity() {
             },
             onCommandAction = { actionId ->
                 executeCommandAction(actionId)
+            },
+            initialShowHiddenOnly = initialShowHiddenOnly,
+            onHiddenAppsChanged = {
+                renderNotificationTelemetry()
             }
         )
         sheet.show(supportFragmentManager, "AppDrawerBottomSheet")
@@ -1228,11 +1582,99 @@ class HomeActivity : AppCompatActivity() {
                 )
             }
             HilmCommandActionId.EDIT_MODE -> toggleEditMode(!isEditMode)
+            HilmCommandActionId.TORCH -> toggleTorch()
+            HilmCommandActionId.LOCK_SCREEN -> lockScreenWithAccessibility()
+            HilmCommandActionId.NOTIFICATIONS_SHADE -> expandNotificationShade()
+            HilmCommandActionId.HIDDEN_APPS -> openAppDrawer(
+                targetSlot = null,
+                focusCommandBar = false,
+                initialShowHiddenOnly = true
+            )
             HilmCommandActionId.WIFI -> launchSystemSettings(Settings.ACTION_WIFI_SETTINGS)
             HilmCommandActionId.BLUETOOTH -> launchSystemSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
             HilmCommandActionId.DISPLAY -> launchSystemSettings(Settings.ACTION_DISPLAY_SETTINGS)
             HilmCommandActionId.SOUND -> launchSystemSettings(Settings.ACTION_SOUND_SETTINGS)
             HilmCommandActionId.BATTERY -> launchSystemSettings(Intent.ACTION_POWER_USAGE_SUMMARY)
+        }
+    }
+
+    private fun registerTorchStateCallback() {
+        val cm = getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
+        val cb = object : CameraManager.TorchCallback() {
+            override fun onTorchModeChanged(cameraId: String, enabled: Boolean) {
+                isTorchEnabled = enabled
+            }
+        }
+        torchCallback = cb
+        try {
+            cm.registerTorchCallback(cb, null)
+        } catch (_: Exception) {
+            // Ignored on devices without flash camera
+        }
+    }
+
+    private fun unregisterTorchStateCallback() {
+        val cm = getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
+        torchCallback?.let {
+            try {
+                cm.unregisterTorchCallback(it)
+            } catch (_: Exception) {
+                // Ignored
+            }
+        }
+        torchCallback = null
+    }
+
+    private fun toggleTorch() {
+        val cm = getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+        if (cm == null) {
+            Toast.makeText(this, "Lanterna indisponível neste aparelho.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        try {
+            val cameraId = cm.cameraIdList.firstOrNull { id ->
+                val chars = cm.getCameraCharacteristics(id)
+                val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                val isBack = chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+                hasFlash && isBack
+            } ?: cm.cameraIdList.firstOrNull { id ->
+                cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            }
+            if (cameraId == null) {
+                Toast.makeText(this, "Nenhum flash encontrado.", Toast.LENGTH_SHORT).show()
+                return
+            }
+            val nextState = !isTorchEnabled
+            cm.setTorchMode(cameraId, nextState)
+            isTorchEnabled = nextState
+            Toast.makeText(
+                this,
+                if (nextState) "Lanterna ligada." else "Lanterna desligada.",
+                Toast.LENGTH_SHORT
+            ).show()
+        } catch (_: Exception) {
+            Toast.makeText(this, "Não foi possível alternar a lanterna.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun lockScreenWithAccessibility() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            Toast.makeText(
+                this,
+                "O bloqueio de tela sem root exige Android 9 ou superior.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        if (!HilmAccessibilityService.requestLockScreen(this)) {
+            AlertDialog.Builder(this)
+                .setTitle("Ativar bloqueio rápido de tela")
+                .setMessage("Para bloquear a tela pelo terminal ou por gestos, ative \"HILM · Bloqueio Rápido de Tela\" em Acessibilidade.")
+                .setPositiveButton("Abrir Acessibilidade") { _, _ ->
+                    HilmAccessibilityService.openAccessibilitySettings(this)
+                }
+                .setNegativeButton("Cancelar", null)
+                .show()
         }
     }
 
@@ -1299,18 +1741,58 @@ class HomeActivity : AppCompatActivity() {
 
         dockViews.forEach { (position, view) ->
             val slot = slots[position]
-            val resolved = resolveAppForSlot(slot, appByComponent, appByPackage)
-            if (slot != null && resolved != null) {
-                val customDrawable = app.iconPackManager.resolveCustomUriDrawable(slot.customIconUri)
-                val displayLabel = slot.customLabel ?: resolved.label
-                view.bindIcon(customDrawable ?: resolved.icon, displayLabel)
-                TooltipCompat.setTooltipText(view, displayLabel)
+            if (slot != null && slot.isFolder) {
+                val icons = slot.folderItems.mapNotNull { item ->
+                    val key = "${item.packageName}/${item.activityName.orEmpty()}"
+                    (appByComponent[key] ?: appByPackage[item.packageName])?.icon
+                }
+                val folderTitle = slot.customLabel?.takeIf { it.isNotBlank() }
+                    ?: getString(R.string.folder_default_name)
+                if (icons.isNotEmpty()) {
+                    view.bindFolder(icons, "$folderTitle (${slot.folderItems.size})")
+                    TooltipCompat.setTooltipText(view, folderTitle)
+                } else {
+                    val emptyText = getString(R.string.slot_empty)
+                    view.bindIcon(null, emptyText)
+                    TooltipCompat.setTooltipText(view, emptyText)
+                }
             } else {
-                val emptyText = getString(R.string.slot_empty)
-                view.bindIcon(null, emptyText)
-                TooltipCompat.setTooltipText(view, emptyText)
+                val resolved = resolveAppForSlot(slot, appByComponent, appByPackage)
+                if (slot != null && resolved != null) {
+                    val customDrawable = app.iconPackManager.resolveCustomUriDrawable(slot.customIconUri)
+                    val displayLabel = slot.customLabel ?: resolved.label
+                    view.bindIcon(customDrawable ?: resolved.icon, displayLabel)
+                    TooltipCompat.setTooltipText(view, displayLabel)
+                } else {
+                    val emptyText = getString(R.string.slot_empty)
+                    view.bindIcon(null, emptyText)
+                    TooltipCompat.setTooltipText(view, emptyText)
+                }
             }
         }
+        renderNotificationTelemetry()
+    }
+
+    private fun renderNotificationTelemetry() {
+        if (!::hilmCoreView.isInitialized) return
+        val enabled = app.shortcutStorage.isNotificationBadgesEnabled()
+        if (!enabled) {
+            dockViews.values.forEach { it.notificationCount = 0 }
+            hilmCoreView.updateNotificationTelemetry(0)
+            return
+        }
+        val counts = HilmNotificationHub.getPackageCounts()
+        dockViews.forEach { (position, view) ->
+            val slot = slots[position]
+            val slotCount = when {
+                slot == null || slot.isEmpty -> 0
+                slot.isFolder -> slot.folderItems.sumOf { counts[it.packageName] ?: 0 }
+                !slot.packageName.isNullOrBlank() -> counts[slot.packageName] ?: 0
+                else -> 0
+            }
+            view.notificationCount = slotCount
+        }
+        hilmCoreView.updateNotificationTelemetry(HilmNotificationHub.getTotalCount())
     }
 
     private fun resolveAppForSlot(

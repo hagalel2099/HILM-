@@ -5,7 +5,9 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.provider.Settings
@@ -116,6 +118,18 @@ class HudDockSlotView @JvmOverloads constructor(
             }
         }
 
+    var notificationCount: Int = 0
+        set(value) {
+            val clean = value.coerceAtLeast(0)
+            if (field != clean) {
+                field = clean
+                invalidate()
+            }
+        }
+
+    private var folderIcons: List<Drawable> = emptyList()
+    private val folderClipPath = Path()
+
     private fun glowScaleFactor(): Float {
         if (!customAccentEnabled) return 1f
         return (glowIntensityPercent / 68f).coerceIn(0f, 1.55f)
@@ -172,6 +186,27 @@ class HudDockSlotView @JvmOverloads constructor(
     private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
+    }
+
+    private val notifBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+
+    private val notifStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * density
+    }
+
+    private val notifTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textSize = 9.5f * density
+    }
+
+    private val folderInnerBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(120, 12, 22, 38)
     }
 
     init {
@@ -286,6 +321,9 @@ class HudDockSlotView @JvmOverloads constructor(
     }
 
     fun bindIcon(drawable: Drawable?, contentDescriptionText: String) {
+        isCenterDrawerButton = false
+        folderIcons = emptyList()
+        iconView.visibility = View.VISIBLE
         contentDescription = contentDescriptionText
         if (drawable != null) {
             iconView.setImageDrawable(drawable)
@@ -294,13 +332,26 @@ class HudDockSlotView @JvmOverloads constructor(
             iconView.setImageResource(android.R.drawable.ic_input_add)
             iconView.alpha = if (transparentHudMode) 0.40f else 0.55f
         }
+        invalidate()
+    }
+
+    fun bindFolder(icons: List<Drawable>, contentDescriptionText: String) {
+        isCenterDrawerButton = false
+        folderIcons = icons.take(4)
+        contentDescription = contentDescriptionText
+        iconView.setImageDrawable(folderIcons.firstOrNull())
+        iconView.visibility = View.INVISIBLE
+        invalidate()
     }
 
     fun bindCenterButton(contentDescriptionText: String) {
         isCenterDrawerButton = true
+        folderIcons = emptyList()
+        iconView.visibility = View.VISIBLE
         contentDescription = contentDescriptionText
         iconView.setImageResource(R.drawable.ic_launcher_foreground)
         iconView.alpha = 1f
+        invalidate()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -386,6 +437,8 @@ class HudDockSlotView @JvmOverloads constructor(
                 canvas.drawArc(outerRect, 200f, 140f, false, transparentRingPaint)
             }
             super.onDraw(canvas)
+            drawFolderMiniGrid(canvas, cx, cy, r)
+            drawNotificationBadge(canvas, cx, cy, r)
             return
         }
 
@@ -444,6 +497,8 @@ class HudDockSlotView @JvmOverloads constructor(
                 canvas.drawArc(innerRect, 328f, 34f, false, amberPaint)
             }
             super.onDraw(canvas)
+            drawFolderMiniGrid(canvas, cx, cy, r)
+            drawNotificationBadge(canvas, cx, cy, r)
             return
         }
 
@@ -489,6 +544,8 @@ class HudDockSlotView @JvmOverloads constructor(
             canvas.drawArc(innerRect, 325f, 40f, false, amberPaint)
 
             super.onDraw(canvas)
+            drawFolderMiniGrid(canvas, cx, cy, r)
+            drawNotificationBadge(canvas, cx, cy, r)
             return
         }
 
@@ -529,5 +586,71 @@ class HudDockSlotView @JvmOverloads constructor(
         canvas.drawArc(innerRect, 325f, 40f, false, amberPaint)
 
         super.onDraw(canvas)
+        drawFolderMiniGrid(canvas, cx, cy, r)
+        drawNotificationBadge(canvas, cx, cy, r)
+    }
+
+    private fun drawFolderMiniGrid(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        if (folderIcons.isEmpty() || isCenterDrawerButton) return
+        val innerR = r * 0.66f
+        canvas.drawCircle(cx, cy, innerR, folderInnerBgPaint)
+
+        folderClipPath.reset()
+        folderClipPath.addCircle(cx, cy, innerR, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(folderClipPath)
+
+        val cellSize = (r * 0.52f).toInt().coerceAtLeast(10)
+        val offset = r * 0.30f
+        val positions = arrayOf(
+            cx - offset to cy - offset,
+            cx + offset to cy - offset,
+            cx - offset to cy + offset,
+            cx + offset to cy + offset
+        )
+        val halfCell = cellSize / 2
+        for (i in folderIcons.indices) {
+            if (i >= 4) break
+            val (px, py) = positions[i]
+            val drawable = folderIcons[i]
+            val ix = px.toInt()
+            val iy = py.toInt()
+            drawable.setBounds(ix - halfCell, iy - halfCell, ix + halfCell, iy + halfCell)
+            drawable.draw(canvas)
+        }
+        canvas.restore()
+    }
+
+    private fun drawNotificationBadge(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        if (notificationCount <= 0 || isCenterDrawerButton) return
+        val label = if (notificationCount > 99) "99+" else notificationCount.toString()
+        val accent = when {
+            customAccentEnabled -> customSecondaryColor
+            mayaThemeMode -> Color.parseColor("#F5B942")
+            lunaThemeMode -> Color.parseColor("#00E5FF")
+            else -> Color.parseColor("#22D3EE")
+        }
+        val badgeRadius = (7.2f * density).coerceAtLeast(6f)
+        val badgeWidth = if (label.length >= 2) badgeRadius * (1.2f + label.length * 0.45f) else badgeRadius * 2f
+        val badgeHeight = badgeRadius * 2f
+        val bx = (cx + r * 0.62f).coerceAtMost(width - badgeWidth * 0.5f - 1.5f * density)
+        val by = (cy - r * 0.62f).coerceAtLeast(badgeHeight * 0.5f + 1.5f * density)
+
+        val rect = RectF(
+            bx - badgeWidth * 0.5f,
+            by - badgeHeight * 0.5f,
+            bx + badgeWidth * 0.5f,
+            by + badgeHeight * 0.5f
+        )
+        notifBgPaint.color = Color.argb(240, 10, 18, 32)
+        canvas.drawRoundRect(rect, badgeRadius, badgeRadius, notifBgPaint)
+
+        notifStrokePaint.color = accent
+        canvas.drawRoundRect(rect, badgeRadius, badgeRadius, notifStrokePaint)
+
+        notifTextPaint.color = Color.WHITE
+        val fm = notifTextPaint.fontMetrics
+        val textY = by - (fm.ascent + fm.descent) * 0.5f
+        canvas.drawText(label, bx, textY, notifTextPaint)
     }
 }

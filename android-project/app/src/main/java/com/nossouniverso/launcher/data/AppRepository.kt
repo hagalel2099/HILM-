@@ -6,12 +6,26 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.content.pm.ShortcutInfo
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.provider.Settings
+import com.nossouniverso.launcher.model.AppCategory
 import com.nossouniverso.launcher.model.AppInfo
+
+data class AppShortcutItem(
+    val id: String,
+    val shortLabel: String,
+    val longLabel: String,
+    val packageName: String,
+    val icon: Drawable?
+)
 
 class AppRepository(
     private val context: Context,
@@ -44,14 +58,165 @@ class AppRepository(
                     .ifEmpty { pkg }
                 val rawIcon = info.loadIcon(packageManager)
                 val styledIcon = iconPackManager.resolveAppIcon(pkg, act, rawIcon)
+                val category = classifyApp(info.activityInfo.applicationInfo, pkg, label)
                 AppInfo(
                     packageName = pkg,
                     activityName = act,
                     label = label,
-                    icon = styledIcon
+                    icon = styledIcon,
+                    category = category
                 )
             }
             .sortedBy { it.label.lowercase() }
+    }
+
+    private fun classifyApp(
+        appInfo: ApplicationInfo?,
+        packageName: String,
+        label: String
+    ): AppCategory {
+        val pkgLower = packageName.lowercase()
+        val labelLower = label.lowercase()
+
+        // Explicit package/domain heuristics first for Brazilian banks, messaging, browsers & tools
+        if (pkgLower.contains("whatsapp") || pkgLower.contains("telegram") ||
+            pkgLower.contains("discord") || pkgLower.contains("instagram") ||
+            pkgLower.contains("facebook") || pkgLower.contains("messenger") ||
+            pkgLower.contains("twitter") || pkgLower.contains("threads") ||
+            pkgLower.contains("snapchat") || pkgLower.contains("signal") ||
+            pkgLower.contains("tiktok") || pkgLower.contains("reddit") ||
+            pkgLower.contains("slack") || pkgLower.contains("teams") ||
+            pkgLower.contains("gmail") || pkgLower.contains("outlook") ||
+            pkgLower.contains("dialer") || pkgLower.contains("messaging") ||
+            pkgLower.contains("contacts") || labelLower.contains("mensag")
+        ) {
+            return AppCategory.COMMUNICATION
+        }
+
+        if (pkgLower.contains("nubank") || pkgLower.contains("nu.production") ||
+            pkgLower.contains("inter") || pkgLower.contains("itau") ||
+            pkgLower.contains("bradesco") || pkgLower.contains("santander") ||
+            pkgLower.contains("caixa") || pkgLower.contains("picpay") ||
+            pkgLower.contains("mercadopago") || pkgLower.contains("c6bank") ||
+            pkgLower.contains("bb.com") || pkgLower.contains("bank") ||
+            pkgLower.contains("docs") || pkgLower.contains("sheets") ||
+            pkgLower.contains("drive") || pkgLower.contains("office") ||
+            pkgLower.contains("notion") || pkgLower.contains("keep") ||
+            pkgLower.contains("notes") || pkgLower.contains("calendar") ||
+            pkgLower.contains("trello") || pkgLower.contains("pdf") ||
+            labelLower.contains("banco") || labelLower.contains("pix")
+        ) {
+            return AppCategory.PRODUCTIVITY
+        }
+
+        if (pkgLower.contains("spotify") || pkgLower.contains("youtube") ||
+            pkgLower.contains("netflix") || pkgLower.contains("primevideo") ||
+            pkgLower.contains("disney") || pkgLower.contains("twitch") ||
+            pkgLower.contains("deezer") || pkgLower.contains("tidal") ||
+            pkgLower.contains("camera") || pkgLower.contains("gallery") ||
+            pkgLower.contains("photos") || pkgLower.contains("game") ||
+            pkgLower.contains("supercell") || pkgLower.contains("roblox") ||
+            pkgLower.contains("minecraft")
+        ) {
+            return AppCategory.MEDIA
+        }
+
+        if (pkgLower.contains("settings") || pkgLower.contains("vending") ||
+            pkgLower.contains("systemui") || pkgLower.contains("packageinstaller") ||
+            pkgLower.contains("security") || pkgLower.contains("playstore") ||
+            pkgLower.contains("fdroid") || pkgLower.contains("aurora") ||
+            pkgLower.contains("simtoolkit") ||
+            labelLower == "configurações" || labelLower == "configuracoes" ||
+            labelLower == "ajustes"
+        ) {
+            return AppCategory.SYSTEM
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && appInfo != null) {
+            when (appInfo.category) {
+                ApplicationInfo.CATEGORY_SOCIAL -> return AppCategory.COMMUNICATION
+                ApplicationInfo.CATEGORY_GAME,
+                ApplicationInfo.CATEGORY_AUDIO,
+                ApplicationInfo.CATEGORY_VIDEO,
+                ApplicationInfo.CATEGORY_IMAGE -> return AppCategory.MEDIA
+                ApplicationInfo.CATEGORY_PRODUCTIVITY,
+                ApplicationInfo.CATEGORY_NEWS -> return AppCategory.PRODUCTIVITY
+                ApplicationInfo.CATEGORY_MAPS,
+                ApplicationInfo.CATEGORY_ACCESSIBILITY -> return AppCategory.UTILITIES
+            }
+        }
+
+        val isSystemFlag = appInfo != null &&
+            (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
+            (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+        if (isSystemFlag && (pkgLower.startsWith("com.android.") || pkgLower.startsWith("com.sec.") || pkgLower.startsWith("com.miui."))) {
+            return AppCategory.SYSTEM
+        }
+
+        return AppCategory.UTILITIES
+    }
+
+    fun loadAppShortcuts(packageName: String, maxCount: Int = 5): List<AppShortcutItem> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return emptyList()
+        return try {
+            val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+                ?: return emptyList()
+            if (!launcherApps.hasShortcutHostPermission()) return emptyList()
+            val query = LauncherApps.ShortcutQuery().apply {
+                setPackage(packageName)
+                setQueryFlags(
+                    LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST or
+                        LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED
+                )
+            }
+            val list: List<ShortcutInfo> = launcherApps.getShortcuts(query, Process.myUserHandle())
+                .orEmpty()
+            val densityDpi = context.resources.displayMetrics.densityDpi
+            list.filter { it.isEnabled }
+                .sortedBy { it.rank }
+                .take(maxCount)
+                .map { info ->
+                    val shortLbl = info.shortLabel?.toString()?.trim().orEmpty()
+                    val longLbl = info.longLabel?.toString()?.trim().orEmpty()
+                    val displayShort = shortLbl.ifEmpty { longLbl.ifEmpty { info.id } }
+                    val displayLong = longLbl.ifEmpty { displayShort }
+                    val icon = try {
+                        launcherApps.getShortcutIconDrawable(info, densityDpi)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    AppShortcutItem(
+                        id = info.id,
+                        shortLabel = displayShort,
+                        longLabel = displayLong,
+                        packageName = info.`package`,
+                        icon = icon
+                    )
+                }
+        } catch (_: SecurityException) {
+            emptyList()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun launchAppShortcut(item: AppShortcutItem, launchOptions: Bundle? = null): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N_MR1) return false
+        return try {
+            val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+                ?: return false
+            launcherApps.startShortcut(
+                item.packageName,
+                item.id,
+                null,
+                launchOptions,
+                Process.myUserHandle()
+            )
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     fun launchApp(

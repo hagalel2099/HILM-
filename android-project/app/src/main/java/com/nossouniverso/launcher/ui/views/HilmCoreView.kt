@@ -15,6 +15,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.SweepGradient
+import android.graphics.Typeface
 import android.os.Build
 import android.provider.Settings
 import android.util.AttributeSet
@@ -297,9 +298,24 @@ class HilmCoreView @JvmOverloads constructor(
     private val batteryAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
     }
+    private val coreNotifBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val coreNotifStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val coreNotifDotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val coreNotifTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val coreNotifRect = RectF()
 
     private var batteryLevelPercent: Int = 100
     private var isCharging: Boolean = false
+    private var activeNotificationCount: Int = 0
 
     private val pulsePeriodMs = 4600f
     private val breathPeriodMs = 4000f
@@ -490,6 +506,14 @@ class HilmCoreView @JvmOverloads constructor(
         if (batteryLevelPercent != clamped || isCharging != charging) {
             batteryLevelPercent = clamped
             isCharging = charging
+            invalidate()
+        }
+    }
+
+    fun updateNotificationTelemetry(count: Int) {
+        val clamped = count.coerceAtLeast(0)
+        if (activeNotificationCount != clamped) {
+            activeNotificationCount = clamped
             invalidate()
         }
     }
@@ -787,6 +811,65 @@ class HilmCoreView @JvmOverloads constructor(
             val idx = sortedIndices[slot]
             drawOrbAndCurvedTrail(canvas, idx, minDim, baseOrbRadius, drawFront = true)
         }
+
+        if (activeNotificationCount > 0) {
+            drawNotificationTelemetryPill(canvas, cx, cy, minDim, w, h)
+        }
+    }
+
+    private fun drawNotificationTelemetryPill(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        minDim: Float,
+        viewWidth: Float,
+        viewHeight: Float
+    ) {
+        val density = resources.displayMetrics.density
+        val countLabel = if (activeNotificationCount > 99) "99+" else activeNotificationCount.toString()
+        val accent = when {
+            customAccentEnabled -> customSecondaryColor
+            mayaThemeMode -> Color.parseColor("#F5B942")
+            else -> Color.parseColor("#22D3EE")
+        }
+        val dotAccent = when {
+            customAccentEnabled -> customPrimaryColor
+            mayaThemeMode -> Color.parseColor("#38BDF8")
+            else -> Color.parseColor("#F59E0B")
+        }
+
+        coreNotifTextPaint.textSize = (10.5f * density).coerceAtLeast(10f)
+        val textW = coreNotifTextPaint.measureText(countLabel)
+        val dotR = 3.1f * density
+        val padH = 7.5f * density
+        val pillH = 20f * density
+        val pillW = padH * 2f + dotR * 2f + 5f * density + textW
+
+        val coreR = coreRect.width() * 0.50f
+        val rawCx = cx + coreR * 0.72f
+        val rawCy = cy + coreR * 0.72f
+        val margin = 4f * density
+        val left = (rawCx - pillW * 0.5f).coerceIn(margin, max(margin, viewWidth - pillW - margin))
+        val top = (rawCy - pillH * 0.5f).coerceIn(margin, max(margin, viewHeight - pillH - margin))
+
+        coreNotifRect.set(left, top, left + pillW, top + pillH)
+        val corner = pillH * 0.5f
+
+        coreNotifBgPaint.color = Color.argb(232, 9, 15, 27)
+        canvas.drawRoundRect(coreNotifRect, corner, corner, coreNotifBgPaint)
+
+        coreNotifStrokePaint.strokeWidth = 1.2f * density
+        coreNotifStrokePaint.color = withAlpha(accent, 215)
+        canvas.drawRoundRect(coreNotifRect, corner, corner, coreNotifStrokePaint)
+
+        val dotX = left + padH + dotR
+        val centerY = top + pillH * 0.5f
+        coreNotifDotPaint.color = dotAccent
+        canvas.drawCircle(dotX, centerY, dotR, coreNotifDotPaint)
+
+        val fm = coreNotifTextPaint.fontMetrics
+        val textY = centerY - (fm.ascent + fm.descent) * 0.5f
+        canvas.drawText(countLabel, dotX + dotR + 5f * density, textY, coreNotifTextPaint)
     }
 
     private fun drawMayaNucleusCore(

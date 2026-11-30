@@ -669,6 +669,40 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:text="@string/hud_notification_badges_section"
+                    android:textColor="@color/hud_cyan"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchNotificationBadges"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:minHeight="44dp"
+                    android:text="@string/hud_notification_badges_enable"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnNotificationAccess"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:backgroundTint="#13233A"
+                    android:gravity="center_vertical|start"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="44dp"
+                    android:paddingHorizontal="12dp"
+                    android:textAllCaps="false"
+                    android:textColor="@color/hud_cyan"
+                    android:textSize="12.5sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
                     android:text="@string/transitions_section"
                     android:textColor="@color/hud_amber"
                     android:textSize="13.5sp"
@@ -1143,6 +1177,21 @@
                         android:textAllCaps="false"
                         android:textColor="@color/hud_text_primary"
                         android:textSize="12.5sp" />
+
+                    <Button
+                        android:id="@+id/btnAccessibilityLockAccess"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:backgroundTint="#13233A"
+                        android:gravity="center_vertical|start"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="12dp"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_cyan"
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
@@ -1417,6 +1466,22 @@
                     android:text="@string/privacy_open_system_permissions"
                     android:textAllCaps="false"
                     android:textColor="@color/hud_cyan"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <Button
+                    android:id="@+id/btnManageHiddenApps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:backgroundTint="#13233A"
+                    android:gravity="center_vertical|start"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="46dp"
+                    android:paddingHorizontal="12dp"
+                    android:textAllCaps="false"
+                    android:textColor="@color/hud_text_primary"
                     android:textSize="12.5sp"
                     android:textStyle="bold" />
 

@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.provider.AlarmClock
 import android.provider.Settings
 import android.text.Editable
 import android.text.InputType
@@ -41,7 +42,9 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.data.AppShortcutItem
 import com.nossouniverso.launcher.data.HilmCommandActionId
 import com.nossouniverso.launcher.data.HilmCommandContract
 import com.nossouniverso.launcher.data.HilmCommandEngine
@@ -49,8 +52,10 @@ import com.nossouniverso.launcher.data.HilmCommandEntry
 import com.nossouniverso.launcher.data.HilmEvaluationResult
 import com.nossouniverso.launcher.data.KeyboardTargetChip
 import com.nossouniverso.launcher.data.ShortcutStorage
+import com.nossouniverso.launcher.model.AppCategory
 import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.HilmTransitionConfig
+import com.nossouniverso.launcher.notifications.HilmNotificationHub
 import com.nossouniverso.launcher.ui.views.HilmPortalOverlayView
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
 
@@ -63,7 +68,10 @@ class AppDrawerBottomSheet(
     private val transitionConfig: HilmTransitionConfig = HilmTransitionConfig(),
     private val onSelectApp: (AppInfo, View) -> Unit,
     private val onPinShortcut: ((AppInfo) -> Unit)? = null,
-    private val onCommandAction: ((HilmCommandActionId) -> Unit)? = null
+    private val onCommandAction: ((HilmCommandActionId) -> Unit)? = null,
+    private val initialShowHiddenOnly: Boolean = false,
+    private val onExecuteDynamicCommand: ((String) -> Unit)? = null,
+    private val onHiddenAppsChanged: (() -> Unit)? = null
 ) : BottomSheetDialogFragment() {
 
     private var portalOverlay: HilmPortalOverlayView? = null
@@ -79,6 +87,13 @@ class AppDrawerBottomSheet(
     private var learnedMatches: Map<String, String> = emptyMap()
     private var timeScores: Map<String, Int> = emptyMap()
     private var recentPackages: List<String> = emptyList()
+    private var hiddenPackages: Set<String> = emptySet()
+    private var selectedCategory: AppCategory = AppCategory.ALL
+    private var showingHiddenTab: Boolean = initialShowHiddenOnly
+    private var mainAdapter: AppAdapter? = null
+    private var recentAppsAdapter: AppAdapter? = null
+    private var notificationObserver: (() -> Unit)? = null
+    private var refreshFilterCallback: (() -> Unit)? = null
 
     override fun getTheme(): Int = R.style.Theme_NossoUniverso_BottomSheetDialog
 
@@ -264,7 +279,8 @@ class AppDrawerBottomSheet(
         userAliases = storage.getAppAliases()
         learnedMatches = storage.getLearnedSearchMatches()
         timeScores = storage.getTimeBucketScores()
-        recentPackages = recentApps.map { it.packageName }
+        hiddenPackages = storage.getHiddenPackages()
+        recentPackages = recentApps.map { it.packageName }.filterNot { it in hiddenPackages }
 
         val rootLayout = view.findViewById<LinearLayout>(R.id.drawerRootLayout)
         val titleView = view.findViewById<TextView>(R.id.txtDrawerTitle)
@@ -274,6 +290,7 @@ class AppDrawerBottomSheet(
         val btnClear = view.findViewById<TextView>(R.id.btnClearCommand)
         val btnExecute = view.findViewById<TextView>(R.id.btnExecuteCommand)
         val commandBarContainer = view.findViewById<LinearLayout>(R.id.commandBarContainer)
+        val categoryChipsContainer = view.findViewById<LinearLayout>(R.id.categoryChipsContainer)
         val commandCardsContainer = view.findViewById<LinearLayout>(R.id.commandCardsContainer)
         val emptyResultsView = view.findViewById<TextView>(R.id.txtEmptyResults)
         val recentHeader = view.findViewById<TextView>(R.id.txtRecentHeader)
@@ -351,21 +368,24 @@ class AppDrawerBottomSheet(
         ViewCompat.setNestedScrollingEnabled(recentRecycler, false)
         ViewCompat.setNestedScrollingEnabled(recycler, true)
 
-        val hasRecents = recentApps.isNotEmpty()
-        recentHeader.visibility = if (hasRecents) View.VISIBLE else View.GONE
-        recentRecycler.visibility = if (hasRecents) View.VISIBLE else View.GONE
+        val visibleRecentApps = recentApps.filterNot { it.packageName in hiddenPackages }
+        val hasRecents = visibleRecentApps.isNotEmpty()
+        recentHeader.visibility = if (hasRecents && !showingHiddenTab) View.VISIBLE else View.GONE
+        recentRecycler.visibility = if (hasRecents && !showingHiddenTab) View.VISIBLE else View.GONE
 
-        if (hasRecents) {
+        if (visibleRecentApps.isNotEmpty()) {
             val recentAdapter = AppAdapter(
                 onAppClick = { app, anchorView -> handleAppSelection(app, anchorView) },
                 onAppLongClick = { app -> showAppContextMenu(app) },
                 itemLayoutResId = R.layout.item_app_drawer_recent,
                 transitionConfig = transitionConfig
             )
+            recentAdapter.setAccentColor(primaryAccent)
+            recentAppsAdapter = recentAdapter
             recentRecycler.layoutManager =
                 LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             recentRecycler.adapter = recentAdapter
-            recentAdapter.submitList(recentApps)
+            recentAdapter.submitList(visibleRecentApps)
         }
 
         val adapter = AppAdapter(
@@ -374,9 +394,31 @@ class AppDrawerBottomSheet(
             transitionConfig = transitionConfig
         )
         adapter.setAccentColor(primaryAccent)
+        mainAdapter = adapter
         recycler.layoutManager = GridLayoutManager(requireContext(), 4)
         recycler.adapter = adapter
         adapter.submitList(apps)
+
+        val pushNotifBadges = {
+            if (isAdded && ::storage.isInitialized) {
+                val counts = if (storage.isNotificationBadgesEnabled()) {
+                    HilmNotificationHub.getPackageCounts()
+                } else {
+                    emptyMap()
+                }
+                mainAdapter?.updateNotificationCounts(counts)
+                recentAppsAdapter?.updateNotificationCounts(counts)
+            }
+        }
+        pushNotifBadges()
+        val notifListener = {
+            if (isAdded) {
+                view.post { pushNotifBadges() }
+            }
+            Unit
+        }
+        notificationListener = notifListener
+        HilmNotificationHub.addListener(notifListener)
 
         val basePadH = (14f * density).toInt()
         val basePadTop = (14f * density).toInt()
@@ -529,6 +571,20 @@ class AppDrawerBottomSheet(
                 )
             }
 
+            result.dynamicCommands.forEach { dyn ->
+                commandCardsContainer.addView(
+                    makeCard(
+                        badge = dyn.badge,
+                        badgeColor = secondaryAccent,
+                        cardTitle = dyn.title,
+                        cardSub = dyn.subtitle,
+                        actionText = "EXECUTAR",
+                        emphasized = result.lockedTarget?.id == dyn.id,
+                        onTap = { executeDynamicCommand(dyn.payload) }
+                    )
+                )
+            }
+
             result.quickActions.forEach { action ->
                 commandCardsContainer.addView(
                     makeCard(
@@ -563,11 +619,74 @@ class AppDrawerBottomSheet(
                 if (commandCardsContainer.childCount > 0) View.VISIBLE else View.GONE
         }
 
+        fun getAppsForActiveFilter(): List<AppInfo> {
+            return if (showingHiddenTab) {
+                apps.filter { it.packageName in hiddenPackages }
+            } else {
+                val visible = apps.filterNot { it.packageName in hiddenPackages }
+                if (selectedCategory == AppCategory.ALL) {
+                    visible
+                } else {
+                    visible.filter { it.category == selectedCategory }
+                }
+            }
+        }
+
+        fun renderCategoryChips(onChipSelected: () -> Unit) {
+            categoryChipsContainer.removeAllViews()
+            val chipPadH = (11f * density).toInt()
+            val chipPadV = (5f * density).toInt()
+            val chipMarginEnd = (6f * density).toInt()
+
+            fun addChip(label: String, selected: Boolean, accentTint: Int, onClick: () -> Unit) {
+                val tv = TextView(requireContext()).apply {
+                    text = label
+                    textSize = 11.5f
+                    setTypeface(null, if (selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                    setTextColor(if (selected) accentTint else withAlpha(primaryTextColor, 185))
+                    setPadding(chipPadH, chipPadV, chipPadH, chipPadV)
+                    background = GradientDrawable().apply {
+                        setColor(if (selected) withAlpha(accentTint, 40) else cardSurfaceColor)
+                        cornerRadius = 8f * density
+                        setStroke(
+                            strokePx,
+                            if (selected) accentTint else withAlpha(primaryTextColor, 54)
+                        )
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        marginEnd = chipMarginEnd
+                    }
+                    setOnClickListener { onClick() }
+                }
+                categoryChipsContainer.addView(tv)
+            }
+
+            AppCategory.values().forEach { cat ->
+                val active = !showingHiddenTab && selectedCategory == cat
+                addChip(cat.label, active, primaryAccent) {
+                    showingHiddenTab = false
+                    selectedCategory = cat
+                    onChipSelected()
+                }
+            }
+
+            if (hiddenPackages.isNotEmpty() || initialShowHiddenOnly) {
+                addChip("Ocultos (${hiddenPackages.size})", showingHiddenTab, secondaryAccent) {
+                    showingHiddenTab = true
+                    onChipSelected()
+                }
+            }
+        }
+
         fun evaluateAndRender(rawQuery: String) {
             currentQuery = rawQuery
+            val scopedApps = getAppsForActiveFilter()
             val result = HilmCommandEngine.evaluate(
                 rawQuery = rawQuery,
-                apps = apps,
+                apps = scopedApps,
                 recentPackages = recentPackages,
                 userAliases = userAliases,
                 learnedMatches = learnedMatches,
@@ -584,7 +703,8 @@ class AppDrawerBottomSheet(
             adapter.submitFiltered(result.rankedApps, highlightPackage = lockedAppPkg)
             recycler.scrollToPosition(0)
 
-            val showRecentsNow = hasRecents && rawQuery.isBlank()
+            val showRecentsNow =
+                hasRecents && rawQuery.isBlank() && !showingHiddenTab && selectedCategory == AppCategory.ALL
             recentHeader.visibility = if (showRecentsNow) View.VISIBLE else View.GONE
             recentRecycler.visibility = if (showRecentsNow) View.VISIBLE else View.GONE
 
@@ -595,6 +715,7 @@ class AppDrawerBottomSheet(
                 if (rawQuery.isNotBlank() && locked != null) {
                     val lockedLabel = when (locked) {
                         is HilmCommandEntry.CalcResult -> "= ${locked.formattedResult}"
+                        is HilmCommandEntry.DynamicCommand -> locked.title
                         is HilmCommandEntry.QuickAction -> locked.title
                         is HilmCommandEntry.AppMatch -> locked.app.label
                     }
@@ -616,10 +737,35 @@ class AppDrawerBottomSheet(
             val nothingFound =
                 result.rankedApps.isEmpty() &&
                     result.calcResult == null &&
+                    result.dynamicCommands.isEmpty() &&
                     result.quickActions.isEmpty()
             recycler.visibility = if (result.rankedApps.isEmpty()) View.GONE else View.VISIBLE
             emptyResultsView.visibility = if (nothingFound) View.VISIBLE else View.GONE
+            if (nothingFound) {
+                emptyResultsView.text = if (showingHiddenTab && rawQuery.isBlank()) {
+                    "Nenhum aplicativo oculto no momento."
+                } else {
+                    getString(R.string.command_hud_empty)
+                }
+            }
         }
+
+        val rebuildChipsAndEvaluate = {
+            hiddenPackages = storage.getHiddenPackages()
+            recentPackages = recentApps.map { it.packageName }.filterNot { it in hiddenPackages }
+            recentAppsAdapter?.submitList(recentApps.filterNot { it.packageName in hiddenPackages })
+            lateinit var renderChipsFn: () -> Unit
+            renderChipsFn = {
+                renderCategoryChips {
+                    renderChipsFn()
+                    evaluateAndRender(currentQuery)
+                }
+            }
+            renderChipsFn()
+            evaluateAndRender(currentQuery)
+        }
+        refreshFilterCallback = rebuildChipsAndEvaluate
+        rebuildChipsAndEvaluate()
 
         fun executeLockedTarget(): Boolean {
             val eval = latestEval
@@ -674,8 +820,7 @@ class AppDrawerBottomSheet(
             override fun afterTextChanged(s: Editable?) = Unit
         })
 
-        // Initial evaluation
-        evaluateAndRender("")
+        // Initial evaluation already executed in rebuildChipsAndEvaluate()
 
         if (isLaunchMode && focusCommandBar) {
             searchEdit.post {
@@ -698,6 +843,10 @@ class AppDrawerBottomSheet(
                 copyCalcResult(calc)
                 return true
             }
+            HilmCommandContract.KIND_DYNAMIC -> {
+                executeDynamicCommand(id)
+                return true
+            }
             HilmCommandContract.KIND_ACTION -> {
                 val actionId = HilmCommandActionId.fromId(id) ?: return false
                 executeQuickAction(actionId)
@@ -718,6 +867,10 @@ class AppDrawerBottomSheet(
                 copyCalcResult(entry)
                 true
             }
+            is HilmCommandEntry.DynamicCommand -> {
+                executeDynamicCommand(entry.payload)
+                true
+            }
             is HilmCommandEntry.QuickAction -> {
                 executeQuickAction(entry.actionId)
                 true
@@ -725,6 +878,71 @@ class AppDrawerBottomSheet(
             is HilmCommandEntry.AppMatch -> {
                 handleAppSelection(entry.app, anchorView)
                 true
+            }
+        }
+    }
+
+    private fun executeDynamicCommand(payload: String) {
+        val ctx = context ?: return
+        when {
+            payload.startsWith("timer:") -> {
+                val seconds = payload.removePrefix("timer:").toIntOrNull() ?: return
+                val intent = Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                    putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                    putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    ctx.startActivity(intent)
+                    dismissAllowingStateLoss()
+                } catch (_: Exception) {
+                    Toast.makeText(ctx, "Nenhum aplicativo de relógio compatível.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            payload.startsWith("alarm:") -> {
+                val parts = payload.removePrefix("alarm:").split(":")
+                val hour = parts.getOrNull(0)?.toIntOrNull() ?: return
+                val minute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                    putExtra(AlarmClock.EXTRA_HOUR, hour)
+                    putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                    putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    ctx.startActivity(intent)
+                    dismissAllowingStateLoss()
+                } catch (_: Exception) {
+                    Toast.makeText(ctx, "Nenhum despertador compatível instalado.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            payload.startsWith("dial:") -> {
+                val num = payload.removePrefix("dial:").trim()
+                val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Uri.encode(num)}")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    ctx.startActivity(intent)
+                    dismissAllowingStateLoss()
+                } catch (_: Exception) {
+                    Toast.makeText(ctx, "Discador indisponível.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            payload.startsWith("web:") -> {
+                val q = payload.removePrefix("web:").trim()
+                val url = "https://www.google.com/search?q=${Uri.encode(q)}"
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                try {
+                    ctx.startActivity(intent)
+                    dismissAllowingStateLoss()
+                } catch (_: Exception) {
+                    Toast.makeText(ctx, "Nenhum navegador disponível.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            else -> {
+                onExecuteDynamicCommand?.invoke(payload)
             }
         }
     }
@@ -805,6 +1023,9 @@ class AppDrawerBottomSheet(
     }
 
     override fun onDestroyView() {
+        notificationListener?.let { HilmNotificationHub.removeListener(it) }
+        notificationListener = null
+        refreshFilterCallback = null
         val decor = dialog?.window?.decorView
         viewportLayoutListener?.let { listener ->
             if (decor != null && decor.viewTreeObserver.isAlive) {
@@ -830,56 +1051,129 @@ class AppDrawerBottomSheet(
     }
 
     private fun showAppContextMenu(app: AppInfo) {
-        val options = mutableListOf<String>()
-        if (onPinShortcut != null) {
-            options.add("Fixar na tela inicial")
+        val launcherApp = requireActivity().application as? NossoUniversoApp
+        val shortcuts: List<AppShortcutItem> =
+            launcherApp?.appRepository?.loadAppShortcuts(app.packageName).orEmpty()
+        val activeNotifs = if (::storage.isInitialized && storage.isNotificationBadgesEnabled()) {
+            HilmNotificationHub.getNotificationsForPackage(app.packageName).take(2)
+        } else {
+            emptyList()
         }
-        options.add("Definir apelido HUD (busca)")
-        options.add("Informações do aplicativo")
-        options.add("Desinstalar")
+        val isHidden = ::storage.isInitialized && app.packageName in storage.getHiddenPackages()
+
+        val labels = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+
+        activeNotifs.forEach { notif ->
+            val preview = buildString {
+                if (notif.title.isNotBlank()) append(notif.title)
+                if (notif.text.isNotBlank()) {
+                    if (isNotEmpty()) append(": ")
+                    append(notif.text)
+                }
+            }.ifBlank { "Notificação ativa" }.let {
+                if (it.length > 44) "${it.take(44)}…" else it
+            }
+            labels.add("🔔 $preview")
+            actions.add {
+                try {
+                    if (notif.contentIntent != null) {
+                        notif.contentIntent.send()
+                    } else {
+                        launcherApp?.appRepository?.launchApp(app.packageName, app.activityName)
+                    }
+                    dismissAllowingStateLoss()
+                } catch (_: Exception) {
+                    launcherApp?.appRepository?.launchApp(app.packageName, app.activityName)
+                    dismissAllowingStateLoss()
+                }
+            }
+        }
+        if (activeNotifs.isNotEmpty()) {
+            labels.add("Limpar notificações de ${app.label}")
+            actions.add {
+                HilmNotificationHub.dismissPackageNotifications(requireContext(), app.packageName)
+            }
+        }
+
+        shortcuts.forEach { sc ->
+            labels.add("⚡ ${sc.shortLabel}")
+            actions.add {
+                val ok = launcherApp?.appRepository?.launchAppShortcut(sc) == true
+                if (ok) {
+                    dismissAllowingStateLoss()
+                } else {
+                    Toast.makeText(requireContext(), "Atalho indisponível.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        if (onPinShortcut != null) {
+            labels.add("Fixar na tela inicial")
+            actions.add {
+                onPinShortcut.invoke(app)
+                dismiss()
+            }
+        }
+        labels.add("Definir apelido HUD (busca)")
+        actions.add { showAliasDialog(app) }
+
+        if (::storage.isInitialized) {
+            labels.add(if (isHidden) "Reexibir na gaveta" else "Ocultar da gaveta")
+            actions.add {
+                if (isHidden) {
+                    storage.unhideApp(app.packageName)
+                    Toast.makeText(requireContext(), "${app.label} voltou para a gaveta.", Toast.LENGTH_SHORT).show()
+                } else {
+                    storage.hideApp(app.packageName)
+                    Toast.makeText(requireContext(), "${app.label} ocultado da gaveta.", Toast.LENGTH_SHORT).show()
+                }
+                hiddenPackages = storage.getHiddenPackages()
+                onHiddenAppsChanged?.invoke()
+                refreshFilterCallback?.invoke()
+            }
+        }
+
+        labels.add("Informações do aplicativo")
+        actions.add {
+            try {
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:${app.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                dismiss()
+            } catch (_: Exception) {
+                Toast.makeText(
+                    requireContext(),
+                    "Não foi possível abrir as informações do aplicativo.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+
+        labels.add("Desinstalar")
+        actions.add {
+            try {
+                val intent = Intent(Intent.ACTION_DELETE).apply {
+                    data = Uri.parse("package:${app.packageName}")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(intent)
+                dismiss()
+            } catch (_: Exception) {
+                Toast.makeText(
+                    requireContext(),
+                    "Não foi possível iniciar a desinstalação.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
 
         AlertDialog.Builder(requireContext())
             .setTitle(app.label)
-            .setItems(options.toTypedArray()) { _, which ->
-                when (options[which]) {
-                    "Fixar na tela inicial" -> {
-                        onPinShortcut?.invoke(app)
-                        dismiss()
-                    }
-                    "Definir apelido HUD (busca)" -> showAliasDialog(app)
-                    "Informações do aplicativo" -> {
-                        try {
-                            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                data = Uri.parse("package:${app.packageName}")
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            startActivity(intent)
-                            dismiss()
-                        } catch (_: Exception) {
-                            Toast.makeText(
-                                requireContext(),
-                                "Não foi possível abrir as informações do aplicativo.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                    "Desinstalar" -> {
-                        try {
-                            val intent = Intent(Intent.ACTION_DELETE).apply {
-                                data = Uri.parse("package:${app.packageName}")
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            startActivity(intent)
-                            dismiss()
-                        } catch (_: Exception) {
-                            Toast.makeText(
-                                requireContext(),
-                                "Não foi possível iniciar a desinstalação.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                }
+            .setItems(labels.toTypedArray()) { _, which ->
+                actions.getOrNull(which)?.invoke()
             }
             .show()
     }

@@ -18,7 +18,11 @@ enum class HilmCommandActionId(val id: String) {
     LAUNCHER_THEMES("cmd_themes"),
     LAUNCHER_KEYBOARD("cmd_keyboard"),
     ICON_PACKS("cmd_icons"),
-    EDIT_MODE("cmd_edit");
+    EDIT_MODE("cmd_edit"),
+    TORCH("cmd_torch"),
+    LOCK_SCREEN("cmd_lock_screen"),
+    NOTIFICATIONS_SHADE("cmd_notifications"),
+    HIDDEN_APPS("cmd_hidden_apps");
 
     companion object {
         fun fromId(id: String): HilmCommandActionId? = values().firstOrNull { it.id == id }
@@ -38,6 +42,17 @@ sealed class HilmCommandEntry {
         override val score: Int = 1200
     ) : HilmCommandEntry() {
         override val kind: String = HilmCommandContract.KIND_CALC
+    }
+
+    data class DynamicCommand(
+        override val id: String,
+        val badge: String,
+        val title: String,
+        val subtitle: String,
+        val payload: String,
+        override val score: Int = 1120
+    ) : HilmCommandEntry() {
+        override val kind: String = HilmCommandContract.KIND_DYNAMIC
     }
 
     data class QuickAction(
@@ -71,6 +86,7 @@ data class KeyboardTargetChip(
 data class HilmEvaluationResult(
     val query: String,
     val calcResult: HilmCommandEntry.CalcResult?,
+    val dynamicCommands: List<HilmCommandEntry.DynamicCommand>,
     val quickActions: List<HilmCommandEntry.QuickAction>,
     val rankedApps: List<AppInfo>,
     val appMatches: List<HilmCommandEntry.AppMatch>,
@@ -160,6 +176,34 @@ object HilmCommandEngine {
             subtitle = "Ativar modo de edição dos 19 atalhos",
             badge = "AÇÃO",
             keywords = listOf("editar", "organizar", "atalhos", "mover", "reorganizar")
+        ),
+        ActionSpec(
+            actionId = HilmCommandActionId.TORCH,
+            title = "Alternar Lanterna",
+            subtitle = "Ligar ou desligar o flash traseiro",
+            badge = "HARDWARE",
+            keywords = listOf("lanterna", "flash", "luz", "tocha", "torch")
+        ),
+        ActionSpec(
+            actionId = HilmCommandActionId.LOCK_SCREEN,
+            title = "Bloquear Tela",
+            subtitle = "Desligar a tela com segurança pelo HILM",
+            badge = "SISTEMA",
+            keywords = listOf("bloquear", "trancar", "lock", "desligar tela", "suspender")
+        ),
+        ActionSpec(
+            actionId = HilmCommandActionId.NOTIFICATIONS_SHADE,
+            title = "Painel de Notificações",
+            subtitle = "Expandir a central de notificações do Android",
+            badge = "SISTEMA",
+            keywords = listOf("notificacoes", "notificacao", "avisos", "barra")
+        ),
+        ActionSpec(
+            actionId = HilmCommandActionId.HIDDEN_APPS,
+            title = "Aplicativos Ocultos",
+            subtitle = "Visualizar ou restaurar apps escondidos da gaveta",
+            badge = "PRIVACIDADE",
+            keywords = listOf("ocultos", "escondidos", "privado", "ocultar")
         )
     )
 
@@ -197,6 +241,7 @@ object HilmCommandEngine {
             return HilmEvaluationResult(
                 query = rawQuery,
                 calcResult = null,
+                dynamicCommands = emptyList(),
                 quickActions = emptyList(),
                 rankedApps = apps,
                 appMatches = emptyList(),
@@ -206,6 +251,7 @@ object HilmCommandEngine {
         }
 
         val calc = tryEvaluateMath(trimmed)
+        val dynamics = tryParseDynamicCommands(trimmed, normalized)
         val actions = matchQuickActions(normalized)
         val appMatches = rankApps(
             normalizedQuery = normalized,
@@ -217,8 +263,9 @@ object HilmCommandEngine {
             timeBucket = timeBucket
         )
 
-        val candidates = ArrayList<HilmCommandEntry>(actions.size + appMatches.size + 1)
+        val candidates = ArrayList<HilmCommandEntry>(actions.size + appMatches.size + dynamics.size + 1)
         if (calc != null) candidates.add(calc)
+        candidates.addAll(dynamics)
         candidates.addAll(actions)
         candidates.addAll(appMatches)
         candidates.sortByDescending { it.score }
@@ -230,6 +277,11 @@ object HilmCommandEngine {
                     id = entry.id,
                     kind = entry.kind,
                     chipLabel = "= ${entry.formattedResult}"
+                )
+                is HilmCommandEntry.DynamicCommand -> KeyboardTargetChip(
+                    id = entry.payload,
+                    kind = entry.kind,
+                    chipLabel = "⚡ ${entry.title}"
                 )
                 is HilmCommandEntry.QuickAction -> KeyboardTargetChip(
                     id = entry.id,
@@ -247,12 +299,112 @@ object HilmCommandEngine {
         return HilmEvaluationResult(
             query = rawQuery,
             calcResult = calc,
+            dynamicCommands = dynamics,
             quickActions = actions,
             rankedApps = appMatches.map { it.app },
             appMatches = appMatches,
             lockedTarget = locked,
             topKeyboardTargets = chips
         )
+    }
+
+    private fun tryParseDynamicCommands(
+        trimmedQuery: String,
+        normalizedQuery: String
+    ): List<HilmCommandEntry.DynamicCommand> {
+        val list = ArrayList<HilmCommandEntry.DynamicCommand>(2)
+
+        // 1. Timer: "timer 5m", "timer 30s", "temporizador 10", "timer 2h"
+        val timerMatch = Regex("""^(?:timer|temporizador|cronometro)\s+(\d+)\s*(s|seg|segundos?|m|min|minutos?|h|hr|horas?)?$""")
+            .matchEntire(normalizedQuery)
+        if (timerMatch != null) {
+            val amount = timerMatch.groupValues[1].toIntOrNull()?.coerceIn(1, 86400)
+            val unitRaw = timerMatch.groupValues[2]
+            if (amount != null) {
+                val seconds = when {
+                    unitRaw.startsWith("h") -> amount * 3600
+                    unitRaw.startsWith("s") -> amount
+                    else -> amount * 60
+                }
+                val unitLabel = when {
+                    unitRaw.startsWith("h") -> "${amount}h"
+                    unitRaw.startsWith("s") -> "${amount}s"
+                    else -> "${amount} min"
+                }
+                list.add(
+                    HilmCommandEntry.DynamicCommand(
+                        id = "timer:$seconds",
+                        badge = "TIMER",
+                        title = "Iniciar timer · $unitLabel",
+                        subtitle = "Criar contagem regressiva no Relógio do sistema",
+                        payload = "timer:$seconds",
+                        score = 1140
+                    )
+                )
+            }
+        }
+
+        // 2. Alarm: "alarme 07:30", "despertador 7 15", "alarme 8h30"
+        val alarmMatch = Regex("""^(?:alarme|despertador|acordar)\s+(\d{1,2})(?:[:h\s](\d{2}))?$""")
+            .matchEntire(normalizedQuery)
+        if (alarmMatch != null) {
+            val hour = alarmMatch.groupValues[1].toIntOrNull()
+            val minute = alarmMatch.groupValues[2].toIntOrNull() ?: 0
+            if (hour != null && hour in 0..23 && minute in 0..59) {
+                val hh = hour.toString().padStart(2, '0')
+                val mm = minute.toString().padStart(2, '0')
+                list.add(
+                    HilmCommandEntry.DynamicCommand(
+                        id = "alarm:$hh:$mm",
+                        badge = "ALARME",
+                        title = "Definir alarme · $hh:$mm",
+                        subtitle = "Programar despertador no Relógio do sistema",
+                        payload = "alarm:$hh:$mm",
+                        score = 1140
+                    )
+                )
+            }
+        }
+
+        // 3. Phone dialer: "ligar 11999998888", "discar *123#"
+        val dialMatch = Regex("""^(?:ligar|discar|chamar|tel)\s+([+\d*#\s()-]{3,20})$""", RegexOption.IGNORE_CASE)
+            .matchEntire(trimmedQuery)
+        if (dialMatch != null) {
+            val number = dialMatch.groupValues[1].trim()
+            if (number.any { it.isDigit() }) {
+                list.add(
+                    HilmCommandEntry.DynamicCommand(
+                        id = "dial:$number",
+                        badge = "DISCAGEM",
+                        title = "Discar $number",
+                        subtitle = "Abrir discador pronto para ligar",
+                        payload = "dial:$number",
+                        score = 1130
+                    )
+                )
+            }
+        }
+
+        // 4. Explicit web search: "web ...", "google ...", "buscar ...", "? ..."
+        val webPrefix = Regex("""^(?:web\s+|google\s+|buscar\s+|\?\s*)(.+)$""", RegexOption.IGNORE_CASE)
+            .matchEntire(trimmedQuery)
+        if (webPrefix != null) {
+            val term = webPrefix.groupValues[1].trim()
+            if (term.isNotEmpty()) {
+                list.add(
+                    HilmCommandEntry.DynamicCommand(
+                        id = "web:$term",
+                        badge = "WEB",
+                        title = "Buscar \"$term\"",
+                        subtitle = "Pesquisar na internet pelo navegador",
+                        payload = "web:$term",
+                        score = 1125
+                    )
+                )
+            }
+        }
+
+        return list
     }
 
     private fun buildIdleKeyboardChips(
