@@ -284,6 +284,30 @@ class ShortcutStorage(context: Context) {
         prefs.edit().putBoolean(KEY_NOTIFICATION_BADGES_ENABLED, enabled).apply()
     }
 
+    fun isHudClockWidgetEnabled(): Boolean {
+        return prefs.getBoolean(KEY_HUD_WIDGET_CLOCK_ENABLED, false)
+    }
+
+    fun setHudClockWidgetEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HUD_WIDGET_CLOCK_ENABLED, enabled).apply()
+    }
+
+    fun isHudBatteryWidgetEnabled(): Boolean {
+        return prefs.getBoolean(KEY_HUD_WIDGET_BATTERY_ENABLED, false)
+    }
+
+    fun setHudBatteryWidgetEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HUD_WIDGET_BATTERY_ENABLED, enabled).apply()
+    }
+
+    fun isHudMediaWidgetEnabled(): Boolean {
+        return prefs.getBoolean(KEY_HUD_WIDGET_MEDIA_ENABLED, false)
+    }
+
+    fun setHudMediaWidgetEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HUD_WIDGET_MEDIA_ENABLED, enabled).apply()
+    }
+
     fun getRecentPackages(): List<String> {
         val raw = prefs.getString(KEY_RECENT_PACKAGES, null) ?: return emptyList()
         return try {
@@ -381,6 +405,14 @@ class ShortcutStorage(context: Context) {
             put("keyboardAppRules", appRulesObj)
             put("gestures", gesturesObj)
             put("hudAccent", hudAccentObj)
+            put(
+                "hudWidgets",
+                JSONObject().apply {
+                    put("clockEnabled", isHudClockWidgetEnabled())
+                    put("batteryEnabled", isHudBatteryWidgetEnabled())
+                    put("mediaEnabled", isHudMediaWidgetEnabled())
+                }
+            )
             put(
                 "transition",
                 JSONObject().apply {
@@ -573,6 +605,12 @@ class ShortcutStorage(context: Context) {
                 if (accentNode.has("primaryHex")) setHudPrimaryAccentHex(accentNode.optString("primaryHex", DEFAULT_PRIMARY_ACCENT_HEX))
                 if (accentNode.has("secondaryHex")) setHudSecondaryAccentHex(accentNode.optString("secondaryHex", DEFAULT_SECONDARY_ACCENT_HEX))
                 if (accentNode.has("glowIntensity")) setHudGlowIntensity(accentNode.optInt("glowIntensity", 68))
+            }
+            val widgetsNode = root.optJSONObject("hudWidgets")
+            if (widgetsNode != null) {
+                if (widgetsNode.has("clockEnabled")) setHudClockWidgetEnabled(widgetsNode.optBoolean("clockEnabled", false))
+                if (widgetsNode.has("batteryEnabled")) setHudBatteryWidgetEnabled(widgetsNode.optBoolean("batteryEnabled", false))
+                if (widgetsNode.has("mediaEnabled")) setHudMediaWidgetEnabled(widgetsNode.optBoolean("mediaEnabled", false))
             }
             true
         } catch (_: Exception) {
@@ -1222,6 +1260,9 @@ class ShortcutStorage(context: Context) {
         private const val KEY_RECENT_PACKAGES = "recent_packages_v1"
         private const val KEY_HIDDEN_PACKAGES = "hilm_hidden_packages_v1"
         private const val KEY_NOTIFICATION_BADGES_ENABLED = "hilm_notification_badges_v1"
+        private const val KEY_HUD_WIDGET_CLOCK_ENABLED = "hilm_hud_widget_clock_v1"
+        private const val KEY_HUD_WIDGET_BATTERY_ENABLED = "hilm_hud_widget_battery_v1"
+        private const val KEY_HUD_WIDGET_MEDIA_ENABLED = "hilm_hud_widget_media_v1"
         private const val KEY_TRANSITION_ENABLED = "hilm_transition_enabled_v1"
         private const val KEY_TRANSITION_EFFECT = "hilm_transition_effect_v1"
         private const val KEY_TRANSITION_DURATION_MS = "hilm_transition_duration_ms_v1"

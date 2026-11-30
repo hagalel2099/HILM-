@@ -1,0 +1,500 @@
+package com.nossouniverso.launcher.ui.views
+
+import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.os.Build
+import android.provider.Settings
+import android.text.TextUtils
+import android.util.AttributeSet
+import android.view.Gravity
+import android.view.View
+import android.view.ViewOutlineProvider
+import android.view.animation.LinearInterpolator
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import kotlin.math.PI
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/**
+ * Custom Holographic Media Deck HUD widget:
+ * - Chamfered 45° tactical frame drawn on Canvas (never a generic Android card)
+ * - Live harmonic audio spectrum bars that animate only while playback is active
+ * - Real MediaSession album art, track/artist, source badge, and vector transport controls
+ */
+class HudMediaWidgetView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : FrameLayout(context, attrs, defStyleAttr) {
+
+    var panelOpacityPercent: Int = 78
+        set(value) {
+            field = value.coerceIn(25, 95)
+            invalidate()
+        }
+
+    var lunaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                applyAccentColors()
+                invalidate()
+            }
+        }
+
+    var mayaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                applyAccentColors()
+                invalidate()
+            }
+        }
+
+    var customAccentEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                applyAccentColors()
+                invalidate()
+            }
+        }
+
+    var customPrimaryColor: Int = Color.parseColor("#22D3EE")
+        set(value) {
+            if (field != value) {
+                field = value
+                applyAccentColors()
+                invalidate()
+            }
+        }
+
+    var customSecondaryColor: Int = Color.parseColor("#F59E0B")
+        set(value) {
+            if (field != value) {
+                field = value
+                applyAccentColors()
+                invalidate()
+            }
+        }
+
+    var glowIntensityPercent: Int = 68
+        set(value) {
+            field = value.coerceIn(0, 100)
+            invalidate()
+        }
+
+    var onOpenPlayer: (() -> Unit)? = null
+    var onPrevious: (() -> Unit)? = null
+    var onPlayPause: (() -> Unit)? = null
+    var onNext: (() -> Unit)? = null
+
+    private val density = resources.displayMetrics.density
+    private val framePath = Path()
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.MITER
+    }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val bracketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.SQUARE
+    }
+    private val eqPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    private val artView: ImageView
+    private val sourceView: TextView
+    private val titleView: TextView
+    private val artistView: TextView
+    private val btnPrev: HudTransportGlyphView
+    private val btnPlayPause: HudTransportGlyphView
+    private val btnNext: HudTransportGlyphView
+
+    private var isPlaying: Boolean = false
+    private var spectrumPhase: Float = 0f
+    private var spectrumAnimator: ValueAnimator? = null
+
+    init {
+        setWillNotDraw(false)
+        setBackgroundColor(Color.TRANSPARENT)
+        val padH = (12f * density).toInt()
+        val padV = (9f * density).toInt()
+        setPadding(padH, padV, padH, (12f * density).toInt())
+
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
+        }
+
+        val artSize = (42f * density).toInt()
+        artView = ImageView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(artSize, artSize).apply {
+                marginEnd = (10f * density).toInt()
+            }
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(Color.parseColor("#13233A"))
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, 8f * density)
+                }
+            }
+        }
+
+        val infoCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = (6f * density).toInt()
+            }
+        }
+
+        sourceView = TextView(context).apply {
+            textSize = 9f
+            typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            letterSpacing = 0.08f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+        titleView = TextView(context).apply {
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#F8FAFC"))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MARQUEE
+            marqueeRepeatLimit = -1
+            isSingleLine = true
+        }
+
+        artistView = TextView(context).apply {
+            textSize = 10.5f
+            setTextColor(Color.parseColor("#94A3B8"))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+        infoCol.addView(sourceView)
+        infoCol.addView(titleView)
+        infoCol.addView(artistView)
+
+        val openClick = OnClickListener { onOpenPlayer?.invoke() }
+        artView.setOnClickListener(openClick)
+        infoCol.setOnClickListener(openClick)
+
+        val btnSize = (34f * density).toInt()
+        btnPrev = HudTransportGlyphView(context, HudTransportGlyphView.GlyphType.PREV).apply {
+            layoutParams = LinearLayout.LayoutParams(btnSize, btnSize)
+            contentDescription = "Faixa anterior"
+            setOnClickListener { onPrevious?.invoke() }
+        }
+        btnPlayPause = HudTransportGlyphView(context, HudTransportGlyphView.GlyphType.PLAY).apply {
+            layoutParams = LinearLayout.LayoutParams((38f * density).toInt(), btnSize).apply {
+                marginStart = (2f * density).toInt()
+                marginEnd = (2f * density).toInt()
+            }
+            contentDescription = "Reproduzir ou pausar"
+            setOnClickListener { onPlayPause?.invoke() }
+        }
+        btnNext = HudTransportGlyphView(context, HudTransportGlyphView.GlyphType.NEXT).apply {
+            layoutParams = LinearLayout.LayoutParams(btnSize, btnSize)
+            contentDescription = "Próxima faixa"
+            setOnClickListener { onNext?.invoke() }
+        }
+
+        row.addView(artView)
+        row.addView(infoCol)
+        row.addView(btnPrev)
+        row.addView(btnPlayPause)
+        row.addView(btnNext)
+        addView(row)
+
+        applyAccentColors()
+    }
+
+    fun bindMedia(
+        title: String,
+        artist: String,
+        sourceName: String,
+        playing: Boolean,
+        artwork: Bitmap?,
+        appFallbackIcon: Drawable?
+    ) {
+        sourceView.text = if (playing) "▶ ${sourceName.uppercase()}" else "❚❚ ${sourceName.uppercase()}"
+        titleView.text = title.ifBlank { "Áudio ativo" }
+        titleView.isSelected = playing
+        artistView.text = artist.ifBlank { sourceName }
+        isPlaying = playing
+        btnPlayPause.glyphType = if (playing) {
+            HudTransportGlyphView.GlyphType.PAUSE
+        } else {
+            HudTransportGlyphView.GlyphType.PLAY
+        }
+
+        if (artwork != null) {
+            artView.scaleType = ImageView.ScaleType.CENTER_CROP
+            artView.setPadding(0, 0, 0, 0)
+            artView.setImageBitmap(artwork)
+        } else if (appFallbackIcon != null) {
+            artView.scaleType = ImageView.ScaleType.FIT_CENTER
+            val p = (6f * density).toInt()
+            artView.setPadding(p, p, p, p)
+            artView.setImageDrawable(appFallbackIcon)
+        } else {
+            artView.setImageDrawable(null)
+        }
+
+        syncSpectrumAnimator()
+        invalidate()
+    }
+
+    private fun isReducedMotionEnabled(): Boolean {
+        val scale = try {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        } catch (_: Exception) {
+            1f
+        }
+        val sys = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            !ValueAnimator.areAnimatorsEnabled()
+        } else {
+            false
+        }
+        return scale == 0f || sys
+    }
+
+    private fun syncSpectrumAnimator() {
+        val shouldRun = isAttachedToWindow && visibility == VISIBLE && isPlaying && !isReducedMotionEnabled()
+        if (shouldRun) {
+            if (spectrumAnimator == null) {
+                spectrumAnimator = ValueAnimator.ofFloat(0f, (2.0 * PI).toFloat()).apply {
+                    duration = 1400L
+                    repeatCount = ValueAnimator.INFINITE
+                    interpolator = LinearInterpolator()
+                    addUpdateListener { anim ->
+                        spectrumPhase = anim.animatedValue as Float
+                        invalidate()
+                    }
+                    start()
+                }
+            }
+        } else {
+            spectrumAnimator?.cancel()
+            spectrumAnimator = null
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        syncSpectrumAnimator()
+    }
+
+    override fun onDetachedFromWindow() {
+        spectrumAnimator?.cancel()
+        spectrumAnimator = null
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        syncSpectrumAnimator()
+    }
+
+    private fun primaryAccent(): Int = when {
+        customAccentEnabled -> customPrimaryColor
+        lunaThemeMode -> Color.parseColor("#00E5FF")
+        mayaThemeMode -> Color.parseColor("#F5B942")
+        else -> Color.parseColor("#22D3EE")
+    }
+
+    private fun secondaryAccent(): Int = when {
+        customAccentEnabled -> customSecondaryColor
+        lunaThemeMode -> Color.parseColor("#8B5CF6")
+        mayaThemeMode -> Color.parseColor("#38BDF8")
+        else -> Color.parseColor("#F59E0B")
+    }
+
+    private fun withAlpha(color: Int, alpha: Int): Int {
+        return Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+    }
+
+    private fun applyAccentColors() {
+        val pri = primaryAccent()
+        val sec = secondaryAccent()
+        sourceView.setTextColor(sec)
+        btnPrev.accentColor = pri
+        btnPlayPause.accentColor = sec
+        btnNext.accentColor = pri
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 8f || h <= 8f) return
+
+        val pad = 2f * density
+        val left = pad
+        val top = pad
+        val right = w - pad
+        val bottom = h - pad
+        val cham = min(11f * density, (bottom - top) * 0.25f)
+
+        framePath.reset()
+        framePath.moveTo(left + cham, top)
+        framePath.lineTo(right - cham * 0.45f, top)
+        framePath.lineTo(right, top + cham * 0.45f)
+        framePath.lineTo(right, bottom - cham)
+        framePath.lineTo(right - cham, bottom)
+        framePath.lineTo(left + cham * 0.45f, bottom)
+        framePath.lineTo(left, bottom - cham * 0.45f)
+        framePath.lineTo(left, top + cham)
+        framePath.close()
+
+        val pri = primaryAccent()
+        val sec = secondaryAccent()
+        val glowScale = if (customAccentEnabled) (glowIntensityPercent / 68f).coerceIn(0f, 1.55f) else 1f
+        val fillAlpha = ((panelOpacityPercent / 100f) * 208f).toInt().coerceIn(82, 232)
+        fillPaint.color = when {
+            mayaThemeMode -> Color.argb(fillAlpha, 14, 18, 28)
+            lunaThemeMode -> Color.argb(fillAlpha, 8, 14, 26)
+            else -> Color.argb(fillAlpha, 7, 12, 21)
+        }
+        canvas.drawPath(framePath, fillPaint)
+
+        glowPaint.color = withAlpha(pri, (42 * glowScale).toInt().coerceIn(0, 180))
+        glowPaint.strokeWidth = 3f * density
+        canvas.drawPath(framePath, glowPaint)
+
+        strokePaint.color = withAlpha(pri, 195)
+        strokePaint.strokeWidth = max(1f, 1.15f * density)
+        canvas.drawPath(framePath, strokePaint)
+
+        bracketPaint.color = withAlpha(sec, 225)
+        bracketPaint.strokeWidth = max(1.4f, 1.6f * density)
+        canvas.drawLine(left + cham * 0.9f, top + 0.5f * density, left + cham * 2.4f, top + 0.5f * density, bracketPaint)
+        canvas.drawLine(right - cham * 2.4f, bottom - 0.5f * density, right - cham * 0.9f, bottom - 0.5f * density, bracketPaint)
+
+        // Harmonic spectrum strip along bottom edge
+        val eqLeft = left + 14f * density
+        val eqRight = right - 14f * density
+        val barCount = 24
+        val gap = 2.5f * density
+        val barW = ((eqRight - eqLeft) - gap * (barCount - 1)) / barCount
+        val baseY = bottom - 3.5f * density
+        if (barW > 1f) {
+            for (i in 0 until barCount) {
+                val x = eqLeft + i * (barW + gap)
+                val barH = if (isPlaying) {
+                    val wave = 0.5f + 0.5f * sin(spectrumPhase + i * 0.65f)
+                    (1.5f + wave * 3.8f) * density
+                } else {
+                    1.5f * density
+                }
+                eqPaint.color = if (isPlaying) {
+                    if (i % 5 == 0) withAlpha(sec, 210) else withAlpha(pri, 185)
+                } else {
+                    withAlpha(pri, 52)
+                }
+                canvas.drawRect(x, baseY - barH, x + barW, baseY, eqPaint)
+            }
+        }
+    }
+
+    private class HudTransportGlyphView(
+        context: Context,
+        type: GlyphType
+    ) : View(context) {
+
+        enum class GlyphType { PREV, PLAY, PAUSE, NEXT }
+
+        var glyphType: GlyphType = type
+            set(value) {
+                if (field != value) {
+                    field = value
+                    invalidate()
+                }
+            }
+
+        var accentColor: Int = Color.parseColor("#22D3EE")
+            set(value) {
+                field = value
+                invalidate()
+            }
+
+        private val density = resources.displayMetrics.density
+        private val path = Path()
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+        init {
+            isClickable = true
+            isFocusable = true
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cx = width * 0.5f
+            val cy = height * 0.5f
+            val r = min(width, height) * 0.36f
+
+            if (glyphType == GlyphType.PLAY || glyphType == GlyphType.PAUSE) {
+                ringPaint.color = Color.argb(145, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+                ringPaint.strokeWidth = 1.2f * density
+                canvas.drawCircle(cx, cy, r * 1.15f, ringPaint)
+            }
+
+            paint.color = accentColor
+            when (glyphType) {
+                GlyphType.PLAY -> {
+                    path.reset()
+                    val s = r * 0.65f
+                    path.moveTo(cx - s * 0.45f, cy - s * 0.78f)
+                    path.lineTo(cx + s * 0.85f, cy)
+                    path.lineTo(cx - s * 0.45f, cy + s * 0.78f)
+                    path.close()
+                    canvas.drawPath(path, paint)
+                }
+                GlyphType.PAUSE -> {
+                    val barW = r * 0.28f
+                    val halfH = r * 0.55f
+                    val gap = r * 0.22f
+                    canvas.drawRect(cx - gap - barW, cy - halfH, cx - gap, cy + halfH, paint)
+                    canvas.drawRect(cx + gap, cy - halfH, cx + gap + barW, cy + halfH, paint)
+                }
+                GlyphType.PREV -> {
+                    val s = r * 0.55f
+                    canvas.drawRect(cx - s * 0.85f, cy - s * 0.65f, cx - s * 0.52f, cy + s * 0.65f, paint)
+                    path.reset()
+                    path.moveTo(cx + s * 0.75f, cy - s * 0.70f)
+                    path.lineTo(cx - s * 0.35f, cy)
+                    path.lineTo(cx + s * 0.75f, cy + s * 0.70f)
+                    path.close()
+                    canvas.drawPath(path, paint)
+                }
+                GlyphType.NEXT -> {
+                    val s = r * 0.55f
+                    canvas.drawRect(cx + s * 0.52f, cy - s * 0.65f, cx + s * 0.85f, cy + s * 0.65f, paint)
+                    path.reset()
+                    path.moveTo(cx - s * 0.75f, cy - s * 0.70f)
+                    path.lineTo(cx + s * 0.35f, cy)
+                    path.lineTo(cx - s * 0.75f, cy + s * 0.70f)
+                    path.close()
+                    canvas.drawPath(path, paint)
+                }
+            }
+        }
+    }
+}

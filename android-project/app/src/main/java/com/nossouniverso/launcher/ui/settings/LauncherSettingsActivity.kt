@@ -94,6 +94,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
     private lateinit var switchNotificationBadges: SwitchCompat
     private lateinit var btnNotificationAccess: Button
+    private lateinit var switchHudWidgetClock: SwitchCompat
+    private lateinit var switchHudWidgetBattery: SwitchCompat
+    private lateinit var switchHudWidgetMedia: SwitchCompat
 
     private lateinit var settingsContentContainer: LinearLayout
     private lateinit var folderSummaryKeyboard: TextView
@@ -157,6 +160,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 setupAdaptiveKeyboardSection()
                 setupHudBuilderSection()
                 setupNotificationBadgesSection()
+                setupOptionalHudWidgetsSection()
                 setupGesturesSection()
                 setupHiddenAppsManager()
                 loadTransitionsSection(replayPreview = true)
@@ -233,6 +237,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         switchNotificationBadges = findViewById(R.id.switchNotificationBadges)
         btnNotificationAccess = findViewById(R.id.btnNotificationAccess)
+        switchHudWidgetClock = findViewById(R.id.switchHudWidgetClock)
+        switchHudWidgetBattery = findViewById(R.id.switchHudWidgetBattery)
+        switchHudWidgetMedia = findViewById(R.id.switchHudWidgetMedia)
 
         setupFolderAccordions(savedInstanceState)
 
@@ -332,6 +339,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         setupOpacitySlider()
         setupHudBuilderSection()
         setupNotificationBadgesSection()
+        setupOptionalHudWidgetsSection()
         setupGesturesSection()
         setupHiddenAppsManager()
         setupTransitionsSection()
@@ -454,7 +462,13 @@ class LauncherSettingsActivity : AppCompatActivity() {
         } else {
             "Notif. HUD oculta"
         }
-        folderSummaryAppearance.text = "$kbStyleLabel · $transitionLabel · $notifState"
+        val widgetCount = listOf(
+            app.shortcutStorage.isHudClockWidgetEnabled(),
+            app.shortcutStorage.isHudBatteryWidgetEnabled(),
+            app.shortcutStorage.isHudMediaWidgetEnabled()
+        ).count { it }
+        val widgetsTag = if (widgetCount > 0) " · $widgetCount módulo(s) HUD" else ""
+        folderSummaryAppearance.text = "$kbStyleLabel · $transitionLabel · $notifState$widgetsTag"
 
         val nightActive = if (app.shortcutStorage.isKeyboardNightAdaptiveEnabled()) "Noturno 20h–06h ativo" else "Noturno desligado"
         val rulesCount = app.shortcutStorage.getKeyboardAppRules().size
@@ -487,6 +501,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         setupIconPacks()
         setupHudBuilderSection()
         refreshNotificationBadgesControls()
+        setupOptionalHudWidgetsSection()
         setupGesturesSection()
         refreshHiddenAppsButton()
         updateAccessibilityBanner()
@@ -1307,6 +1322,36 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 if (granted) R.color.hud_cyan else R.color.hud_amber
             )
         )
+    }
+
+    private fun setupOptionalHudWidgetsSection() {
+        switchHudWidgetClock.setOnCheckedChangeListener(null)
+        switchHudWidgetBattery.setOnCheckedChangeListener(null)
+        switchHudWidgetMedia.setOnCheckedChangeListener(null)
+
+        switchHudWidgetClock.isChecked = app.shortcutStorage.isHudClockWidgetEnabled()
+        switchHudWidgetBattery.isChecked = app.shortcutStorage.isHudBatteryWidgetEnabled()
+        switchHudWidgetMedia.isChecked = app.shortcutStorage.isHudMediaWidgetEnabled()
+
+        switchHudWidgetClock.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setHudClockWidgetEnabled(isChecked)
+            refreshFolderSummaries()
+        }
+        switchHudWidgetBattery.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setHudBatteryWidgetEnabled(isChecked)
+            refreshFolderSummaries()
+        }
+        switchHudWidgetMedia.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setHudMediaWidgetEnabled(isChecked)
+            refreshFolderSummaries()
+            if (isChecked && !HilmNotificationHub.isNotificationAccessEnabled(this)) {
+                Toast.makeText(
+                    this,
+                    "Autorize o acesso às notificações acima para o Deck de Mídia ler o player ativo.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     private fun setupHiddenAppsManager() {

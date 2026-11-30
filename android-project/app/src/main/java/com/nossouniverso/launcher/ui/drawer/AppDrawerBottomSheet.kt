@@ -401,8 +401,15 @@ class AppDrawerBottomSheet(
 
         val pushNotifBadges = {
             if (isAdded && ::storage.isInitialized) {
-                val counts = if (storage.isNotificationBadgesEnabled()) {
-                    HilmNotificationHub.getPackageCounts()
+                val counts: Map<String, Int> = if (storage.isNotificationBadgesEnabled()) {
+                    (apps.asSequence() + visibleRecentApps.asSequence())
+                        .map { it.packageName }
+                        .distinct()
+                        .mapNotNull { pkg ->
+                            val count = HilmNotificationHub.getCountForPackage(pkg)
+                            if (count > 0) pkg to count else null
+                        }
+                        .toMap()
                 } else {
                     emptyMap()
                 }
@@ -417,7 +424,7 @@ class AppDrawerBottomSheet(
             }
             Unit
         }
-        notificationListener = notifListener
+        notificationObserver = notifListener
         HilmNotificationHub.addListener(notifListener)
 
         val basePadH = (14f * density).toInt()
@@ -1023,8 +1030,8 @@ class AppDrawerBottomSheet(
     }
 
     override fun onDestroyView() {
-        notificationListener?.let { HilmNotificationHub.removeListener(it) }
-        notificationListener = null
+        notificationObserver?.let { HilmNotificationHub.removeListener(it) }
+        notificationObserver = null
         refreshFilterCallback = null
         val decor = dialog?.window?.decorView
         viewportLayoutListener?.let { listener ->
@@ -1092,7 +1099,7 @@ class AppDrawerBottomSheet(
         if (activeNotifs.isNotEmpty()) {
             labels.add("Limpar notificações de ${app.label}")
             actions.add {
-                HilmNotificationHub.dismissPackageNotifications(requireContext(), app.packageName)
+                HilmNotificationHub.dismissPackageNotifications(app.packageName)
             }
         }
 

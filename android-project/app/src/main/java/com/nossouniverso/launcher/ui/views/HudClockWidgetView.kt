@@ -1,0 +1,334 @@
+package com.nossouniverso.launcher.ui.views
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.os.Handler
+import android.os.Looper
+import android.util.AttributeSet
+import android.view.View
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Custom chamfered tactical HUD Clock & Date telemetry blade.
+ * Designed specifically for Nosso Universo HUD (not a standard TextView box).
+ */
+class HudClockWidgetView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0
+) : View(context, attrs, defStyleAttr) {
+
+    var panelOpacityPercent: Int = 78
+        set(value) {
+            field = value.coerceIn(25, 95)
+            invalidate()
+        }
+
+    var lunaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var mayaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var customAccentEnabled: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var customPrimaryColor: Int = Color.parseColor("#22D3EE")
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var customSecondaryColor: Int = Color.parseColor("#F59E0B")
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var glowIntensityPercent: Int = 68
+        set(value) {
+            field = value.coerceIn(0, 100)
+            invalidate()
+        }
+
+    private val density = resources.displayMetrics.density
+    private val framePath = Path()
+
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.MITER
+    }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.SQUARE
+    }
+    private val barFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val timePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        color = Color.parseColor("#F8FAFC")
+    }
+    private val secPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val datePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    private val subTagPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.MONOSPACE, Typeface.NORMAL)
+        color = Color.parseColor("#94A3B8")
+    }
+
+    private val ptBr = Locale("pt", "BR")
+    private val hmFormat = SimpleDateFormat("HH:mm", ptBr)
+    private val secFormat = SimpleDateFormat("ss", ptBr)
+    private val dayOfWeekFormat = SimpleDateFormat("EEE", ptBr)
+    private val dateMonthFormat = SimpleDateFormat("dd MMM", ptBr)
+
+    private var cachedHm = "00:00"
+    private var cachedSec = "00"
+    private var cachedSecondInt = 0
+    private var cachedDayTag = "SEG"
+    private var cachedDateTag = "01 JAN"
+
+    private val tickHandler = Handler(Looper.getMainLooper())
+    private var isTicking = false
+    private val tickRunnable = object : Runnable {
+        override fun run() {
+            if (!isTicking) return
+            updateClockStrings()
+            invalidate()
+            val delayMs = (1000L - (System.currentTimeMillis() % 1000L)).coerceIn(250L, 1000L)
+            tickHandler.postDelayed(this, delayMs)
+        }
+    }
+
+    init {
+        isClickable = true
+        isFocusable = true
+        updateClockStrings()
+    }
+
+    private var isDesiredActive = false
+
+    fun setActive(active: Boolean) {
+        isDesiredActive = active
+        syncTickState()
+    }
+
+    private fun syncTickState() {
+        if (isDesiredActive && isAttachedToWindow && visibility == VISIBLE) {
+            startTicking()
+        } else {
+            stopTicking()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (visibility == VISIBLE) {
+            updateClockStrings()
+        }
+        syncTickState()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopTicking()
+        super.onDetachedFromWindow()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        syncTickState()
+    }
+
+    private fun startTicking() {
+        updateClockStrings()
+        invalidate()
+        if (isTicking) return
+        isTicking = true
+        tickHandler.removeCallbacks(tickRunnable)
+        val delayMs = (1000L - (System.currentTimeMillis() % 1000L)).coerceIn(250L, 1000L)
+        tickHandler.postDelayed(tickRunnable, delayMs)
+    }
+
+    private fun stopTicking() {
+        isTicking = false
+        tickHandler.removeCallbacks(tickRunnable)
+    }
+
+    private fun updateClockStrings() {
+        val now = Date()
+        cachedHm = hmFormat.format(now)
+        cachedSec = secFormat.format(now)
+        cachedSecondInt = cachedSec.toIntOrNull() ?: 0
+        cachedDayTag = dayOfWeekFormat.format(now)
+            .replace(".", "")
+            .trim()
+            .uppercase(ptBr)
+            .take(3)
+        cachedDateTag = dateMonthFormat.format(now)
+            .replace(".", "")
+            .trim()
+            .uppercase(ptBr)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val desiredH = (56f * density).toInt()
+        val desiredW = (204f * density).toInt()
+        val w = resolveSize(desiredW, widthMeasureSpec)
+        val h = resolveSize(desiredH, heightMeasureSpec)
+        setMeasuredDimension(w, h)
+    }
+
+    private fun primaryAccent(): Int = when {
+        customAccentEnabled -> customPrimaryColor
+        lunaThemeMode -> Color.parseColor("#00E5FF")
+        mayaThemeMode -> Color.parseColor("#F5B942")
+        else -> Color.parseColor("#22D3EE")
+    }
+
+    private fun secondaryAccent(): Int = when {
+        customAccentEnabled -> customSecondaryColor
+        lunaThemeMode -> Color.parseColor("#8B5CF6")
+        mayaThemeMode -> Color.parseColor("#38BDF8")
+        else -> Color.parseColor("#F59E0B")
+    }
+
+    private fun withAlpha(color: Int, alpha: Int): Int {
+        return Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 8f || h <= 8f) return
+
+        val pad = 2f * density
+        val left = pad
+        val top = pad
+        val right = w - pad
+        val bottom = h - pad
+        val cham = min(11f * density, (bottom - top) * 0.28f)
+
+        framePath.reset()
+        framePath.moveTo(left + cham, top)
+        framePath.lineTo(right - cham * 0.45f, top)
+        framePath.lineTo(right, top + cham * 0.45f)
+        framePath.lineTo(right, bottom - cham)
+        framePath.lineTo(right - cham, bottom)
+        framePath.lineTo(left + cham * 0.45f, bottom)
+        framePath.lineTo(left, bottom - cham * 0.45f)
+        framePath.lineTo(left, top + cham)
+        framePath.close()
+
+        val pri = primaryAccent()
+        val sec = secondaryAccent()
+        val glowScale = if (customAccentEnabled) (glowIntensityPercent / 68f).coerceIn(0f, 1.55f) else 1f
+        val fillAlpha = ((panelOpacityPercent / 100f) * 195f).toInt().coerceIn(72, 225)
+        fillPaint.color = when {
+            mayaThemeMode -> Color.argb(fillAlpha, 14, 18, 28)
+            lunaThemeMode -> Color.argb(fillAlpha, 8, 14, 26)
+            else -> Color.argb(fillAlpha, 7, 13, 22)
+        }
+        canvas.drawPath(framePath, fillPaint)
+
+        // Subtle outer HUD glow
+        glowPaint.color = withAlpha(pri, (42 * glowScale).toInt().coerceIn(0, 180))
+        glowPaint.strokeWidth = 3.2f * density
+        canvas.drawPath(framePath, glowPaint)
+
+        // Crisp tactical polygon stroke
+        strokePaint.color = withAlpha(pri, 195)
+        strokePaint.strokeWidth = max(1f, 1.15f * density)
+        canvas.drawPath(framePath, strokePaint)
+
+        // Top-left & bottom-right secondary accent telemetry brackets
+        accentPaint.color = withAlpha(sec, 220)
+        accentPaint.strokeWidth = max(1.4f, 1.7f * density)
+        canvas.drawLine(left + cham * 0.9f, top + 0.5f * density, left + cham * 2.1f, top + 0.5f * density, accentPaint)
+        canvas.drawLine(right - cham * 2.2f, bottom - 0.5f * density, right - cham * 0.9f, bottom - 0.5f * density, accentPaint)
+
+        // Time readout on left
+        val innerLeft = left + 12f * density
+        timePaint.textSize = min(21f * density, h * 0.41f)
+        val timeBaseline = top + (bottom - top) * 0.56f
+        canvas.drawText(cachedHm, innerLeft, timeBaseline, timePaint)
+
+        val hmWidth = timePaint.measureText(cachedHm)
+        secPaint.textSize = 10f * density
+        secPaint.color = pri
+        canvas.drawText(cachedSec, innerLeft + hmWidth + 3.5f * density, timeBaseline - 7f * density, secPaint)
+
+        // Slanted tactical separator
+        val sepX = innerLeft + hmWidth + 21f * density
+        accentPaint.color = withAlpha(pri, 115)
+        accentPaint.strokeWidth = 1.1f * density
+        canvas.drawLine(sepX + 4f * density, top + 10f * density, sepX - 3f * density, bottom - 12f * density, accentPaint)
+
+        // Date & day tag on right
+        val dateLeft = sepX + 9f * density
+        datePaint.textSize = 10.5f * density
+        datePaint.color = sec
+        canvas.drawText(cachedDayTag, dateLeft, timeBaseline - 8.5f * density, datePaint)
+
+        subTagPaint.textSize = 10f * density
+        canvas.drawText(cachedDateTag, dateLeft, timeBaseline + 3.5f * density, subTagPaint)
+
+        // Segmented seconds sweep track along bottom
+        val barTop = bottom - 6.5f * density
+        val barH = 2.2f * density
+        val trackLeft = innerLeft
+        val trackRight = right - 12f * density
+        val segCount = 12
+        val gap = 2.2f * density
+        val segW = ((trackRight - trackLeft) - gap * (segCount - 1)) / segCount
+        val activeSegs = ((cachedSecondInt / 59f) * segCount).toInt().coerceIn(0, segCount)
+        if (segW > 1f) {
+            for (i in 0 until segCount) {
+                val sx = trackLeft + i * (segW + gap)
+                barFillPaint.color = if (i <= activeSegs) {
+                    if (i == activeSegs) sec else withAlpha(pri, 210)
+                } else {
+                    withAlpha(pri, 42)
+                }
+                canvas.drawRect(sx, barTop, sx + segW, barTop + barH, barFillPaint)
+            }
+        }
+    }
+}

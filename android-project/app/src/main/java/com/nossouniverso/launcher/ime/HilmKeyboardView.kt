@@ -85,13 +85,13 @@ class HilmKeyboardView @JvmOverloads constructor(
     private var enterLabel: String = "↵"
 
     private val density = resources.displayMetrics.density
-    private var headerHeightPx = 44f * density
-    private var rowHeightPx = 60f * density
+    private var headerHeightPx = 48f * density
+    private var rowHeightPx = 65f * density
     private var bottomPaddingPx = 14f * density
-    private val topGridGapPx = 3f * density
-    private val horizontalPaddingPx = 4f * density
-    private val keyGapX = 4f * density
-    private val keyGapY = 5.5f * density
+    private val topGridGapPx = 7f * density
+    private val horizontalPaddingPx = 6f * density
+    private var keyGapX = 6.2f * density
+    private var keyGapY = 9.5f * density
     private var keyCornerRadius = 7.5f * density
 
     private val keySlots = ArrayList<KeySlot>(44)
@@ -352,9 +352,9 @@ class HilmKeyboardView @JvmOverloads constructor(
     private fun computeDesiredDimensions(): Triple<Float, Float, Float> {
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         return if (isLandscape) {
-            Triple(38f * density, 46f * density, 8f * density)
+            Triple(40f * density, 48f * density, 10f * density)
         } else {
-            Triple(44f * density, 60f * density, 14f * density)
+            Triple(48f * density, 65f * density, 14f * density)
         }
     }
 
@@ -363,25 +363,30 @@ class HilmKeyboardView @JvmOverloads constructor(
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val (baseHeader, baseRow, baseBottom) = computeDesiredDimensions()
         val rawDesired = (baseHeader + topGridGapPx + baseRow * 4f + baseBottom).toInt()
-        val maxRatio = if (isLandscape) 0.56f else 0.48f
-        val maxAllowed = (resources.displayMetrics.heightPixels * maxRatio).toInt().coerceAtLeast(rawDesired.coerceAtMost((220f * density).toInt()))
+        val maxRatio = if (isLandscape) 0.58f else 0.52f
+        val maxAllowed = (resources.displayMetrics.heightPixels * maxRatio).toInt().coerceAtLeast(rawDesired.coerceAtMost((236f * density).toInt()))
         val desiredHeight = min(rawDesired, maxAllowed)
         setMeasuredDimension(desiredWidth, resolveSize(desiredHeight, heightMeasureSpec))
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val (baseHeader, baseRow, baseBottom) = computeDesiredDimensions()
+        val baseGapY = if (isLandscape) 6.5f * density else 9.5f * density
+        keyGapX = if (isLandscape) 5.5f * density else 6.2f * density
         val rawDesired = baseHeader + topGridGapPx + baseRow * 4f + baseBottom
         if (h > 0 && h < rawDesired) {
             val scale = (h.toFloat() / rawDesired).coerceIn(0.72f, 1f)
             headerHeightPx = baseHeader * scale
             bottomPaddingPx = baseBottom * scale
-            rowHeightPx = ((h.toFloat() - headerHeightPx - topGridGapPx - bottomPaddingPx) / 4f).coerceAtLeast(36f * density)
+            keyGapY = baseGapY * scale
+            rowHeightPx = ((h.toFloat() - headerHeightPx - topGridGapPx - bottomPaddingPx) / 4f).coerceAtLeast(38f * density)
         } else {
             headerHeightPx = baseHeader
             rowHeightPx = baseRow
             bottomPaddingPx = baseBottom
+            keyGapY = baseGapY
         }
         bgShaderHeight = -1
         rebuildHeaderRects(w.toFloat())
@@ -460,10 +465,10 @@ class HilmKeyboardView @JvmOverloads constructor(
     }
 
     private fun rebuildHeaderRects(viewWidth: Float) {
-        val btnW = 34f * density
-        val btnH = headerHeightPx - 8f * density
-        val top = 4f * density
-        val gap = 4.5f * density
+        val btnW = 36f * density
+        val btnH = headerHeightPx - 10f * density
+        val top = 5f * density
+        val gap = 5f * density
         val rightEdge = viewWidth - 8f * density
 
         headerHideRect.set(rightEdge - btnW, top, rightEdge, top + btnH)
@@ -1112,11 +1117,12 @@ class HilmKeyboardView @JvmOverloads constructor(
 
         // Main key label
         val labelLen = key.label.length
+        val textScale = (rowHeightPx / (65f * density)).coerceIn(0.76f, 1.04f)
         primaryTextPaint.textSize = when {
-            key.action == KeyAction.Space -> 11.5f * density
-            key.isAction && labelLen > 2 -> 13f * density
-            labelLen > 2 -> 13.5f * density
-            else -> 20.5f * density
+            key.action == KeyAction.Space -> 12.2f * density * textScale
+            key.isAction && labelLen > 2 -> 13.2f * density * textScale
+            labelLen > 2 -> 13.8f * density * textScale
+            else -> 22.5f * density * textScale
         }
         val labelColor = when {
             key.isAction -> palette.actionTextColor

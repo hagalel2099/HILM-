@@ -118,4 +118,11 @@
     <string name="folder_create_action">Criar pasta neste espaço</string>
     <string name="folder_manage_action">Gerenciar pasta</string>
     <string name="folder_convert_action">Transformar em pasta</string>
+    <string name="dashboard_hud_title">HILM · TELEMETRIA DO SISTEMA</string>
+    <string name="dashboard_hud_live_badge">AO VIVO</string>
+    <string name="dashboard_hud_footer_note">Coleta 100% local e sem root (APIs do Android)</string>
+    <string name="hud_optional_widgets_section">Módulos Opcionais na Tela Inicial (HUD)</string>
+    <string name="hud_widget_clock_label">Cronômetro &amp; Data Tática (topo)</string>
+    <string name="hud_widget_battery_label">Célula de Energia / Bateria (topo)</string>
+    <string name="hud_widget_media_label">Deck Holográfico de Mídia (auto-oculta sem player ativo)</string>
 </resources>

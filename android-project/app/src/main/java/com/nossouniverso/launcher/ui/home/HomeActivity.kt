@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -15,9 +16,16 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
 import android.text.InputType
@@ -25,6 +33,7 @@ import android.text.TextUtils
 import android.view.DragEvent
 import android.view.GestureDetector
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -59,20 +68,27 @@ import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.ShortcutSlot
 import com.nossouniverso.launcher.model.SlotPosition
 import com.nossouniverso.launcher.notifications.HilmNotificationHub
+import com.nossouniverso.launcher.notifications.HilmNotificationListenerService
 import com.nossouniverso.launcher.system.HilmAccessibilityService
+import com.nossouniverso.launcher.system.HudTelemetryCollector
+import com.nossouniverso.launcher.system.HudTelemetrySnapshot
 import com.nossouniverso.launcher.ui.drawer.AppDrawerBottomSheet
 import com.nossouniverso.launcher.ui.settings.IconPackManagerActivity
 import com.nossouniverso.launcher.ui.settings.LauncherSettingsActivity
 import com.nossouniverso.launcher.ui.views.HilmCoreView
 import com.nossouniverso.launcher.ui.views.HilmPortalOverlayView
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
+import com.nossouniverso.launcher.ui.views.HudBatteryWidgetView
+import com.nossouniverso.launcher.ui.views.HudClockWidgetView
 import com.nossouniverso.launcher.ui.views.HudDockSlotView
 import com.nossouniverso.launcher.ui.views.HudFrameView
+import com.nossouniverso.launcher.ui.views.HudMediaWidgetView
 import com.nossouniverso.launcher.updater.ApkDownloadResult
 import com.nossouniverso.launcher.updater.LauncherUpdateManager
 import com.nossouniverso.launcher.updater.UpdateCheckResult
 import com.nossouniverso.launcher.updater.UpdateInstallReceiver
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
@@ -99,14 +115,50 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var topSideDrawer: LinearLayout
     private lateinit var leftSideDrawer: LinearLayout
     private lateinit var rightSideDrawer: LinearLayout
+    private lateinit var hudTopWidgetsRow: LinearLayout
+    private lateinit var hudClockWidget: HudClockWidgetView
+    private lateinit var hudBatteryWidget: HudBatteryWidgetView
+    private lateinit var hudMediaWidget: HudMediaWidgetView
 
     private lateinit var coreUpdatePopover: LinearLayout
     private lateinit var btnCloseUpdatePopover: TextView
     private lateinit var tvUpdateMessage: TextView
     private lateinit var progressUpdateDownload: ProgressBar
     private lateinit var btnUpdateAction: Button
+    private lateinit var coreDashboardPanel: LinearLayout
+    private lateinit var txtDashboardTitle: TextView
+    private lateinit var txtDashboardLiveBadge: TextView
+    private lateinit var btnCloseDashboard: TextView
+    private lateinit var txtDashRamValue: TextView
+    private lateinit var progressDashRam: ProgressBar
+    private lateinit var txtDashStorageValue: TextView
+    private lateinit var progressDashStorage: ProgressBar
+    private lateinit var txtDashCpuClockValue: TextView
+    private lateinit var txtDashThermalValue: TextView
+    private lateinit var progressDashCpuClock: ProgressBar
+    private lateinit var txtDashBatteryValue: TextView
+    private lateinit var txtDashBatteryDetail: TextView
+    private lateinit var txtDashNetworkValue: TextView
+    private lateinit var txtDashTrafficValue: TextView
+    private lateinit var txtDashSystemValue: TextView
+    private lateinit var txtDashDeviceModel: TextView
+    private lateinit var telemetryCollector: HudTelemetryCollector
     private lateinit var updateManager: LauncherUpdateManager
     private lateinit var hilmPortalOverlay: HilmPortalOverlayView
+
+    private val dashboardHandler = Handler(Looper.getMainLooper())
+    private var isDashboardPolling = false
+    private val dashboardPollRunnable = object : Runnable {
+        override fun run() {
+            if (!isDashboardPolling || isFinishing || isDestroyed) return
+            if (!::coreDashboardPanel.isInitialized || coreDashboardPanel.visibility != View.VISIBLE) {
+                isDashboardPolling = false
+                return
+            }
+            refreshDashboardSample()
+            dashboardHandler.postDelayed(this, 2000L)
+        }
+    }
 
     private val dockViews = mutableMapOf<SlotPosition, HudDockSlotView>()
     private lateinit var dockCenterDrawer: HudDockSlotView
@@ -132,6 +184,10 @@ class HomeActivity : AppCompatActivity() {
     private var isTorchEnabled: Boolean = false
     private var torchCallback: CameraManager.TorchCallback? = null
     private var notificationListener: (() -> Unit)? = null
+    private var mediaSessionManager: MediaSessionManager? = null
+    private var activeMediaController: MediaController? = null
+    private var activeMediaCallback: MediaController.Callback? = null
+    private var activeSessionsListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
 
     private val bgExecutor = Executors.newSingleThreadExecutor()
     private val reloadSeq = AtomicInteger(0)
@@ -251,6 +307,7 @@ class HomeActivity : AppCompatActivity() {
         touchSlopPx = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
 
         app = application as NossoUniversoApp
+        telemetryCollector = HudTelemetryCollector(this)
         updateManager = LauncherUpdateManager(this)
         bindViews()
         setupListeners()
@@ -289,7 +346,11 @@ class HomeActivity : AppCompatActivity() {
         val opacityPercent = app.shortcutStorage.getPanelOpacityPercent()
         hudFrameView.panelOpacityPercent = opacityPercent
         dockViews.values.forEach { it.panelOpacityPercent = opacityPercent }
+        hudClockWidget.panelOpacityPercent = opacityPercent
+        hudBatteryWidget.panelOpacityPercent = opacityPercent
+        hudMediaWidget.panelOpacityPercent = opacityPercent
         applyLauncherTheme()
+        syncOptionalHudWidgets()
         if (::hilmCoreView.isInitialized) {
             hilmCoreView.setHostResumed(true)
         }
@@ -306,9 +367,14 @@ class HomeActivity : AppCompatActivity() {
         }
         renderNotificationTelemetry()
         reloadAppsAndRender()
+        if (::coreDashboardPanel.isInitialized && coreDashboardPanel.visibility == View.VISIBLE) {
+            startDashboardPolling()
+        }
     }
 
     override fun onPause() {
+        stopDashboardPolling()
+        pauseOptionalHudWidgets()
         notificationListener?.let { HilmNotificationHub.removeListener(it) }
         notificationListener = null
         if (::hilmCoreView.isInitialized) {
@@ -318,6 +384,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        stopDashboardPolling()
         isPortalLaunching = false
         hudButtonPulseAnimator?.cancel()
         hudButtonPulseAnimator = null
@@ -337,11 +404,14 @@ class HomeActivity : AppCompatActivity() {
         if (::leftSideDrawer.isInitialized) HilmTransitionAnimator.cancelRunning(leftSideDrawer)
         if (::rightSideDrawer.isInitialized) HilmTransitionAnimator.cancelRunning(rightSideDrawer)
         if (::coreUpdatePopover.isInitialized) HilmTransitionAnimator.cancelRunning(coreUpdatePopover)
+        if (::coreDashboardPanel.isInitialized) HilmTransitionAnimator.cancelRunning(coreDashboardPanel)
         if (::editModeBar.isInitialized) HilmTransitionAnimator.cancelRunning(editModeBar)
         super.onStop()
     }
 
     override fun onDestroy() {
+        stopDashboardPolling()
+        pauseOptionalHudWidgets()
         hudButtonPulseAnimator?.cancel()
         hudButtonPulseAnimator = null
         notificationListener?.let { HilmNotificationHub.removeListener(it) }
@@ -365,7 +435,8 @@ class HomeActivity : AppCompatActivity() {
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!isEditMode && !gestureTriggered && ev.pointerCount == 1 &&
-                    coreUpdatePopover.visibility != View.VISIBLE
+                    coreUpdatePopover.visibility != View.VISIBLE &&
+                    coreDashboardPanel.visibility != View.VISIBLE
                 ) {
                     val dx = ev.rawX - gestureStartX
                     val dy = ev.rawY - gestureStartY
@@ -471,12 +542,33 @@ class HomeActivity : AppCompatActivity() {
         topSideDrawer = findViewById(R.id.topSideDrawer)
         leftSideDrawer = findViewById(R.id.leftSideDrawer)
         rightSideDrawer = findViewById(R.id.rightSideDrawer)
+        hudTopWidgetsRow = findViewById(R.id.hudTopWidgetsRow)
+        hudClockWidget = findViewById(R.id.hudClockWidget)
+        hudBatteryWidget = findViewById(R.id.hudBatteryWidget)
+        hudMediaWidget = findViewById(R.id.hudMediaWidget)
 
         coreUpdatePopover = findViewById(R.id.coreUpdatePopover)
         btnCloseUpdatePopover = findViewById(R.id.btnCloseUpdatePopover)
         tvUpdateMessage = findViewById(R.id.tvUpdateMessage)
         progressUpdateDownload = findViewById(R.id.progressUpdateDownload)
         btnUpdateAction = findViewById(R.id.btnUpdateAction)
+        coreDashboardPanel = findViewById(R.id.coreDashboardPanel)
+        txtDashboardTitle = findViewById(R.id.txtDashboardTitle)
+        txtDashboardLiveBadge = findViewById(R.id.txtDashboardLiveBadge)
+        btnCloseDashboard = findViewById(R.id.btnCloseDashboard)
+        txtDashRamValue = findViewById(R.id.txtDashRamValue)
+        progressDashRam = findViewById(R.id.progressDashRam)
+        txtDashStorageValue = findViewById(R.id.txtDashStorageValue)
+        progressDashStorage = findViewById(R.id.progressDashStorage)
+        txtDashCpuClockValue = findViewById(R.id.txtDashCpuClockValue)
+        txtDashThermalValue = findViewById(R.id.txtDashThermalValue)
+        progressDashCpuClock = findViewById(R.id.progressDashCpuClock)
+        txtDashBatteryValue = findViewById(R.id.txtDashBatteryValue)
+        txtDashBatteryDetail = findViewById(R.id.txtDashBatteryDetail)
+        txtDashNetworkValue = findViewById(R.id.txtDashNetworkValue)
+        txtDashTrafficValue = findViewById(R.id.txtDashTrafficValue)
+        txtDashSystemValue = findViewById(R.id.txtDashSystemValue)
+        txtDashDeviceModel = findViewById(R.id.txtDashDeviceModel)
         hilmPortalOverlay = findViewById(R.id.hilmPortalOverlay)
 
         dockViews[SlotPosition.DOCK_1] = findViewById<HudDockSlotView>(R.id.dock1).apply {
@@ -546,8 +638,18 @@ class HomeActivity : AppCompatActivity() {
             this,
             object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent): Boolean = true
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                    if (coreDashboardPanel.visibility == View.VISIBLE) {
+                        hideCoreDashboard()
+                        return true
+                    }
+                    return false
+                }
                 override fun onDoubleTap(e: MotionEvent): Boolean {
-                    if (!isEditMode && coreUpdatePopover.visibility != View.VISIBLE) {
+                    if (!isEditMode &&
+                        coreUpdatePopover.visibility != View.VISIBLE &&
+                        coreDashboardPanel.visibility != View.VISIBLE
+                    ) {
                         val action = app.shortcutStorage.getGestureAction(ShortcutStorage.GESTURE_DOUBLE_TAP)
                         if (action != ShortcutStorage.ACTION_NONE) {
                             hideUpdatePopover()
@@ -567,25 +669,30 @@ class HomeActivity : AppCompatActivity() {
 
         btnTopDrawerHandle.setOnClickListener {
             hideUpdatePopover()
+            hideCoreDashboard()
             setTopDrawerOpen(open = !isTopDrawerOpen)
         }
 
         btnLeftDrawerHandle.setOnClickListener {
             hideUpdatePopover()
+            hideCoreDashboard()
             setSideDrawerOpen(isLeft = true, open = !isLeftDrawerOpen)
         }
 
         btnRightDrawerHandle.setOnClickListener {
             hideUpdatePopover()
+            hideCoreDashboard()
             setSideDrawerOpen(isLeft = false, open = !isRightDrawerOpen)
         }
 
         dockCenterDrawer.setOnClickListener {
             hideUpdatePopover()
+            hideCoreDashboard()
             openAppDrawer(targetSlot = null, focusCommandBar = false)
         }
 
         dockCenterDrawer.setOnLongClickListener {
+            hideCoreDashboard()
             openSettingsScreen()
             true
         }
@@ -594,33 +701,8 @@ class HomeActivity : AppCompatActivity() {
             toggleEditMode(false)
         }
 
-        hilmCoreView.setOnClickListener {
-            if (isEditMode) {
-                toggleEditMode(false)
-            } else {
-                toggleCoreUpdatePopover()
-            }
-        }
-
-        hilmCoreView.setOnLongClickListener {
-            val action = app.shortcutStorage.getGestureAction(ShortcutStorage.GESTURE_CORE_LONG_PRESS)
-            executeGestureAction(action)
-            true
-        }
-
-        btnLunaOrbitalCore.setOnClickListener {
-            if (isEditMode) {
-                toggleEditMode(false)
-            } else {
-                toggleCoreUpdatePopover()
-            }
-        }
-
-        btnLunaOrbitalCore.setOnLongClickListener {
-            val action = app.shortcutStorage.getGestureAction(ShortcutStorage.GESTURE_CORE_LONG_PRESS)
-            executeGestureAction(action)
-            true
-        }
+        attachCoreTouchDetector(hilmCoreView)
+        attachCoreTouchDetector(btnLunaOrbitalCore)
 
         btnCloseUpdatePopover.setOnClickListener {
             hideUpdatePopover()
@@ -628,6 +710,40 @@ class HomeActivity : AppCompatActivity() {
 
         btnUpdateAction.setOnClickListener {
             handleUpdateActionTap()
+        }
+
+        btnCloseDashboard.setOnClickListener {
+            hideCoreDashboard()
+        }
+
+        hudClockWidget.setOnClickListener {
+            openClockAlarmScreen()
+        }
+
+        hudBatteryWidget.setOnClickListener {
+            launchSystemSettings(Intent.ACTION_POWER_USAGE_SUMMARY)
+        }
+
+        hudMediaWidget.onPrevious = {
+            activeMediaController?.transportControls?.skipToPrevious()
+        }
+
+        hudMediaWidget.onPlayPause = {
+            val controller = activeMediaController
+            val state = controller?.playbackState?.state
+            if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
+                controller.transportControls.pause()
+            } else {
+                controller?.transportControls?.play()
+            }
+        }
+
+        hudMediaWidget.onNext = {
+            activeMediaController?.transportControls?.skipToNext()
+        }
+
+        hudMediaWidget.onOpenPlayer = {
+            openActiveMediaApp()
         }
 
         val allSlotViews: Map<SlotPosition, View> = dockViews
@@ -655,25 +771,19 @@ class HomeActivity : AppCompatActivity() {
             when {
                 isLuna -> Color.parseColor("#05070B")
                 isMaya -> Color.parseColor("#0B0E14")
-                else -> Color.TRANSPARENT
+                else -> Color.parseColor("#080A10")
             }
         )
-        if (isLuna || isMaya) {
-            imgThemeWallpaper.setImageResource(
-                if (isMaya) {
-                    R.drawable.wallpaper_maya_holographic_presence
-                } else {
-                    R.drawable.wallpaper_luna_hilm
-                }
-            )
-            imgThemeWallpaper.visibility = View.VISIBLE
-            scrimLunaTop.visibility = View.VISIBLE
-            scrimLunaBottom.visibility = View.VISIBLE
-        } else {
-            imgThemeWallpaper.visibility = View.GONE
-            scrimLunaTop.visibility = View.GONE
-            scrimLunaBottom.visibility = View.GONE
-        }
+        imgThemeWallpaper.setImageResource(
+            when {
+                isMaya -> R.drawable.wallpaper_maya_holographic_presence
+                isLuna -> R.drawable.wallpaper_luna_hilm
+                else -> R.drawable.wallpaper_hilm_command_core
+            }
+        )
+        imgThemeWallpaper.visibility = View.VISIBLE
+        scrimLunaTop.visibility = View.VISIBLE
+        scrimLunaBottom.visibility = View.VISIBLE
         btnLunaOrbitalCore.visibility = if (isLuna) View.VISIBLE else View.GONE
 
         val customAccentEnabled = app.shortcutStorage.isHudCustomAccentEnabled()
@@ -721,6 +831,35 @@ class HomeActivity : AppCompatActivity() {
         dockCenterDrawer.customSecondaryColor = secondaryAccentColor
         dockCenterDrawer.glowIntensityPercent = glowIntensity
 
+        listOf(hudClockWidget, hudBatteryWidget, hudMediaWidget).forEach { widget ->
+            when (widget) {
+                is HudClockWidgetView -> {
+                    widget.lunaThemeMode = isLuna
+                    widget.mayaThemeMode = isMaya
+                    widget.customAccentEnabled = customAccentEnabled
+                    widget.customPrimaryColor = primaryAccentColor
+                    widget.customSecondaryColor = secondaryAccentColor
+                    widget.glowIntensityPercent = glowIntensity
+                }
+                is HudBatteryWidgetView -> {
+                    widget.lunaThemeMode = isLuna
+                    widget.mayaThemeMode = isMaya
+                    widget.customAccentEnabled = customAccentEnabled
+                    widget.customPrimaryColor = primaryAccentColor
+                    widget.customSecondaryColor = secondaryAccentColor
+                    widget.glowIntensityPercent = glowIntensity
+                }
+                is HudMediaWidgetView -> {
+                    widget.lunaThemeMode = isLuna
+                    widget.mayaThemeMode = isMaya
+                    widget.customAccentEnabled = customAccentEnabled
+                    widget.customPrimaryColor = primaryAccentColor
+                    widget.customSecondaryColor = secondaryAccentColor
+                    widget.glowIntensityPercent = glowIntensity
+                }
+            }
+        }
+
         if (isLuna) {
             btnLunaOrbitalCore.setColorFilter(
                 if (customAccentEnabled) primaryAccentColor else Color.parseColor("#00E5FF")
@@ -735,6 +874,8 @@ class HomeActivity : AppCompatActivity() {
         constraints.clone(rootLayout)
         constraints.clear(R.id.coreUpdatePopover, ConstraintSet.TOP)
         constraints.clear(R.id.coreUpdatePopover, ConstraintSet.BOTTOM)
+        constraints.clear(R.id.coreDashboardPanel, ConstraintSet.TOP)
+        constraints.clear(R.id.coreDashboardPanel, ConstraintSet.BOTTOM)
         if (isLuna) {
             constraints.connect(
                 R.id.coreUpdatePopover,
@@ -743,6 +884,21 @@ class HomeActivity : AppCompatActivity() {
                 ConstraintSet.TOP,
                 marginPx.toInt()
             )
+            constraints.connect(
+                R.id.coreDashboardPanel,
+                ConstraintSet.TOP,
+                R.id.btnLunaOrbitalCore,
+                ConstraintSet.BOTTOM,
+                marginPx.toInt()
+            )
+            constraints.connect(
+                R.id.coreDashboardPanel,
+                ConstraintSet.BOTTOM,
+                R.id.dockContainer,
+                ConstraintSet.TOP,
+                marginPx.toInt()
+            )
+            constraints.setVerticalBias(R.id.coreDashboardPanel, 1.0f)
         } else {
             constraints.connect(
                 R.id.coreUpdatePopover,
@@ -751,8 +907,30 @@ class HomeActivity : AppCompatActivity() {
                 ConstraintSet.BOTTOM,
                 marginPx.toInt()
             )
+            constraints.connect(
+                R.id.coreDashboardPanel,
+                ConstraintSet.TOP,
+                R.id.hilmCoreView,
+                ConstraintSet.BOTTOM,
+                marginPx.toInt()
+            )
+            constraints.connect(
+                R.id.coreDashboardPanel,
+                ConstraintSet.BOTTOM,
+                R.id.dockContainer,
+                ConstraintSet.TOP,
+                (10f * resources.displayMetrics.density).toInt()
+            )
+            constraints.setVerticalBias(R.id.coreDashboardPanel, 0.0f)
         }
         constraints.applyTo(rootLayout)
+        applyDashboardTheme(
+            isLuna = isLuna,
+            isMaya = isMaya,
+            customAccentEnabled = customAccentEnabled,
+            primaryAccentColor = primaryAccentColor,
+            secondaryAccentColor = secondaryAccentColor
+        )
     }
 
     private fun buildLunaDrawerBackdropDrawable(density: Float): LayerDrawable {
@@ -904,6 +1082,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun openSettingsScreen() {
+        hideCoreDashboard()
         startActivity(Intent(this, LauncherSettingsActivity::class.java))
         HilmTransitionAnimator.applyActivityEnterTransition(
             this,
@@ -1155,7 +1334,14 @@ class HomeActivity : AppCompatActivity() {
             else -> ContextCompat.getColor(this, R.color.hud_cyan)
         }
         val badgesEnabled = app.shortcutStorage.isNotificationBadgesEnabled()
-        val counts = if (badgesEnabled) HilmNotificationHub.getPackageCounts() else emptyMap()
+        val counts: Map<String, Int> = if (badgesEnabled) {
+            resolvedApps.asSequence()
+                .map { it.packageName }
+                .distinct()
+                .associateWith { pkg -> HilmNotificationHub.getCountForPackage(pkg) }
+        } else {
+            emptyMap()
+        }
 
         lateinit var dialog: AlertDialog
         val root = LinearLayout(this).apply {
@@ -1395,7 +1581,7 @@ class HomeActivity : AppCompatActivity() {
                     if (activeNotifs.isNotEmpty()) {
                         labels.add("Limpar notificações deste app")
                         actions.add {
-                            HilmNotificationHub.dismissPackageNotifications(this, slot.packageName)
+                            HilmNotificationHub.dismissPackageNotifications(slot.packageName)
                         }
                     }
                 }
@@ -1481,6 +1667,7 @@ class HomeActivity : AppCompatActivity() {
         folderAddTarget: SlotPosition? = null,
         initialShowHiddenOnly: Boolean = false
     ) {
+        hideCoreDashboard()
         val title = when {
             folderAddTarget != null -> "Adicionar aplicativo à pasta"
             targetSlot != null -> "Escolher aplicativo para o atalho"
@@ -1666,15 +1853,25 @@ class HomeActivity : AppCompatActivity() {
             ).show()
             return
         }
-        if (!HilmAccessibilityService.requestLockScreen(this)) {
-            AlertDialog.Builder(this)
-                .setTitle("Ativar bloqueio rápido de tela")
-                .setMessage("Para bloquear a tela pelo terminal ou por gestos, ative \"HILM · Bloqueio Rápido de Tela\" em Acessibilidade.")
-                .setPositiveButton("Abrir Acessibilidade") { _, _ ->
-                    HilmAccessibilityService.openAccessibilitySettings(this)
-                }
-                .setNegativeButton("Cancelar", null)
-                .show()
+        when (HilmAccessibilityService.requestLockScreen(this)) {
+            HilmAccessibilityService.LockResult.LOCKED -> Unit
+            HilmAccessibilityService.LockResult.NEEDS_PERMISSION -> {
+                AlertDialog.Builder(this)
+                    .setTitle("Ativar bloqueio rápido de tela")
+                    .setMessage("Para bloquear a tela pelo terminal ou por gestos, ative \"HILM · Bloqueio Rápido de Tela\" em Acessibilidade.")
+                    .setPositiveButton("Abrir Acessibilidade") { _, _ ->
+                        HilmAccessibilityService.openAccessibilitySettings(this)
+                    }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            }
+            HilmAccessibilityService.LockResult.UNSUPPORTED -> {
+                Toast.makeText(
+                    this,
+                    "Não foi possível bloquear a tela agora. Verifique a acessibilidade do HILM.",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 
@@ -1781,13 +1978,14 @@ class HomeActivity : AppCompatActivity() {
             hilmCoreView.updateNotificationTelemetry(0)
             return
         }
-        val counts = HilmNotificationHub.getPackageCounts()
         dockViews.forEach { (position, view) ->
             val slot = slots[position]
             val slotCount = when {
                 slot == null || slot.isEmpty -> 0
-                slot.isFolder -> slot.folderItems.sumOf { counts[it.packageName] ?: 0 }
-                !slot.packageName.isNullOrBlank() -> counts[slot.packageName] ?: 0
+                slot.isFolder -> HilmNotificationHub.getCountForPackages(
+                    slot.folderItems.map { it.packageName }
+                )
+                !slot.packageName.isNullOrBlank() -> HilmNotificationHub.getCountForPackage(slot.packageName)
                 else -> 0
             }
             view.notificationCount = slotCount
@@ -1825,10 +2023,269 @@ class HomeActivity : AppCompatActivity() {
         val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
+        val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
+        val tempC = if (tempTenths > 0) tempTenths / 10f else null
         hilmCoreView.updateBatteryTelemetry(pct, charging)
+        if (::hudBatteryWidget.isInitialized) {
+            hudBatteryWidget.updateTelemetry(pct, charging, tempC)
+        }
+    }
+
+    private fun syncOptionalHudWidgets() {
+        if (!::hudTopWidgetsRow.isInitialized) return
+        val showClock = app.shortcutStorage.isHudClockWidgetEnabled()
+        val showBattery = app.shortcutStorage.isHudBatteryWidgetEnabled()
+        val showMedia = app.shortcutStorage.isHudMediaWidgetEnabled()
+
+        hudClockWidget.visibility = if (showClock) View.VISIBLE else View.GONE
+        hudBatteryWidget.visibility = if (showBattery) View.VISIBLE else View.GONE
+        hudTopWidgetsRow.visibility = if (showClock || showBattery) View.VISIBLE else View.GONE
+
+        val batteryLp = hudBatteryWidget.layoutParams as? LinearLayout.LayoutParams
+        if (batteryLp != null) {
+            val desiredMarginStart = if (showClock) (8f * resources.displayMetrics.density).toInt() else 0
+            if (batteryLp.marginStart != desiredMarginStart) {
+                batteryLp.marginStart = desiredMarginStart
+                hudBatteryWidget.layoutParams = batteryLp
+            }
+        }
+
+        hudClockWidget.setActive(showClock)
+        if (showBattery) {
+            refreshBatteryWidgetFromSticky()
+        }
+
+        if (showMedia) {
+            attachMediaSessionTracking()
+        } else {
+            detachMediaSessionTracking()
+            hudMediaWidget.visibility = View.GONE
+        }
+    }
+
+    private fun pauseOptionalHudWidgets() {
+        if (::hudClockWidget.isInitialized) {
+            hudClockWidget.setActive(false)
+        }
+        detachMediaSessionTracking()
+    }
+
+    private fun refreshBatteryWidgetFromSticky() {
+        val sticky = try {
+            registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        } catch (_: Exception) {
+            null
+        }
+        if (sticky != null) {
+            applyBatteryIntent(sticky)
+        }
+    }
+
+    private fun openClockAlarmScreen() {
+        val alarmIntent = Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(alarmIntent)
+        } catch (_: Exception) {
+            launchSystemSettings(Settings.ACTION_DATE_SETTINGS)
+        }
+    }
+
+    private fun attachMediaSessionTracking() {
+        if (!HilmNotificationHub.isNotificationAccessEnabled(this)) {
+            detachMediaSessionTracking()
+            hudMediaWidget.visibility = View.GONE
+            return
+        }
+        val msm = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
+        if (msm == null) {
+            hudMediaWidget.visibility = View.GONE
+            return
+        }
+        mediaSessionManager = msm
+        val component = ComponentName(this, HilmNotificationListenerService::class.java)
+        if (activeSessionsListener == null) {
+            val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        refreshActiveMediaSession(controllers.orEmpty())
+                    }
+                }
+            }
+            activeSessionsListener = listener
+            try {
+                msm.addOnActiveSessionsChangedListener(listener, component, Handler(Looper.getMainLooper()))
+            } catch (_: SecurityException) {
+                hudMediaWidget.visibility = View.GONE
+                return
+            } catch (_: Exception) {
+                hudMediaWidget.visibility = View.GONE
+                return
+            }
+        }
+        try {
+            val current = msm.getActiveSessions(component)
+            refreshActiveMediaSession(current)
+        } catch (_: SecurityException) {
+            hudMediaWidget.visibility = View.GONE
+        } catch (_: Exception) {
+            hudMediaWidget.visibility = View.GONE
+        }
+    }
+
+    private fun detachMediaSessionTracking() {
+        unregisterActiveMediaControllerCallback()
+        val msm = mediaSessionManager
+        val listener = activeSessionsListener
+        if (msm != null && listener != null) {
+            try {
+                msm.removeOnActiveSessionsChangedListener(listener)
+            } catch (_: Exception) {
+                // Ignored
+            }
+        }
+        activeSessionsListener = null
+    }
+
+    private fun unregisterActiveMediaControllerCallback() {
+        val controller = activeMediaController
+        val callback = activeMediaCallback
+        if (controller != null && callback != null) {
+            try {
+                controller.unregisterCallback(callback)
+            } catch (_: Exception) {
+                // Ignored
+            }
+        }
+        activeMediaController = null
+        activeMediaCallback = null
+    }
+
+    private fun refreshActiveMediaSession(controllers: List<MediaController>) {
+        if (!app.shortcutStorage.isHudMediaWidgetEnabled()) {
+            unregisterActiveMediaControllerCallback()
+            hudMediaWidget.visibility = View.GONE
+            return
+        }
+        val candidates = controllers.filter { c ->
+            val st = c.playbackState?.state
+            val meta = c.metadata
+            val hasTitle = !meta?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE).isNullOrBlank() ||
+                !meta?.getString(MediaMetadata.METADATA_KEY_TITLE).isNullOrBlank()
+            val aliveState = st == PlaybackState.STATE_PLAYING ||
+                st == PlaybackState.STATE_BUFFERING ||
+                st == PlaybackState.STATE_PAUSED
+            aliveState || (hasTitle && st != PlaybackState.STATE_NONE && st != PlaybackState.STATE_STOPPED)
+        }
+        val picked = candidates.firstOrNull { c ->
+            val st = c.playbackState?.state
+            st == PlaybackState.STATE_PLAYING || st == PlaybackState.STATE_BUFFERING
+        } ?: candidates.firstOrNull()
+
+        if (picked == null) {
+            unregisterActiveMediaControllerCallback()
+            hudMediaWidget.visibility = View.GONE
+            return
+        }
+
+        if (activeMediaController?.sessionToken != picked.sessionToken) {
+            unregisterActiveMediaControllerCallback()
+            val callback = object : MediaController.Callback() {
+                override fun onPlaybackStateChanged(state: PlaybackState?) {
+                    renderControllerToMediaWidget(picked)
+                }
+
+                override fun onMetadataChanged(metadata: MediaMetadata?) {
+                    renderControllerToMediaWidget(picked)
+                }
+
+                override fun onSessionDestroyed() {
+                    unregisterActiveMediaControllerCallback()
+                    hudMediaWidget.visibility = View.GONE
+                }
+            }
+            activeMediaController = picked
+            activeMediaCallback = callback
+            picked.registerCallback(callback, Handler(Looper.getMainLooper()))
+        }
+        renderControllerToMediaWidget(picked)
+    }
+
+    private fun renderControllerToMediaWidget(controller: MediaController) {
+        if (!app.shortcutStorage.isHudMediaWidgetEnabled()) {
+            hudMediaWidget.visibility = View.GONE
+            return
+        }
+        val state = controller.playbackState?.state
+        val playing = state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING
+        val metadata = controller.metadata
+        val title = metadata?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+            ?.takeIf { it.isNotBlank() }
+            ?: metadata?.getString(MediaMetadata.METADATA_KEY_TITLE)
+                ?.takeIf { it.isNotBlank() }
+            ?: ""
+        if (title.isBlank() && !playing && state != PlaybackState.STATE_PAUSED) {
+            hudMediaWidget.visibility = View.GONE
+            return
+        }
+        val artist = metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?.takeIf { it.isNotBlank() }
+            ?: metadata?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+                ?.takeIf { it.isNotBlank() }
+            ?: ""
+        val artwork = metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+        val pkg = controller.packageName
+        val appLabel = try {
+            val ai = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(ai).toString()
+        } catch (_: Exception) {
+            pkg
+        }
+        val appIcon = if (artwork == null) {
+            try {
+                packageManager.getApplicationIcon(pkg)
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+
+        hudMediaWidget.bindMedia(
+            title = title,
+            artist = artist,
+            sourceName = appLabel,
+            playing = playing,
+            artwork = artwork,
+            appFallbackIcon = appIcon
+        )
+        hudMediaWidget.visibility = View.VISIBLE
+    }
+
+    private fun openActiveMediaApp() {
+        val controller = activeMediaController ?: return
+        val sessionIntent = controller.sessionActivity
+        if (sessionIntent != null) {
+            try {
+                sessionIntent.send()
+                return
+            } catch (_: Exception) {
+                // Fall back to package launch
+            }
+        }
+        val pkg = controller.packageName
+        val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+        if (launchIntent != null) {
+            try {
+                startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Não foi possível abrir o player.", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun toggleCoreUpdatePopover() {
+        hideCoreDashboard()
         if (coreUpdatePopover.visibility == View.VISIBLE) {
             if (updateState != UpdateUiState.CHECKING && updateState != UpdateUiState.DOWNLOADING) {
                 hideUpdatePopover()
@@ -1890,6 +2347,217 @@ class HomeActivity : AppCompatActivity() {
             config = app.shortcutStorage.getTransitionConfig(),
             fromTop = true
         )
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachCoreTouchDetector(targetView: View) {
+        val detector = GestureDetector(
+            this,
+            object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(e: MotionEvent): Boolean = true
+
+                override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                    if (isEditMode) {
+                        toggleEditMode(false)
+                    } else if (coreDashboardPanel.visibility == View.VISIBLE) {
+                        hideCoreDashboard()
+                    } else {
+                        toggleCoreUpdatePopover()
+                    }
+                    return true
+                }
+
+                override fun onDoubleTap(e: MotionEvent): Boolean {
+                    targetView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    if (isEditMode) {
+                        toggleEditMode(false)
+                    }
+                    toggleCoreDashboard()
+                    return true
+                }
+
+                override fun onLongPress(e: MotionEvent) {
+                    targetView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    val action = app.shortcutStorage.getGestureAction(ShortcutStorage.GESTURE_CORE_LONG_PRESS)
+                    executeGestureAction(action)
+                }
+            }
+        )
+        targetView.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> v.isPressed = true
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> v.isPressed = false
+            }
+            detector.onTouchEvent(event)
+            true
+        }
+    }
+
+    private fun toggleCoreDashboard() {
+        if (coreDashboardPanel.visibility == View.VISIBLE) {
+            hideCoreDashboard()
+        } else {
+            showCoreDashboard()
+        }
+    }
+
+    private fun showCoreDashboard() {
+        hideUpdatePopover()
+        telemetryCollector.resetTrafficBaseline()
+        refreshDashboardSample()
+        HilmTransitionAnimator.animatePanelVisibility(
+            panel = coreDashboardPanel,
+            show = true,
+            config = app.shortcutStorage.getTransitionConfig(),
+            fromTop = true
+        )
+        startDashboardPolling()
+    }
+
+    private fun hideCoreDashboard() {
+        stopDashboardPolling()
+        if (::coreDashboardPanel.isInitialized && coreDashboardPanel.visibility == View.VISIBLE) {
+            HilmTransitionAnimator.animatePanelVisibility(
+                panel = coreDashboardPanel,
+                show = false,
+                config = app.shortcutStorage.getTransitionConfig(),
+                fromTop = true
+            )
+        }
+    }
+
+    private fun startDashboardPolling() {
+        if (isDashboardPolling) return
+        isDashboardPolling = true
+        dashboardHandler.removeCallbacks(dashboardPollRunnable)
+        dashboardHandler.postDelayed(dashboardPollRunnable, 2000L)
+    }
+
+    private fun stopDashboardPolling() {
+        isDashboardPolling = false
+        dashboardHandler.removeCallbacks(dashboardPollRunnable)
+    }
+
+    private fun refreshDashboardSample() {
+        bgExecutor.execute {
+            val snapshot = telemetryCollector.collect()
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                renderDashboardSnapshot(snapshot)
+            }
+        }
+    }
+
+    private fun renderDashboardSnapshot(s: HudTelemetrySnapshot) {
+        val ramUsedGb = HudTelemetryCollector.formatGigabytes(s.ramUsedBytes)
+        val ramTotalGb = HudTelemetryCollector.formatGigabytes(s.ramTotalBytes)
+        txtDashRamValue.text = "$ramUsedGb / $ramTotalGb (${s.ramPercent}%)" +
+            if (s.lowMemory) " · BAIXA" else ""
+        progressDashRam.progress = s.ramPercent
+
+        val stUsedGb = HudTelemetryCollector.formatGigabytes(s.storageUsedBytes)
+        val stTotalGb = HudTelemetryCollector.formatGigabytes(s.storageTotalBytes)
+        txtDashStorageValue.text = "$stUsedGb / $stTotalGb (${s.storagePercent}%)"
+        progressDashStorage.progress = s.storagePercent
+
+        if (s.cpuAvgFreqMhz != null) {
+            val maxSuffix = if (s.cpuMaxFreqMhz != null) "/${s.cpuMaxFreqMhz}" else ""
+            txtDashCpuClockValue.text = "${s.cpuCores} núcleos · ${s.cpuAvgFreqMhz}${maxSuffix} MHz"
+            if (s.cpuClockPercent != null) {
+                progressDashCpuClock.visibility = View.VISIBLE
+                progressDashCpuClock.progress = s.cpuClockPercent
+            } else {
+                progressDashCpuClock.visibility = View.GONE
+            }
+        } else {
+            txtDashCpuClockValue.text = "${s.cpuCores} núcleos · Clock restrito"
+            progressDashCpuClock.visibility = View.GONE
+        }
+        txtDashThermalValue.text = "Térmica: ${s.thermalStatusLabel}"
+        txtDashThermalValue.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (s.thermalElevated) R.color.hud_amber else R.color.hud_cyan
+            )
+        )
+
+        val batState = if (s.batteryCharging) {
+            "⚡ ${s.batteryPercent}% · ${s.batteryPlugLabel}"
+        } else {
+            "${s.batteryPercent}% · ${s.batteryPlugLabel}"
+        }
+        txtDashBatteryValue.text = batState
+        val batDetails = buildList {
+            if (s.batteryTempC != null) {
+                add(String.format(Locale.US, "%.1f°C", s.batteryTempC))
+            }
+            if (s.batteryVoltageMv != null) {
+                add("${s.batteryVoltageMv} mV")
+            }
+            if (s.batteryCurrentMa != null) {
+                add("${s.batteryCurrentMa} mA")
+            }
+        }.joinToString(" · ").ifEmpty { "Sem leitura extra" }
+        txtDashBatteryDetail.text = batDetails
+
+        txtDashNetworkValue.text = if (s.downstreamMbps != null) {
+            "${s.networkLabel} · ~${s.downstreamMbps} Mbps"
+        } else {
+            s.networkLabel
+        }
+        txtDashTrafficValue.text = when {
+            s.rxBytesPerSec != null && s.txBytesPerSec != null ->
+                "↓ ${HudTelemetryCollector.formatRate(s.rxBytesPerSec)} · ↑ ${HudTelemetryCollector.formatRate(s.txBytesPerSec)}"
+            s.totalRxBytes != null && s.totalTxBytes != null ->
+                "↓ ${HudTelemetryCollector.formatBytes(s.totalRxBytes)} · ↑ ${HudTelemetryCollector.formatBytes(s.totalTxBytes)}"
+            else -> "Tráfego indisponível"
+        }
+
+        txtDashSystemValue.text = "${s.refreshRateHz} Hz · Ligado ${HudTelemetryCollector.formatUptime(s.uptimeMs)}"
+        txtDashDeviceModel.text = s.androidVersionLabel
+    }
+
+    private fun applyDashboardTheme(
+        isLuna: Boolean,
+        isMaya: Boolean,
+        customAccentEnabled: Boolean,
+        primaryAccentColor: Int,
+        secondaryAccentColor: Int
+    ) {
+        if (!::coreDashboardPanel.isInitialized) return
+        val accentPrimary = when {
+            customAccentEnabled -> primaryAccentColor
+            isLuna -> ContextCompat.getColor(this, R.color.luna_cyan)
+            isMaya -> ContextCompat.getColor(this, R.color.maya_gold_honey)
+            else -> ContextCompat.getColor(this, R.color.hud_cyan)
+        }
+        val accentSecondary = when {
+            customAccentEnabled -> secondaryAccentColor
+            isLuna -> ContextCompat.getColor(this, R.color.hilm_violet)
+            isMaya -> ContextCompat.getColor(this, R.color.maya_cyan_holo)
+            else -> ContextCompat.getColor(this, R.color.hud_amber)
+        }
+
+        val density = resources.displayMetrics.density
+        val opacityPct = app.shortcutStorage.getPanelOpacityPercent().coerceIn(25, 95)
+        val fillAlpha = ((opacityPct / 100f) * 242f).toInt().coerceIn(135, 245)
+        val fillColor = when {
+            isMaya -> Color.argb(fillAlpha, 14, 18, 28)
+            isLuna -> Color.argb(fillAlpha, 8, 13, 24)
+            else -> Color.argb(fillAlpha, 7, 12, 21)
+        }
+        coreDashboardPanel.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 14f * density
+            setColor(fillColor)
+            setStroke((1.2f * density).toInt().coerceAtLeast(1), accentPrimary)
+        }
+
+        txtDashboardTitle.setTextColor(accentPrimary)
+        txtDashboardLiveBadge.setTextColor(accentSecondary)
+        progressDashRam.progressTintList = android.content.res.ColorStateList.valueOf(accentPrimary)
+        progressDashCpuClock.progressTintList = android.content.res.ColorStateList.valueOf(accentPrimary)
+        progressDashStorage.progressTintList = android.content.res.ColorStateList.valueOf(accentSecondary)
     }
 
     private fun handleUpdateActionTap() {
@@ -2164,7 +2832,9 @@ class HomeActivity : AppCompatActivity() {
     private fun preventHomeBackExit() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (coreUpdatePopover.visibility == View.VISIBLE &&
+                if (coreDashboardPanel.visibility == View.VISIBLE) {
+                    hideCoreDashboard()
+                } else if (coreUpdatePopover.visibility == View.VISIBLE &&
                     updateState != UpdateUiState.CHECKING &&
                     updateState != UpdateUiState.DOWNLOADING
                 ) {
