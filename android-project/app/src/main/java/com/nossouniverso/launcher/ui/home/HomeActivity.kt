@@ -96,6 +96,7 @@ import com.nossouniverso.launcher.updater.LauncherUpdateManager
 import com.nossouniverso.launcher.updater.UpdateCheckResult
 import com.nossouniverso.launcher.updater.UpdateInstallReceiver
 import java.io.File
+import java.lang.ref.WeakReference
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -214,6 +215,8 @@ class HomeActivity : AppCompatActivity() {
     private var updateState: UpdateUiState = UpdateUiState.IDLE
     private var availableUpdate: UpdateCheckResult.UpdateAvailable? = null
     private var downloadedApkFile: File? = null
+    @Volatile
+    private var isResumedForInstallConfirm: Boolean = false
 
     private enum class UpdateUiState {
         IDLE,
@@ -362,6 +365,8 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        isResumedForInstallConfirm = true
+        activeForegroundRef = WeakReference(this)
         isPortalLaunching = false
         if (::hilmPortalOverlay.isInitialized) {
             hilmPortalOverlay.cancelPortal()
@@ -405,6 +410,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        isResumedForInstallConfirm = false
         stopDashboardPolling()
         pauseOptionalHudWidgets()
         notificationListener?.let { HilmNotificationHub.removeListener(it) }
@@ -466,6 +472,9 @@ class HomeActivity : AppCompatActivity() {
         }
         loadedWallpaperBitmap = null
         loadedWallpaperKey = null
+        if (activeForegroundRef?.get() === this) {
+            activeForegroundRef = null
+        }
         super.onDestroy()
     }
 
@@ -3061,6 +3070,7 @@ class HomeActivity : AppCompatActivity() {
     private fun handlePostUpdateRelaunchIntent(incomingIntent: Intent?) {
         if (incomingIntent?.getBooleanExtra(UpdateInstallReceiver.EXTRA_RELAUNCHED_AFTER_UPDATE, false) == true) {
             incomingIntent.removeExtra(UpdateInstallReceiver.EXTRA_RELAUNCHED_AFTER_UPDATE)
+            UpdateInstallReceiver.markUpdateRelaunchDelivered(this)
             val (installedVersion, _) = updateManager.getInstalledVersionInfo()
             updateState = UpdateUiState.INSTALLED_SUCCESS
             availableUpdate = null
@@ -3070,12 +3080,14 @@ class HomeActivity : AppCompatActivity() {
                 actionLabel = "Fechar",
                 actionEnabled = true
             )
-            HilmTransitionAnimator.animatePanelVisibility(
-                panel = coreUpdatePopover,
-                show = true,
-                config = app.shortcutStorage.getTransitionConfig(),
-                fromTop = true
-            )
+            if (coreUpdatePopover.visibility != View.VISIBLE) {
+                HilmTransitionAnimator.animatePanelVisibility(
+                    panel = coreUpdatePopover,
+                    show = true,
+                    config = app.shortcutStorage.getTransitionConfig(),
+                    fromTop = true
+                )
+            }
         }
     }
 
@@ -3116,5 +3128,39 @@ class HomeActivity : AppCompatActivity() {
                 }
             }
         })
+    }
+
+    companion object {
+        @Volatile
+        private var activeForegroundRef: WeakReference<HomeActivity>? = null
+
+        fun tryLaunchInstallConfirmFromForeground(confirmIntent: Intent): Boolean {
+            val activity = activeForegroundRef?.get() ?: return false
+            if (activity.isFinishing || activity.isDestroyed || !activity.isResumedForInstallConfirm) {
+                return false
+            }
+            activity.runOnUiThread {
+                if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                if (activity.isResumedForInstallConfirm) {
+                    try {
+                        val sameTaskIntent = Intent(confirmIntent).apply {
+                            flags = flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
+                        }
+                        activity.startActivity(sameTaskIntent)
+                        return@runOnUiThread
+                    } catch (_: Exception) {
+                        // Fall back to standard NEW_TASK launch below
+                    }
+                }
+                try {
+                    activity.startActivity(
+                        Intent(confirmIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                } catch (_: Exception) {
+                    // Ignored; user can retry from the update popover
+                }
+            }
+            return true
+        }
     }
 }

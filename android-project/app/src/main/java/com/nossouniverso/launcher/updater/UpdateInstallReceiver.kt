@@ -1,11 +1,15 @@
 package com.nossouniverso.launcher.updater
 
+import android.app.ActivityOptions
 import android.app.PendingIntent
+import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import com.nossouniverso.launcher.ui.home.HomeActivity
 
 class UpdateInstallReceiver : BroadcastReceiver() {
@@ -13,7 +17,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                if (consumePendingUpdateRelaunch(context)) {
+                if (shouldAttemptRelaunchOnPackageReplaced(context)) {
                     relaunchHomeActivity(context)
                 }
             }
@@ -34,21 +38,27 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                                 intent.getParcelableExtra(Intent.EXTRA_INTENT)
                             }
                         if (confirmIntent != null) {
-                            confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            try {
-                                context.startActivity(confirmIntent)
-                            } catch (_: Exception) {
-                                markPendingUpdateRelaunch(context, false)
-                                notifyUiResult(
-                                    context,
-                                    status,
-                                    "Não foi possível abrir a confirmação de instalação do Android."
-                                )
+                            val launchedInForeground =
+                                HomeActivity.tryLaunchInstallConfirmFromForeground(confirmIntent)
+                            if (!launchedInForeground) {
+                                val fallbackConfirm = Intent(confirmIntent).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                try {
+                                    context.startActivity(fallbackConfirm)
+                                } catch (_: Exception) {
+                                    markPendingUpdateRelaunch(context, false)
+                                    notifyUiResult(
+                                        context,
+                                        status,
+                                        "Não foi possível abrir a confirmação de instalação do Android."
+                                    )
+                                }
                             }
                         }
                     }
                     PackageInstaller.STATUS_SUCCESS -> {
-                        if (consumePendingUpdateRelaunch(context)) {
+                        if (consumeSessionSuccessRelaunch(context)) {
                             relaunchHomeActivity(context)
                         }
                         notifyUiResult(context, status, "Atualização instalada com sucesso.")
@@ -76,16 +86,40 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     }
 
     private fun relaunchHomeActivity(context: Context) {
-        val relaunchIntent = Intent(context, HomeActivity::class.java).apply {
-            action = Intent.ACTION_MAIN
-            addCategory(Intent.CATEGORY_LAUNCHER)
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
-            putExtra(EXTRA_RELAUNCHED_AFTER_UPDATE, true)
+        val isDefaultHome = isDefaultHomeLauncher(context)
+        val relaunchIntent = if (isDefaultHome) {
+            Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                setClass(context, HomeActivity::class.java)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                putExtra(EXTRA_RELAUNCHED_AFTER_UPDATE, true)
+            }
+        } else {
+            Intent(context, HomeActivity::class.java).apply {
+                action = Intent.ACTION_MAIN
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                putExtra(EXTRA_RELAUNCHED_AFTER_UPDATE, true)
+            }
         }
+
+        try {
+            context.startActivity(relaunchIntent)
+            return
+        } catch (_: Exception) {
+            // Fall through to PendingIntent fallback
+        }
+
         try {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
@@ -95,13 +129,60 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 relaunchIntent,
                 flags
             )
-            pendingIntent.send()
-        } catch (_: Exception) {
-            try {
-                context.startActivity(relaunchIntent)
-            } catch (_: Exception) {
-                // System blocked background activity start when launcher is not default HOME
+            val balOptions = buildBackgroundActivityLaunchOptionsBundle()
+            if (balOptions != null) {
+                pendingIntent.send(context, 0, null, null, null, null, balOptions)
+            } else {
+                pendingIntent.send()
             }
+        } catch (_: Exception) {
+            // System blocked background activity start
+        }
+    }
+
+    private fun isDefaultHomeLauncher(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val roleManager = context.getSystemService(RoleManager::class.java)
+                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                    return roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+                }
+            } catch (_: Exception) {
+                // Fall back to PackageManager resolution
+            }
+        }
+        return try {
+            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+            }
+            val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.resolveActivity(
+                    homeIntent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+            resolveInfo?.activityInfo?.packageName == context.packageName
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun buildBackgroundActivityLaunchOptionsBundle(): Bundle? {
+        if (Build.VERSION.SDK_INT < 34) return null
+        return try {
+            val options = ActivityOptions.makeBasic()
+            val method = ActivityOptions::class.java.getMethod(
+                "setPendingIntentBackgroundActivityStartMode",
+                Int::class.javaPrimitiveType
+            )
+            // ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED == 1
+            method.invoke(options, 1)
+            options.toBundle()
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -125,24 +206,79 @@ class UpdateInstallReceiver : BroadcastReceiver() {
 
         private const val PREFS_NAME = "nosso_universo_updater_prefs"
         private const val KEY_PENDING_RELAUNCH = "pending_update_relaunch"
+        private const val KEY_PENDING_RELAUNCH_AT_MS = "pending_update_relaunch_at_ms"
+        private const val KEY_EXPECTS_SESSION_CALLBACK = "pending_expects_session_callback"
+        private const val KEY_RELAUNCH_DELIVERED = "pending_relaunch_delivered"
+        private const val PENDING_RELAUNCH_TTL_MS = 5 * 60 * 1000L
         private const val REQUEST_CODE_RELAUNCH = 4201
 
-        fun markPendingUpdateRelaunch(context: Context, pending: Boolean) {
+        fun markPendingUpdateRelaunch(
+            context: Context,
+            pending: Boolean,
+            expectsSessionCallback: Boolean = true
+        ) {
+            val prefs = context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (pending) {
+                prefs.edit()
+                    .putBoolean(KEY_PENDING_RELAUNCH, true)
+                    .putLong(KEY_PENDING_RELAUNCH_AT_MS, System.currentTimeMillis())
+                    .putBoolean(KEY_EXPECTS_SESSION_CALLBACK, expectsSessionCallback)
+                    .putBoolean(KEY_RELAUNCH_DELIVERED, false)
+                    .apply()
+            } else {
+                prefs.edit()
+                    .putBoolean(KEY_PENDING_RELAUNCH, false)
+                    .putBoolean(KEY_EXPECTS_SESSION_CALLBACK, false)
+                    .putBoolean(KEY_RELAUNCH_DELIVERED, false)
+                    .apply()
+            }
+        }
+
+        fun markUpdateRelaunchDelivered(context: Context) {
             context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
-                .putBoolean(KEY_PENDING_RELAUNCH, pending)
+                .putBoolean(KEY_PENDING_RELAUNCH, false)
+                .putBoolean(KEY_EXPECTS_SESSION_CALLBACK, false)
+                .putBoolean(KEY_RELAUNCH_DELIVERED, true)
                 .apply()
         }
 
-        fun consumePendingUpdateRelaunch(context: Context): Boolean {
+        private fun isPendingWindowValid(
+            prefs: android.content.SharedPreferences
+        ): Boolean {
+            val pending = prefs.getBoolean(KEY_PENDING_RELAUNCH, false)
+            val delivered = prefs.getBoolean(KEY_RELAUNCH_DELIVERED, false)
+            if (!pending || delivered) return false
+            val startedAt = prefs.getLong(KEY_PENDING_RELAUNCH_AT_MS, 0L)
+            if (startedAt <= 0L) return true
+            return (System.currentTimeMillis() - startedAt) <= PENDING_RELAUNCH_TTL_MS
+        }
+
+        private fun shouldAttemptRelaunchOnPackageReplaced(context: Context): Boolean {
             val prefs = context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val pending = prefs.getBoolean(KEY_PENDING_RELAUNCH, false)
-            if (pending) {
+            if (!isPendingWindowValid(prefs)) {
+                prefs.edit().putBoolean(KEY_PENDING_RELAUNCH, false).apply()
+                return false
+            }
+            val expectsSession = prefs.getBoolean(KEY_EXPECTS_SESSION_CALLBACK, false)
+            if (!expectsSession) {
                 prefs.edit().putBoolean(KEY_PENDING_RELAUNCH, false).apply()
             }
-            return pending
+            return true
+        }
+
+        private fun consumeSessionSuccessRelaunch(context: Context): Boolean {
+            val prefs = context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val shouldRelaunch = isPendingWindowValid(prefs)
+            prefs.edit()
+                .putBoolean(KEY_PENDING_RELAUNCH, false)
+                .putBoolean(KEY_EXPECTS_SESSION_CALLBACK, false)
+                .apply()
+            return shouldRelaunch
         }
     }
 }

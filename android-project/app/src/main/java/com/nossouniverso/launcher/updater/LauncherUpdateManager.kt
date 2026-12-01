@@ -384,7 +384,11 @@ class LauncherUpdateManager(private val context: Context) {
     }
 
     fun createInstallApkIntent(apkFile: File): Intent {
-        UpdateInstallReceiver.markPendingUpdateRelaunch(appContext, true)
+        UpdateInstallReceiver.markPendingUpdateRelaunch(
+            appContext,
+            pending = true,
+            expectsSessionCallback = false
+        )
         val apkUri: Uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             FileProvider.getUriForFile(
                 appContext,
@@ -412,7 +416,11 @@ class LauncherUpdateManager(private val context: Context) {
             return
         }
 
-        UpdateInstallReceiver.markPendingUpdateRelaunch(appContext, true)
+        UpdateInstallReceiver.markPendingUpdateRelaunch(
+            appContext,
+            pending = true,
+            expectsSessionCallback = true
+        )
 
         executor.execute {
             var session: PackageInstaller.Session? = null
