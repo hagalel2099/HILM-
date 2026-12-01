@@ -127,4 +127,20 @@
     <string name="hud_widget_clock_label">Cronômetro &amp; Data Tática (topo)</string>
     <string name="hud_widget_battery_label">Célula de Energia / Bateria (topo)</string>
     <string name="hud_widget_media_label">Deck Holográfico de Mídia (auto-oculta sem player ativo)</string>
+    <string name="theme_wallpaper_change">Alterar papel de parede</string>
+    <string name="theme_wallpaper_restore">Restaurar papel de parede original</string>
+    <string name="theme_wallpaper_status_default">Usando o papel de parede original do tema</string>
+    <string name="theme_wallpaper_status_custom">Papel de parede personalizado ativo (armazenado localmente)</string>
+    <string name="theme_wallpaper_restored_toast">Papel de parede original restaurado para %1$s.</string>
+    <string name="theme_wallpaper_applied_toast">Papel de parede personalizado aplicado em %1$s.</string>
+    <string name="theme_wallpaper_load_error">Não foi possível carregar a imagem selecionada.</string>
+    <string name="theme_wallpaper_save_error">Não foi possível salvar o papel de parede personalizado.</string>
+    <string name="theme_wallpaper_preview_title">Prévia do Papel de Parede</string>
+    <string name="theme_wallpaper_preview_hint">Arraste para posicionar e use dois dedos ou a barra abaixo para ajustar o enquadramento.</string>
+    <string name="theme_wallpaper_zoom_format">Zoom: %1$d%%</string>
+    <string name="theme_wallpaper_center">Centralizar</string>
+    <string name="theme_wallpaper_guides_show">Mostrar guias</string>
+    <string name="theme_wallpaper_guides_hide">Ocultar guias</string>
+    <string name="theme_wallpaper_confirm">Confirmar</string>
+    <string name="theme_wallpaper_cancel">Cancelar</string>
 </resources>

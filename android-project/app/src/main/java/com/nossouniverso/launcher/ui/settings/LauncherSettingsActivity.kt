@@ -3,6 +3,7 @@ package com.nossouniverso.launcher.ui.settings
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -31,6 +32,7 @@ import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.HilmKeyboardSnippet
 import com.nossouniverso.launcher.data.ShortcutStorage
+import com.nossouniverso.launcher.data.ThemeWallpaperManager
 import com.nossouniverso.launcher.ime.HilmInputMethodService
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.HilmTransitionEffect
@@ -39,10 +41,12 @@ import com.nossouniverso.launcher.notifications.HilmNotificationHub
 import com.nossouniverso.launcher.system.HilmAccessibilityService
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
 import com.nossouniverso.launcher.ui.views.TransitionPreviewView
+import java.io.File
 import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
 
 class LauncherSettingsActivity : AppCompatActivity() {
 
@@ -59,6 +63,11 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var txtSettingsActivePack: TextView
     private lateinit var btnOpenIconPackManager: Button
     private lateinit var radioLauncherTheme: RadioGroup
+    private lateinit var imgThemeWallpaperThumb: ImageView
+    private lateinit var txtThemeWallpaperTitle: TextView
+    private lateinit var txtThemeWallpaperStatus: TextView
+    private lateinit var btnChangeThemeWallpaper: Button
+    private lateinit var btnRestoreThemeWallpaper: Button
     private lateinit var radioIconPacks: RadioGroup
     private lateinit var seekOpacity: SeekBar
 
@@ -123,6 +132,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private var savedTransitionConfig: HilmTransitionConfig = HilmTransitionConfig()
     private var draftTransitionConfig: HilmTransitionConfig = HilmTransitionConfig()
     private var isUpdatingTransitionUi = false
+    private val wallpaperBgExecutor = Executors.newSingleThreadExecutor()
+    private var pendingWallpaperThemeId: String? = null
+    private var activeWallpaperThumbBitmap: Bitmap? = null
 
     private val exportBackupLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
@@ -174,6 +186,59 @@ class LauncherSettingsActivity : AppCompatActivity() {
         }
     }
 
+    private val previewWallpaperLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val targetTheme = pendingWallpaperThemeId ?: app.shortcutStorage.getLauncherTheme()
+        pendingWallpaperThemeId = null
+        refreshThemeWallpaperSection()
+        if (result.resultCode == RESULT_OK) {
+            Toast.makeText(
+                this,
+                getString(
+                    R.string.theme_wallpaper_applied_toast,
+                    ThemeWallpaperManager.getThemeDisplayName(targetTheme)
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    private val pickThemeWallpaperLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri == null) {
+            pendingWallpaperThemeId = null
+            return@registerForActivityResult
+        }
+        val targetTheme = pendingWallpaperThemeId ?: app.shortcutStorage.getLauncherTheme()
+        pendingWallpaperThemeId = targetTheme
+        btnChangeThemeWallpaper.isEnabled = false
+        wallpaperBgExecutor.execute {
+            val previewFile = ThemeWallpaperManager.importImageToTempPreview(applicationContext, uri)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) {
+                    previewFile?.delete()
+                    return@runOnUiThread
+                }
+                btnChangeThemeWallpaper.isEnabled = true
+                if (previewFile == null) {
+                    pendingWallpaperThemeId = null
+                    Toast.makeText(this, R.string.theme_wallpaper_load_error, Toast.LENGTH_SHORT).show()
+                    return@runOnUiThread
+                }
+                val previewIntent = Intent(this, ThemeWallpaperPreviewActivity::class.java).apply {
+                    putExtra(ThemeWallpaperPreviewActivity.EXTRA_THEME_ID, targetTheme)
+                    putExtra(
+                        ThemeWallpaperPreviewActivity.EXTRA_PREVIEW_FILE_PATH,
+                        previewFile.absolutePath
+                    )
+                }
+                previewWallpaperLauncher.launch(previewIntent)
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
@@ -202,8 +267,14 @@ class LauncherSettingsActivity : AppCompatActivity() {
         txtSettingsActivePack = findViewById(R.id.txtSettingsActivePack)
         btnOpenIconPackManager = findViewById(R.id.btnOpenIconPackManager)
         radioLauncherTheme = findViewById(R.id.radioLauncherTheme)
+        imgThemeWallpaperThumb = findViewById(R.id.imgThemeWallpaperThumb)
+        txtThemeWallpaperTitle = findViewById(R.id.txtThemeWallpaperTitle)
+        txtThemeWallpaperStatus = findViewById(R.id.txtThemeWallpaperStatus)
+        btnChangeThemeWallpaper = findViewById(R.id.btnChangeThemeWallpaper)
+        btnRestoreThemeWallpaper = findViewById(R.id.btnRestoreThemeWallpaper)
         radioIconPacks = findViewById(R.id.radioIconPacks)
         seekOpacity = findViewById(R.id.seekOpacity)
+        pendingWallpaperThemeId = savedInstanceState?.getString("pending_wallpaper_theme_id")
 
         txtTransitionAccessibilityNote = findViewById(R.id.txtTransitionAccessibilityNote)
         switchTransitionsEnabled = findViewById(R.id.switchTransitionsEnabled)
@@ -331,6 +402,30 @@ class LauncherSettingsActivity : AppCompatActivity() {
             finish()
         }
 
+        btnChangeThemeWallpaper.setOnClickListener {
+            pendingWallpaperThemeId = app.shortcutStorage.getLauncherTheme()
+            try {
+                pickThemeWallpaperLauncher.launch("image/*")
+            } catch (_: Exception) {
+                pendingWallpaperThemeId = null
+                Toast.makeText(this, R.string.theme_wallpaper_load_error, Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        btnRestoreThemeWallpaper.setOnClickListener {
+            val activeTheme = app.shortcutStorage.getLauncherTheme()
+            ThemeWallpaperManager.restoreDefaultWallpaper(this, app.shortcutStorage, activeTheme)
+            refreshThemeWallpaperSection()
+            Toast.makeText(
+                this,
+                getString(
+                    R.string.theme_wallpaper_restored_toast,
+                    ThemeWallpaperManager.getThemeDisplayName(activeTheme)
+                ),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+
         setupThemeSelector()
         setupKeyboardStyleSelector()
         setupKeyboardKeyShapeSelector()
@@ -348,9 +443,22 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        pendingWallpaperThemeId?.let { outState.putString("pending_wallpaper_theme_id", it) }
         folderEntries.forEach { entry ->
             outState.putBoolean("folder_${entry.key}", entry.expanded)
         }
+    }
+
+    override fun onDestroy() {
+        wallpaperBgExecutor.shutdownNow()
+        if (::imgThemeWallpaperThumb.isInitialized) {
+            imgThemeWallpaperThumb.setImageDrawable(null)
+        }
+        activeWallpaperThumbBitmap?.let { bmp ->
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+        activeWallpaperThumbBitmap = null
+        super.onDestroy()
     }
 
     private fun setupFolderAccordions(savedInstanceState: Bundle?) {
@@ -636,7 +744,58 @@ class LauncherSettingsActivity : AppCompatActivity() {
             }
             app.iconPackManager.clearCache()
             setupIconPacks()
+            refreshThemeWallpaperSection()
             refreshFolderSummaries()
+        }
+        refreshThemeWallpaperSection()
+    }
+
+    private fun refreshThemeWallpaperSection() {
+        val activeTheme = app.shortcutStorage.getLauncherTheme()
+        val themeName = ThemeWallpaperManager.getThemeDisplayName(activeTheme)
+        val customConfig = app.shortcutStorage.getThemeWallpaperConfig(activeTheme)
+        val hasCustom = customConfig != null && File(customConfig.filePath).exists()
+
+        txtThemeWallpaperTitle.text = "Papel de parede · $themeName"
+        txtThemeWallpaperStatus.text = getString(
+            if (hasCustom) R.string.theme_wallpaper_status_custom
+            else R.string.theme_wallpaper_status_default
+        )
+        txtThemeWallpaperStatus.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (hasCustom) R.color.hud_cyan else R.color.hud_text_secondary
+            )
+        )
+
+        btnRestoreThemeWallpaper.isEnabled = hasCustom
+        btnRestoreThemeWallpaper.alpha = if (hasCustom) 1f else 0.45f
+
+        val oldThumb = activeWallpaperThumbBitmap
+        if (hasCustom && customConfig != null) {
+            val thumbBmp = ThemeWallpaperManager.decodeWallpaperBitmap(customConfig.filePath, 320)
+            if (thumbBmp != null) {
+                activeWallpaperThumbBitmap = thumbBmp
+                imgThemeWallpaperThumb.setImageBitmap(thumbBmp)
+            } else {
+                activeWallpaperThumbBitmap = null
+                imgThemeWallpaperThumb.setImageResource(defaultWallpaperResForTheme(activeTheme))
+            }
+        } else {
+            activeWallpaperThumbBitmap = null
+            imgThemeWallpaperThumb.setImageResource(defaultWallpaperResForTheme(activeTheme))
+        }
+        if (oldThumb != null && oldThumb !== activeWallpaperThumbBitmap && !oldThumb.isRecycled) {
+            oldThumb.recycle()
+        }
+    }
+
+    private fun defaultWallpaperResForTheme(themeId: String): Int {
+        return when (themeId) {
+            ShortcutStorage.THEME_LUNA -> R.drawable.wallpaper_luna_hilm
+            ShortcutStorage.THEME_MAYA -> R.drawable.wallpaper_maya_holographic_presence
+            ShortcutStorage.THEME_IRIS -> R.drawable.wallpaper_iris_lumen
+            else -> R.drawable.wallpaper_hilm_command_core
         }
     }
 

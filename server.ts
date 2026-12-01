@@ -245,6 +245,28 @@ async function startServer() {
     });
   });
 
+  app.get("/api/android-project/download-file", (req, res) => {
+    const requestedPath = typeof req.query.path === "string" ? req.query.path : "";
+    if (!requestedPath) {
+      res.status(400).json({ error: "Parâmetro path obrigatório." });
+      return;
+    }
+
+    const resolved = path.resolve(ANDROID_PROJECT_DIR, requestedPath);
+    if (!resolved.startsWith(ANDROID_PROJECT_DIR + path.sep)) {
+      res.status(403).json({ error: "Caminho inválido." });
+      return;
+    }
+
+    if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {
+      res.status(404).json({ error: "Arquivo não encontrado." });
+      return;
+    }
+
+    const safeName = path.basename(resolved).replace(/[^a-zA-Z0-9._-]/g, "_");
+    res.download(resolved, safeName);
+  });
+
   app.get("/api/launcher/updates/check", async (req, res) => {
     const gradleVer = readGradleInstalledVersion();
     const installedRaw =

@@ -67,6 +67,13 @@
             android:label="@string/icon_pack_manager_title"
             android:theme="@style/Theme.NossoUniverso.Settings" />
 
+        <activity
+            android:name=".ui.settings.ThemeWallpaperPreviewActivity"
+            android:exported="false"
+            android:label="@string/theme_wallpaper_preview_title"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.NossoUniverso.Settings" />
+
         <receiver
             android:name=".updater.UpdateInstallReceiver"
             android:enabled="true"

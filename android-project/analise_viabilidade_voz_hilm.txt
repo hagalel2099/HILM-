@@ -1,0 +1,336 @@
+================================================================================
+HILM LAUNCHER — ANALISE DE VIABILIDADE TECNICA: SISTEMA DE COMANDOS DE VOZ
+================================================================================
+Base da analise: arquitetura e codigo atuais do modulo Android (android-project)
+Configuracao atual: compileSdk = 33 | targetSdk = 33 | minSdk = 23 | Kotlin
+Observacao: documento de analise tecnica (nenhuma implementacao realizada).
+
+
+--------------------------------------------------------------------------------
+1. E TECNICAMENTE VIAVEL IMPLEMENTAR RECONHECIMENTO DE VOZ NO HILM?
+--------------------------------------------------------------------------------
+Sim, e tecnicamente viavel — especialmente na modalidade sob demanda
+(push-to-talk) acionada a partir do proprio launcher.
+
+O projeto ja possui a maior parte da inteligencia de interpretacao e despacho
+de comandos construida na camada data/:
+- HilmCommandEngine: ja ranqueia aplicativos por nome, pacote, acronimo,
+  apelidos personalizados (userAliases), memoria de erros (learnedMatches),
+  heuristicas em portugues (builtInAppHints), calculos matematicos
+  (tryEvaluateMath) e comandos dinamicos (timer:, alarm:, dial:, web:).
+- AppRepository: ja consulta aplicativos instalados (loadInstalledApps), atalhos
+  de apps (loadAppShortcuts) e realiza a abertura (launchApp).
+- HomeActivity: ja centraliza o detector de toques do nucleo
+  (attachCoreTouchDetector) e executa acoes do launcher (executeCommandAction e
+  executeGestureAction).
+
+O que ainda nao existe hoje e:
+1) A camada de captura e transcricao de audio (ASR);
+2) Um pre-processador de linguagem falada para limpar frases naturais antes do
+   HilmCommandEngine;
+3) O desacoplamento completo da execucao de comandos hoje presa a UI
+   (HomeActivity e AppDrawerBottomSheet).
+
+
+--------------------------------------------------------------------------------
+2. E POSSIVEL UTILIZAR RECURSOS NATIVOS DO ANDROID SEM APIS PAGAS/EXTERNAS?
+--------------------------------------------------------------------------------
+Sim, usando android.speech.SpeechRecognizer em conjunto com RecognizerIntent:
+- Sem popup externo do Google: utilizando
+  SpeechRecognizer.createSpeechRecognizer(context) + RecognitionListener, o HILM
+  recebe callbacks em tempo real (onReadyForSpeech, onRmsChanged para animar o
+  nucleo conforme a amplitude da voz, onPartialResults, onResults e onError),
+  mantendo o usuario dentro do HUD proprio do launcher.
+- Custo zero e sem servidor proprio: nao exige chave de API, conta de nuvem nem
+  SDK comercial.
+- Condicao importante: o SpeechRecognizer nao embute um modelo de voz dentro do
+  AOSP puro — ele delega o reconhecimento a um RecognitionService instalado no
+  dispositivo (normalmente Google App / Speech Services by Google, ou servico
+  da fabricante). Em aparelhos sem Google Mobile Services ou com reconhecimento
+  desativado, SpeechRecognizer.isRecognitionAvailable(context) retorna false.
+
+
+--------------------------------------------------------------------------------
+3. O RECONHECIMENTO PODERIA FUNCIONAR EM PORTUGUES BRASILEIRO?
+--------------------------------------------------------------------------------
+Sim.
+- No RecognizerIntent, basta configurar EXTRA_LANGUAGE = "pt-BR",
+  EXTRA_LANGUAGE_PREFERENCE = "pt-BR" e EXTRA_PARTIAL_RESULTS = true.
+- O HilmCommandEngine ja utiliza Locale("pt", "BR"), normalizacao sem acentos
+  (Normalizer.Form.NFD), distancia Damerau-Levenshtein para pequenas variacoes
+  e dicionario brasileiro em builtInAppHints ("zap", "pix", "banco",
+  "lanterna", "despertador", etc.).
+- Ajuste necessario: falas naturais contem palavras extras que atrapalhariam a
+  busca literal atual. Exemplos:
+  * "Ei HILM, abrir o WhatsApp" -> precisa limpar para "whatsapp"
+  * "coloca um alarme para as 7 e meia" -> precisa converter para "alarme 07:30"
+  * "quanto e 15 por cento de 240" -> precisa converter para "15% de 240"
+  Isso pode ser feito por um normalizador local simples (regras + regex pt-BR)
+  antes de chamar HilmCommandEngine.evaluate(...).
+
+
+--------------------------------------------------------------------------------
+4. SERIA POSSIVEL ATIVAR A ESCUTA POR BOTAO OU COMANDO NO NUCLEO CENTRAL?
+--------------------------------------------------------------------------------
+Por toque ou gesto no nucleo: totalmente viavel.
+Por palavra de ativacao continua ("Ei HILM"): inviavel apenas com nativo.
+
+Situacao real no codigo hoje (HomeActivity.attachCoreTouchDetector):
+Tanto o nucleo central (hilmCoreView, usado nos temas Padrao, Maya e Iris
+Lumen) quanto o botao orbital do tema Luna (btnLunaOrbitalCore — necessario
+porque no tema Luna o hilmCoreView fica View.INVISIBLE) ja compartilham:
+- Toque simples (onSingleTapConfirmed): alterna o popover de atualizacao
+  (toggleCoreUpdatePopover()).
+- Toque duplo (onDoubleTap): alterna o dashboard de telemetria
+  (toggleCoreDashboard()).
+- Pressao longa (onLongPress): executa a acao configurada em
+  ShortcutStorage.GESTURE_CORE_LONG_PRESS.
+
+Formas viaveis de ativacao sem quebrar os fluxos atuais:
+1) Criar uma nova acao configuravel ACTION_VOICE_COMMAND nos gestos do
+   ShortcutStorage (atribuivel a segurar o nucleo, toque duplo na tela ou
+   deslizar para cima/baixo);
+2) Adicionar um botao/gatilho dedicado de microfone no popover do nucleo ou na
+   barra de comando do AppDrawerBottomSheet.
+
+Por que evitar escuta continua ("always-on") com SpeechRecognizer nativo:
+- O SpeechRecognizer fecha automaticamente apos alguns segundos de silencio,
+  toca bips do sistema em varias versoes/OEMs e nao foi feito para rodar
+  continuamente em espera. Hotword 24h exigiria um motor DSP/offline externo
+  em Foreground Service com notificacao fixa e maior consumo de bateria.
+
+
+--------------------------------------------------------------------------------
+5. QUAIS COMANDOS PODERIAM SER EXECUTADOS DIRETAMENTE PELO LAUNCHER?
+--------------------------------------------------------------------------------
+Considerando exclusivamente o que ja existe na arquitetura atual do HILM:
+
+A) Abertura de aplicativos e busca inteligente:
+   - Qualquer app retornado por AppRepository.loadInstalledApps() via
+     AppRepository.launchApp(...), aproveitando apelidos (userAliases) e
+     ranqueamento por horario (timeScores) do HilmCommandEngine.
+
+B) Acoes de launcher e sistema ja existentes em HomeActivity.executeCommandAction
+   (enum HilmCommandActionId):
+   - Telas do launcher: Configuracoes (LauncherSettingsActivity), Pacotes de
+     Icones (IconPackManagerActivity), Apps Ocultos (AppDrawerBottomSheet
+     filtrado), Modo de Edicao dos 19 atalhos (toggleEditMode).
+   - Hardware e sistema: alternar lanterna (CameraManager.setTorchMode),
+     bloquear a tela via HilmAccessibilityService (GLOBAL_ACTION_LOCK_SCREEN,
+     Android 9+ com acessibilidade ativada), expandir barra de notificacoes
+     (expandNotificationShade).
+   - Configuracoes do Android: Wi-Fi, Bluetooth, Tela/Brilho, Som, Bateria.
+
+C) Navegacao interna da HomeActivity (existente no codigo, ainda nao exposta ao
+   HilmCommandEngine):
+   - Abrir/fechar gaveta superior (setTopDrawerOpen), gaveta lateral esquerda e
+     direita (setSideDrawerOpen), gaveta principal/comando (openAppDrawer),
+     Dashboard de Telemetria (toggleCoreDashboard), Camera (openCameraShortcut)
+     e alternar temas (THEME_DEFAULT, THEME_LUNA, THEME_MAYA, THEME_IRIS via
+     ShortcutStorage.setLauncherTheme + applyLauncherTheme).
+
+D) Comandos dinamicos hoje acoplados em AppDrawerBottomSheet.executeDynamicCommand:
+   - Definir timer (AlarmClock.ACTION_SET_TIMER);
+   - Definir alarme (AlarmClock.ACTION_SET_ALARM);
+   - Abrir discador com numero (Intent.ACTION_DIAL);
+   - Busca web no navegador (Intent.ACTION_VIEW);
+   - Calculos matematicos via HilmCommandEngine.tryEvaluateMath (com feedback e
+     copia para area de transferencia).
+
+O que o launcher NAO consegue executar sozinho sem privilegios de sistema/root:
+- Ligar/desligar Wi-Fi, Bluetooth ou Dados Moveis silenciosamente no Android 10+
+  (o sistema bloqueia mudancas diretas por apps comuns; o launcher so abre a
+  tela/painel de configuracao correspondente).
+- Executar acoes internas dentro de apps de terceiros sem suporte explicito do
+  app alvo.
+
+
+--------------------------------------------------------------------------------
+6. LIMITACOES: SEGUNDO PLANO, BATERIA, PERMISSOES E COMPATIBILIDADE
+--------------------------------------------------------------------------------
+- Segundo plano:
+  A partir do Android 9/10/11+, o sistema bloqueia acesso ao microfone em
+  segundo plano. Como o usuario aciona o launcher enquanto a HomeActivity esta
+  visivel em primeiro plano, a escuta sob demanda funciona sem servico
+  persistente. Caso futuramente haja captura fora da Activity visivel, sera
+  obrigatorio um ForegroundService com foregroundServiceType="microphone"
+  (Android 11+ / exigencias reforcadas no Android 14).
+
+- Consumo de bateria:
+  * Sob demanda (2 a 6 segundos por comando): consumo praticamente nulo.
+  * Escuta continua (always-on): aumento sensivel no uso de CPU/bateria e
+    exibicao constante do indicador verde de privacidade do microfone (Android
+    12+).
+
+- Permissoes:
+  * android.permission.RECORD_AUDIO (solicitada em runtime, com tratamento de
+    recusa e encaminhamento para detalhes do app quando necessario).
+  * Declaracao obrigatoria no AndroidManifest.xml dentro de <queries> (exigida
+    pelo targetSdk = 33 por visibilidade de pacotes do Android 11+):
+      <intent>
+          <action android:name="android.speech.RecognitionService" />
+      </intent>
+
+- Compatibilidade entre dispositivos:
+  * Variacoes entre provedores (Google App, Samsung, MIUI/HyperOS, etc.). Em
+    alguns aparelhos ocorrem erros como ERROR_RECOGNIZER_BUSY ou ERROR_CLIENT,
+    recomendando fallback para RecognizerIntent via ActivityResultLauncher ou
+    abertura da barra de comando digitada.
+  * Como minSdk = 23 (Android 6.0), APIs exclusivas de Android 12+ (API 31),
+    como SpeechRecognizer.createOnDeviceSpeechRecognizer(), precisam de checagem
+    de versao e fallback.
+
+
+--------------------------------------------------------------------------------
+7. E POSSIVEL PROJETAR ESSA FUNCIONALIDADE PARA FUNCIONAR OFFLINE?
+--------------------------------------------------------------------------------
+Sim, mas existem dois caminhos tecnicos bem distintos:
+
+Opcao A — Modo nativo com preferencia offline (leve, porem dependente do aparelho):
+- Configurar RecognizerIntent.EXTRA_PREFER_OFFLINE = true (API 23+) e, na API
+  31+ (Android 12+), utilizar createOnDeviceSpeechRecognizer() quando
+  isOnDeviceRecognitionAvailable(context) retornar true.
+- Limitacao: depende de o usuario ter baixado o pacote pt-BR offline no
+  servico de voz do sistema e de o dispositivo suportar modelo on-device. Em
+  muitos celulares intermediarios ou ROMs sem GMS, nao funciona sem internet.
+
+Opcao B — Motor ASR local embarcado (offline garantido em qualquer aparelho):
+- Integrar uma biblioteca nativa como Vosk (vosk-android) ou Sherpa-ONNX com
+  modelo acustico/linguistico pt-BR dentro do app (ou baixado localmente na
+  primeira ativacao).
+- Garante 100% de independencia de internet e de Google Services.
+- Desvantagem: impacto significativo em tamanho de APK e consumo de RAM.
+
+Nota: toda a logica de decisao do HILM (AppRepository, HilmCommandEngine,
+ShortcutStorage) ja e 100% local e offline; apenas a etapa audio -> texto muda
+entre as Opcoes A e B.
+
+
+--------------------------------------------------------------------------------
+8. IMPACTO NO DESEMPENHO E NO TAMANHO DO APK
+--------------------------------------------------------------------------------
+Comparativo entre as abordagens:
+
+1) Abordagem Nativa (SpeechRecognizer do Android):
+   - Tamanho do APK: praticamente zero (~30 KB a 60 KB de codigo Kotlin/XML).
+   - RAM / CPU / Latencia: impacto muito baixo no processo do HILM, pois o
+     processamento pesado ocorre no processo do servico de voz do sistema.
+     Latencia media de 400 ms a 1.200 ms.
+
+2) Abordagem Offline Embarcada (Vosk / ONNX pt-BR):
+   - Tamanho do APK: impacto alto (+35 MB a +90 MB de modelo pt-BR + bibliotecas
+     nativas .so por arquitetura ABI arm64-v8a / armeabi-v7a). No
+     app/build.gradle.kts atual, isMinifyEnabled esta false e nao ha splits por
+     ABI, o que ampliaria o tamanho do APK universal.
+   - RAM / CPU / Latencia: +80 MB a +200 MB de RAM durante carregamento e
+     transcricao, alem de tempo de inicializacao do modelo. Em um launcher que
+     precisa responder instantaneamente ao botao Home, memoria alta aumenta o
+     risco de o sistema encerrar o processo em segundo plano.
+
+
+--------------------------------------------------------------------------------
+9. ALTERACOES NA ARQUITETURA ATUAL PARA PREPARAR O TERRENO DESDE JA
+--------------------------------------------------------------------------------
+Mesmo antes de implementar voz, as melhorias abaixo trazem ganho imediato de
+organizacao e deixam o HILM pronto para receber voz sem retrabalho:
+
+1) Criar um HilmActionExecutor unificado (camada data/ ou system/):
+   Hoje HomeActivity.executeCommandAction() executa HilmCommandActionId,
+   AppDrawerBottomSheet.executeDynamicCommand() executa timer:/alarm:/dial:/web:
+   e HomeActivity.executeGestureAction() executa navegacao. Unificar tudo em um
+   unico executor desacoplado permitira que teclado, terminal digitado, gestos
+   e futura voz compartilhem exatamente o mesmo fluxo.
+
+2) Expandir HilmCommandActionId para acoes de navegacao e temas do launcher:
+   Incluir TOP_DRAWER, LEFT_DRAWER, RIGHT_DRAWER, APP_DRAWER, DASHBOARD,
+   CAMERA e troca direta de tema (THEME_DEFAULT, THEME_LUNA, THEME_MAYA,
+   THEME_IRIS).
+
+3) Isolar um normalizador de linguagem natural no HilmCommandEngine:
+   Funcao pura que transforma comandos falados/frases longas ("abrir o
+   whatsapp", "alarme as 7 e meia") no formato enxuto ja aceito pelo motor de
+   ranking, permitindo testes unitarios antes mesmo da captura de audio.
+
+4) Manter cache compartilhado da lista de apps em AppRepository / NossoUniversoApp:
+   Hoje installedApps fica armazenado como campo privado na HomeActivity
+   (reloadAppsAndRender). Centralizar o snapshot em memoria no AppRepository
+   (atualizado pelo PackageReceiver) evita recargas repetidas do PackageManager.
+
+5) Expor contrato de estado visual em HilmCoreView e btnLunaOrbitalCore:
+   Hoje o nucleo anima orbitas e brilho estatico por tema. Prever um estado de
+   interacao (ex.: IDLE, LISTENING, PROCESSING + voiceAmplitude: Float) permite
+   integrar o retorno visual de escuta (onRmsChanged) com seguranca, incluindo
+   paridade visual para o tema Luna onde hilmCoreView fica oculto.
+
+6) Modularizar a HomeActivity.kt (~3.120 linhas):
+   Extrair controladores menores (telemetria/dashboard, midia/notificacoes,
+   drawers/slots, updater) antes de adicionar maquina de estados de audio,
+   permissoes em runtime e overlay de transcricao.
+
+
+--------------------------------------------------------------------------------
+PROPOSTA DE ARQUITETURA FUTURA
+--------------------------------------------------------------------------------
+Fluxo recomendado em camadas:
+
+  [Nucleo / Gesto / Botao]
+             |
+             v
+  [VoiceController (Foreground)] ---> amplitude (RMS) ---> [HilmCoreView / HUD]
+     |  Interface VoiceRecognizerProvider:
+     |  - AndroidSpeechProvider (Padrao Fase 1 - nativo)
+     |  - LocalOfflineProvider (Opcional Fase 2 - Vosk/ONNX)
+             |
+             v  texto reconhecido (pt-BR)
+  [VoiceIntentNormalizer]
+     (remove verbos/artigos, normaliza horas e calculos falados)
+             |
+             v  query normalizada
+  [HilmCommandEngine.evaluate(...)]
+     (Apps, Aliases, Math, QuickActions, DynamicCommands)
+             |
+             v  alvo unico ou lista de candidatos
+  [HilmActionExecutor]
+     |-- Confianca alta ------> Executa app/acao/navegacao + feedback HUD
+     |-- Ambiguo / incerto ---> Abre AppDrawerBottomSheet pre-preenchido
+
+
+--------------------------------------------------------------------------------
+DEPENDENCIAS NECESSARIAS
+--------------------------------------------------------------------------------
+- Fase 1 (Nativa + fallback):
+  * Nenhuma nova biblioteca Gradle obrigatoria alem das atuais em
+    app/build.gradle.kts (androidx.core:core-ktx, appcompat, material).
+  * AndroidManifest.xml: permissao RECORD_AUDIO + <queries> para
+    android.speech.RecognitionService.
+  * Runtime: uso de ActivityResultContracts.RequestPermission() (ja suportado
+    por AppCompatActivity).
+
+- Fase 2 (Offline embarcado opcional):
+  * Biblioteca nativa de ASR local (ex.: com.alphacephei:vosk-android ou
+    sherpa-onnx) + modelo acustico pt-BR.
+  * Recomendado baixar o modelo sob demanda para armazenamento local (filesDir)
+    ou usar splits por ABI para nao inflar o APK padrao.
+
+
+--------------------------------------------------------------------------------
+RISCOS E LIMITACOES PRINCIPAIS
+--------------------------------------------------------------------------------
+1) Dependencia de servico externo do sistema na abordagem nativa: aparelhos sem
+   Google Speech Services ou sem pacote offline exigirao conexao ativa ou
+   exibirao indisponibilidade -> mitigar abrindo o terminal digitado como
+   fallback automatico.
+2) Nomes de apps estrangeiros em transcricao pt-BR (ex.: AndFTP, Kodi,
+   Snaptube): podem ser transcritos foneticamente de forma errada -> mitigar com
+   apelidos do usuario (userAliases), memoria de aprendizado (learnedMatches) e
+   heuristica fonetica no HilmCommandEngine.
+3) Falsos positivos em acoes sensiveis (LOCK_SCREEN, dial:, apagar/editar):
+   exigir limiar de confianca mais alto ou breve confirmacao visual antes da
+   execucao.
+4) Paridade visual entre temas: no tema Luna o hilmCoreView fica invisivel e o
+   btnLunaOrbitalCore fica no canto superior direito; o feedback visual de voz
+   precisa contemplar todos os temas (Padrao, Luna, Maya e Iris Lumen).
+5) Restricoes do Android 13/14+: qualquer evolucao futura para escuta fora da
+   tela inicial visivel esbarra em regras rigorosas de Foreground Service de
+   microfone e indicadores de privacidade do sistema.
+================================================================================

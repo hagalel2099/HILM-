@@ -10,7 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -66,6 +68,8 @@ import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.HilmCommandActionId
 import com.nossouniverso.launcher.data.ShortcutStorage
+import com.nossouniverso.launcher.data.ThemeWallpaperConfig
+import com.nossouniverso.launcher.data.ThemeWallpaperManager
 import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.ShortcutSlot
@@ -86,6 +90,7 @@ import com.nossouniverso.launcher.ui.views.HudClockWidgetView
 import com.nossouniverso.launcher.ui.views.HudDockSlotView
 import com.nossouniverso.launcher.ui.views.HudFrameView
 import com.nossouniverso.launcher.ui.views.HudMediaWidgetView
+import com.nossouniverso.launcher.ui.views.IrisHologramAmbientView
 import com.nossouniverso.launcher.updater.ApkDownloadResult
 import com.nossouniverso.launcher.updater.LauncherUpdateManager
 import com.nossouniverso.launcher.updater.UpdateCheckResult
@@ -105,6 +110,7 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var homeOuterRoot: View
     private lateinit var homeRoot: View
     private lateinit var imgThemeWallpaper: ImageView
+    private lateinit var irisHologramAmbient: IrisHologramAmbientView
     private lateinit var scrimLunaTop: View
     private lateinit var scrimLunaBottom: View
     private lateinit var btnLunaOrbitalCore: ImageButton
@@ -182,6 +188,9 @@ class HomeActivity : AppCompatActivity() {
     private var pendingIconTransitionReplay = false
     private var pendingSwapSource: SlotPosition? = null
     private var pendingCustomIconTarget: SlotPosition? = null
+    private var activeCustomWallpaperConfig: ThemeWallpaperConfig? = null
+    private var loadedWallpaperKey: String? = null
+    private var loadedWallpaperBitmap: Bitmap? = null
     private var packageReceiver: BroadcastReceiver? = null
     private var installUiReceiver: BroadcastReceiver? = null
     private var batteryReceiver: BroadcastReceiver? = null
@@ -374,6 +383,9 @@ class HomeActivity : AppCompatActivity() {
         if (::hilmCoreView.isInitialized) {
             hilmCoreView.setHostResumed(true)
         }
+        if (::irisHologramAmbient.isInitialized) {
+            irisHologramAmbient.setHostResumed(true)
+        }
         if (notificationListener == null) {
             val listener = {
                 runOnUiThread {
@@ -399,6 +411,9 @@ class HomeActivity : AppCompatActivity() {
         notificationListener = null
         if (::hilmCoreView.isInitialized) {
             hilmCoreView.setHostResumed(false)
+        }
+        if (::irisHologramAmbient.isInitialized) {
+            irisHologramAmbient.setHostResumed(false)
         }
         super.onPause()
     }
@@ -443,6 +458,14 @@ class HomeActivity : AppCompatActivity() {
         packageReceiver?.let { unregisterReceiver(it) }
         installUiReceiver?.let { unregisterReceiver(it) }
         batteryReceiver?.let { unregisterReceiver(it) }
+        if (::imgThemeWallpaper.isInitialized) {
+            imgThemeWallpaper.setImageDrawable(null)
+        }
+        loadedWallpaperBitmap?.let { bmp ->
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+        loadedWallpaperBitmap = null
+        loadedWallpaperKey = null
         super.onDestroy()
     }
 
@@ -530,6 +553,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun bindViews() {
         imgThemeWallpaper = findViewById(R.id.imgThemeWallpaper)
+        irisHologramAmbient = findViewById(R.id.irisHologramAmbient)
         scrimLunaTop = findViewById(R.id.scrimLunaTop)
         scrimLunaBottom = findViewById(R.id.scrimLunaBottom)
         btnLunaOrbitalCore = findViewById(R.id.btnLunaOrbitalCore)
@@ -554,6 +578,9 @@ class HomeActivity : AppCompatActivity() {
         hudFrameView = findViewById(R.id.hudFrameView)
         hilmCoreView = findViewById(R.id.hilmCoreView)
         val syncIrisPalmCore = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (activeCustomWallpaperConfig != null) {
+                applyCustomWallpaperMatrix()
+            }
             if (::app.isInitialized && app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_IRIS) {
                 positionHilmCoreOverIrisPalm()
             }
@@ -805,15 +832,52 @@ class HomeActivity : AppCompatActivity() {
                 else -> Color.parseColor("#080A10")
             }
         )
-        imgThemeWallpaper.setImageResource(
-            when {
-                isMaya -> R.drawable.wallpaper_maya_holographic_presence
-                isLuna -> R.drawable.wallpaper_luna_hilm
-                isIris -> R.drawable.wallpaper_iris_lumen
-                else -> R.drawable.wallpaper_hilm_command_core
+        val customWp = app.shortcutStorage.getThemeWallpaperConfig(activeTheme)
+        activeCustomWallpaperConfig = customWp
+        if (customWp != null) {
+            val file = File(customWp.filePath)
+            val cacheKey = "${customWp.themeId}|${customWp.filePath}|${file.lastModified()}|${file.length()}"
+            if (loadedWallpaperKey != cacheKey || loadedWallpaperBitmap == null || loadedWallpaperBitmap?.isRecycled == true) {
+                val oldBmp = loadedWallpaperBitmap
+                val decoded = ThemeWallpaperManager.decodeWallpaperBitmap(customWp.filePath, 2560)
+                if (decoded != null) {
+                    loadedWallpaperBitmap = decoded
+                    loadedWallpaperKey = cacheKey
+                    imgThemeWallpaper.scaleType = ImageView.ScaleType.MATRIX
+                    imgThemeWallpaper.setImageBitmap(decoded)
+                    if (oldBmp != null && oldBmp !== decoded && !oldBmp.isRecycled) {
+                        oldBmp.recycle()
+                    }
+                    applyCustomWallpaperMatrix()
+                } else {
+                    activeCustomWallpaperConfig = null
+                    loadedWallpaperKey = null
+                    loadedWallpaperBitmap = null
+                    imgThemeWallpaper.scaleType = ImageView.ScaleType.CENTER_CROP
+                    imgThemeWallpaper.imageMatrix = Matrix()
+                    imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
+                    if (oldBmp != null && !oldBmp.isRecycled) {
+                        oldBmp.recycle()
+                    }
+                }
+            } else {
+                imgThemeWallpaper.scaleType = ImageView.ScaleType.MATRIX
+                imgThemeWallpaper.setImageBitmap(loadedWallpaperBitmap)
+                applyCustomWallpaperMatrix()
             }
-        )
+        } else {
+            val oldBmp = loadedWallpaperBitmap
+            loadedWallpaperKey = null
+            loadedWallpaperBitmap = null
+            imgThemeWallpaper.scaleType = ImageView.ScaleType.CENTER_CROP
+            imgThemeWallpaper.imageMatrix = Matrix()
+            imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
+            if (oldBmp != null && !oldBmp.isRecycled) {
+                oldBmp.recycle()
+            }
+        }
         imgThemeWallpaper.visibility = View.VISIBLE
+        irisHologramAmbient.visibility = if (isIris) View.VISIBLE else View.GONE
         scrimLunaTop.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
             if (isIris) {
@@ -1023,16 +1087,28 @@ class HomeActivity : AppCompatActivity() {
         val ih = imgThemeWallpaper.height
         if (iw <= 0 || ih <= 0) return
 
-        val dWidth = imgThemeWallpaper.drawable?.intrinsicWidth?.takeIf { it > 0 } ?: 768
-        val dHeight = imgThemeWallpaper.drawable?.intrinsicHeight?.takeIf { it > 0 } ?: 1376
+        val useReferenceIrisDimensions = activeCustomWallpaperConfig != null
+        val dWidth = if (useReferenceIrisDimensions) {
+            768
+        } else {
+            imgThemeWallpaper.drawable?.intrinsicWidth?.takeIf { it > 0 } ?: 768
+        }
+        val dHeight = if (useReferenceIrisDimensions) {
+            1376
+        } else {
+            imgThemeWallpaper.drawable?.intrinsicHeight?.takeIf { it > 0 } ?: 1376
+        }
+        if (::irisHologramAmbient.isInitialized) {
+            irisHologramAmbient.setWallpaperIntrinsicSize(dWidth, dHeight)
+        }
         val density = resources.displayMetrics.density
         val scale = max(iw.toFloat() / dWidth, ih.toFloat() / dHeight)
         val dx = (iw - dWidth * scale) * 0.5f
         val dy = (ih - dHeight * scale) * 0.5f
 
-        val targetCenterX = dx + (0.3092f * dWidth) * scale
-        val targetCenterY = dy + (0.2991f * dHeight) * scale
-        val targetSizePx = (0.305f * dWidth * scale).toInt()
+        val targetCenterX = dx + (0.3099f * dWidth) * scale
+        val targetCenterY = dy + (0.2987f * dHeight) * scale
+        val targetSizePx = (0.295f * dWidth * scale).toInt()
             .coerceIn((120f * density).toInt(), (188f * density).toInt())
 
         val lp = hilmCoreView.layoutParams
@@ -1060,6 +1136,33 @@ class HomeActivity : AppCompatActivity() {
         }
         hilmCoreView.translationX = 0f
         hilmCoreView.translationY = 0f
+    }
+
+    private fun defaultWallpaperResForTheme(themeId: String): Int {
+        return when (themeId) {
+            ShortcutStorage.THEME_MAYA -> R.drawable.wallpaper_maya_holographic_presence
+            ShortcutStorage.THEME_LUNA -> R.drawable.wallpaper_luna_hilm
+            ShortcutStorage.THEME_IRIS -> R.drawable.wallpaper_iris_lumen
+            else -> R.drawable.wallpaper_hilm_command_core
+        }
+    }
+
+    private fun applyCustomWallpaperMatrix() {
+        val cfg = activeCustomWallpaperConfig ?: return
+        val bmp = loadedWallpaperBitmap ?: return
+        if (bmp.isRecycled || !::imgThemeWallpaper.isInitialized) return
+        val vw = imgThemeWallpaper.width.toFloat()
+        val vh = imgThemeWallpaper.height.toFloat()
+        if (vw <= 0f || vh <= 0f) return
+        imgThemeWallpaper.imageMatrix = ThemeWallpaperManager.computeCoverMatrix(
+            viewW = vw,
+            viewH = vh,
+            bmpW = bmp.width.toFloat(),
+            bmpH = bmp.height.toFloat(),
+            zoom = cfg.zoom,
+            panX = cfg.panX,
+            panY = cfg.panY
+        )
     }
 
     private fun buildLunaDrawerBackdropDrawable(density: Float, isIris: Boolean = false): LayerDrawable {

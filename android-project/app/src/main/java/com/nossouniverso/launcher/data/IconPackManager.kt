@@ -427,6 +427,8 @@ class IconPackManager(
         if (activeTheme == ShortcutStorage.THEME_IRIS) {
             return renderUnifiedIrisLumenIcon(
                 cacheIdentity = "theme_iris:${packageName.lowercase()}/${activityName.lowercase()}",
+                packageName = packageName,
+                activityName = activityName,
                 fallback = fallback
             )
         }
@@ -5727,15 +5729,17 @@ class IconPackManager(
 
     /**
      * Renders unified icons for the official ÍRIS LUMEN theme:
-     * dark midnight-blue translucent refractive glass squircle, luminous cyan-to-violet border,
-     * delicate copper corner micro-accents, and crisp controlled holographic foreground artwork.
+     * dark graphite & deep midnight-blue translucent glass chassis, luminous cyan-to-violet rim,
+     * metallic copper micro-accents, and immediately recognizable app symbols.
      */
     private fun renderUnifiedIrisLumenIcon(
         cacheIdentity: String,
+        packageName: String,
+        activityName: String,
         fallback: Drawable
     ): Drawable {
         val size = 192
-        val cacheKey = "iris_lumen_glass_v1:$cacheIdentity#$size"
+        val cacheKey = "iris_lumen_glass_v2:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -5767,21 +5771,21 @@ class IconPackManager(
         // 1. Controlled outer cyan-to-violet atmospheric glow
         val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 4.5f
+            strokeWidth = 4.0f
             shader = LinearGradient(
                 rect.left,
                 rect.top,
                 rect.right,
                 rect.bottom,
-                Color.argb(128, 34, 211, 238),
-                Color.argb(128, 139, 92, 246),
+                Color.argb(115, 34, 211, 238),
+                Color.argb(110, 139, 92, 246),
                 Shader.TileMode.CLAMP
             )
-            maskFilter = BlurMaskFilter(5.5f, BlurMaskFilter.Blur.NORMAL)
+            maskFilter = BlurMaskFilter(5.0f, BlurMaskFilter.Blur.NORMAL)
         }
         canvas.drawPath(squirclePath, auraPaint)
 
-        // 2. Translucent deep midnight-blue glass body
+        // 2. Dark graphite & midnight-blue translucent glass chassis
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 rect.left,
@@ -5789,9 +5793,9 @@ class IconPackManager(
                 rect.right,
                 rect.bottom,
                 intArrayOf(
-                    Color.argb(214, 10, 24, 51),
-                    Color.argb(226, 7, 16, 34),
-                    Color.argb(220, 17, 18, 46)
+                    Color.argb(232, 14, 22, 42),
+                    Color.argb(238, 8, 14, 29),
+                    Color.argb(234, 15, 19, 44)
                 ),
                 floatArrayOf(0f, 0.54f, 1f),
                 Shader.TileMode.CLAMP
@@ -5799,14 +5803,9 @@ class IconPackManager(
         }
         canvas.drawPath(squirclePath, bgPaint)
 
-        // 3. Subtle spatial inner frame & hairline corner guides
+        // 3. Recessed spatial glass well & subtle cyan perimeter trace
         canvas.save()
         canvas.clipPath(squirclePath)
-        val reticlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.2f
-            color = Color.argb(56, 34, 211, 238)
-        }
         val inset = size * 0.145f
         val innerBox = RectF(
             rect.left + inset,
@@ -5814,30 +5813,59 @@ class IconPackManager(
             rect.right - inset,
             rect.bottom - inset
         )
+        val wellPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                size / 2f,
+                size * 0.44f,
+                size * 0.42f,
+                Color.argb(145, 19, 32, 60),
+                Color.argb(175, 5, 10, 22),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(innerBox, radius * 0.62f, radius * 0.62f, wellPaint)
+
+        val reticlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f
+            color = Color.argb(58, 34, 211, 238)
+        }
         canvas.drawRoundRect(innerBox, radius * 0.62f, radius * 0.62f, reticlePaint)
         canvas.restore()
 
-        // 4. Foreground symbol or refined glass-framed third-party artwork
-        val prepared = prepareForegroundSymbol(fallback, 128)
-        if (prepared.isIsolatedSilhouette) {
-            drawIrisLumenHolographicSymbol(canvas, prepared.bitmap, size)
-        } else {
-            drawIrisLumenGlassArtwork(canvas, prepared.bitmap, size)
-        }
-        if (!prepared.bitmap.isRecycled) {
-            prepared.bitmap.recycle()
+        // 4. Bespoke recognizable symbol for curated apps, or fidelity-preserving fallback
+        val drewCurated = drawIrisLumenCuratedSymbol(
+            canvas = canvas,
+            pkg = packageName.lowercase(),
+            act = activityName.lowercase(),
+            size = size
+        )
+        if (!drewCurated) {
+            val prepared = prepareForegroundSymbol(fallback, 128)
+            if (prepared.isIsolatedSilhouette) {
+                if (hasColorfulForeground(prepared.bitmap)) {
+                    drawIrisLumenIsolatedColorArtwork(canvas, prepared.bitmap, size)
+                } else {
+                    drawIrisLumenHolographicSymbol(canvas, prepared.bitmap, size)
+                }
+            } else {
+                drawIrisLumenGlassArtwork(canvas, prepared.bitmap, size)
+            }
+            if (!prepared.bitmap.isRecycled) {
+                prepared.bitmap.recycle()
+            }
         }
 
-        // 5. Top-left refractive glass specular sheen
+        // 5. Controlled top-left refractive glass sheen (kept subtle to preserve symbol legibility)
         canvas.save()
         canvas.clipPath(squirclePath)
         val sheenPath = Path().apply {
             addOval(
                 RectF(
                     rect.left - size * 0.14f,
-                    rect.top - size * 0.34f,
+                    rect.top - size * 0.36f,
                     rect.right + size * 0.12f,
-                    rect.top + rect.height() * 0.44f
+                    rect.top + rect.height() * 0.38f
                 ),
                 Path.Direction.CW
             )
@@ -5847,8 +5875,8 @@ class IconPackManager(
                 rect.left,
                 rect.top,
                 rect.right,
-                rect.top + rect.height() * 0.42f,
-                Color.argb(52, 236, 254, 255),
+                rect.top + rect.height() * 0.38f,
+                Color.argb(30, 236, 254, 255),
                 Color.argb(0, 34, 211, 238),
                 Shader.TileMode.CLAMP
             )
@@ -5856,19 +5884,19 @@ class IconPackManager(
         canvas.drawPath(sheenPath, sheenPaint)
         canvas.restore()
 
-        // 6. Luminous cyan-to-violet border + subtle warm copper corner nodes
+        // 6. Luminous cyan-to-violet border + warm copper corner micro-accents
         val outerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 3.2f
+            strokeWidth = 3.0f
             shader = LinearGradient(
                 rect.left,
                 rect.top,
                 rect.right,
                 rect.bottom,
                 intArrayOf(
-                    Color.argb(235, 34, 211, 238),
-                    Color.argb(215, 139, 92, 246),
-                    Color.argb(225, 34, 211, 238)
+                    Color.argb(232, 34, 211, 238),
+                    Color.argb(205, 139, 92, 246),
+                    Color.argb(224, 34, 211, 238)
                 ),
                 floatArrayOf(0f, 0.52f, 1f),
                 Shader.TileMode.CLAMP
@@ -5876,20 +5904,20 @@ class IconPackManager(
         }
         canvas.drawPath(squirclePath, outerBorderPaint)
 
-        val innerRimRect = RectF(rect.left + 3.2f, rect.top + 3.2f, rect.right - 3.2f, rect.bottom - 3.2f)
+        val innerRimRect = RectF(rect.left + 3.0f, rect.top + 3.0f, rect.right - 3.0f, rect.bottom - 3.0f)
         val innerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.2f
-            color = Color.argb(120, 236, 254, 255)
+            strokeWidth = 1.1f
+            color = Color.argb(95, 236, 254, 255)
         }
-        canvas.drawRoundRect(innerRimRect, max(4f, radius - 3.2f), max(4f, radius - 3.2f), innerRimPaint)
+        canvas.drawRoundRect(innerRimRect, max(4f, radius - 3.0f), max(4f, radius - 3.0f), innerRimPaint)
 
         val copperTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            color = Color.argb(220, 251, 146, 60)
+            color = Color.argb(228, 251, 146, 60)
         }
         val tickOffset = size * 0.145f
-        val tickRadius = 2.4f
+        val tickRadius = 2.3f
         canvas.drawCircle(rect.left + tickOffset, rect.top + tickOffset, tickRadius, copperTickPaint)
         canvas.drawCircle(rect.right - tickOffset, rect.top + tickOffset, tickRadius, copperTickPaint)
         canvas.drawCircle(rect.left + tickOffset, rect.bottom - tickOffset, tickRadius, copperTickPaint)
@@ -5907,12 +5935,1194 @@ class IconPackManager(
         return BitmapDrawable(context.resources, out)
     }
 
+    /**
+     * Renders immediately recognizable, color-faithful + Íris Lumen futuristic icons for the 22
+     * curated apps inside the dark graphite / cyan / copper holographic glass frame.
+     */
+    private fun drawIrisLumenCuratedSymbol(
+        canvas: Canvas,
+        pkg: String,
+        act: String,
+        size: Int
+    ): Boolean {
+        val kind = when {
+            pkg.contains("andftp") || act.contains("andftp") -> "andftp"
+            pkg.contains("calendar") || pkg.contains("calendario") || act.contains("calendar") -> "calendar"
+            pkg == "com.android.chrome" || pkg.contains(".chrome") ||
+                (pkg.contains("chrome") && !pkg.contains("chromecast") && !pkg.contains("remote")) -> "chrome"
+            pkg.contains("color.note") || pkg.contains("colornote") || pkg.contains("socialnmobile") -> "colornote"
+            pkg == "com.android.settings" || pkg.endsWith(".settings") || pkg.contains("android.settings") ||
+                act.endsWith(".settings") -> "settings"
+            pkg.contains("videoconverter") || pkg.contains("video.converter") || pkg.contains("video_converter") ||
+                pkg.contains("mp4converter") || pkg.contains("media.converter") || pkg.contains("audioconverter") ||
+                pkg.contains("unitconverter") || pkg.contains("converter") || pkg.contains("conversor") -> "videoconverter"
+            (pkg.contains("camera") || act.contains("camera")) &&
+                !pkg.contains("scanner") && !pkg.contains("camscanner") -> "camera"
+            pkg.contains("myfiles") || pkg.contains("documentsui") || pkg.contains("nbu.files") ||
+                pkg.contains("arquivos") -> "myfiles"
+            pkg.contains("filemanager") || pkg.contains("file.manager") || pkg.contains("file_manager") ||
+                pkg.contains("fileexplorer") || pkg.contains("file.explorer") || pkg.contains("estrongs") ||
+                pkg.contains("solidexplorer") || pkg.contains("fxfile") || pkg.contains("cx.file") ||
+                pkg.contains("alphainventor") || pkg.contains("rhmsoft.fm") ||
+                pkg.contains("globalfileexplorer") -> "filemanager"
+            pkg.contains("kodi") || pkg.contains("xbmc") -> "kodi"
+            pkg == "com.google.android.apps.maps" || pkg.contains("apps.maps") || pkg.endsWith(".maps") -> "maps"
+            pkg.contains("mercadopago") -> "mercadopago"
+            pkg.contains("mercadolibre") || pkg.contains("mercadolivre") -> "mercadolivre"
+            pkg.contains("meuinss") || pkg.contains("inss") -> "inss"
+            pkg == "com.android.vending" || pkg.contains("vending") || pkg.contains("playstore") ||
+                pkg.contains("finsky") -> "playstore"
+            pkg.contains("rarlab") || pkg == "com.rarlab.rar" || pkg.endsWith(".rar") -> "rar"
+            pkg.contains("deskclock") || pkg.contains("clockpackage") || pkg.endsWith(".clock") ||
+                pkg.contains("android.clock") || (pkg.contains("clock") && !pkg.contains("lock")) -> "clock"
+            pkg.contains("fmradio") || pkg.contains("nextradio") || pkg.contains("tunein") ||
+                pkg.contains("radioline") || pkg.contains("spirit") || pkg == "com.sec.android.app.fm" ||
+                pkg.endsWith(".fm") || pkg.contains(".fm.") || pkg.contains("radio") -> "radio"
+            pkg.contains("snaptube") || act.contains("snaptube") -> "snaptube"
+            pkg.contains("xplayer") || pkg.contains("inshot.videoplayer") || pkg.contains("video.player") ||
+                pkg.contains("videoplayer") -> "xplayer"
+            pkg.contains("youtube.producer") || pkg.contains("youtube.create") || pkg.contains("ytcreate") -> "ytcreate"
+            (pkg == "com.google.android.youtube" || pkg.contains("youtube")) &&
+                !pkg.contains("producer") && !pkg.contains("create") && !pkg.contains("music") -> "youtube"
+            else -> return false
+        }
+
+        val cx = size / 2f
+        val cy = size / 2f
+        val r = size * 0.285f
+
+        val dropShadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(185, 2, 6, 16)
+            maskFilter = BlurMaskFilter(4.8f, BlurMaskFilter.Blur.NORMAL)
+        }
+        val darkSeam = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.6f
+            color = Color.parseColor("#0A1020")
+        }
+        val cyanRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+            color = Color.argb(190, 34, 211, 238)
+        }
+        val copperRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.8f
+            color = Color.argb(215, 251, 146, 60)
+        }
+        val graphiteFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                cx - r, cy - r, cx + r, cy + r,
+                intArrayOf(
+                    Color.parseColor("#1E293B"),
+                    Color.parseColor("#0F172A")
+                ),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+
+        fun drawWithShadow(path: Path, fill: Paint, rim: Paint? = null) {
+            canvas.save()
+            canvas.translate(1.5f, 3.0f)
+            canvas.drawPath(path, dropShadow)
+            canvas.restore()
+            canvas.drawPath(path, fill)
+            if (rim != null) {
+                canvas.drawPath(path, rim)
+            }
+        }
+
+        when (kind) {
+            "andftp" -> {
+                val globe = Path().apply { addCircle(cx - r * 0.14f, cy - r * 0.12f, r * 0.64f, Path.Direction.CW) }
+                val globeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        cx - r * 0.28f, cy - r * 0.28f, r * 0.85f,
+                        intArrayOf(
+                            Color.parseColor("#38BDF8"),
+                            Color.parseColor("#0284C7"),
+                            Color.parseColor("#0C4A6E")
+                        ),
+                        floatArrayOf(0f, 0.58f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(globe, globeFill, cyanRim)
+                val gridStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2.0f
+                    color = Color.argb(210, 224, 247, 255)
+                }
+                canvas.drawOval(RectF(cx - r * 0.42f, cy - r * 0.74f, cx + r * 0.14f, cy + r * 0.50f), gridStroke)
+                canvas.drawLine(cx - r * 0.76f, cy - r * 0.12f, cx + r * 0.48f, cy - r * 0.12f, gridStroke)
+                canvas.drawLine(cx - r * 0.64f, cy - r * 0.40f, cx + r * 0.36f, cy - r * 0.40f, gridStroke)
+
+                val uploadArrow = Path().apply {
+                    moveTo(cx + r * 0.84f, cy - r * 0.50f)
+                    lineTo(cx + r * 0.24f, cy - r * 0.50f)
+                    lineTo(cx + r * 0.24f, cy - r * 0.68f)
+                    lineTo(cx - r * 0.14f, cy - r * 0.38f)
+                    lineTo(cx + r * 0.24f, cy - r * 0.08f)
+                    lineTo(cx + r * 0.24f, cy - r * 0.26f)
+                    lineTo(cx + r * 0.84f, cy - r * 0.26f)
+                    close()
+                }
+                val copperFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx, cy - r * 0.7f, cx + r, cy,
+                        Color.parseColor("#FDBA74"),
+                        Color.parseColor("#EA580C"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(uploadArrow, copperFill, darkSeam)
+
+                val downloadArrow = Path().apply {
+                    moveTo(cx - r * 0.24f, cy + r * 0.22f)
+                    lineTo(cx + r * 0.42f, cy + r * 0.22f)
+                    lineTo(cx + r * 0.42f, cy + r * 0.04f)
+                    lineTo(cx + r * 0.84f, cy + r * 0.36f)
+                    lineTo(cx + r * 0.42f, cy + r * 0.68f)
+                    lineTo(cx + r * 0.42f, cy + r * 0.50f)
+                    lineTo(cx - r * 0.24f, cy + r * 0.50f)
+                    close()
+                }
+                val emeraldFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r * 0.2f, cy + r * 0.1f, cx + r * 0.8f, cy + r * 0.7f,
+                        Color.parseColor("#4ADE80"),
+                        Color.parseColor("#16A34A"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(downloadArrow, emeraldFill, darkSeam)
+            }
+
+            "calendar" -> {
+                val card = Path().apply {
+                    addRoundRect(
+                        RectF(cx - r * 0.88f, cy - r * 0.64f, cx + r * 0.88f, cy + r * 0.86f),
+                        r * 0.22f, r * 0.22f, Path.Direction.CW
+                    )
+                }
+                val paperPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx, cy - r * 0.6f, cx, cy + r * 0.86f,
+                        Color.parseColor("#FFFFFF"),
+                        Color.parseColor("#E2E8F0"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(card, paperPaint, cyanRim)
+
+                canvas.save()
+                canvas.clipPath(card)
+                val headerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r * 0.64f, cx + r, cy - r * 0.22f,
+                        Color.parseColor("#EF4444"),
+                        Color.parseColor("#EA580C"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(cx - r, cy - r * 0.70f, cx + r, cy - r * 0.20f, headerPaint)
+                canvas.restore()
+
+                val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx, cy - r * 0.90f, cx, cy - r * 0.44f,
+                        Color.parseColor("#E0F2FE"),
+                        Color.parseColor("#64748B"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                val ringL = Path().apply {
+                    addRoundRect(RectF(cx - r * 0.48f, cy - r * 0.86f, cx - r * 0.28f, cy - r * 0.44f), 4f, 4f, Path.Direction.CW)
+                }
+                val ringR = Path().apply {
+                    addRoundRect(RectF(cx + r * 0.28f, cy - r * 0.86f, cx + r * 0.48f, cy - r * 0.44f), 4f, 4f, Path.Direction.CW)
+                }
+                drawWithShadow(ringL, ringPaint, darkSeam)
+                drawWithShadow(ringR, ringPaint, darkSeam)
+
+                // Bold crisp "31" date numerals
+                val numPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = r * 0.16f
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                    color = Color.parseColor("#0F172A")
+                }
+                val numPath = Path().apply {
+                    // Digit '3'
+                    moveTo(cx - r * 0.48f, cy + r * 0.04f)
+                    lineTo(cx - r * 0.10f, cy + r * 0.04f)
+                    lineTo(cx - r * 0.30f, cy + r * 0.28f)
+                    lineTo(cx - r * 0.10f, cy + r * 0.28f)
+                    lineTo(cx - r * 0.10f, cy + r * 0.58f)
+                    lineTo(cx - r * 0.50f, cy + r * 0.58f)
+                    // Digit '1'
+                    moveTo(cx + r * 0.20f, cy + r * 0.16f)
+                    lineTo(cx + r * 0.34f, cy + r * 0.04f)
+                    lineTo(cx + r * 0.34f, cy + r * 0.58f)
+                }
+                canvas.drawPath(numPath, numPaint)
+            }
+
+            "chrome" -> {
+                val outerR = r * 0.96f
+                val innerR = r * 0.43f
+                val disc = Path().apply { addCircle(cx, cy, outerR, Path.Direction.CW) }
+                drawWithShadow(disc, graphiteFill, null)
+
+                val tanX = sqrt(outerR * outerR - innerR * innerR)
+                val blade = Path().apply {
+                    val startX = cx - innerR * 0.866f
+                    val startY = cy + innerR * 0.5f
+                    val p1x = cx + (-tanX * 0.5f - (-innerR) * (-0.866f))
+                    val p1y = cy + (tanX * (-0.866f) + (-innerR) * (-0.5f))
+                    moveTo(startX, startY)
+                    lineTo(p1x, p1y)
+                    val a1 = Math.toDegrees(atan2((p1y - cy).toDouble(), (p1x - cx).toDouble())).toFloat()
+                    val a2 = Math.toDegrees(atan2((-innerR).toDouble(), tanX.toDouble())).toFloat()
+                    var sweep = a2 - a1
+                    if (sweep <= 0f) sweep += 360f
+                    arcTo(RectF(cx - outerR, cy - outerR, cx + outerR, cy + outerR), a1, sweep, false)
+                    lineTo(cx, cy - innerR)
+                    arcTo(RectF(cx - innerR, cy - innerR, cx + innerR, cy + innerR), -90f, -120f, false)
+                    close()
+                }
+                val chromeColors = intArrayOf(
+                    Color.parseColor("#EA4335"), // Red (top)
+                    Color.parseColor("#FBBC05"), // Yellow (right)
+                    Color.parseColor("#34A853")  // Green (left)
+                )
+                for (i in 0 until 3) {
+                    canvas.save()
+                    canvas.rotate(i * 120f, cx, cy)
+                    canvas.drawPath(blade, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = chromeColors[i] })
+                    canvas.drawPath(blade, darkSeam)
+                    canvas.restore()
+                }
+                canvas.drawCircle(cx, cy, outerR, cyanRim)
+                canvas.drawCircle(cx, cy, innerR, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+                canvas.drawCircle(cx, cy, innerR * 0.76f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        cx - innerR * 0.2f, cy - innerR * 0.2f, innerR * 0.9f,
+                        Color.parseColor("#38BDF8"),
+                        Color.parseColor("#1A73E8"),
+                        Shader.TileMode.CLAMP
+                    )
+                })
+            }
+
+            "colornote" -> {
+                val note = Path().apply {
+                    moveTo(cx - r * 0.86f, cy - r * 0.86f)
+                    lineTo(cx + r * 0.86f, cy - r * 0.86f)
+                    lineTo(cx + r * 0.86f, cy + r * 0.40f)
+                    lineTo(cx + r * 0.40f, cy + r * 0.86f)
+                    lineTo(cx - r * 0.86f, cy + r * 0.86f)
+                    close()
+                }
+                val yellowPad = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r, cx + r, cy + r,
+                        Color.parseColor("#FDE047"),
+                        Color.parseColor("#EAB308"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(note, yellowPad, cyanRim)
+
+                canvas.save()
+                canvas.clipPath(note)
+                val headerBar = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r * 0.86f, cx + r, cy - r * 0.44f,
+                        Color.parseColor("#EA580C"),
+                        Color.parseColor("#C2410C"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                canvas.drawRect(cx - r * 0.90f, cy - r * 0.90f, cx + r * 0.90f, cy - r * 0.44f, headerBar)
+                canvas.restore()
+
+                val ruledPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(175, 113, 63, 18)
+                }
+                canvas.drawRoundRect(RectF(cx - r * 0.56f, cy - r * 0.22f, cx + r * 0.56f, cy - r * 0.08f), 3f, 3f, ruledPaint)
+                canvas.drawRoundRect(RectF(cx - r * 0.56f, cy + r * 0.08f, cx + r * 0.56f, cy + r * 0.22f), 3f, 3f, ruledPaint)
+                canvas.drawRoundRect(RectF(cx - r * 0.56f, cy + r * 0.38f, cx + r * 0.14f, cy + r * 0.52f), 3f, 3f, ruledPaint)
+
+                val curl = Path().apply {
+                    moveTo(cx + r * 0.40f, cy + r * 0.86f)
+                    lineTo(cx + r * 0.40f, cy + r * 0.40f)
+                    lineTo(cx + r * 0.86f, cy + r * 0.40f)
+                    close()
+                }
+                canvas.drawPath(curl, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#B45309") })
+                canvas.drawPath(curl, darkSeam)
+            }
+
+            "settings" -> {
+                val gear = Path()
+                for (i in 0 until 8) {
+                    val a0 = Math.toRadians((i * 45 - 12).toDouble())
+                    val a1 = Math.toRadians((i * 45 + 12).toDouble())
+                    val a2 = Math.toRadians((i * 45 + 21).toDouble())
+                    val a3 = Math.toRadians((i * 45 + 24).toDouble())
+                    val ro = r * 0.95f
+                    val ri = r * 0.69f
+                    val x0 = cx + ro * cos(a0).toFloat()
+                    val y0 = cy + ro * sin(a0).toFloat()
+                    if (i == 0) gear.moveTo(x0, y0) else gear.lineTo(x0, y0)
+                    gear.lineTo(cx + ro * cos(a1).toFloat(), cy + ro * sin(a1).toFloat())
+                    gear.lineTo(cx + ri * cos(a2).toFloat(), cy + ri * sin(a2).toFloat())
+                    gear.lineTo(cx + ri * cos(a3).toFloat(), cy + ri * sin(a3).toFloat())
+                }
+                gear.close()
+                val steelGearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r, cx + r, cy + r,
+                        intArrayOf(
+                            Color.parseColor("#E2E8F0"),
+                            Color.parseColor("#94A3B8"),
+                            Color.parseColor("#475569")
+                        ),
+                        floatArrayOf(0f, 0.55f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(gear, steelGearPaint, cyanRim)
+                canvas.drawCircle(cx, cy, r * 0.46f, graphiteFill)
+                canvas.drawCircle(cx, cy, r * 0.46f, copperRim)
+                canvas.drawCircle(cx, cy, r * 0.25f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        cx, cy, r * 0.28f,
+                        Color.parseColor("#67E8F9"),
+                        Color.parseColor("#0284C7"),
+                        Shader.TileMode.CLAMP
+                    )
+                })
+            }
+
+            "videoconverter" -> {
+                val disc = Path().apply { addCircle(cx, cy, r * 0.90f, Path.Direction.CW) }
+                drawWithShadow(disc, graphiteFill, cyanRim)
+
+                val arcCyan = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 9.0f
+                    strokeCap = Paint.Cap.ROUND
+                    shader = LinearGradient(
+                        cx - r, cy, cx + r, cy,
+                        Color.parseColor("#67E8F9"),
+                        Color.parseColor("#0EA5E9"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                val arcCopper = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 9.0f
+                    strokeCap = Paint.Cap.ROUND
+                    shader = LinearGradient(
+                        cx - r, cy, cx + r, cy,
+                        Color.parseColor("#FDBA74"),
+                        Color.parseColor("#F97316"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                val arcRect = RectF(cx - r * 0.74f, cy - r * 0.74f, cx + r * 0.74f, cy + r * 0.74f)
+                canvas.drawArc(arcRect, -28f, 132f, false, arcCyan)
+                canvas.drawArc(arcRect, 152f, 132f, false, arcCopper)
+
+                val headBot = Path().apply {
+                    moveTo(cx - r * 0.34f, cy + r * 0.70f)
+                    lineTo(cx - r * 0.02f, cy + r * 0.56f)
+                    lineTo(cx - r * 0.14f, cy + r * 0.88f)
+                    close()
+                }
+                val headTop = Path().apply {
+                    moveTo(cx + r * 0.34f, cy - r * 0.70f)
+                    lineTo(cx + r * 0.02f, cy - r * 0.56f)
+                    lineTo(cx + r * 0.14f, cy - r * 0.88f)
+                    close()
+                }
+                canvas.drawPath(headBot, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#22D3EE") })
+                canvas.drawPath(headTop, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FB923C") })
+
+                val play = Path().apply {
+                    moveTo(cx - r * 0.22f, cy - r * 0.34f)
+                    lineTo(cx + r * 0.38f, cy)
+                    lineTo(cx - r * 0.22f, cy + r * 0.34f)
+                    close()
+                }
+                drawWithShadow(play, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }, null)
+            }
+
+            "camera" -> {
+                val body = Path().apply {
+                    moveTo(cx - r * 0.90f, cy - r * 0.38f)
+                    lineTo(cx - r * 0.42f, cy - r * 0.38f)
+                    lineTo(cx - r * 0.24f, cy - r * 0.68f)
+                    lineTo(cx + r * 0.24f, cy - r * 0.68f)
+                    lineTo(cx + r * 0.42f, cy - r * 0.38f)
+                    lineTo(cx + r * 0.90f, cy - r * 0.38f)
+                    lineTo(cx + r * 0.90f, cy + r * 0.68f)
+                    lineTo(cx - r * 0.90f, cy + r * 0.68f)
+                    close()
+                }
+                val camChassis = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r, cx + r, cy + r,
+                        Color.parseColor("#475569"),
+                        Color.parseColor("#1E293B"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(body, camChassis, cyanRim)
+
+                val lensRing = Path().apply { addCircle(cx, cy + r * 0.14f, r * 0.44f, Path.Direction.CW) }
+                drawWithShadow(lensRing, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#CBD5E1") }, darkSeam)
+                canvas.drawCircle(cx, cy + r * 0.14f, r * 0.34f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        cx - r * 0.08f, cy + r * 0.06f, r * 0.36f,
+                        intArrayOf(
+                            Color.parseColor("#38BDF8"),
+                            Color.parseColor("#1D4ED8"),
+                            Color.parseColor("#0F172A")
+                        ),
+                        floatArrayOf(0f, 0.55f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                })
+                canvas.drawCircle(cx - r * 0.10f, cy + r * 0.04f, r * 0.09f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(215, 224, 247, 255)
+                })
+                // Warm copper shutter / flash indicator
+                canvas.drawCircle(cx + r * 0.62f, cy - r * 0.14f, r * 0.09f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#FB923C")
+                })
+            }
+
+            "myfiles" -> {
+                val backTab = Path().apply {
+                    moveTo(cx - r * 0.90f, cy - r * 0.66f)
+                    lineTo(cx - r * 0.22f, cy - r * 0.66f)
+                    lineTo(cx, cy - r * 0.40f)
+                    lineTo(cx + r * 0.90f, cy - r * 0.40f)
+                    lineTo(cx + r * 0.90f, cy + r * 0.68f)
+                    lineTo(cx - r * 0.90f, cy + r * 0.68f)
+                    close()
+                }
+                val amberDark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r, cx + r, cy,
+                        Color.parseColor("#EA580C"),
+                        Color.parseColor("#C2410C"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(backTab, amberDark, darkSeam)
+
+                // Crisp white peeking document strip
+                canvas.drawRoundRect(
+                    RectF(cx - r * 0.72f, cy - r * 0.30f, cx + r * 0.72f, cy - r * 0.04f),
+                    4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F8FAFC") }
+                )
+
+                val flap = Path().apply {
+                    addRoundRect(
+                        RectF(cx - r * 0.94f, cy - r * 0.14f, cx + r * 0.94f, cy + r * 0.74f),
+                        r * 0.20f, r * 0.20f, Path.Direction.CW
+                    )
+                }
+                val amberBright = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r * 0.14f, cx + r, cy + r * 0.74f,
+                        Color.parseColor("#FBBF24"),
+                        Color.parseColor("#F97316"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(flap, amberBright, cyanRim)
+                // Clean Samsung/Files horizontal pocket line
+                canvas.drawRoundRect(
+                    RectF(cx - r * 0.42f, cy + r * 0.22f, cx + r * 0.42f, cy + r * 0.36f),
+                    5f, 5f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFF7ED") }
+                )
+            }
+
+            "filemanager" -> {
+                val backTab = Path().apply {
+                    moveTo(cx - r * 0.90f, cy - r * 0.66f)
+                    lineTo(cx - r * 0.22f, cy - r * 0.66f)
+                    lineTo(cx, cy - r * 0.40f)
+                    lineTo(cx + r * 0.90f, cy - r * 0.40f)
+                    lineTo(cx + r * 0.90f, cy + r * 0.68f)
+                    lineTo(cx - r * 0.90f, cy + r * 0.68f)
+                    close()
+                }
+                drawWithShadow(backTab, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#0369A1") }, darkSeam)
+
+                canvas.drawRoundRect(
+                    RectF(cx - r * 0.68f, cy - r * 0.30f, cx + r * 0.68f, cy - r * 0.04f),
+                    4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E0F2FE") }
+                )
+
+                val flap = Path().apply {
+                    addRoundRect(
+                        RectF(cx - r * 0.94f, cy - r * 0.14f, cx + r * 0.94f, cy + r * 0.74f),
+                        r * 0.20f, r * 0.20f, Path.Direction.CW
+                    )
+                }
+                val cyanFolder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r * 0.14f, cx + r, cy + r * 0.74f,
+                        Color.parseColor("#38BDF8"),
+                        Color.parseColor("#0284C7"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(flap, cyanFolder, cyanRim)
+
+                // Distinct File Manager explorer magnifying glass + warm copper clasp bar
+                canvas.drawRoundRect(
+                    RectF(cx - r * 0.68f, cy + r * 0.16f, cx - r * 0.10f, cy + r * 0.32f),
+                    4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FB923C") }
+                )
+                val lens = Path().apply { addCircle(cx + r * 0.34f, cy + r * 0.24f, r * 0.27f, Path.Direction.CW) }
+                canvas.drawPath(lens, graphiteFill)
+                canvas.drawPath(lens, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 3.2f
+                    color = Color.WHITE
+                })
+                canvas.drawLine(
+                    cx + r * 0.53f, cy + r * 0.43f, cx + r * 0.74f, cy + r * 0.64f,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 5.2f
+                        strokeCap = Paint.Cap.ROUND
+                        color = Color.WHITE
+                    }
+                )
+            }
+
+            "kodi" -> {
+                val backDiamond = Path().apply {
+                    moveTo(cx, cy - r * 0.96f)
+                    lineTo(cx + r * 0.96f, cy)
+                    lineTo(cx, cy + r * 0.96f)
+                    lineTo(cx - r * 0.96f, cy)
+                    close()
+                }
+                drawWithShadow(backDiamond, graphiteFill, cyanRim)
+
+                val gap = r * 0.08f
+                val kodiCyan = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r, cx + r, cy + r,
+                        Color.parseColor("#38BDF8"),
+                        Color.parseColor("#0284C7"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                val kodiLight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#67E8F9")
+                }
+                val leftFacet = Path().apply {
+                    moveTo(cx - r * 0.88f, cy)
+                    lineTo(cx - gap, cy - r * 0.44f)
+                    lineTo(cx - gap, cy + r * 0.44f)
+                    close()
+                }
+                val topFacet = Path().apply {
+                    moveTo(cx, cy - r * 0.88f)
+                    lineTo(cx + r * 0.44f, cy - gap)
+                    lineTo(cx - r * 0.44f, cy - gap)
+                    close()
+                }
+                val rightFacet = Path().apply {
+                    moveTo(cx + r * 0.88f, cy)
+                    lineTo(cx + gap, cy - r * 0.44f)
+                    lineTo(cx + gap, cy + r * 0.44f)
+                    close()
+                }
+                val botFacet = Path().apply {
+                    moveTo(cx, cy + r * 0.88f)
+                    lineTo(cx + r * 0.44f, cy + gap)
+                    lineTo(cx - r * 0.44f, cy + gap)
+                    close()
+                }
+                canvas.drawPath(leftFacet, kodiLight)
+                canvas.drawPath(topFacet, kodiCyan)
+                canvas.drawPath(rightFacet, kodiLight)
+                canvas.drawPath(botFacet, kodiCyan)
+            }
+
+            "maps" -> {
+                val pcy = cy - r * 0.16f
+                val pr = r * 0.68f
+                val pin = Path().apply {
+                    addArc(RectF(cx - pr, pcy - pr, cx + pr, pcy + pr), 148f, 244f)
+                    lineTo(cx, cy + r * 0.86f)
+                    close()
+                }
+                drawWithShadow(pin, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#34A853") }, null)
+
+                // Clip Google Maps' 4 iconic pin color zones inside the teardrop silhouette
+                canvas.save()
+                canvas.clipPath(pin)
+                // Top-left Red
+                canvas.drawRect(cx - pr - 6f, pcy - pr - 6f, cx, pcy + pr * 0.12f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#EA4335")
+                })
+                // Top-right Blue
+                canvas.drawRect(cx, pcy - pr - 6f, cx + pr + 6f, pcy + pr * 0.12f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#4285F4")
+                })
+                // Mid-left Yellow band
+                canvas.drawRect(cx - pr - 6f, pcy - pr * 0.02f, cx + pr * 0.12f, pcy + pr * 0.56f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#FBBC05")
+                })
+                // Lower tip Green
+                canvas.drawRect(cx - pr - 6f, pcy + pr * 0.34f, cx + pr + 6f, cy + r * 0.94f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#34A853")
+                })
+                // Diagonal Google Blue sash accent across upper right
+                val sash = Path().apply {
+                    moveTo(cx - pr * 0.18f, pcy - pr)
+                    lineTo(cx + pr, pcy - pr)
+                    lineTo(cx + pr, pcy + pr * 0.38f)
+                    lineTo(cx - pr * 0.46f, pcy + pr * 0.38f)
+                    close()
+                }
+                canvas.drawPath(sash, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#4285F4") })
+                // Re-apply Red top-left cap for crisp diagonal seam
+                val redCap = Path().apply {
+                    moveTo(cx - pr, pcy - pr)
+                    lineTo(cx + pr * 0.25f, pcy - pr)
+                    lineTo(cx - pr * 0.45f, pcy + pr * 0.12f)
+                    lineTo(cx - pr, pcy + pr * 0.12f)
+                    close()
+                }
+                canvas.drawPath(redCap, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#EA4335") })
+                canvas.restore()
+
+                canvas.drawPath(pin, cyanRim)
+                canvas.drawCircle(cx, pcy, pr * 0.44f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+                canvas.drawCircle(cx, pcy, pr * 0.44f, darkSeam)
+            }
+
+            "mercadolivre", "mercadopago" -> {
+                val isPago = kind == "mercadopago"
+                val oval = Path().apply {
+                    addOval(RectF(cx - r * 1.00f, cy - r * 0.66f, cx + r * 1.00f, cy + r * 0.66f), Path.Direction.CW)
+                }
+                val ovalFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = if (isPago) {
+                        LinearGradient(
+                            cx - r, cy - r * 0.66f, cx + r, cy + r * 0.66f,
+                            Color.parseColor("#22D3EE"),
+                            Color.parseColor("#009EE3"),
+                            Shader.TileMode.CLAMP
+                        )
+                    } else {
+                        LinearGradient(
+                            cx - r, cy - r * 0.66f, cx + r, cy + r * 0.66f,
+                            Color.parseColor("#FFE600"),
+                            Color.parseColor("#F59E0B"),
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                }
+                drawWithShadow(oval, ovalFill, if (isPago) cyanRim else copperRim)
+
+                val handStrokeColor = if (isPago) Color.WHITE else Color.parseColor("#1E3A8A")
+                val handFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = handStrokeColor }
+                val leftArm = Path().apply {
+                    moveTo(cx - r * 0.72f, cy - r * 0.08f)
+                    lineTo(cx - r * 0.24f, cy - r * 0.28f)
+                    lineTo(cx + r * 0.14f, cy + r * 0.04f)
+                    lineTo(cx - r * 0.10f, cy + r * 0.28f)
+                    lineTo(cx - r * 0.66f, cy + r * 0.14f)
+                    close()
+                }
+                val rightArm = Path().apply {
+                    moveTo(cx + r * 0.72f, cy - r * 0.08f)
+                    lineTo(cx + r * 0.24f, cy - r * 0.28f)
+                    lineTo(cx - r * 0.14f, cy + r * 0.04f)
+                    lineTo(cx + r * 0.10f, cy + r * 0.28f)
+                    lineTo(cx + r * 0.66f, cy + r * 0.14f)
+                    close()
+                }
+                canvas.drawPath(leftArm, handFillPaint)
+                canvas.drawPath(rightArm, handFillPaint)
+
+                // Interlocking finger clasp lines so the handshake reads immediately
+                val claspLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2.6f
+                    strokeCap = Paint.Cap.ROUND
+                    color = if (isPago) Color.parseColor("#0284C7") else Color.parseColor("#FFE600")
+                }
+                canvas.drawLine(cx - r * 0.14f, cy - r * 0.10f, cx + r * 0.14f, cy + r * 0.14f, claspLine)
+                canvas.drawLine(cx - r * 0.22f, cy + r * 0.04f, cx + r * 0.06f, cy + r * 0.24f, claspLine)
+            }
+
+            "inss" -> {
+                val badge = Path().apply {
+                    addRoundRect(
+                        RectF(cx - r * 0.96f, cy - r * 0.68f, cx + r * 0.96f, cy + r * 0.68f),
+                        r * 0.24f, r * 0.24f, Path.Direction.CW
+                    )
+                }
+                val govBlue = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r * 0.68f, cx + r, cy + r * 0.68f,
+                        Color.parseColor("#2563EB"),
+                        Color.parseColor("#1E3A8A"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(badge, govBlue, cyanRim)
+
+                canvas.save()
+                canvas.clipPath(badge)
+                // Signature Brazilian green + golden-yellow stripes
+                canvas.drawRect(
+                    cx - r, cy + r * 0.36f, cx + r, cy + r * 0.52f,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FACC15") }
+                )
+                canvas.drawRect(
+                    cx - r, cy + r * 0.52f, cx + r, cy + r * 0.72f,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#16A34A") }
+                )
+                canvas.restore()
+
+                val strokeW = r * 0.145f
+                val letterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = strokeW
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                    color = Color.WHITE
+                }
+                val yTop = cy - r * 0.32f
+                val yMid = cy - r * 0.04f
+                val yBot = cy + r * 0.22f
+                val letters = Path().apply {
+                    // I
+                    moveTo(cx - r * 0.68f, yTop); lineTo(cx - r * 0.68f, yBot)
+                    // N
+                    moveTo(cx - r * 0.44f, yBot); lineTo(cx - r * 0.44f, yTop)
+                    lineTo(cx - r * 0.14f, yBot); lineTo(cx - r * 0.14f, yTop)
+                    // S 1
+                    moveTo(cx + r * 0.30f, yTop); lineTo(cx + r * 0.06f, yTop)
+                    lineTo(cx + r * 0.06f, yMid); lineTo(cx + r * 0.30f, yMid)
+                    lineTo(cx + r * 0.30f, yBot); lineTo(cx + r * 0.06f, yBot)
+                    // S 2
+                    moveTo(cx + r * 0.72f, yTop); lineTo(cx + r * 0.48f, yTop)
+                    lineTo(cx + r * 0.48f, yMid); lineTo(cx + r * 0.72f, yMid)
+                    lineTo(cx + r * 0.72f, yBot); lineTo(cx + r * 0.48f, yBot)
+                }
+                canvas.drawPath(letters, letterPaint)
+            }
+
+            "playstore" -> {
+                val tri = Path().apply {
+                    moveTo(cx - r * 0.70f, cy - r * 0.86f)
+                    lineTo(cx + r * 0.86f, cy)
+                    lineTo(cx - r * 0.70f, cy + r * 0.86f)
+                    close()
+                }
+                drawWithShadow(tri, graphiteFill, null)
+
+                val lx = cx - r * 0.70f
+                val tx = cx + r * 0.86f
+                val topY = cy - r * 0.86f
+                val botY = cy + r * 0.86f
+                val midX = cx + r * 0.16f
+                val midTopY = cy - r * 0.39f
+                val midBotY = cy + r * 0.39f
+
+                // Left Blue wedge
+                val blueFacet = Path().apply {
+                    moveTo(lx, topY)
+                    lineTo(cx + r * 0.06f, cy)
+                    lineTo(lx, botY)
+                    close()
+                }
+                // Top Green facet
+                val greenFacet = Path().apply {
+                    moveTo(lx, topY)
+                    lineTo(midX, midTopY)
+                    lineTo(cx + r * 0.06f, cy)
+                    close()
+                }
+                // Right Yellow tip
+                val yellowFacet = Path().apply {
+                    moveTo(midX, midTopY)
+                    lineTo(tx, cy)
+                    lineTo(midX, midBotY)
+                    lineTo(cx + r * 0.06f, cy)
+                    close()
+                }
+                // Bottom Red facet
+                val redFacet = Path().apply {
+                    moveTo(lx, botY)
+                    lineTo(cx + r * 0.06f, cy)
+                    lineTo(midX, midBotY)
+                    close()
+                }
+                canvas.drawPath(blueFacet, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#00A0FF") })
+                canvas.drawPath(greenFacet, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#00E676") })
+                canvas.drawPath(yellowFacet, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFC400") })
+                canvas.drawPath(redFacet, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF3D00") })
+                canvas.drawPath(tri, cyanRim)
+            }
+
+            "rar" -> {
+                val b1 = Path().apply { addRoundRect(RectF(cx - r * 0.86f, cy - r * 0.80f, cx + r * 0.86f, cy - r * 0.32f), 8f, 8f, Path.Direction.CW) }
+                val b2 = Path().apply { addRoundRect(RectF(cx - r * 0.86f, cy - r * 0.24f, cx + r * 0.86f, cy + r * 0.24f), 8f, 8f, Path.Direction.CW) }
+                val b3 = Path().apply { addRoundRect(RectF(cx - r * 0.86f, cy + r * 0.32f, cx + r * 0.86f, cy + r * 0.80f), 8f, 8f, Path.Direction.CW) }
+
+                drawWithShadow(b1, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#DC2626") }, darkSeam)
+                drawWithShadow(b2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2563EB") }, darkSeam)
+                drawWithShadow(b3, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#16A34A") }, darkSeam)
+
+                val strap = Path().apply {
+                    addRoundRect(RectF(cx - r * 0.22f, cy - r * 0.86f, cx + r * 0.22f, cy + r * 0.86f), 5f, 5f, Path.Direction.CW)
+                }
+                val buckleMetal = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r * 0.22f, cy - r, cx + r * 0.22f, cy + r,
+                        Color.parseColor("#E2E8F0"),
+                        Color.parseColor("#94A3B8"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(strap, buckleMetal, darkSeam)
+                canvas.drawRoundRect(
+                    RectF(cx - r * 0.14f, cy - r * 0.14f, cx + r * 0.14f, cy + r * 0.14f),
+                    4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FB923C") }
+                )
+            }
+
+            "clock" -> {
+                val dial = Path().apply { addCircle(cx, cy, r * 0.92f, Path.Direction.CW) }
+                val clockBlue = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        cx, cy - r * 0.2f, r,
+                        Color.parseColor("#3B82F6"),
+                        Color.parseColor("#1E3A8A"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(dial, clockBlue, cyanRim)
+
+                val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2.8f
+                    strokeCap = Paint.Cap.ROUND
+                    color = Color.argb(210, 224, 242, 254)
+                }
+                canvas.drawLine(cx, cy - r * 0.78f, cx, cy - r * 0.62f, tickPaint)
+                canvas.drawLine(cx, cy + r * 0.62f, cx, cy + r * 0.78f, tickPaint)
+                canvas.drawLine(cx - r * 0.78f, cy, cx - r * 0.62f, cy, tickPaint)
+                canvas.drawLine(cx + r * 0.62f, cy, cx + r * 0.78f, cy, tickPaint)
+
+                // Classic 10:10 clock hands
+                val hands = Path().apply {
+                    moveTo(cx - r * 0.38f, cy - r * 0.24f)
+                    lineTo(cx, cy)
+                    lineTo(cx + r * 0.44f, cy - r * 0.40f)
+                }
+                val handPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 5.6f
+                    strokeCap = Paint.Cap.ROUND
+                    strokeJoin = Paint.Join.ROUND
+                    color = Color.WHITE
+                }
+                canvas.drawPath(hands, handPaint)
+                canvas.drawCircle(cx, cy, r * 0.11f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#FB923C")
+                })
+            }
+
+            "radio" -> {
+                // Telescopic diagonal antenna
+                canvas.drawLine(
+                    cx - r * 0.66f, cy - r * 0.36f, cx + r * 0.48f, cy - r * 0.86f,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        style = Paint.Style.STROKE
+                        strokeWidth = 4.5f
+                        strokeCap = Paint.Cap.ROUND
+                        color = Color.parseColor("#CBD5E1")
+                    }
+                )
+                canvas.drawCircle(cx + r * 0.48f, cy - r * 0.86f, r * 0.08f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#22D3EE")
+                })
+
+                val radioBody = Path().apply {
+                    addRoundRect(
+                        RectF(cx - r * 0.90f, cy - r * 0.38f, cx + r * 0.90f, cy + r * 0.72f),
+                        r * 0.18f, r * 0.18f, Path.Direction.CW
+                    )
+                }
+                val radioShell = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r * 0.38f, cx + r, cy + r * 0.72f,
+                        Color.parseColor("#334155"),
+                        Color.parseColor("#0F172A"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(radioBody, radioShell, copperRim)
+
+                // Illuminated cyan frequency dial window (left) + copper tuner needle
+                val dialRect = RectF(cx - r * 0.72f, cy - r * 0.18f, cx + r * 0.08f, cy + r * 0.22f)
+                canvas.drawRoundRect(dialRect, 6f, 6f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#082F49")
+                })
+                canvas.drawRoundRect(dialRect, 6f, 6f, cyanRim)
+                canvas.drawLine(
+                    cx - r * 0.34f, cy - r * 0.14f, cx - r * 0.34f, cy + r * 0.18f,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        strokeWidth = 3.0f
+                        color = Color.parseColor("#FB923C")
+                    }
+                )
+                // Speaker grille (right) + tuning knob (bottom left)
+                canvas.drawCircle(cx + r * 0.46f, cy + r * 0.16f, r * 0.30f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#0F172A")
+                })
+                canvas.drawCircle(cx + r * 0.46f, cy + r * 0.16f, r * 0.30f, copperRim)
+                canvas.drawCircle(cx + r * 0.46f, cy + r * 0.16f, r * 0.11f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#22D3EE")
+                })
+                canvas.drawCircle(cx - r * 0.48f, cy + r * 0.46f, r * 0.14f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.parseColor("#FB923C")
+                })
+            }
+
+            "snaptube" -> {
+                val badge = Path().apply { addCircle(cx, cy, r * 0.92f, Path.Direction.CW) }
+                val snapGrad = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r, cx + r, cy + r,
+                        Color.parseColor("#FF2E4C"),
+                        Color.parseColor("#F97316"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(badge, snapGrad, copperRim)
+
+                // Bold white Snaptube downward arrow + play-wedge point + download tray
+                val arrow = Path().apply {
+                    moveTo(cx - r * 0.18f, cy - r * 0.50f)
+                    lineTo(cx + r * 0.18f, cy - r * 0.50f)
+                    lineTo(cx + r * 0.18f, cy + r * 0.04f)
+                    lineTo(cx + r * 0.46f, cy + r * 0.04f)
+                    lineTo(cx, cy + r * 0.48f)
+                    lineTo(cx - r * 0.46f, cy + r * 0.04f)
+                    lineTo(cx - r * 0.18f, cy + r * 0.04f)
+                    close()
+                }
+                canvas.drawPath(arrow, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+                canvas.drawRoundRect(
+                    RectF(cx - r * 0.42f, cy + r * 0.54f, cx + r * 0.42f, cy + r * 0.66f),
+                    4f, 4f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+                )
+            }
+
+            "xplayer" -> {
+                val frame = Path().apply {
+                    addRoundRect(
+                        RectF(cx - r * 0.88f, cy - r * 0.88f, cx + r * 0.88f, cy + r * 0.88f),
+                        r * 0.28f, r * 0.28f, Path.Direction.CW
+                    )
+                }
+                val deepIndigo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r, cx + r, cy + r,
+                        Color.parseColor("#1E1B4B"),
+                        Color.parseColor("#0F172A"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(frame, deepIndigo, cyanRim)
+
+                // Signature XPlayer cyan-to-violet X diagonal + warm coral-orange play arrow
+                val leftStroke = Path().apply {
+                    moveTo(cx - r * 0.52f, cy - r * 0.50f)
+                    lineTo(cx - r * 0.26f, cy - r * 0.50f)
+                    lineTo(cx + r * 0.52f, cy + r * 0.50f)
+                    lineTo(cx + r * 0.26f, cy + r * 0.50f)
+                    close()
+                }
+                val rightStroke = Path().apply {
+                    moveTo(cx + r * 0.26f, cy - r * 0.50f)
+                    lineTo(cx + r * 0.52f, cy - r * 0.50f)
+                    lineTo(cx - r * 0.26f, cy + r * 0.50f)
+                    lineTo(cx - r * 0.52f, cy + r * 0.50f)
+                    close()
+                }
+                canvas.drawPath(leftStroke, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r * 0.5f, cy - r * 0.5f, cx + r * 0.5f, cy + r * 0.5f,
+                        Color.parseColor("#22D3EE"),
+                        Color.parseColor("#8B5CF6"),
+                        Shader.TileMode.CLAMP
+                    )
+                })
+                canvas.drawPath(rightStroke, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx + r * 0.5f, cy - r * 0.5f, cx - r * 0.5f, cy + r * 0.5f,
+                        Color.parseColor("#FB923C"),
+                        Color.parseColor("#F43F5E"),
+                        Shader.TileMode.CLAMP
+                    )
+                })
+                // Centered crisp white Play triangle badge inside the X intersection
+                val playTri = Path().apply {
+                    moveTo(cx - r * 0.16f, cy - r * 0.24f)
+                    lineTo(cx + r * 0.28f, cy)
+                    lineTo(cx - r * 0.16f, cy + r * 0.24f)
+                    close()
+                }
+                drawWithShadow(playTri, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }, darkSeam)
+            }
+
+            "youtube" -> {
+                val screen = Path().apply {
+                    addRoundRect(
+                        RectF(cx - r * 1.00f, cy - r * 0.70f, cx + r * 1.00f, cy + r * 0.70f),
+                        r * 0.28f, r * 0.28f, Path.Direction.CW
+                    )
+                }
+                val ytRed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r * 0.70f, cx + r, cy + r * 0.70f,
+                        Color.parseColor("#FF1E1E"),
+                        Color.parseColor("#DC2626"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(screen, ytRed, copperRim)
+
+                val play = Path().apply {
+                    moveTo(cx - r * 0.22f, cy - r * 0.34f)
+                    lineTo(cx + r * 0.42f, cy)
+                    lineTo(cx - r * 0.22f, cy + r * 0.34f)
+                    close()
+                }
+                canvas.drawPath(play, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+            }
+
+            "ytcreate" -> {
+                // Iconic multi-lobe hexagon / star studio badge of YouTube Create
+                val backHex = Path().apply {
+                    for (i in 0 until 6) {
+                        val ang = Math.toRadians((i * 60 - 90).toDouble())
+                        val hx = cx + r * 0.96f * cos(ang).toFloat()
+                        val hy = cy + r * 0.96f * sin(ang).toFloat()
+                        if (i == 0) moveTo(hx, hy) else lineTo(hx, hy)
+                    }
+                    close()
+                }
+                val frontHex = Path().apply {
+                    for (i in 0 until 6) {
+                        val ang = Math.toRadians((i * 60 - 60).toDouble())
+                        val hx = cx + r * 0.88f * cos(ang).toFloat()
+                        val hy = cy + r * 0.88f * sin(ang).toFloat()
+                        if (i == 0) moveTo(hx, hy) else lineTo(hx, hy)
+                    }
+                    close()
+                }
+                val ytBack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#991B1B") }
+                val ytCreateRed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        cx - r, cy - r, cx + r, cy + r,
+                        Color.parseColor("#FF2A4B"),
+                        Color.parseColor("#DC2626"),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                drawWithShadow(backHex, ytBack, cyanRim)
+                drawWithShadow(frontHex, ytCreateRed, copperRim)
+
+                val play = Path().apply {
+                    moveTo(cx - r * 0.20f, cy - r * 0.32f)
+                    lineTo(cx + r * 0.38f, cy)
+                    lineTo(cx - r * 0.20f, cy + r * 0.32f)
+                    close()
+                }
+                canvas.drawPath(play, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+            }
+        }
+        return true
+    }
+
+    private fun hasColorfulForeground(bmp: Bitmap): Boolean {
+        val w = bmp.width
+        val h = bmp.height
+        val pixels = IntArray(w * h)
+        bmp.getPixels(pixels, 0, w, 0, 0, w, h)
+        var opaque = 0
+        var colorful = 0
+        for (px in pixels) {
+            if ((px ushr 24) < 64) continue
+            opaque++
+            val r = Color.red(px)
+            val g = Color.green(px)
+            val b = Color.blue(px)
+            val chroma = max(r, max(g, b)) - min(r, min(g, b))
+            if (chroma >= 28) {
+                colorful++
+            }
+        }
+        if (opaque == 0) return false
+        return colorful.toFloat() / opaque.toFloat() >= 0.18f
+    }
+
+    private fun drawIrisLumenIsolatedColorArtwork(
+        canvas: Canvas,
+        symbolBmp: Bitmap,
+        canvasSize: Int
+    ) {
+        val drawSize = (canvasSize * 0.58f).toInt()
+        val offset = (canvasSize - drawSize) / 2f
+        val destRect = RectF(offset, offset, offset + drawSize, offset + drawSize)
+
+        val alphaMask = symbolBmp.extractAlpha()
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(190, 2, 6, 16)
+            maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 1.5f, destRect.top + 3.0f, destRect.right + 1.5f, destRect.bottom + 3.0f),
+            shadowPaint
+        )
+        alphaMask.recycle()
+
+        val colorPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(symbolBmp, null, destRect, colorPaint)
+    }
+
     private fun drawIrisLumenHolographicSymbol(
         canvas: Canvas,
         symbolBmp: Bitmap,
         canvasSize: Int
     ) {
-        val drawSize = (canvasSize * 0.53f).toInt()
+        val drawSize = (canvasSize * 0.55f).toInt()
         val offset = (canvasSize - drawSize) / 2f
         val destRect = RectF(offset, offset, offset + drawSize, offset + drawSize)
 
@@ -5930,8 +7140,8 @@ class IconPackManager(
         )
 
         val cyanHalo = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            color = Color.argb(150, 34, 211, 238)
-            maskFilter = BlurMaskFilter(5.5f, BlurMaskFilter.Blur.NORMAL)
+            color = Color.argb(135, 34, 211, 238)
+            maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
         }
         canvas.drawBitmap(alphaMask, null, destRect, cyanHalo)
 
@@ -5978,7 +7188,7 @@ class IconPackManager(
         artworkBmp: Bitmap,
         canvasSize: Int
     ) {
-        val inset = canvasSize * 0.19f
+        val inset = canvasSize * 0.185f
         val innerRect = RectF(inset, inset, canvasSize - inset, canvasSize - inset)
         val innerRadius = canvasSize * 0.15f
         val clipPath = Path().apply {
@@ -5987,24 +7197,11 @@ class IconPackManager(
 
         canvas.save()
         canvas.clipPath(clipPath)
-        val refinedSat = ColorMatrix().apply { setSaturation(0.92f) }
+        val refinedSat = ColorMatrix().apply { setSaturation(0.96f) }
         val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             colorFilter = ColorMatrixColorFilter(refinedSat)
         }
         canvas.drawBitmap(artworkBmp, null, innerRect, artPaint)
-
-        val glassRimTint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                innerRect.left,
-                innerRect.top,
-                innerRect.right,
-                innerRect.bottom,
-                Color.argb(30, 34, 211, 238),
-                Color.argb(24, 251, 146, 60),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(innerRect, glassRimTint)
         canvas.restore()
 
         val innerBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

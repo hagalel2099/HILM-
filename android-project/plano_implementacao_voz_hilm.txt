@@ -1,0 +1,224 @@
+================================================================================
+HILM LAUNCHER — PLANO DE IMPLEMENTACAO: SISTEMA DE COMANDOS DE VOZ (V1)
+================================================================================
+Escopo da V1:
+- Reconhecimento nativo do Android (SpeechRecognizer), sem motor offline
+  embarcado, sem escuta continua e sem palavra de ativacao permanente.
+- Acionamento sob demanda pelo nucleo central ou por botao dedicado.
+- Idioma principal: portugues brasileiro (pt-BR).
+- Abertura de aplicativos e execucao de acoes ja existentes no launcher.
+- Feedback visual explicito: ouvindo, processando e executando.
+- Exibicao de alternativas quando nao compreender um comando.
+- Entrada digitada como alternativa/fallback imediato.
+- Foco em baixo consumo de memoria, bateria e tamanho minimo do APK.
+
+
+================================================================================
+ORDEM DE DESENVOLVIMENTO (5 ETAPAS)
+================================================================================
+
+--------------------------------------------------------------------------------
+ETAPA 1 — UNIFICACAO DO EXECUTOR DE ACOES E NORMALIZACAO PT-BR
+--------------------------------------------------------------------------------
+Objetivo:
+Desacoplar a execucao de comandos da interface e preparar o HilmCommandEngine
+para interpretar frases naturais faladas em portugues brasileiro antes mesmo de
+ativar o microfone.
+
+Tarefas:
+1. Extrair a execucao hoje dividida entre HomeActivity.executeCommandAction(...)
+   e AppDrawerBottomSheet.executeDynamicCommand(...) para uma classe unica
+   HilmActionExecutor.
+2. Expandir HilmCommandActionId para incluir acoes de navegacao/launcher ja
+   existentes na HomeActivity: TOP_DRAWER, LEFT_DRAWER, RIGHT_DRAWER,
+   APP_DRAWER, DASHBOARD, CAMERA e troca de tema (THEME_DEFAULT, THEME_LUNA,
+   THEME_MAYA, THEME_IRIS).
+3. Criar VoiceIntentNormalizer para limpar transcricoes faladas em pt-BR antes
+   de chamar HilmCommandEngine.evaluate(...):
+   - Remover prefixos e artigos ("abrir", "abre o", "executar", "por favor");
+   - Converter expressoes temporais/numericas ("7 e meia" -> "alarme 07:30",
+     "15 por cento de 240" -> "15% de 240");
+   - Preservar comandos explicitos de busca web ("buscar ...", "pesquisar ...").
+4. Adicionar suporte a initialQuery no AppDrawerBottomSheet para abrir o
+   terminal digitado ja preenchido quando houver ambiguidade ou necessidade de
+   correcao manual.
+
+Arquivos modificados / criados:
+- [NOVO] app/src/main/java/com/nossouniverso/launcher/data/HilmActionExecutor.kt
+- [NOVO] app/src/main/java/com/nossouniverso/launcher/data/VoiceIntentNormalizer.kt
+- app/src/main/java/com/nossouniverso/launcher/data/HilmCommandEngine.kt
+- app/src/main/java/com/nossouniverso/launcher/ui/drawer/AppDrawerBottomSheet.kt
+- app/src/main/java/com/nossouniverso/launcher/ui/home/HomeActivity.kt
+
+Riscos da Etapa 1:
+- Regressao nos fluxos atuais do terminal digitado (timer:, alarm:, dial:,
+  web:): ao mover a logica da bottom sheet para o executor unico, fechamento
+  do dialogo e toasts precisam manter comportamento identico.
+- Limpeza excessiva de texto: remover palavras como "abrir" ou "o" de forma
+  ingenua pode quebrar nomes de apps ou buscas web com "buscar ...".
+
+
+--------------------------------------------------------------------------------
+ETAPA 2 — PERMISSOES, QUERIES E CONTROLADOR NATIVO DE VOZ (SPEECHRECOGNIZER)
+--------------------------------------------------------------------------------
+Objetivo:
+Implementar a captura de voz sob demanda com baixo consumo de RAM e bateria,
+usando apenas APIs nativas do Android e ciclo de vida seguro em primeiro plano.
+
+Tarefas:
+1. Declarar android.permission.RECORD_AUDIO no AndroidManifest.xml e incluir
+   <intent><action android:name="android.speech.RecognitionService" /></intent>
+   dentro de <queries> (exigido pelo targetSdk = 33 no Android 11+).
+2. Criar HilmVoiceController encapsulando SpeechRecognizer.createSpeechRecognizer
+   configurado para pt-BR (EXTRA_LANGUAGE = "pt-BR", EXTRA_PARTIAL_RESULTS = true,
+   EXTRA_MAX_RESULTS = 5) com maquina de estados explicita:
+   - IDLE: sem objeto SpeechRecognizer alocado em memoria;
+   - LISTENING: microfone ativo + repasse de onRmsChanged normalizado (0f..1f);
+   - PROCESSING: audio encerrado, aguardando resultado final / ranqueamento;
+   - EXECUTING: alvo confirmado sendo iniciado;
+   - ALTERNATIVES / ERROR: sugestoes ou erro com acesso ao terminal digitado.
+3. Destruir imediatamente o SpeechRecognizer (destroy()) ao concluir, cancelar,
+   errar ou em onPause()/onStop() da HomeActivity, garantindo zero gasto em
+   segundo plano.
+4. Implementar fallback automatico para RecognizerIntent via
+   ActivityResultLauncher (quando o servico embutido falhar em alguma OEM) ou
+   para a barra digitada quando isRecognitionAvailable(context) for false.
+
+Arquivos modificados / criados:
+- [NOVO] app/src/main/java/com/nossouniverso/launcher/voice/HilmVoiceController.kt
+- app/src/main/AndroidManifest.xml
+- app/src/main/res/values/strings.xml
+
+Riscos da Etapa 2:
+- Fragmentacao entre fabricantes (MIUI, Samsung, aparelhos sem Google App):
+  ocorrencias de ERROR_RECOGNIZER_BUSY, ERROR_CLIENT ou ausencia de
+  RecognitionService exigem bloqueio de reentrada, liberacao defensiva e
+  fallback imediato para entrada digitada.
+- Audio preso ao sair da Home: se o usuario apertar Home/Power ou abrir outro
+  app durante a escuta, o ciclo onPause/onStop precisa encerrar o microfone
+  imediatamente.
+- Permissao RECORD_AUDIO negada permanentemente: exige fluxo claro guiando para
+  as configuracoes do app sem travar o nucleo.
+
+
+--------------------------------------------------------------------------------
+ETAPA 3 — FEEDBACK VISUAL DOS ESTADOS NO HUD E NO NUCLEO CENTRAL
+--------------------------------------------------------------------------------
+Objetivo:
+Exibir visualmente quando o HILM esta ouvindo, processando e executando,
+mantendo consistencia nos 4 temas (Padrao, Luna, Maya e Iris Lumen).
+
+Tarefas:
+1. Expor estado leve de voz no HilmCoreView (voiceState + voiceAmplitude),
+   reaproveitando o loop de Choreographer e os Paints ja existentes (sem criar
+   novos bitmaps ou animadores pesados):
+   - Ouvindo: anel/halo reativo a amplitude da voz (onRmsChanged);
+   - Processando: varredura orbital curta enquanto aguarda transcricao;
+   - Executando: pulso rapido de confirmacao ao disparar a acao.
+2. Adicionar um painel HUD compacto para voz em activity_home.xml (seguindo o
+   visual de coreUpdatePopover com @drawable/bg_hud_popover), mostrando:
+   - Estado atual ("Ouvindo em portugues...", "Processando...",
+     "Executando: <alvo>") e texto parcial reconhecido;
+   - Botoes rapidos de "Digitar" e "Cancelar".
+3. Garantir paridade visual para o Tema Luna (no qual hilmCoreView fica
+   View.INVISIBLE e btnLunaOrbitalCore representa o nucleo no canto superior) e
+   para o Tema Iris Lumen (onde o nucleo flutua sobre a palma da mao).
+
+Arquivos modificados:
+- app/src/main/java/com/nossouniverso/launcher/ui/views/HilmCoreView.kt
+- app/src/main/res/layout/activity_home.xml
+- app/src/main/res/values/strings.xml
+- app/src/main/java/com/nossouniverso/launcher/ui/home/HomeActivity.kt
+
+Riscos da Etapa 3:
+- Sobreposicao visual nos temas Luna e Iris Lumen: o painel de status precisa
+  ancorar acima da dock inferior (como coreUpdatePopover nesses temas) para nao
+  cobrir o nucleo na palma da Iris nem o centro da tela.
+- Custo de renderizacao em dispositivos mais fracos: evitar alocacoes dentro do
+  onDraw() durante atualizacoes frequentes de amplitude (RMS).
+
+
+--------------------------------------------------------------------------------
+ETAPA 4 — GATILHOS DE ATIVACAO, ALTERNATIVAS E ENTRADA DIGITADA
+--------------------------------------------------------------------------------
+Objetivo:
+Permitir ativar a voz pelo nucleo central ou por botao dedicado, apresentar
+alternativas quando o comando for ambiguo/nao compreendido e oferecer a
+entrada digitada como alternativa imediata.
+
+Tarefas:
+1. Adicionar ACTION_VOICE_COMMAND em ShortcutStorage e na configuracao de gestos
+   de LauncherSettingsActivity (atribuivel a pressao longa no nucleo, toque
+   duplo na tela ou deslizar), preservando toque simples (atualizacoes) e toque
+   duplo no nucleo (dashboard de telemetria).
+2. Adicionar botao dedicado de microfone:
+   - Na barra do terminal em bottom_sheet_app_drawer.xml (ao lado de
+     btnExecuteCommand), alternando entre falar e digitar;
+   - Em ponto discreto e acessivel na tela inicial / popover do nucleo.
+3. Implementar regra de decisao apos HilmCommandEngine.evaluate(...):
+   - Confianca alta (alvo unico claro): entra em EXECUTING e dispara o alvo via
+     HilmActionExecutor.
+   - Ambiguo ou nao reconhecido: exibe no painel HUD ate 3 botoes de
+     alternativas clicaveis (apps/acoes sugeridos), alem dos botoes
+     "Tentar novamente" e "Digitar comando" (que abre o AppDrawerBottomSheet
+     pre-preenchido com a transcricao).
+4. Exigir confirmacao por toque para acoes sensiveis (LOCK_SCREEN, EDIT_MODE e
+   discagem telefonica) para evitar execucao acidental por ruido.
+
+Arquivos modificados:
+- app/src/main/java/com/nossouniverso/launcher/data/ShortcutStorage.kt
+- app/src/main/java/com/nossouniverso/launcher/ui/home/HomeActivity.kt
+- app/src/main/java/com/nossouniverso/launcher/ui/settings/LauncherSettingsActivity.kt
+- app/src/main/res/layout/activity_settings.xml
+- app/src/main/res/layout/bottom_sheet_app_drawer.xml
+- app/src/main/java/com/nossouniverso/launcher/ui/drawer/AppDrawerBottomSheet.kt
+
+Riscos da Etapa 4:
+- Falsos positivos com ruido ambiente: exigir diferenca clara de pontuacao
+  entre o 1o e o 2o candidato antes da autoexecucao; na duvida, exibir as
+  alternativas para 1 toque.
+- Conflito teclado x microfone dentro do AppDrawerBottomSheet: ao tocar no
+  microfone dentro da gaveta, ocultar o teclado (HilmInputMethodService) antes
+  de iniciar a captura de audio.
+
+
+--------------------------------------------------------------------------------
+ETAPA 5 — REFINO SEMANTICO PT-BR, CACHE DE APPS E VALIDACAO EM APARELHO REAL
+--------------------------------------------------------------------------------
+Objetivo:
+Melhorar a taxa de acerto com nomes de apps em portugues e ingles, acelerar a
+resolucao e validar memoria, bateria e compatibilidade em uso real.
+
+Tarefas:
+1. Centralizar o snapshot cacheado de installedApps em AppRepository /
+   NossoUniversoApp, atualizado pelo PackageReceiver, evitando varreduras
+   repetidas no PackageManager ao resolver comandos de voz.
+2. Ajustar equivalencias foneticas no VoiceIntentNormalizer e
+   HilmCommandEngine.builtInAppHints para nomes frequentemente distorcidos na
+   transcricao pt-BR (ex.: YouTube, Snaptube, Kodi, AndFTP, RAR, Mercado Livre).
+3. Calibrar timeouts de silencio, cancelamento rapido pelo botao Voltar e
+   medir RAM/APK apos compilacao no AndroidIDE.
+
+Arquivos modificados:
+- app/src/main/java/com/nossouniverso/launcher/data/AppRepository.kt
+- app/src/main/java/com/nossouniverso/launcher/NossoUniversoApp.kt
+- app/src/main/java/com/nossouniverso/launcher/data/VoiceIntentNormalizer.kt
+- app/src/main/java/com/nossouniverso/launcher/data/HilmCommandEngine.kt
+- app/src/main/java/com/nossouniverso/launcher/ui/home/HomeActivity.kt
+
+Riscos da Etapa 5:
+- Cache de aplicativos desatualizado apos instalacao/remocao: o PackageReceiver
+  precisa invalidar o cache no AppRepository e notificar a HomeActivity.
+- Nomes curtos em ingles (RAR, Kodi, AndFTP): o ASR nativo pt-BR pode
+  transcrever de forma fonetica variada; a combinacao de alternativas na tela +
+  userAliases + learnedMatches garante recuperacao rapida pelo usuario.
+
+
+================================================================================
+IMPACTO ESTIMADO DA V1
+================================================================================
+- Novas dependencias Gradle: nenhuma (usa apenas android.speech nativo).
+- Crescimento estimado do APK: ~40 KB a ~80 KB (codigo Kotlin, layouts e textos).
+- Consumo em repouso: zero (sem servico em segundo plano, sem wake word e com
+  destruicao imediata do SpeechRecognizer apos cada uso).
+================================================================================

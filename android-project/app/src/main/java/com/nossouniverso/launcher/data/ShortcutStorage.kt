@@ -640,6 +640,64 @@ class ShortcutStorage(context: Context) {
         prefs.edit().putString(KEY_LAUNCHER_THEME, clean).apply()
     }
 
+    fun getThemeWallpaperConfig(themeId: String): ThemeWallpaperConfig? {
+        val clean = ThemeWallpaperManager.normalizeThemeId(themeId)
+        val raw = prefs.getString(KEY_THEME_WALLPAPERS, null) ?: return null
+        return try {
+            val root = JSONObject(raw)
+            val entry = root.optJSONObject(clean) ?: return null
+            val path = entry.optString("filePath").trim()
+            if (path.isEmpty() || !java.io.File(path).exists()) return null
+            ThemeWallpaperConfig(
+                themeId = clean,
+                filePath = path,
+                zoom = entry.optDouble("zoom", 1.0).toFloat()
+                    .coerceIn(ThemeWallpaperManager.MIN_ZOOM, ThemeWallpaperManager.MAX_ZOOM),
+                panX = entry.optDouble("panX", 0.0).toFloat().coerceIn(-1f, 1f),
+                panY = entry.optDouble("panY", 0.0).toFloat().coerceIn(-1f, 1f)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun setThemeWallpaperConfig(config: ThemeWallpaperConfig) {
+        val clean = ThemeWallpaperManager.normalizeThemeId(config.themeId)
+        val root = try {
+            val existing = prefs.getString(KEY_THEME_WALLPAPERS, null)
+            if (existing.isNullOrBlank()) JSONObject() else JSONObject(existing)
+        } catch (_: Exception) {
+            JSONObject()
+        }
+        root.put(
+            clean,
+            JSONObject().apply {
+                put("filePath", config.filePath)
+                put("zoom", config.zoom.coerceIn(ThemeWallpaperManager.MIN_ZOOM, ThemeWallpaperManager.MAX_ZOOM).toDouble())
+                put("panX", config.panX.coerceIn(-1f, 1f).toDouble())
+                put("panY", config.panY.coerceIn(-1f, 1f).toDouble())
+            }
+        )
+        prefs.edit().putString(KEY_THEME_WALLPAPERS, root.toString()).apply()
+    }
+
+    fun clearThemeWallpaper(themeId: String) {
+        val clean = ThemeWallpaperManager.normalizeThemeId(themeId)
+        val existing = prefs.getString(KEY_THEME_WALLPAPERS, null) ?: return
+        try {
+            val root = JSONObject(existing)
+            if (root.has(clean)) {
+                root.remove(clean)
+                prefs.edit().putString(KEY_THEME_WALLPAPERS, root.toString()).apply()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun hasCustomThemeWallpaper(themeId: String): Boolean {
+        return getThemeWallpaperConfig(themeId) != null
+    }
+
     fun getSelectedIconPackId(): String {
         val raw = prefs.getString(KEY_ICON_PACK, IconPackInfo.STYLE_HILM_ARTIFACTS)
             ?: IconPackInfo.STYLE_HILM_ARTIFACTS
@@ -1297,5 +1355,6 @@ class ShortcutStorage(context: Context) {
         private const val KEY_APP_ALIASES = "hilm_cmd_aliases_v1"
         private const val KEY_SEARCH_TYPO_MAP = "hilm_cmd_typos_v1"
         private const val KEY_TIME_LAUNCH_COUNTS = "hilm_cmd_time_counts_v1"
+        private const val KEY_THEME_WALLPAPERS = "hilm_theme_wallpapers_v1"
     }
 }
