@@ -806,15 +806,15 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         ic.commitText(committed, 1)
     }
 
-    private fun refreshReadOnlySuggestions(word: String) {
+        private fun refreshReadOnlySuggestions(word: String) {
         if (word.isEmpty() || !suggestionsEnabledForField) {
             currentAutoCorrectTarget = null
             keyboardView?.setSuggestions(emptyList())
             return
         }
-        val result = wordSuggester.suggest(word)
+        val suggestions = wordSuggester.suggest(word)
         currentAutoCorrectTarget = null
-        keyboardView?.setSuggestions(result.suggestions.map { it.copy(isPrimaryCorrection = false) })
+        keyboardView?.setSuggestions(suggestions.map { it.copy(isPrimaryCorrection = false) })
     }
 
     private fun refreshSuggestions(suppressAutoCorrect: Boolean = false) {
@@ -824,16 +824,21 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
             keyboardView?.setSuggestions(emptyList())
             return
         }
-        val result = wordSuggester.suggest(query)
+        val suggestions = wordSuggester.suggest(query)
         val allowAuto = !suppressAutoCorrect && shortcutStorage.isKeyboardAutocorrectEnabled()
-        currentAutoCorrectTarget = if (allowAuto) result.autoCorrectTarget else null
-        val displayList = if (allowAuto) {
-            result.suggestions
+        currentAutoCorrectTarget = if (allowAuto) {
+            suggestions.firstOrNull { it.isPrimaryCorrection }?.word
         } else {
-            result.suggestions.map { it.copy(isPrimaryCorrection = false) }
+            null
+        }
+        val displayList = if (allowAuto) {
+            suggestions
+        } else {
+            suggestions.map { it.copy(isPrimaryCorrection = false) }
         }
         keyboardView?.setSuggestions(displayList)
     }
+
 
     private fun isSnippetTriggerChar(ch: Char): Boolean {
         val lower = ch.lowercaseChar()
