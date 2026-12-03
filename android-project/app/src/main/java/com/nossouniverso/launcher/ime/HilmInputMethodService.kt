@@ -827,7 +827,7 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         val suggestions = wordSuggester.suggest(query)
         val allowAuto = !suppressAutoCorrect && shortcutStorage.isKeyboardAutocorrectEnabled()
         currentAutoCorrectTarget = if (allowAuto) {
-            suggestions.firstOrNull { it.isPrimaryCorrection }?.word
+            suggestions.firstOrNull { it.isPrimaryCorrection }?.text
         } else {
             null
         }
