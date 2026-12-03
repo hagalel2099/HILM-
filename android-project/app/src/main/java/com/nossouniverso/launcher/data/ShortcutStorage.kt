@@ -3,6 +3,10 @@ package com.nossouniverso.launcher.data
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
+import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.i18n.HilmLanguageId
+import com.nossouniverso.launcher.i18n.withHilmLocale
+import com.nossouniverso.launcher.model.CoreSkinHudColorMode
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.HilmTransitionEffect
 import com.nossouniverso.launcher.model.IconPackInfo
@@ -20,10 +24,15 @@ data class HilmKeyboardSnippet(
     val text: String
 )
 
-class ShortcutStorage(context: Context) {
+class ShortcutStorage internal constructor(
+    private val prefs: SharedPreferences,
+    private val appContext: Context? = null
+) {
 
-    private val prefs: SharedPreferences =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    constructor(context: Context) : this(
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+        context.applicationContext
+    )
 
     fun loadSlots(): Map<SlotPosition, ShortcutSlot> {
         val raw = prefs.getString(KEY_SLOTS, null)
@@ -160,7 +169,7 @@ class ShortcutStorage(context: Context) {
         val deduped = initialApps.distinctBy { "${it.packageName}/${it.activityName.orEmpty()}" }.take(12)
         current[position] = ShortcutSlot(
             position = position,
-            customLabel = label?.trim()?.takeIf { it.isNotEmpty() } ?: "Pasta HUD",
+            customLabel = label?.trim()?.takeIf { it.isNotEmpty() },
             folderItems = deduped
         )
         saveSlots(current)
@@ -191,7 +200,7 @@ class ShortcutStorage(context: Context) {
         current[position] = existing.copy(
             packageName = null,
             activityName = null,
-            customLabel = existing.customLabel?.takeIf { it.isNotBlank() } ?: "Pasta HUD",
+            customLabel = existing.customLabel?.takeIf { it.isNotBlank() && it != "Pasta HUD" },
             folderItems = baseItems
         )
         saveSlots(current)
@@ -308,6 +317,22 @@ class ShortcutStorage(context: Context) {
         prefs.edit().putBoolean(KEY_HUD_WIDGET_MEDIA_ENABLED, enabled).apply()
     }
 
+    fun getAppLanguage(): HilmLanguageId {
+        return HilmLanguageId.fromPrefValue(prefs.getString(KEY_APP_LANGUAGE, HilmLanguageId.SYSTEM.prefValue))
+    }
+
+    fun setAppLanguage(language: HilmLanguageId) {
+        prefs.edit().putString(KEY_APP_LANGUAGE, language.prefValue).apply()
+    }
+
+    fun isCommandPtFallbackEnabled(): Boolean {
+        return prefs.getBoolean(KEY_COMMAND_PT_FALLBACK, false)
+    }
+
+    fun setCommandPtFallbackEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_COMMAND_PT_FALLBACK, enabled).apply()
+    }
+
     fun getRecentPackages(): List<String> {
         val raw = prefs.getString(KEY_RECENT_PACKAGES, null) ?: return emptyList()
         return try {
@@ -390,6 +415,10 @@ class ShortcutStorage(context: Context) {
                 }
             )
             put("launcherTheme", theme)
+            put("coreSkinId", getSelectedCoreSkinId())
+            put("coreSkinHudColorMode", getCoreSkinHudColorMode().prefValue)
+            put("appLanguage", getAppLanguage().prefValue)
+            put("commandPtFallback", isCommandPtFallbackEnabled())
             put("iconPack", getSelectedIconPackId())
             put("panelOpacity", getPanelOpacityPercent())
             put("notificationBadgesEnabled", isNotificationBadgesEnabled())
@@ -516,6 +545,18 @@ class ShortcutStorage(context: Context) {
                 }
                 setLauncherTheme(mappedTheme)
             }
+            if (root.has("coreSkinId")) {
+                setSelectedCoreSkinId(root.optString("coreSkinId", CORE_SKIN_AUTO))
+            } else {
+                setSelectedCoreSkinId(CORE_SKIN_AUTO)
+            }
+            if (root.has("coreSkinHudColorMode")) {
+                setCoreSkinHudColorMode(
+                    CoreSkinHudColorMode.fromPrefValue(root.optString("coreSkinHudColorMode"))
+                )
+            } else {
+                setCoreSkinHudColorMode(CoreSkinHudColorMode.ORIGINAL)
+            }
             val importedPack = root.optString("iconPack")
             if (importedPack.isNotBlank()) {
                 val mappedPack = when (importedPack) {
@@ -614,6 +655,12 @@ class ShortcutStorage(context: Context) {
                 if (widgetsNode.has("batteryEnabled")) setHudBatteryWidgetEnabled(widgetsNode.optBoolean("batteryEnabled", false))
                 if (widgetsNode.has("mediaEnabled")) setHudMediaWidgetEnabled(widgetsNode.optBoolean("mediaEnabled", false))
             }
+            if (root.has("appLanguage")) {
+                setAppLanguage(HilmLanguageId.fromPrefValue(root.optString("appLanguage")))
+            }
+            if (root.has("commandPtFallback")) {
+                setCommandPtFallbackEnabled(root.optBoolean("commandPtFallback", false))
+            }
             true
         } catch (_: Exception) {
             false
@@ -696,6 +743,26 @@ class ShortcutStorage(context: Context) {
 
     fun hasCustomThemeWallpaper(themeId: String): Boolean {
         return getThemeWallpaperConfig(themeId) != null
+    }
+
+    fun getSelectedCoreSkinId(): String {
+        val raw = prefs.getString(KEY_CORE_SKIN_ID, CORE_SKIN_AUTO)?.trim().orEmpty()
+        return if (raw.isEmpty()) CORE_SKIN_AUTO else raw
+    }
+
+    fun setSelectedCoreSkinId(skinId: String?) {
+        val clean = skinId?.trim().orEmpty().ifEmpty { CORE_SKIN_AUTO }
+        prefs.edit().putString(KEY_CORE_SKIN_ID, clean).apply()
+    }
+
+    fun getCoreSkinHudColorMode(): CoreSkinHudColorMode {
+        return CoreSkinHudColorMode.fromPrefValue(
+            prefs.getString(KEY_CORE_SKIN_HUD_COLOR_MODE, CoreSkinHudColorMode.ORIGINAL.prefValue)
+        )
+    }
+
+    fun setCoreSkinHudColorMode(mode: CoreSkinHudColorMode) {
+        prefs.edit().putString(KEY_CORE_SKIN_HUD_COLOR_MODE, mode.prefValue).apply()
     }
 
     fun getSelectedIconPackId(): String {
@@ -1020,10 +1087,24 @@ class ShortcutStorage(context: Context) {
 
     fun getKeyboardSnippets(): List<HilmKeyboardSnippet> {
         if (!prefs.contains(KEY_KEYBOARD_SNIPPETS)) {
+            val localizedCtx = appContext?.withHilmLocale(this)
             val starter = listOf(
-                HilmKeyboardSnippet("snip_pix", "pix", "chave-pix@meudominio.com"),
-                HilmKeyboardSnippet("snip_email", "email", "contato@nossouniverso.app"),
-                HilmKeyboardSnippet("snip_ok", "ok", "Combinado! Qualquer novidade te aviso por aqui.")
+                HilmKeyboardSnippet(
+                    id = "snip_pix",
+                    trigger = localizedCtx?.getString(R.string.snippet_default_pix_trigger) ?: "pix",
+                    text = localizedCtx?.getString(R.string.snippet_default_pix_text) ?: "chave-pix@meudominio.com"
+                ),
+                HilmKeyboardSnippet(
+                    id = "snip_email",
+                    trigger = "email",
+                    text = localizedCtx?.getString(R.string.snippet_default_email_text) ?: "contato@nossouniverso.app"
+                ),
+                HilmKeyboardSnippet(
+                    id = "snip_ok",
+                    trigger = "ok",
+                    text = localizedCtx?.getString(R.string.snippet_default_ok_text)
+                        ?: "Combinado! Qualquer novidade te aviso por aqui."
+                )
             )
             saveKeyboardSnippets(starter)
             return starter
@@ -1320,7 +1401,12 @@ class ShortcutStorage(context: Context) {
         const val DEFAULT_PRIMARY_ACCENT_HEX = "#22D3EE"
         const val DEFAULT_SECONDARY_ACCENT_HEX = "#F59E0B"
 
-        private const val PREFS_NAME = "nosso_universo_prefs"
+        const val PREFS_NAME = "nosso_universo_prefs"
+        const val CORE_SKIN_AUTO = "auto_theme"
+        const val KEY_APP_LANGUAGE = "hilm_app_language_v1"
+        const val KEY_COMMAND_PT_FALLBACK = "hilm_command_pt_fallback_v1"
+        private const val KEY_CORE_SKIN_ID = "hilm_core_skin_id_v1"
+        private const val KEY_CORE_SKIN_HUD_COLOR_MODE = "hilm_core_skin_hud_color_mode_v1"
         private const val KEY_SLOTS = "shortcut_slots_v1"
         private const val KEY_LAUNCHER_THEME = "launcher_theme_v1"
         private const val KEY_ICON_PACK = "selected_icon_pack_v1"

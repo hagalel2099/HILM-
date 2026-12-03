@@ -126,7 +126,7 @@
                 android:layout_width="28dp"
                 android:layout_height="28dp"
                 android:gravity="center"
-                android:text="✕"
+                android:text="@string/drawer_close_symbol"
                 android:textColor="@color/hud_text_secondary"
                 android:textSize="13sp" />
         </LinearLayout>
@@ -229,7 +229,7 @@
                 android:layout_width="28dp"
                 android:layout_height="28dp"
                 android:gravity="center"
-                android:text="✕"
+                android:text="@string/drawer_close_symbol"
                 android:textColor="@color/hud_text_secondary"
                 android:textSize="13sp" />
         </LinearLayout>
@@ -267,7 +267,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="monospace"
-                            android:text="MEMÓRIA RAM"
+                            android:text="@string/dashboard_ram_title"
                             android:textColor="@color/hud_text_secondary"
                             android:textSize="9.5sp"
                             android:textStyle="bold" />
@@ -278,7 +278,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:fontFamily="monospace"
-                            android:text="—"
+                            android:text="@string/dashboard_dash_placeholder"
                             android:textColor="@color/hud_text_primary"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -308,7 +308,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="monospace"
-                            android:text="ARMAZENAMENTO"
+                            android:text="@string/dashboard_storage_title"
                             android:textColor="@color/hud_text_secondary"
                             android:textSize="9.5sp"
                             android:textStyle="bold" />
@@ -319,7 +319,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:fontFamily="monospace"
-                            android:text="—"
+                            android:text="@string/dashboard_dash_placeholder"
                             android:textColor="@color/hud_text_primary"
                             android:textSize="11sp"
                             android:textStyle="bold" />
@@ -358,7 +358,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="monospace"
-                            android:text="CPU &amp; TÉRMICA"
+                            android:text="@string/dashboard_cpu_thermal_title"
                             android:textColor="@color/hud_text_secondary"
                             android:textSize="9.5sp"
                             android:textStyle="bold" />
@@ -369,7 +369,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:fontFamily="monospace"
-                            android:text="—"
+                            android:text="@string/dashboard_dash_placeholder"
                             android:textColor="@color/hud_text_primary"
                             android:textSize="10.5sp"
                             android:textStyle="bold" />
@@ -380,7 +380,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:fontFamily="monospace"
-                            android:text="—"
+                            android:text="@string/dashboard_dash_placeholder"
                             android:textColor="@color/hud_cyan"
                             android:textSize="10sp" />
 
@@ -410,7 +410,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="monospace"
-                            android:text="BATERIA &amp; ENERGIA"
+                            android:text="@string/dashboard_battery_power_title"
                             android:textColor="@color/hud_text_secondary"
                             android:textSize="9.5sp"
                             android:textStyle="bold" />
@@ -421,7 +421,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:fontFamily="monospace"
-                            android:text="—"
+                            android:text="@string/dashboard_dash_placeholder"
                             android:textColor="@color/hud_text_primary"
                             android:textSize="10.5sp"
                             android:textStyle="bold" />
@@ -432,7 +432,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:fontFamily="monospace"
-                            android:text="—"
+                            android:text="@string/dashboard_dash_placeholder"
                             android:textColor="@color/hud_text_secondary"
                             android:textSize="10sp" />
                     </LinearLayout>
@@ -460,7 +460,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="monospace"
-                            android:text="REDE &amp; TRÁFEGO"
+                            android:text="@string/dashboard_network_traffic_title"
                             android:textColor="@color/hud_text_secondary"
                             android:textSize="9.5sp"
                             android:textStyle="bold" />
@@ -471,7 +471,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:fontFamily="monospace"
-                            android:text="—"
+                            android:text="@string/dashboard_dash_placeholder"
                             android:textColor="@color/hud_text_primary"
                             android:textSize="10.5sp"
                             android:textStyle="bold" />
@@ -482,7 +482,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="2dp"
                             android:fontFamily="monospace"
-                            android:text="—"
+                            android:text="@string/dashboard_dash_placeholder"
                             android:textColor="@color/hud_text_secondary"
                             android:textSize="9.5sp" />
                     </LinearLayout>
@@ -501,7 +501,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="monospace"
-                            android:text="SISTEMA &amp; TELA"
+                            android:text="@string/dashboard_system_screen_title"
                             android:textColor="@color/hud_text_secondary"
                             android:textSize="9.5sp"
                             android:textStyle="bold" />
@@ -512,7 +512,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="3dp"
                             android:fontFamily="monospace"
-                            android:text="—"
+                            android:text="@string/dashboard_dash_placeholder"
                             android:textColor="@color/hud_text_primary"
                             android:textSize="10.5sp"
                             android:textStyle="bold" />
@@ -525,7 +525,7 @@
                             android:ellipsize="end"
                             android:fontFamily="monospace"
                             android:maxLines="1"
-                            android:text="—"
+                            android:text="@string/dashboard_dash_placeholder"
                             android:textColor="@color/hud_text_secondary"
                             android:textSize="9.5sp" />
                     </LinearLayout>
@@ -575,7 +575,7 @@
             android:layout_height="wrap_content"
             android:paddingHorizontal="10dp"
             android:paddingVertical="6dp"
-            android:text="Concluir"
+            android:text="@string/done_label"
             android:textColor="@color/hud_cyan"
             android:textSize="12sp"
             android:textStyle="bold" />

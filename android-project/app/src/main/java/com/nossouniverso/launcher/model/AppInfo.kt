@@ -2,13 +2,16 @@ package com.nossouniverso.launcher.model
 
 import android.graphics.drawable.Drawable
 
-enum class AppCategory(val id: String, val label: String) {
-    ALL("all", "Todos"),
-    COMMUNICATION("comm", "Comunicação"),
-    MEDIA("media", "Mídia & Jogos"),
-    PRODUCTIVITY("prod", "Trabalho & Finanças"),
-    UTILITIES("util", "Utilitários"),
-    SYSTEM("sys", "Sistema")
+import androidx.annotation.StringRes
+import com.nossouniverso.launcher.R
+
+enum class AppCategory(val id: String, @StringRes val labelRes: Int) {
+    ALL("all", R.string.app_category_all),
+    COMMUNICATION("comm", R.string.app_category_comm),
+    MEDIA("media", R.string.app_category_media),
+    PRODUCTIVITY("prod", R.string.app_category_prod),
+    UTILITIES("util", R.string.app_category_util),
+    SYSTEM("sys", R.string.app_category_sys)
 }
 
 data class AppInfo(

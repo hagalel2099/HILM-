@@ -2,6 +2,7 @@ package com.nossouniverso.launcher.ime
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.text.InputType
@@ -9,20 +10,31 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.HilmCommandContract
 import com.nossouniverso.launcher.data.HilmKeyboardSnippet
 import com.nossouniverso.launcher.data.KeyboardTargetChip
 import com.nossouniverso.launcher.data.ShortcutStorage
+import com.nossouniverso.launcher.i18n.HilmLanguageId
+import com.nossouniverso.launcher.i18n.HilmLocaleManager
+import com.nossouniverso.launcher.i18n.withHilmLocale
 import java.text.BreakIterator
 
 class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withHilmLocale(ShortcutStorage(newBase)))
+    }
 
     private var keyboardView: HilmKeyboardView? = null
     private lateinit var shortcutStorage: ShortcutStorage
     private lateinit var wordSuggester: HilmWordSuggester
     private lateinit var clipboardHelper: HilmClipboardHelper
+    private var appPrefs: SharedPreferences? = null
     private var systemClipboard: ClipboardManager? = null
     private var currentEditorInfo: EditorInfo? = null
+    private var activeLanguage: HilmLanguageId = HilmLanguageId.PT_BR
+    private var localizedContext: Context = this
 
     private val composingWord = StringBuilder()
     private var currentAutoCorrectTarget: String? = null
@@ -40,11 +52,21 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         }
     }
 
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == ShortcutStorage.KEY_APP_LANGUAGE) {
+            syncLocaleAndDictionary()
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         shortcutStorage = ShortcutStorage(applicationContext)
-        wordSuggester = HilmWordSuggester(applicationContext)
+        activeLanguage = HilmLocaleManager.resolveEffectiveLanguage(shortcutStorage)
+        localizedContext = applicationContext.withHilmLocale(activeLanguage)
+        wordSuggester = HilmWordSuggester(applicationContext, activeLanguage)
         clipboardHelper = HilmClipboardHelper(applicationContext, shortcutStorage)
+        appPrefs = applicationContext.getSharedPreferences(ShortcutStorage.PREFS_NAME, Context.MODE_PRIVATE)
+        appPrefs?.registerOnSharedPreferenceChangeListener(prefsListener)
         systemClipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         try {
             systemClipboard?.addPrimaryClipChangedListener(clipChangedListener)
@@ -53,9 +75,19 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         }
     }
 
+    private fun syncLocaleAndDictionary() {
+        if (!::shortcutStorage.isInitialized) return
+        val nextLang = HilmLocaleManager.resolveEffectiveLanguage(shortcutStorage)
+        activeLanguage = nextLang
+        localizedContext = applicationContext.withHilmLocale(nextLang)
+        wordSuggester.setLanguage(nextLang, async = true)
+        keyboardView?.setLocaleContext(localizedContext, nextLang)
+    }
+
     override fun onCreateInputView(): View {
-        val view = HilmKeyboardView(this).apply {
+        val view = HilmKeyboardView(localizedContext).apply {
             listener = this@HilmInputMethodService
+            setLocaleContext(localizedContext, activeLanguage)
             applyTheme(
                 shortcutStorage.resolveEffectiveKeyboardThemeForPackage(currentEditorInfo?.packageName),
                 shortcutStorage.getKeyboardKeyShape()
@@ -72,6 +104,7 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         super.onStartInputView(info, restarting)
         currentEditorInfo = info
         resetComposingState()
+        syncLocaleAndDictionary()
 
         val view = keyboardView ?: return
         view.applyTheme(
@@ -117,7 +150,11 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
             else -> KeyboardMode.ALPHA
         }
 
-        val enterLabel = if (commandHudMode) "EXECUTAR" else resolveEnterLabel(info)
+        val enterLabel = if (commandHudMode) {
+            localizedContext.getString(R.string.drawer_cmd_action_execute)
+        } else {
+            resolveEnterLabel(info)
+        }
         val shouldAutoShift = !commandHudMode && shouldAutoCapitalize(info)
         view.configureInput(mode, enterLabel, shouldAutoShift)
         view.setSuggestions(emptyList())
@@ -231,6 +268,9 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
     }
 
     override fun onDestroy() {
+        appPrefs?.unregisterOnSharedPreferenceChangeListener(prefsListener)
+        appPrefs = null
+        wordSuggester.shutdown()
         try {
             systemClipboard?.removePrimaryClipChangedListener(clipChangedListener)
         } catch (_: Exception) {
@@ -296,11 +336,12 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
 
         activeSnippetMatches = emptyList()
 
-        if (text.length == 1 && Character.isLetter(text[0])) {
+        val afterText = ic.getTextAfterCursor(2, 0)?.toString().orEmpty()
+        val afterFirst = afterText.firstOrNull()
+        if (text.length == 1 && isComposingInputChar(text[0], afterFirst)) {
             lastAutoCorrection = null
 
-            val afterChar = ic.getTextAfterCursor(1, 0)?.firstOrNull()
-            val editingMiddleOfWord = afterChar != null && Character.isLetter(afterChar)
+            val editingMiddleOfWord = isCharInsideExistingWord(afterText)
 
             if (editingMiddleOfWord) {
                 // Cursor is inside an existing word (manual edit) -> commit cleanly without composing overwrite
@@ -567,8 +608,8 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         if (composingWord.isNotEmpty()) {
             val expected = composingWord.toString()
             val before = ic.getTextBeforeCursor(expected.length, 0)?.toString()
-            val afterChar = ic.getTextAfterCursor(1, 0)?.firstOrNull()
-            val cursorInsideWord = afterChar != null && Character.isLetter(afterChar)
+            val afterText = ic.getTextAfterCursor(2, 0)?.toString().orEmpty()
+            val cursorInsideWord = isCharInsideExistingWord(afterText)
 
             if (before == expected && !cursorInsideWord) {
                 composingWord.deleteCharAt(composingWord.length - 1)
@@ -613,7 +654,8 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
                     1
                 }
                 ic.deleteSurroundingText(deleteCount, 0)
-                val afterCursorChar = ic.getTextAfterCursor(1, 0)?.firstOrNull()
+                val afterText = ic.getTextAfterCursor(2, 0)?.toString().orEmpty()
+                val afterCursorChar = afterText.firstOrNull()
                 val slashAfterDelete = if (afterCursorChar == null || !isSnippetTriggerChar(afterCursorChar)) {
                     readTrailingSlashToken(ic)
                 } else {
@@ -625,7 +667,7 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
                 } else {
                     activeSnippetMatches = emptyList()
                     val trailingAfterDelete = readTrailingWordBeforeCursor(ic)
-                    if (trailingAfterDelete.isNotEmpty() && (afterCursorChar == null || !Character.isLetter(afterCursorChar))) {
+                    if (trailingAfterDelete.isNotEmpty() && !isCharInsideExistingWord(afterText)) {
                         suppressAutoCorrectForCurrentWord = true
                         refreshReadOnlySuggestions(trailingAfterDelete)
                     } else {
@@ -703,11 +745,39 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         requestHideSelf(0)
     }
 
+    private fun isComposingInputChar(ch: Char, afterChar: Char?): Boolean {
+        if (Character.isLetter(ch)) return true
+        if (activeLanguage == HilmLanguageId.EN_US &&
+            (ch == '\'' || ch == '’') &&
+            composingWord.isNotEmpty() &&
+            Character.isLetter(composingWord.last()) &&
+            !composingWord.contains('\'') &&
+            !composingWord.contains('’') &&
+            (afterChar == null || !Character.isLetter(afterChar))
+        ) {
+            return true
+        }
+        return false
+    }
+
+    private fun isCharInsideExistingWord(afterText: String): Boolean {
+        val ch = afterText.firstOrNull() ?: return false
+        if (Character.isLetter(ch)) return true
+        if (activeLanguage == HilmLanguageId.EN_US &&
+            (ch == '\'' || ch == '’') &&
+            afterText.length >= 2 &&
+            Character.isLetter(afterText[1])
+        ) {
+            return true
+        }
+        return false
+    }
+
     private fun readTrailingWordBeforeCursor(ic: android.view.inputmethod.InputConnection): String {
         val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return ""
         if (before.isEmpty()) return ""
         var idx = before.length
-        while (idx > 0 && Character.isLetter(before[idx - 1])) {
+        while (idx > 0 && HilmWordSuggester.isWordTokenChar(before[idx - 1], before, idx - 1, activeLanguage)) {
             idx--
         }
         return before.substring(idx)
@@ -717,15 +787,15 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         val before = ic.getTextBeforeCursor(36, 0)?.toString() ?: return ""
         val withoutDelim = if (before.endsWith(delimiter)) before.dropLast(delimiter.length) else before
         var idx = withoutDelim.length
-        while (idx > 0 && Character.isLetter(withoutDelim[idx - 1])) {
+        while (idx > 0 && HilmWordSuggester.isWordTokenChar(withoutDelim[idx - 1], withoutDelim, idx - 1, activeLanguage)) {
             idx--
         }
         return withoutDelim.substring(idx)
     }
 
     private fun replaceTrailingWordWith(ic: android.view.inputmethod.InputConnection, committed: String) {
-        val after = ic.getTextAfterCursor(1, 0)?.firstOrNull()
-        if (after != null && Character.isLetter(after)) {
+        val afterText = ic.getTextAfterCursor(2, 0)?.toString().orEmpty()
+        if (isCharInsideExistingWord(afterText)) {
             ic.commitText(committed, 1)
             return
         }
@@ -855,11 +925,11 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
             return "↵"
         }
         return when (imeOptions and EditorInfo.IME_MASK_ACTION) {
-            EditorInfo.IME_ACTION_SEARCH -> "BUSCAR"
-            EditorInfo.IME_ACTION_SEND -> "ENVIAR"
-            EditorInfo.IME_ACTION_NEXT -> "PRÓX"
-            EditorInfo.IME_ACTION_GO -> "IR"
-            EditorInfo.IME_ACTION_DONE -> "OK"
+            EditorInfo.IME_ACTION_SEARCH -> localizedContext.getString(R.string.ime_enter_search)
+            EditorInfo.IME_ACTION_SEND -> localizedContext.getString(R.string.ime_enter_send)
+            EditorInfo.IME_ACTION_NEXT -> localizedContext.getString(R.string.ime_enter_next)
+            EditorInfo.IME_ACTION_GO -> localizedContext.getString(R.string.ime_enter_go)
+            EditorInfo.IME_ACTION_DONE -> localizedContext.getString(R.string.ime_enter_ok)
             else -> "↵"
         }
     }

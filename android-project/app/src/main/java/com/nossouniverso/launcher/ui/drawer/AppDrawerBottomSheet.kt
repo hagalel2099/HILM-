@@ -49,6 +49,7 @@ import com.nossouniverso.launcher.data.HilmCommandActionId
 import com.nossouniverso.launcher.data.HilmCommandContract
 import com.nossouniverso.launcher.data.HilmCommandEngine
 import com.nossouniverso.launcher.data.HilmCommandEntry
+import com.nossouniverso.launcher.i18n.HilmLocaleManager
 import com.nossouniverso.launcher.data.HilmEvaluationResult
 import com.nossouniverso.launcher.data.KeyboardTargetChip
 import com.nossouniverso.launcher.data.ShortcutStorage
@@ -574,11 +575,11 @@ class AppDrawerBottomSheet(
             result.calcResult?.let { calc ->
                 commandCardsContainer.addView(
                     makeCard(
-                        badge = "CALC",
+                        badge = getString(R.string.drawer_cmd_badge_math),
                         badgeColor = secondaryAccent,
                         cardTitle = "= ${calc.formattedResult}",
-                        cardSub = "${calc.expression} · toque para copiar",
-                        actionText = "COPIAR",
+                        cardSub = getString(R.string.drawer_cmd_calc_sub_format, calc.expression),
+                        actionText = getString(R.string.drawer_cmd_action_copy),
                         emphasized = result.lockedTarget?.id == calc.id,
                         onTap = { copyCalcResult(calc) }
                     )
@@ -592,7 +593,7 @@ class AppDrawerBottomSheet(
                         badgeColor = secondaryAccent,
                         cardTitle = dyn.title,
                         cardSub = dyn.subtitle,
-                        actionText = "EXECUTAR",
+                        actionText = getString(R.string.drawer_cmd_action_execute),
                         emphasized = result.lockedTarget?.id == dyn.id,
                         onTap = { executeDynamicCommand(dyn.payload) }
                     )
@@ -606,7 +607,7 @@ class AppDrawerBottomSheet(
                         badgeColor = primaryAccent,
                         cardTitle = action.title,
                         cardSub = action.subtitle,
-                        actionText = "ABRIR",
+                        actionText = getString(R.string.drawer_cmd_action_open),
                         emphasized = result.lockedTarget?.id == action.id,
                         onTap = { executeQuickAction(action.actionId) }
                     )
@@ -615,14 +616,18 @@ class AppDrawerBottomSheet(
 
             val topApp = result.lockedTarget as? HilmCommandEntry.AppMatch
             if (topApp != null) {
-                val hintPart = topApp.matchedHint?.let { " · $it" }.orEmpty()
+                val hint = topApp.matchedHint
                 commandCardsContainer.addView(
                     makeCard(
-                        badge = "ALVO #1",
+                        badge = getString(R.string.drawer_cmd_target_one_badge),
                         badgeColor = primaryAccent,
                         cardTitle = topApp.app.label,
-                        cardSub = "Toque ou pressione EXECUTAR no teclado$hintPart",
-                        actionText = "ABRIR",
+                        cardSub = if (hint != null) {
+                            getString(R.string.drawer_cmd_top_app_sub_hint, hint)
+                        } else {
+                            getString(R.string.drawer_cmd_top_app_sub)
+                        },
+                        actionText = getString(R.string.drawer_cmd_action_open),
                         emphasized = true,
                         onTap = { handleAppSelection(topApp.app, searchEdit) }
                     )
@@ -680,7 +685,7 @@ class AppDrawerBottomSheet(
 
             AppCategory.values().forEach { cat ->
                 val active = !showingHiddenTab && selectedCategory == cat
-                addChip(cat.label, active, primaryAccent) {
+                addChip(getString(cat.labelRes), active, primaryAccent) {
                     showingHiddenTab = false
                     selectedCategory = cat
                     onChipSelected()
@@ -688,7 +693,11 @@ class AppDrawerBottomSheet(
             }
 
             if (hiddenPackages.isNotEmpty() || initialShowHiddenOnly) {
-                addChip("Ocultos (${hiddenPackages.size})", showingHiddenTab, secondaryAccent) {
+                addChip(
+                    getString(R.string.drawer_hidden_toggle_show, hiddenPackages.size),
+                    showingHiddenTab,
+                    secondaryAccent
+                ) {
                     showingHiddenTab = true
                     onChipSelected()
                 }
@@ -698,6 +707,7 @@ class AppDrawerBottomSheet(
         fun evaluateAndRender(rawQuery: String) {
             currentQuery = rawQuery
             val scopedApps = getAppsForActiveFilter()
+            val activeLanguage = HilmLocaleManager.resolveEffectiveLanguage(storage)
             val result = HilmCommandEngine.evaluate(
                 rawQuery = rawQuery,
                 apps = scopedApps,
@@ -705,7 +715,10 @@ class AppDrawerBottomSheet(
                 userAliases = userAliases,
                 learnedMatches = learnedMatches,
                 timeScores = timeScores,
-                timeBucket = storage.getCurrentTimeBucket()
+                timeBucket = storage.getCurrentTimeBucket(),
+                language = activeLanguage,
+                ptFallbackEnabled = storage.isCommandPtFallbackEnabled(),
+                context = requireContext()
             )
             latestEval = result
 
@@ -733,7 +746,7 @@ class AppDrawerBottomSheet(
                         is HilmCommandEntry.QuickAction -> locked.title
                         is HilmCommandEntry.AppMatch -> locked.app.label
                     }
-                    lockedBadge.text = "ALVO: $lockedLabel"
+                    lockedBadge.text = getString(R.string.drawer_cmd_locked_format, lockedLabel)
                     lockedBadge.visibility = View.VISIBLE
                     btnExecute.visibility = View.VISIBLE
                 } else {
@@ -757,7 +770,7 @@ class AppDrawerBottomSheet(
             emptyResultsView.visibility = if (nothingFound) View.VISIBLE else View.GONE
             if (nothingFound) {
                 emptyResultsView.text = if (showingHiddenTab && rawQuery.isBlank()) {
-                    "Nenhum aplicativo oculto no momento."
+                    getString(R.string.drawer_hidden_empty_short)
                 } else {
                     getString(R.string.command_hud_empty)
                 }
@@ -910,7 +923,7 @@ class AppDrawerBottomSheet(
                     ctx.startActivity(intent)
                     dismissAllowingStateLoss()
                 } catch (_: Exception) {
-                    Toast.makeText(ctx, "Nenhum aplicativo de relógio compatível.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, R.string.drawer_cmd_timer_unavailable_short, Toast.LENGTH_SHORT).show()
                 }
             }
             payload.startsWith("alarm:") -> {
@@ -927,7 +940,7 @@ class AppDrawerBottomSheet(
                     ctx.startActivity(intent)
                     dismissAllowingStateLoss()
                 } catch (_: Exception) {
-                    Toast.makeText(ctx, "Nenhum despertador compatível instalado.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, R.string.drawer_cmd_alarm_unavailable_short, Toast.LENGTH_SHORT).show()
                 }
             }
             payload.startsWith("dial:") -> {
@@ -939,7 +952,7 @@ class AppDrawerBottomSheet(
                     ctx.startActivity(intent)
                     dismissAllowingStateLoss()
                 } catch (_: Exception) {
-                    Toast.makeText(ctx, "Discador indisponível.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, R.string.drawer_cmd_dial_unavailable_short, Toast.LENGTH_SHORT).show()
                 }
             }
             payload.startsWith("web:") -> {
@@ -952,7 +965,7 @@ class AppDrawerBottomSheet(
                     ctx.startActivity(intent)
                     dismissAllowingStateLoss()
                 } catch (_: Exception) {
-                    Toast.makeText(ctx, "Nenhum navegador disponível.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, R.string.drawer_cmd_web_unavailable_short, Toast.LENGTH_SHORT).show()
                 }
             }
             else -> {
@@ -964,8 +977,8 @@ class AppDrawerBottomSheet(
     private fun copyCalcResult(calc: HilmCommandEntry.CalcResult) {
         val ctx = context ?: return
         val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("HILM Cálculo", calc.copyValue))
-        Toast.makeText(ctx, "Resultado copiado: ${calc.copyValue}", Toast.LENGTH_SHORT).show()
+        clipboard?.setPrimaryClip(ClipData.newPlainText(ctx.getString(R.string.drawer_cmd_calc_clip_label), calc.copyValue))
+        Toast.makeText(ctx, ctx.getString(R.string.drawer_cmd_copied_format, calc.copyValue), Toast.LENGTH_SHORT).show()
     }
 
     private fun executeQuickAction(actionId: HilmCommandActionId) {
@@ -986,7 +999,7 @@ class AppDrawerBottomSheet(
             startActivity(Intent(intentAction).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             dismissAllowingStateLoss()
         } catch (_: Exception) {
-            Toast.makeText(requireContext(), "Ação indisponível neste dispositivo.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), R.string.drawer_cmd_action_unavailable, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1085,7 +1098,7 @@ class AppDrawerBottomSheet(
                     if (isNotEmpty()) append(": ")
                     append(notif.text)
                 }
-            }.ifBlank { "Notificação ativa" }.let {
+            }.ifBlank { getString(R.string.notification_active_fallback) }.let {
                 if (it.length > 44) "${it.take(44)}…" else it
             }
             labels.add("🔔 $preview")
@@ -1104,7 +1117,7 @@ class AppDrawerBottomSheet(
             }
         }
         if (activeNotifs.isNotEmpty()) {
-            labels.add("Limpar notificações de ${app.label}")
+            labels.add(getString(R.string.drawer_ctx_clear_notifs_format, app.label))
             actions.add {
                 HilmNotificationHub.dismissPackageNotifications(app.packageName)
             }
@@ -1117,30 +1130,38 @@ class AppDrawerBottomSheet(
                 if (ok) {
                     dismissAllowingStateLoss()
                 } else {
-                    Toast.makeText(requireContext(), "Atalho indisponível.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), R.string.shortcut_unavailable_toast, Toast.LENGTH_SHORT).show()
                 }
             }
         }
 
         if (onPinShortcut != null) {
-            labels.add("Fixar na tela inicial")
+            labels.add(getString(R.string.drawer_pin_action))
             actions.add {
                 onPinShortcut.invoke(app)
                 dismiss()
             }
         }
-        labels.add("Definir apelido HUD (busca)")
+        labels.add(getString(R.string.drawer_ctx_define_alias))
         actions.add { showAliasDialog(app) }
 
         if (::storage.isInitialized) {
-            labels.add(if (isHidden) "Reexibir na gaveta" else "Ocultar da gaveta")
+            labels.add(getString(if (isHidden) R.string.drawer_unhide_action else R.string.drawer_hide_action))
             actions.add {
                 if (isHidden) {
                     storage.unhideApp(app.packageName)
-                    Toast.makeText(requireContext(), "${app.label} voltou para a gaveta.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        requireContext(),
+                        getString(R.string.drawer_app_returned_short, app.label),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 } else {
                     storage.hideApp(app.packageName)
-                    Toast.makeText(requireContext(), "${app.label} ocultado da gaveta.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        requireContext(),
+                        getString(R.string.drawer_app_hidden_short, app.label),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
                 hiddenPackages = storage.getHiddenPackages()
                 onHiddenAppsChanged?.invoke()
@@ -1148,7 +1169,7 @@ class AppDrawerBottomSheet(
             }
         }
 
-        labels.add("Informações do aplicativo")
+        labels.add(getString(R.string.drawer_ctx_app_info))
         actions.add {
             try {
                 val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -1160,13 +1181,13 @@ class AppDrawerBottomSheet(
             } catch (_: Exception) {
                 Toast.makeText(
                     requireContext(),
-                    "Não foi possível abrir as informações do aplicativo.",
+                    R.string.drawer_ctx_app_info_error,
                     Toast.LENGTH_SHORT
                 ).show()
             }
         }
 
-        labels.add("Desinstalar")
+        labels.add(getString(R.string.drawer_ctx_uninstall))
         actions.add {
             try {
                 val intent = Intent(Intent.ACTION_DELETE).apply {
@@ -1178,7 +1199,7 @@ class AppDrawerBottomSheet(
             } catch (_: Exception) {
                 Toast.makeText(
                     requireContext(),
-                    "Não foi possível iniciar a desinstalação.",
+                    R.string.drawer_ctx_uninstall_error,
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -1200,7 +1221,7 @@ class AppDrawerBottomSheet(
         }
         val input = EditText(requireContext()).apply {
             inputType = InputType.TYPE_CLASS_TEXT
-            hint = "Ex.: banco, pix, zap (separados por vírgula)"
+            hint = getString(R.string.drawer_aliases_hint)
             setText(existing)
             setSelection(text.length)
             val pad = (18 * resources.displayMetrics.density).toInt()
@@ -1208,20 +1229,20 @@ class AppDrawerBottomSheet(
         }
 
         AlertDialog.Builder(requireContext())
-            .setTitle("Apelidos HUD · ${app.label}")
-            .setMessage("Digite palavras-chave curtas para abrir este app rapidamente pela busca.")
+            .setTitle(getString(R.string.drawer_ctx_aliases_title_format, app.label))
+            .setMessage(R.string.drawer_alias_dialog_msg)
             .setView(input)
-            .setPositiveButton("Salvar") { _, _ ->
+            .setPositiveButton(R.string.save_btn) { _, _ ->
                 if (::storage.isInitialized) {
                     userAliases = storage.setAliasesForPackage(app.packageName, input.text.toString())
                     val searchField = view?.findViewById<HilmCommandEditText>(R.id.editSearchApps)
                     val cur = searchField?.text?.toString().orEmpty()
                     searchField?.setText(cur)
                     searchField?.setSelection(cur.length)
-                    Toast.makeText(requireContext(), "Apelido salvo.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(requireContext(), R.string.drawer_alias_saved_short, Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Cancelar", null)
+            .setNegativeButton(R.string.cancel_btn, null)
             .show()
     }
 

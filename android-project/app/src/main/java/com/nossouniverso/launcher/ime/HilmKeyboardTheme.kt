@@ -1,6 +1,8 @@
 package com.nossouniverso.launcher.ime
 
 import android.graphics.Color
+import androidx.annotation.StringRes
+import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.ShortcutStorage
 
 enum class HilmKeyShape {
@@ -36,7 +38,7 @@ enum class HilmPressEffectKind {
 
 data class HilmKeyboardPalette(
     val id: String,
-    val badgeText: String,
+    @StringRes val badgeTextRes: Int,
     val backgroundTop: Int,
     val backgroundBottom: Int,
     val topBarBorder: Int,
@@ -104,7 +106,7 @@ object HilmKeyboardThemeProvider {
 
     private fun defaultHilmPalette() = HilmKeyboardPalette(
         id = ShortcutStorage.THEME_DEFAULT,
-        badgeText = "HILM · HUD PT-BR",
+        badgeTextRes = R.string.ime_badge_default,
         backgroundTop = Color.parseColor("#070E18"),
         backgroundBottom = Color.parseColor("#04070D"),
         topBarBorder = Color.parseColor("#8022D3EE"),
@@ -139,7 +141,7 @@ object HilmKeyboardThemeProvider {
 
     private fun lunaPalette() = HilmKeyboardPalette(
         id = ShortcutStorage.THEME_LUNA,
-        badgeText = "LUNA · HOLO GLASS",
+        badgeTextRes = R.string.ime_badge_luna,
         backgroundTop = Color.parseColor("#060A16"),
         backgroundBottom = Color.parseColor("#03040B"),
         topBarBorder = Color.parseColor("#8000E5FF"),
@@ -174,7 +176,7 @@ object HilmKeyboardThemeProvider {
 
     private fun mayaPalette() = HilmKeyboardPalette(
         id = ShortcutStorage.THEME_MAYA,
-        badgeText = "MAYA · CERÂMICA",
+        badgeTextRes = R.string.ime_badge_maya,
         backgroundTop = Color.parseColor("#0C0E14"),
         backgroundBottom = Color.parseColor("#06070B"),
         topBarBorder = Color.parseColor("#8CF5B942"),
@@ -209,7 +211,7 @@ object HilmKeyboardThemeProvider {
 
     private fun irisLumenPalette() = HilmKeyboardPalette(
         id = ShortcutStorage.THEME_IRIS,
-        badgeText = "ÍRIS LUMEN · VIDRO HOLO",
+        badgeTextRes = R.string.ime_badge_iris_lumen,
         backgroundTop = Color.parseColor("#040814"),
         backgroundBottom = Color.parseColor("#071022"),
         topBarBorder = Color.parseColor("#9922D3EE"),
@@ -245,7 +247,7 @@ object HilmKeyboardThemeProvider {
 
     private fun irisSolarPalette() = HilmKeyboardPalette(
         id = ShortcutStorage.KEYBOARD_STYLE_IRIS,
-        badgeText = "ÍRIS · NÚCLEO SOLAR",
+        badgeTextRes = R.string.ime_badge_iris_solar,
         backgroundTop = Color.parseColor("#100805"),
         backgroundBottom = Color.parseColor("#060302"),
         topBarBorder = Color.parseColor("#8CEA580C"),
@@ -280,7 +282,7 @@ object HilmKeyboardThemeProvider {
 
     private fun obsidianStealthPalette() = HilmKeyboardPalette(
         id = ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN,
-        badgeText = "OBSIDIANA · STEALTH",
+        badgeTextRes = R.string.ime_badge_obsidian,
         backgroundTop = Color.parseColor("#000000"),
         backgroundBottom = Color.parseColor("#000000"),
         topBarBorder = Color.parseColor("#2994A3B8"),
@@ -315,7 +317,7 @@ object HilmKeyboardThemeProvider {
 
     private fun hudTronPalette() = HilmKeyboardPalette(
         id = ShortcutStorage.KEYBOARD_STYLE_TRON,
-        badgeText = "TRON · VETORIAL",
+        badgeTextRes = R.string.ime_badge_tron,
         backgroundTop = Color.parseColor("#02090E"),
         backgroundBottom = Color.parseColor("#010508"),
         topBarBorder = Color.parseColor("#B310B981"),
@@ -351,7 +353,7 @@ object HilmKeyboardThemeProvider {
 
     private fun titaniumLiquidPalette() = HilmKeyboardPalette(
         id = ShortcutStorage.KEYBOARD_STYLE_TITANIUM,
-        badgeText = "TITÂNIO · METAL LÍQUIDO",
+        badgeTextRes = R.string.ime_badge_titanium,
         backgroundTop = Color.parseColor("#141923"),
         backgroundBottom = Color.parseColor("#080B10"),
         topBarBorder = Color.parseColor("#99E2E8F0"),
@@ -387,7 +389,7 @@ object HilmKeyboardThemeProvider {
 
     private fun terminalRetroPalette() = HilmKeyboardPalette(
         id = ShortcutStorage.KEYBOARD_STYLE_TERMINAL,
-        badgeText = "TERM://CRT_PT-BR",
+        badgeTextRes = R.string.ime_badge_terminal,
         backgroundTop = Color.parseColor("#030803"),
         backgroundBottom = Color.parseColor("#010401"),
         topBarBorder = Color.parseColor("#A622C55E"),
@@ -424,7 +426,7 @@ object HilmKeyboardThemeProvider {
 
     private fun hexHivePalette() = HilmKeyboardPalette(
         id = ShortcutStorage.KEYBOARD_STYLE_HEX_HIVE,
-        badgeText = "COLMEIA · FAVO MEL",
+        badgeTextRes = R.string.ime_badge_hex_hive,
         backgroundTop = Color.parseColor("#0E0A04"),
         backgroundBottom = Color.parseColor("#060401"),
         topBarBorder = Color.parseColor("#99F59E0B"),
@@ -460,7 +462,7 @@ object HilmKeyboardThemeProvider {
 
     private fun pixel8BitPalette() = HilmKeyboardPalette(
         id = ShortcutStorage.KEYBOARD_STYLE_PIXEL_8BIT,
-        badgeText = "8-BIT // ARCADE",
+        badgeTextRes = R.string.ime_badge_pixel_8bit,
         backgroundTop = Color.parseColor("#120D24"),
         backgroundBottom = Color.parseColor("#090614"),
         topBarBorder = Color.parseColor("#FFEC4899"),

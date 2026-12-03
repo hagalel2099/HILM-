@@ -74,6 +74,20 @@
             android:screenOrientation="portrait"
             android:theme="@style/Theme.NossoUniverso.Settings" />
 
+        <activity
+            android:name=".ui.settings.CoreSkinCatalogActivity"
+            android:exported="false"
+            android:label="@string/core_skin_catalog_title"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.NossoUniverso.Settings" />
+
+        <activity
+            android:name=".ui.settings.CoreSkinPreviewActivity"
+            android:exported="false"
+            android:label="@string/core_skin_preview_title"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.NossoUniverso.Settings" />
+
         <receiver
             android:name=".updater.UpdateInstallReceiver"
             android:enabled="true"

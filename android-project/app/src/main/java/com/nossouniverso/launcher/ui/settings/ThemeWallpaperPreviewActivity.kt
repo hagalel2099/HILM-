@@ -1,6 +1,7 @@
 package com.nossouniverso.launcher.ui.settings
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Build
@@ -18,7 +19,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.data.ThemeWallpaperManager
+import com.nossouniverso.launcher.i18n.withHilmLocale
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
@@ -46,6 +49,10 @@ class ThemeWallpaperPreviewActivity : AppCompatActivity() {
     private var themeId: String = ""
     private var isUpdatingSlider = false
     private var committed = false
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withHilmLocale(ShortcutStorage(newBase)))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -101,7 +108,7 @@ class ThemeWallpaperPreviewActivity : AppCompatActivity() {
         themeId = ThemeWallpaperManager.normalizeThemeId(
             intent.getStringExtra(EXTRA_THEME_ID) ?: app.shortcutStorage.getLauncherTheme()
         )
-        txtPreviewThemeTitle.text = ThemeWallpaperManager.getThemeDisplayName(themeId)
+        txtPreviewThemeTitle.text = ThemeWallpaperManager.getThemeDisplayName(this, themeId)
 
         val filePath = intent.getStringExtra(EXTRA_PREVIEW_FILE_PATH).orEmpty()
         val file = if (filePath.isNotBlank()) File(filePath) else null

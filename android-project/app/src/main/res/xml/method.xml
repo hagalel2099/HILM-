@@ -3,7 +3,6 @@
     android:settingsActivity="com.nossouniverso.launcher.ui.settings.LauncherSettingsActivity">
     <subtype
         android:icon="@mipmap/ic_launcher"
-        android:imeSubtypeLocale="pt_BR"
         android:imeSubtypeMode="keyboard"
-        android:label="@string/keyboard_subtype_pt_br" />
+        android:label="@string/keyboard_subtype_adaptive" />
 </input-method>

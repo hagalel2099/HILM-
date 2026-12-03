@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
 import android.view.View
+import androidx.core.os.ConfigurationCompat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -121,16 +122,16 @@ class HudClockWidgetView @JvmOverloads constructor(
         color = Color.parseColor("#94A3B8")
     }
 
-    private val ptBr = Locale("pt", "BR")
-    private val hmFormat = SimpleDateFormat("HH:mm", ptBr)
-    private val secFormat = SimpleDateFormat("ss", ptBr)
-    private val dayOfWeekFormat = SimpleDateFormat("EEE", ptBr)
-    private val dateMonthFormat = SimpleDateFormat("dd MMM", ptBr)
+    private var displayLocale: Locale = resolveContextLocale()
+    private var hmFormat = SimpleDateFormat("HH:mm", displayLocale)
+    private var secFormat = SimpleDateFormat("ss", displayLocale)
+    private var dayOfWeekFormat = SimpleDateFormat("EEE", displayLocale)
+    private var dateMonthFormat = SimpleDateFormat("dd MMM", displayLocale)
 
     private var cachedHm = "00:00"
     private var cachedSec = "00"
     private var cachedSecondInt = 0
-    private var cachedDayTag = "SEG"
+    private var cachedDayTag = "---"
     private var cachedDateTag = "01 JAN"
 
     private val tickHandler = Handler(Looper.getMainLooper())
@@ -148,7 +149,29 @@ class HudClockWidgetView @JvmOverloads constructor(
     init {
         isClickable = true
         isFocusable = true
+        refreshLocale()
+    }
+
+    private fun resolveContextLocale(): Locale {
+        val locales = ConfigurationCompat.getLocales(context.resources.configuration)
+        return if (!locales.isEmpty) {
+            locales[0] ?: Locale.getDefault()
+        } else {
+            Locale.getDefault()
+        }
+    }
+
+    fun refreshLocale() {
+        val target = resolveContextLocale()
+        if (target != displayLocale) {
+            displayLocale = target
+            hmFormat = SimpleDateFormat("HH:mm", target)
+            secFormat = SimpleDateFormat("ss", target)
+            dayOfWeekFormat = SimpleDateFormat("EEE", target)
+            dateMonthFormat = SimpleDateFormat("dd MMM", target)
+        }
         updateClockStrings()
+        invalidate()
     }
 
     private var isDesiredActive = false
@@ -169,7 +192,7 @@ class HudClockWidgetView @JvmOverloads constructor(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (visibility == VISIBLE) {
-            updateClockStrings()
+            refreshLocale()
         }
         syncTickState()
     }
@@ -207,12 +230,12 @@ class HudClockWidgetView @JvmOverloads constructor(
         cachedDayTag = dayOfWeekFormat.format(now)
             .replace(".", "")
             .trim()
-            .uppercase(ptBr)
+            .uppercase(displayLocale)
             .take(3)
         cachedDateTag = dateMonthFormat.format(now)
             .replace(".", "")
             .trim()
-            .uppercase(ptBr)
+            .uppercase(displayLocale)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

@@ -14,6 +14,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
+import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.data.ThemeWallpaperManager
 import kotlin.math.max
@@ -295,7 +296,7 @@ class WallpaperFramingView @JvmOverloads constructor(
                 val radius = (0.1475f * dW * s).coerceIn(60f * density, 94f * density)
                 canvas.drawCircle(cx, cy, radius, guideFillPaint)
                 canvas.drawCircle(cx, cy, radius, guideCyanStroke)
-                canvas.drawText("Núcleo HILM", cx, cy + 4f * density, guideLabelPaint)
+                canvas.drawText(context.getString(R.string.wallpaper_hud_core_guide), cx, cy + 4f * density, guideLabelPaint)
             }
             else -> {
                 val cx = vw * 0.5f
@@ -303,7 +304,7 @@ class WallpaperFramingView @JvmOverloads constructor(
                 val radius = 84f * density
                 canvas.drawCircle(cx, cy, radius, guideFillPaint)
                 canvas.drawCircle(cx, cy, radius, guideCyanStroke)
-                canvas.drawText("Núcleo HILM", cx, cy + 4f * density, guideLabelPaint)
+                canvas.drawText(context.getString(R.string.wallpaper_hud_core_guide), cx, cy + 4f * density, guideLabelPaint)
             }
         }
 
@@ -313,6 +314,6 @@ class WallpaperFramingView @JvmOverloads constructor(
         val dockRect = RectF(18f * density, dockBottom - dockH, vw - 18f * density, dockBottom)
         canvas.drawRoundRect(dockRect, 18f * density, 18f * density, guideFillPaint)
         canvas.drawRoundRect(dockRect, 18f * density, 18f * density, guideAmberStroke)
-        canvas.drawText("Área da Dock Inferior", vw * 0.5f, dockRect.centerY() + 4f * density, guideLabelPaint)
+        canvas.drawText(context.getString(R.string.wallpaper_dock_guide), vw * 0.5f, dockRect.centerY() + 4f * density, guideLabelPaint)
     }
 }

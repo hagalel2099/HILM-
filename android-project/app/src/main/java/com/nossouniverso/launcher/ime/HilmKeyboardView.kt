@@ -21,7 +21,10 @@ import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
+import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.ShortcutStorage
+import com.nossouniverso.launcher.i18n.HilmLanguageId
+import com.nossouniverso.launcher.i18n.HilmLocaleManager
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -83,6 +86,10 @@ class HilmKeyboardView @JvmOverloads constructor(
     private var mode: KeyboardMode = KeyboardMode.ALPHA
     private var shiftState: ShiftState = ShiftState.OFF
     private var enterLabel: String = "↵"
+    private var localizedContext: Context = context
+    private var activeLanguage: HilmLanguageId =
+        HilmLocaleManager.resolveEffectiveLanguage(ShortcutStorage(context))
+    private var spaceLabel: String = context.getString(R.string.ime_space_label)
 
     private val density = resources.displayMetrics.density
     private var headerHeightPx = 48f * density
@@ -256,6 +263,15 @@ class HilmKeyboardView @JvmOverloads constructor(
                 mainHandler.postDelayed(this, 52L)
             }
         }
+    }
+
+    fun setLocaleContext(localeCtx: Context, language: HilmLanguageId) {
+        val effective = HilmLocaleManager.resolveEffectiveLanguage(language)
+        localizedContext = localeCtx
+        activeLanguage = effective
+        spaceLabel = localeCtx.getString(R.string.ime_space_label)
+        rebuildKeySlots()
+        invalidate()
     }
 
     fun applyTheme(themeId: String, shapeOverride: String = ShortcutStorage.KEY_SHAPE_AUTO) {
@@ -529,7 +545,13 @@ class HilmKeyboardView @JvmOverloads constructor(
         val totalW = width.toFloat()
         if (totalW <= 0f) return
 
-        val rows = HilmKeyboardLayoutBuilder.buildRows(mode, shiftState, enterLabel)
+        val rows = HilmKeyboardLayoutBuilder.buildRows(
+            mode = mode,
+            shiftState = shiftState,
+            enterLabel = enterLabel,
+            language = activeLanguage,
+            spaceLabel = spaceLabel
+        )
         val usableW = totalW - horizontalPaddingPx * 2f
         val startY = headerHeightPx + topGridGapPx
 
@@ -640,9 +662,16 @@ class HilmKeyboardView @JvmOverloads constructor(
     private fun drawHeaderStrip(canvas: Canvas) {
         if (activePanel != KeyboardPanel.KEYS || suggestions.isEmpty()) {
             val badgeLabel = when (activePanel) {
-                KeyboardPanel.EMOJI -> "EMOJIS · ${HilmEmojiCatalog.categories[emojiCategoryIndex].label.uppercase()}"
-                KeyboardPanel.CLIPBOARD -> "TRANSFERÊNCIA · ${clipboardEntries.size}"
-                KeyboardPanel.KEYS -> palette.badgeText
+                KeyboardPanel.EMOJI -> localizedContext.getString(
+                    R.string.ime_header_emojis_format,
+                    localizedContext.getString(HilmEmojiCatalog.categories[emojiCategoryIndex].labelRes)
+                        .uppercase(activeLanguage.locale)
+                )
+                KeyboardPanel.CLIPBOARD -> localizedContext.getString(
+                    R.string.ime_header_clipboard_format,
+                    clipboardEntries.size
+                )
+                KeyboardPanel.KEYS -> localizedContext.getString(palette.badgeTextRes)
             }
             val badgeLeft = 8f * density
             val badgeTop = 7f * density
@@ -867,7 +896,7 @@ class HilmKeyboardView @JvmOverloads constructor(
 
         drawPanelBottomBar(
             canvas = canvas,
-            middleLabel = "ESPAÇO",
+            middleLabel = spaceLabel,
             middleEnabled = true
         )
     }
@@ -876,7 +905,13 @@ class HilmKeyboardView @JvmOverloads constructor(
         val pad = 8f * density
         val subCenterY = clipClearRect.centerY() - (badgeTextPaint.descent() + badgeTextPaint.ascent()) * 0.5f
         badgeTextPaint.color = palette.textSecondary
-        canvas.drawText("TOQUE NO ITEM PARA COLAR", pad, subCenterY, badgeTextPaint)
+        val hintMaxW = (clipClearRect.left - pad - 8f * density).coerceAtLeast(60f * density)
+        val pasteHint = truncateText(
+            localizedContext.getString(R.string.ime_clipboard_tap_to_paste),
+            hintMaxW,
+            badgeTextPaint
+        )
+        canvas.drawText(pasteHint, pad, subCenterY, badgeTextPaint)
 
         val hasUnpinned = clipboardEntries.any { !it.pinned }
         drawStyledContainer(
@@ -889,7 +924,12 @@ class HilmKeyboardView @JvmOverloads constructor(
         primaryTextPaint.textSize = 11f * density
         primaryTextPaint.color = if (hasUnpinned) palette.accentSecondary else palette.textSecondary
         val clearCy = clipClearRect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
-        canvas.drawText("Limpar", clipClearRect.centerX(), clearCy, primaryTextPaint)
+        canvas.drawText(
+            localizedContext.getString(R.string.ime_clipboard_clear),
+            clipClearRect.centerX(),
+            clearCy,
+            primaryTextPaint
+        )
 
         val (listTop, listBottom) = clipboardListBounds()
         canvas.save()
@@ -899,8 +939,19 @@ class HilmKeyboardView @JvmOverloads constructor(
             primaryTextPaint.textSize = 12.5f * density
             primaryTextPaint.color = palette.textSecondary
             val emptyY = (listTop + listBottom) * 0.5f - 6f * density
-            canvas.drawText("Nenhum texto copiado ainda.", viewWidth * 0.5f, emptyY, primaryTextPaint)
-            canvas.drawText("Copie algo em qualquer app para colar rápido.", viewWidth * 0.5f, emptyY + 18f * density, primaryTextPaint)
+            val emptyMaxW = (viewWidth - pad * 2f).coerceAtLeast(80f * density)
+            val emptyTitle = truncateText(
+                localizedContext.getString(R.string.ime_clipboard_empty_title),
+                emptyMaxW,
+                primaryTextPaint
+            )
+            val emptySub = truncateText(
+                localizedContext.getString(R.string.ime_clipboard_empty_subtitle),
+                emptyMaxW,
+                primaryTextPaint
+            )
+            canvas.drawText(emptyTitle, viewWidth * 0.5f, emptyY, primaryTextPaint)
+            canvas.drawText(emptySub, viewWidth * 0.5f, emptyY + 18f * density, primaryTextPaint)
         } else {
             val cardH = CLIP_CARD_DP * density
             val step = (CLIP_CARD_DP + CLIP_GAP_DP) * density
@@ -967,9 +1018,18 @@ class HilmKeyboardView @JvmOverloads constructor(
         canvas.restore()
 
         val hasTop = clipboardEntries.isNotEmpty()
+        val rawMid = localizedContext.getString(
+            if (hasTop) R.string.ime_clipboard_paste_recent else R.string.ime_clipboard_title
+        )
+        primaryTextPaint.textSize = 11f * density
+        val midLabel = truncateText(
+            rawMid,
+            (panelMiddleRect.width() - 12f * density).coerceAtLeast(24f * density),
+            primaryTextPaint
+        )
         drawPanelBottomBar(
             canvas = canvas,
-            middleLabel = if (hasTop) "COLAR RECENTE" else "ÁREA DE TRANSFERÊNCIA",
+            middleLabel = midLabel,
             middleEnabled = hasTop
         )
     }

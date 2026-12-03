@@ -1,12 +1,14 @@
 package com.nossouniverso.launcher.ime
 
 import android.content.Context
-import android.content.SharedPreferences
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import com.nossouniverso.launcher.i18n.HilmLanguageId
+import com.nossouniverso.launcher.i18n.HilmLocaleManager
+import org.json.JSONObject
+import java.io.InputStream
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -15,408 +17,739 @@ data class WordSuggestion(
     val isPrimaryCorrection: Boolean = false
 )
 
-data class SuggestionResult(
-    val suggestions: List<WordSuggestion> = emptyList(),
-    val autoCorrectTarget: String? = null
-)
+interface LexiconAssetProvider {
+    fun openWordsStream(language: HilmLanguageId): InputStream?
+    fun openAbbreviationsStream(language: HilmLanguageId): InputStream?
+    fun openLayoutMetaStream(language: HilmLanguageId): InputStream?
+}
 
-class HilmWordSuggester(context: Context) {
+interface UserWordStore {
+    fun loadWords(language: HilmLanguageId): Map<String, Int>
+    fun saveWords(language: HilmLanguageId, words: Map<String, Int>)
+}
+
+class HilmWordSuggester private constructor(
+    initialLanguage: HilmLanguageId,
+    private val assetProvider: LexiconAssetProvider,
+    private val userWordStore: UserWordStore,
+    asyncLoad: Boolean
+) {
+
+    constructor(
+        context: Context,
+        initialLanguage: HilmLanguageId = HilmLanguageId.PT_BR
+    ) : this(
+        initialLanguage = HilmLocaleManager.resolveEffectiveLanguage(initialLanguage),
+        assetProvider = AndroidLexiconAssetProvider(context.applicationContext),
+        userWordStore = SharedPrefsUserWordStore(context.applicationContext),
+        asyncLoad = true
+    )
 
     private data class WordEntry(
         val word: String,
         val folded: String,
-        val baseRank: Int,
-        var userBoost: Int = 0
+        val frequency: Int
     )
 
-    private val appContext = context.applicationContext
-    private val ptLocale = Locale("pt", "BR")
-    private val prefs: SharedPreferences =
-        appContext.getSharedPreferences(USER_DICT_PREFS, Context.MODE_PRIVATE)
+    private data class LanguageLexiconIndex(
+        val language: HilmLanguageId,
+        val exactSet: HashSet<String>,
+        val foldedMap: HashMap<String, MutableList<WordEntry>>,
+        val prefixBuckets: HashMap<String, MutableList<WordEntry>>,
+        val lengthBuckets: HashMap<Int, MutableList<WordEntry>>,
+        val abbreviations: Map<String, String>,
+        val keyNeighbors: Map<Char, String>
+    )
+
+    private val loaderExecutor = if (asyncLoad) Executors.newSingleThreadExecutor() else null
+    private val lock = Any()
+    private val dpLock = Any()
+    private val loadGeneration = AtomicInteger(0)
 
     @Volatile
-    private var isLoaded = false
-    private val loadExecutor = Executors.newSingleThreadExecutor()
+    private var activeLanguage: HilmLanguageId = normalizeEffectiveLanguage(initialLanguage)
 
-    private val exactSet = HashSet<String>(2400)
-    private val foldedMap = HashMap<String, MutableList<WordEntry>>(2200)
-    private val prefixBuckets = HashMap<String, MutableList<WordEntry>>(600)
-    private val allEntries = ArrayList<WordEntry>(2400)
-    private val lock = Any()
+    @Volatile
+    private var activeIndex: LanguageLexiconIndex? = null
+
+    private val userWords = LinkedHashMap<String, Int>(128)
+
+    // Pre-allocated DP scratch buffers to avoid allocations during Damerau-Levenshtein loops
+    private var dpPrevPrevRow = IntArray(64)
+    private var dpPrevRow = IntArray(64)
+    private var dpCurrRow = IntArray(64)
 
     init {
-        loadExecutor.execute {
-            loadDictionaryInternal()
+        if (asyncLoad) {
+            loadLanguageAsync(activeLanguage)
+        } else {
+            loadLanguageSync(activeLanguage)
         }
     }
 
-    private fun loadDictionaryInternal() {
-        val loadedEntries = ArrayList<WordEntry>(2000)
-        val loadedExact = HashSet<String>(2000)
-        val loadedFolded = HashMap<String, MutableList<WordEntry>>(1800)
-        val loadedPrefix = HashMap<String, MutableList<WordEntry>>(512)
+    fun getActiveLanguage(): HilmLanguageId = activeLanguage
 
-        try {
-            appContext.assets.open("ime/pt_br_words.txt").use { stream ->
-                BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
-                    var rank = 0
-                    while (true) {
-                        val line = reader.readLine() ?: break
-                        val word = line.trim().lowercase(ptLocale)
-                        if (word.isEmpty()) continue
-                        if (!loadedExact.add(word)) continue
+    fun setLanguage(language: HilmLanguageId, async: Boolean = true) {
+        val target = normalizeEffectiveLanguage(language)
+        if (target == activeLanguage && activeIndex?.language == target) {
+            return
+        }
+        activeLanguage = target
+        if (async && loaderExecutor != null) {
+            loadLanguageAsync(target)
+        } else {
+            loadLanguageSync(target)
+        }
+    }
 
-                        val folded = foldAccents(word)
-                        val entry = WordEntry(word = word, folded = folded, baseRank = rank++)
-                        loadedEntries.add(entry)
-                        loadedFolded.getOrPut(folded) { ArrayList(2) }.add(entry)
-                        if (folded.length >= 2) {
-                            val key2 = folded.substring(0, 2)
-                            loadedPrefix.getOrPut(key2) { ArrayList(8) }.add(entry)
-                        }
+    private fun loadLanguageAsync(language: HilmLanguageId) {
+        val gen = loadGeneration.incrementAndGet()
+        loaderExecutor?.execute {
+            val loadedIndex = buildLexiconIndex(language)
+            val loadedUserWords = userWordStore.loadWords(language)
+            synchronized(lock) {
+                if (gen != loadGeneration.get()) return@execute
+                activeIndex = loadedIndex
+                userWords.clear()
+                userWords.putAll(loadedUserWords)
+            }
+        }
+    }
+
+    private fun loadLanguageSync(language: HilmLanguageId) {
+        val gen = loadGeneration.incrementAndGet()
+        val loadedIndex = buildLexiconIndex(language)
+        val loadedUserWords = userWordStore.loadWords(language)
+        synchronized(lock) {
+            if (gen != loadGeneration.get()) return
+            activeIndex = loadedIndex
+            userWords.clear()
+            userWords.putAll(loadedUserWords)
+        }
+    }
+
+    fun shutdown() {
+        loadGeneration.incrementAndGet()
+        loaderExecutor?.shutdownNow()
+    }
+
+    fun suggest(rawWord: String, maxResults: Int = 3): List<WordSuggestion> {
+        val clean = sanitizeToken(rawWord, activeLanguage)
+        if (clean.isEmpty()) return emptyList()
+
+        val lang = activeLanguage
+        val lower = clean.lowercase(lang.locale)
+        val folded = foldAccents(lower, lang)
+        val index = activeIndex
+
+        // 1. Abbreviation / slang expansion
+        val abbrev = (index?.abbreviations ?: fallbackAbbreviations(lang))[folded]
+        val results = ArrayList<WordSuggestion>(maxResults)
+        val seen = HashSet<String>(maxResults * 2)
+
+        if (abbrev != null && lower.length <= 5) {
+            val formatted = applyInputCasing(abbrev, rawWord, lang)
+            if (seen.add(formatted.lowercase(lang.locale))) {
+                results.add(WordSuggestion(formatted, isPrimaryCorrection = true))
+            }
+        }
+
+        val candidates = ArrayList<Pair<String, Double>>(24)
+
+        // 2. Personal learned words first
+        synchronized(lock) {
+            userWords.forEach { (word, hits) ->
+                val f = foldAccents(word, lang)
+                if (f.startsWith(folded)) {
+                    val exactPenalty = if (f == folded) 120.0 else 45.0
+                    candidates.add(word to (exactPenalty + hits * 8.0))
+                } else if (folded.length >= 3 && abs(f.length - folded.length) <= 1) {
+                    val dist = damerauLevenshtein(folded, f)
+                    if (dist == 1) {
+                        candidates.add(word to (70.0 + hits * 6.0))
                     }
                 }
             }
-        } catch (_: Exception) {
-            // Keep safe empty fallback if asset missing
         }
 
-        // Load lightweight local user word boosts
-        val savedUserWords = prefs.getStringSet(KEY_USER_WORDS, emptySet()).orEmpty()
-        savedUserWords.forEach { encoded ->
-            val parts = encoded.split('|')
-            val w = parts.firstOrNull()?.trim()?.lowercase(ptLocale).orEmpty()
-            val count = parts.getOrNull(1)?.toIntOrNull() ?: 1
-            if (w.length >= 2) {
-                val folded = foldAccents(w)
-                val existing = loadedFolded[folded]?.firstOrNull { it.word == w }
-                if (existing != null) {
-                    existing.userBoost += count * 40
-                } else if (loadedExact.add(w)) {
-                    val entry = WordEntry(
-                        word = w,
-                        folded = folded,
-                        baseRank = 800,
-                        userBoost = count * 40
-                    )
-                    loadedEntries.add(entry)
-                    loadedFolded.getOrPut(folded) { ArrayList(2) }.add(entry)
-                    if (folded.length >= 2) {
-                        val key2 = folded.substring(0, 2)
-                        loadedPrefix.getOrPut(key2) { ArrayList(8) }.add(entry)
-                    }
-                }
-            }
-        }
-
-        synchronized(lock) {
-            exactSet.clear()
-            exactSet.addAll(loadedExact)
-            foldedMap.clear()
-            foldedMap.putAll(loadedFolded)
-            prefixBuckets.clear()
-            prefixBuckets.putAll(loadedPrefix)
-            allEntries.clear()
-            allEntries.addAll(loadedEntries)
-            isLoaded = true
-        }
-    }
-
-    fun recordUserWord(rawWord: String) {
-        if (!isLoaded) return
-        val clean = rawWord.trim().lowercase(ptLocale)
-        if (clean.length < 2 || clean.length > 24) return
-        if (!clean.all { Character.isLetter(it) }) return
-
-        synchronized(lock) {
-            val folded = foldAccents(clean)
-            val existing = foldedMap[folded]?.firstOrNull { it.word == clean }
-            if (existing != null) {
-                existing.userBoost = (existing.userBoost + 25).coerceAtMost(600)
-            } else if (allEntries.size < 2800 && exactSet.add(clean)) {
-                val entry = WordEntry(
-                    word = clean,
-                    folded = folded,
-                    baseRank = 900,
-                    userBoost = 50
-                )
-                allEntries.add(entry)
-                foldedMap.getOrPut(folded) { ArrayList(2) }.add(entry)
-                if (folded.length >= 2) {
-                    val key2 = folded.substring(0, 2)
-                    prefixBuckets.getOrPut(key2) { ArrayList(8) }.add(entry)
-                }
-            }
-        }
-
-        // Persist compact user vocabulary (max 150 custom words)
-        val existingSet = prefs.getStringSet(KEY_USER_WORDS, emptySet()).orEmpty().toMutableList()
-        val updated = LinkedHashMap<String, Int>()
-        existingSet.forEach { item ->
-            val p = item.split('|')
-            val w = p.firstOrNull().orEmpty()
-            val c = p.getOrNull(1)?.toIntOrNull() ?: 1
-            if (w.isNotBlank()) updated[w] = c
-        }
-        updated[clean] = ((updated[clean] ?: 0) + 1).coerceAtMost(50)
-        val trimmed = updated.entries
-            .sortedByDescending { it.value }
-            .take(150)
-            .map { "${it.key}|${it.value}" }
-            .toSet()
-        prefs.edit().putStringSet(KEY_USER_WORDS, trimmed).apply()
-    }
-
-    fun suggest(rawInput: String): SuggestionResult {
-        if (!isLoaded) return SuggestionResult()
-        val trimmed = rawInput.trim()
-        if (trimmed.isEmpty()) return SuggestionResult()
-
-        val lowerInput = trimmed.lowercase(ptLocale)
-        val foldedInput = foldAccents(lowerInput)
-        if (foldedInput.isEmpty()) return SuggestionResult()
-
-        val candidates = ArrayList<Pair<String, Int>>(6)
-        val seen = HashSet<String>(8)
-        var autoCorrectTarget: String? = null
-
-        synchronized(lock) {
-            // 0. Common PT-BR quick abbreviations -> show as top suggestion without forced overwrite
-            ABBREVIATIONS[foldedInput]?.let { expanded ->
-                if (seen.add(expanded)) {
-                    candidates.add(expanded to 10_000)
-                }
-            }
-
-            // 1. Exact accent-folded matches (e.g. "nao" -> "não", "voce" -> "você", "esta" -> "está")
-            val foldedMatches = foldedMap[foldedInput].orEmpty()
-                .sortedBy { it.baseRank - it.userBoost }
-            val inputIsExactValidWord = exactSet.contains(lowerInput)
-
-            for (entry in foldedMatches) {
-                if (seen.add(entry.word)) {
-                    val score = 9500 - entry.baseRank + entry.userBoost
+        // 3. Dictionary completion & accent restoration
+        if (index != null) {
+            val prefixKey = folded.take(2)
+            val prefixList = index.prefixBuckets[prefixKey].orEmpty()
+            for (entry in prefixList) {
+                if (entry.folded.startsWith(folded)) {
+                    val lenDiff = entry.word.length - folded.length
+                    val exactBoost = if (entry.folded == folded) 95.0 else 0.0
+                    val accentRestoreBoost = if (entry.folded == folded && entry.word != lower) 28.0 else 0.0
+                    val freqScore = (entry.frequency / 220.0).coerceAtMost(42.0)
+                    val score = exactBoost + accentRestoreBoost + freqScore - lenDiff * 2.2
                     candidates.add(entry.word to score)
                 }
             }
 
-            // If user typed a non-accented version of an accented word (and unaccented isn't itself valid), auto-correct!
-            if (!inputIsExactValidWord && foldedMatches.isNotEmpty() && foldedInput.length >= 2) {
-                autoCorrectTarget = foldedMatches.first().word
-            }
-
-            // 2. Prefix completions (same first 2+ folded letters)
-            if (foldedInput.length >= 2) {
-                val bucket = prefixBuckets[foldedInput.substring(0, 2)].orEmpty()
-                val prefixMatches = bucket.asSequence()
-                    .filter { it.folded.startsWith(foldedInput) && it.folded != foldedInput }
-                    .sortedBy { (it.baseRank - it.userBoost) + (it.folded.length - foldedInput.length) * 35 }
-                    .take(5)
-                for (entry in prefixMatches) {
-                    if (seen.add(entry.word)) {
-                        val score = 7000 - entry.baseRank + entry.userBoost - (entry.folded.length - foldedInput.length) * 40
-                        candidates.add(entry.word to score)
-                    }
-                }
-            } else {
-                // Single-letter quick completions (e.g. "v" -> "você", "vai", "vamos")
-                val topSingle = allEntries.asSequence()
-                    .filter { it.folded.startsWith(foldedInput) }
-                    .sortedBy { it.baseRank - it.userBoost }
-                    .take(3)
-                for (entry in topSingle) {
-                    if (seen.add(entry.word)) {
-                        candidates.add(entry.word to (6000 - entry.baseRank))
-                    }
-                }
-            }
-
-            // 3. Fuzzy typo correction if not an exact valid word and few/no folded matches
-            if (!inputIsExactValidWord && foldedInput.length >= 3 && foldedMatches.isEmpty()) {
-                val maxDist = if (foldedInput.length >= 6) 2 else 1
-                var bestFuzzyWord: String? = null
-                var bestFuzzyScore = Int.MIN_VALUE
-
-                for (i in 0 until allEntries.size) {
-                    val entry = allEntries[i]
-                    val lenDiff = abs(entry.folded.length - foldedInput.length)
-                    if (lenDiff > maxDist) continue
-                    // Quick first-char or second-char filter to keep scan ultra-fast (< 0.5 ms)
-                    if (entry.folded[0] != foldedInput[0] &&
-                        (entry.folded.length < 2 || entry.folded[1] != foldedInput[1]) &&
-                        entry.baseRank > 450
-                    ) {
-                        continue
-                    }
-
-                    val dist = damerauLevenshtein(foldedInput, entry.folded, maxDist)
-                    if (dist in 1..maxDist) {
-                        val sameStartBonus = if (entry.folded[0] == foldedInput[0]) 600 else 0
-                        val neighborBonus = if (dist == 1) singleSubstitutionNeighborBonus(foldedInput, entry.folded) else 0
-                        val score = 5000 - dist * 1600 + sameStartBonus + neighborBonus - entry.baseRank + entry.userBoost
-                        if (score > bestFuzzyScore) {
-                            bestFuzzyScore = score
-                            bestFuzzyWord = entry.word
+            // 4. Fuzzy typo matching (adjacent keyboard keys + transposition / deletion / insertion)
+            if (folded.length >= 2 && candidates.size < 6) {
+                val maxDist = if (folded.length >= 6) 2 else 1
+                val neighbors = index.keyNeighbors
+                val minLen = (folded.length - 1).coerceAtLeast(2)
+                val maxLen = folded.length + 1
+                for (len in minLen..maxLen) {
+                    val bucket = index.lengthBuckets[len] ?: continue
+                    for (entry in bucket) {
+                        if (entry.folded == folded) continue
+                        if (folded.length >= 4 && entry.folded.firstOrNull() != folded.firstOrNull()) {
+                            val firstMatch = neighbors[folded[0]]?.contains(entry.folded[0]) == true
+                            if (!firstMatch) continue
                         }
-                        if (seen.add(entry.word)) {
-                            candidates.add(entry.word to score)
+                        val dist = damerauLevenshtein(folded, entry.folded)
+                        if (dist <= maxDist) {
+                            val keyCost = weightedEditDistance(folded, entry.folded, neighbors)
+                            val freqScore = (entry.frequency / 260.0).coerceAtMost(30.0)
+                            val score = 62.0 - keyCost * 22.0 + freqScore
+                            if (score > 8.0) {
+                                candidates.add(entry.word to score)
+                            }
                         }
                     }
                 }
-
-                if (autoCorrectTarget == null && bestFuzzyWord != null && bestFuzzyScore > 2600) {
-                    autoCorrectTarget = bestFuzzyWord
-                }
             }
         }
 
-        val sorted = candidates
-            .sortedByDescending { it.second }
-            .map { it.first }
-            .distinct()
-            .take(3)
-            .toMutableList()
-
-        // If user typed a valid exact word or new word, ensure typed word is easy to keep unless already top
-        if (sorted.isEmpty()) {
-            sorted.add(trimmed)
-        } else if (exactSet.contains(lowerInput) && sorted.none { it == lowerInput }) {
-            if (sorted.size >= 3) sorted[2] = lowerInput else sorted.add(lowerInput)
+        candidates.sortByDescending { it.second }
+        for ((word, _) in candidates) {
+            if (results.size >= maxResults) break
+            val formatted = applyInputCasing(word, rawWord, lang)
+            val key = formatted.lowercase(lang.locale)
+            if (seen.add(key)) {
+                val isStandaloneEnI = lang == HilmLanguageId.EN_US &&
+                    rawWord.trim() == "i" &&
+                    formatted == "I"
+                val isCorrection = results.isEmpty() && (
+                    isStandaloneEnI || (
+                        formatted.lowercase(lang.locale) != lower &&
+                            (abbrev != null || hasAccentedVariant(lower, formatted, lang) || (index?.exactSet?.contains(lower) != true))
+                        )
+                    )
+                results.add(WordSuggestion(formatted, isPrimaryCorrection = isCorrection))
+            }
         }
 
-        val finalSuggestions = sorted.map { word ->
-            val cased = applyInputCasing(trimmed, word)
-            WordSuggestion(
-                text = cased,
-                isPrimaryCorrection = autoCorrectTarget != null && word == autoCorrectTarget
-            )
+        return results
+    }
+
+    fun autoCorrectionForCommit(rawWord: String): String? {
+        val lang = activeLanguage
+        if (lang == HilmLanguageId.EN_US && rawWord.trim() == "i") {
+            return "I"
+        }
+        val clean = sanitizeToken(rawWord, lang)
+        if (clean.length < 2) return null
+        val lower = clean.lowercase(lang.locale)
+        val index = activeIndex
+
+        // Never override a word the user explicitly typed cleanly in dictionary or learned history
+        if (index?.exactSet?.contains(lower) == true) return null
+        synchronized(lock) {
+            if (userWords.containsKey(lower)) return null
         }
 
-        val finalAutoCorrect = autoCorrectTarget?.let { applyInputCasing(trimmed, it) }
-        return SuggestionResult(
-            suggestions = finalSuggestions,
-            autoCorrectTarget = finalAutoCorrect
+        val folded = foldAccents(lower, lang)
+        val abbrev = (index?.abbreviations ?: fallbackAbbreviations(lang))[folded]
+        if (abbrev != null && abbrev.lowercase(lang.locale) != lower) {
+            return applyInputCasing(abbrev, rawWord, lang)
+        }
+
+        // Exact folded match -> restore diacritics (ex: nao -> não, esta -> está, manana -> mañana)
+        if (index != null) {
+            val accentMatch = index.foldedMap[folded]?.maxByOrNull { it.frequency }
+            if (accentMatch != null && accentMatch.word != lower) {
+                return applyInputCasing(accentMatch.word, rawWord, lang)
+            }
+        }
+
+        // Conservative 1-edit auto-correction for obvious typos on length >= 4
+        if (lower.length >= 4 && index != null) {
+            val neighbors = index.keyNeighbors
+            var bestWord: String? = null
+            var bestCost = 1.65
+            var bestFreq = 0
+            val minLen = lower.length - 1
+            val maxLen = lower.length + 1
+            for (len in minLen..maxLen) {
+                val bucket = index.lengthBuckets[len] ?: continue
+                for (entry in bucket) {
+                    if (entry.folded.firstOrNull() != folded.firstOrNull()) continue
+                    val dist = damerauLevenshtein(folded, entry.folded)
+                    if (dist == 1) {
+                        val cost = weightedEditDistance(folded, entry.folded, neighbors)
+                        if (cost < bestCost || (abs(cost - bestCost) < 0.05 && entry.frequency > bestFreq)) {
+                            bestCost = cost
+                            bestFreq = entry.frequency
+                            bestWord = entry.word
+                        }
+                    }
+                }
+            }
+            if (bestWord != null && bestFreq >= 120) {
+                return applyInputCasing(bestWord, rawWord, lang)
+            }
+        }
+        return null
+    }
+
+    fun recordUserWord(rawWord: String) {
+        val lang = activeLanguage
+        val clean = sanitizeToken(rawWord, lang).lowercase(lang.locale)
+        if (clean.length < 3 || !isValidTokenString(clean, lang)) return
+        if (activeIndex?.exactSet?.contains(clean) == true) return
+        val snapshot = synchronized(lock) {
+            val next = (userWords[clean] ?: 0) + 1
+            userWords[clean] = next
+            if (userWords.size > 400) {
+                val weakest = userWords.minByOrNull { it.value }?.key
+                if (weakest != null) userWords.remove(weakest)
+            }
+            LinkedHashMap(userWords)
+        }
+        userWordStore.saveWords(lang, snapshot)
+    }
+
+    private fun buildLexiconIndex(language: HilmLanguageId): LanguageLexiconIndex {
+        val exactSet = HashSet<String>(6000)
+        val foldedMap = HashMap<String, MutableList<WordEntry>>(6000)
+        val prefixBuckets = HashMap<String, MutableList<WordEntry>>(900)
+        val lengthBuckets = HashMap<Int, MutableList<WordEntry>>(24)
+
+        val stream = assetProvider.openWordsStream(language)
+        if (stream != null) {
+            try {
+                stream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    var rank = 0
+                    lines.forEach { rawLine ->
+                        val w = rawLine.trim().lowercase(language.locale)
+                        if (w.isNotEmpty() && !w.startsWith("#")) {
+                            rank++
+                            val freq = (10000 - rank * 2).coerceAtLeast(100)
+                            val folded = foldAccents(w, language)
+                            val entry = WordEntry(w, folded, freq)
+                            exactSet.add(w)
+                            foldedMap.getOrPut(folded) { ArrayList(2) }.add(entry)
+                            if (folded.length >= 2) {
+                                prefixBuckets.getOrPut(folded.take(2)) { ArrayList(8) }.add(entry)
+                            } else {
+                                prefixBuckets.getOrPut(folded) { ArrayList(8) }.add(entry)
+                            }
+                            lengthBuckets.getOrPut(folded.length) { ArrayList(32) }.add(entry)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Keep partial or empty lexicon safely
+            }
+        }
+
+        val abbreviations = loadAbbreviations(language)
+        val neighbors = loadKeyNeighbors(language)
+
+        return LanguageLexiconIndex(
+            language = language,
+            exactSet = exactSet,
+            foldedMap = foldedMap,
+            prefixBuckets = prefixBuckets,
+            lengthBuckets = lengthBuckets,
+            abbreviations = abbreviations,
+            keyNeighbors = neighbors
         )
     }
 
-    private fun applyInputCasing(original: String, target: String): String {
-        if (original.isEmpty() || target.isEmpty()) return target
-        val letters = original.filter { Character.isLetter(it) }
-        if (letters.length >= 2 && letters.all { Character.isUpperCase(it) }) {
-            return target.uppercase(ptLocale)
-        }
-        if (Character.isUpperCase(original[0])) {
-            return target.replaceFirstChar { ch ->
-                if (ch.isLowerCase()) ch.titlecase(ptLocale) else ch.toString()
+    private fun loadAbbreviations(language: HilmLanguageId): Map<String, String> {
+        val stream = assetProvider.openAbbreviationsStream(language)
+        if (stream != null) {
+            try {
+                val raw = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val json = JSONObject(raw)
+                val map = LinkedHashMap<String, String>(json.length())
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next().trim().lowercase(language.locale)
+                    val v = json.optString(k).trim()
+                    if (k.isNotEmpty() && v.isNotEmpty()) {
+                        map[foldAccents(k, language)] = v
+                    }
+                }
+                if (map.isNotEmpty()) return map
+            } catch (_: Exception) {
+                // Fall through to built-in map
             }
         }
-        return target
+        return fallbackAbbreviations(language)
     }
 
-    private fun foldAccents(input: String): String {
-        val decomposed = Normalizer.normalize(input, Normalizer.Form.NFD)
-        val sb = StringBuilder(decomposed.length)
-        for (i in 0 until decomposed.length) {
-            val ch = decomposed[i]
-            if (Character.getType(ch) != Character.NON_SPACING_MARK.toInt()) {
-                sb.append(ch)
+    private fun loadKeyNeighbors(language: HilmLanguageId): Map<Char, String> {
+        val stream = assetProvider.openLayoutMetaStream(language)
+        if (stream != null) {
+            try {
+                val raw = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val json = JSONObject(raw)
+                val obj = json.optJSONObject("keyNeighbors")
+                if (obj != null && obj.length() > 0) {
+                    val map = HashMap<Char, String>(obj.length())
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val v = obj.optString(k)
+                        if (k.length == 1 && v.isNotEmpty()) {
+                            map[k[0]] = v
+                        }
+                    }
+                    if (map.isNotEmpty()) return map
+                }
+            } catch (_: Exception) {
+                // Fall through to built-in neighbor map
             }
         }
-        return sb.toString()
+        return fallbackNeighbors(language)
     }
 
-    private fun damerauLevenshtein(a: String, b: String, maxDist: Int): Int {
+    private fun applyInputCasing(suggestion: String, rawTyped: String, language: HilmLanguageId): String {
+        if (suggestion.isEmpty()) return suggestion
+        val cleanRaw = rawTyped.trim()
+        if (cleanRaw.isEmpty()) return suggestion
+
+        if (cleanRaw.length > 1 && cleanRaw.all { !it.isLetter() || it.isUpperCase() }) {
+            return suggestion.uppercase(language.locale)
+        }
+        if (language == HilmLanguageId.EN_US) {
+            if (suggestion.equals("i", ignoreCase = true) && cleanRaw == "i") {
+                return "I"
+            }
+            if (suggestion.startsWith("i'", ignoreCase = true) && cleanRaw.startsWith("i")) {
+                return "I'" + suggestion.substring(2)
+            }
+        }
+        if (cleanRaw.firstOrNull()?.isUpperCase() == true) {
+            return suggestion.replaceFirstChar { ch ->
+                if (ch.isLowerCase()) ch.titlecase(language.locale) else ch.toString()
+            }
+        }
+        return suggestion
+    }
+
+    private fun hasAccentedVariant(lowerTyped: String, candidate: String, language: HilmLanguageId): Boolean {
+        val lowerCand = candidate.lowercase(language.locale)
+        return lowerCand != lowerTyped && foldAccents(lowerCand, language) == foldAccents(lowerTyped, language)
+    }
+
+    private fun damerauLevenshtein(a: String, b: String): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
         val n = a.length
         val m = b.length
-        if (abs(n - m) > maxDist) return maxDist + 1
+        if (abs(n - m) > 2) return 3
 
-        val d = Array(n + 1) { IntArray(m + 1) }
-        for (i in 0..n) d[i][0] = i
-        for (j in 0..m) d[0][j] = j
-
-        for (i in 1..n) {
-            var rowMin = Int.MAX_VALUE
-            val ac = a[i - 1]
-            for (j in 1..m) {
-                val bc = b[j - 1]
-                val cost = if (ac == bc) 0 else 1
-                var best = min(
-                    min(d[i - 1][j] + 1, d[i][j - 1] + 1),
-                    d[i - 1][j - 1] + cost
-                )
-                if (i > 1 && j > 1 && ac == b[j - 2] && a[i - 2] == bc) {
-                    best = min(best, d[i - 2][j - 2] + 1)
-                }
-                d[i][j] = best
-                if (best < rowMin) rowMin = best
+        synchronized(dpLock) {
+            val needed = m + 1
+            if (dpPrevRow.size < needed) {
+                val cap = maxOf(needed, 64)
+                dpPrevPrevRow = IntArray(cap)
+                dpPrevRow = IntArray(cap)
+                dpCurrRow = IntArray(cap)
             }
-            if (rowMin > maxDist) return maxDist + 1
+
+            for (j in 0..m) {
+                dpPrevRow[j] = j
+            }
+
+            for (i in 1..n) {
+                dpCurrRow[0] = i
+                val ai = a[i - 1]
+                for (j in 1..m) {
+                    val bj = b[j - 1]
+                    val cost = if (ai == bj) 0 else 1
+                    var best = min(
+                        min(dpPrevRow[j] + 1, dpCurrRow[j - 1] + 1),
+                        dpPrevRow[j - 1] + cost
+                    )
+                    if (i > 1 && j > 1 && ai == b[j - 2] && a[i - 2] == bj) {
+                        best = min(best, dpPrevPrevRow[j - 2] + 1)
+                    }
+                    dpCurrRow[j] = best
+                }
+                val tmp = dpPrevPrevRow
+                dpPrevPrevRow = dpPrevRow
+                dpPrevRow = dpCurrRow
+                dpCurrRow = tmp
+            }
+            return dpPrevRow[m]
         }
-        return d[n][m]
     }
 
-    private fun singleSubstitutionNeighborBonus(a: String, b: String): Int {
-        if (a.length != b.length) return 0
-        var diffIdx = -1
-        for (i in a.indices) {
-            if (a[i] != b[i]) {
-                if (diffIdx != -1) return 0
-                diffIdx = i
+    private fun weightedEditDistance(
+        a: String,
+        b: String,
+        neighbors: Map<Char, String>
+    ): Double {
+        if (a.length == b.length) {
+            var diffCount = 0
+            var total = 0.0
+            var i = 0
+            while (i < a.length) {
+                if (a[i] != b[i]) {
+                    if (i + 1 < a.length && a[i] == b[i + 1] && a[i + 1] == b[i]) {
+                        total += 0.65
+                        diffCount++
+                        i += 2
+                        continue
+                    }
+                    val adj = neighbors[a[i]]?.contains(b[i]) == true
+                    total += if (adj) 0.55 else 1.15
+                    diffCount++
+                }
+                i++
             }
+            return if (diffCount == 0) 0.0 else total
         }
-        if (diffIdx == -1) return 0
-        val neighbors = KEY_NEIGHBORS[a[diffIdx]] ?: return 0
-        return if (b[diffIdx] in neighbors) 420 else 0
+        return damerauLevenshtein(a, b).toDouble()
     }
 
     companion object {
-        private const val USER_DICT_PREFS = "hilm_ime_user_dict"
-        private const val KEY_USER_WORDS = "learned_words_v1"
+        private const val PREFS_NAME = "hilm_ime_user_words"
+        private const val LEGACY_KEY_USER_WORDS = "learned_words_v1"
+        private const val KEY_MIGRATED_V1_TO_PT_BR = "migrated_v1_to_pt_br"
 
-        private val ABBREVIATIONS = mapOf(
-            "vc" to "você",
-            "vcs" to "vocês",
-            "tb" to "também",
-            "tbm" to "também",
-            "pq" to "porque",
-            "hj" to "hoje",
-            "obg" to "obrigado",
-            "blz" to "beleza",
-            "msg" to "mensagem",
-            "cmg" to "comigo",
-            "ctg" to "contigo",
-            "nd" to "nada",
-            "td" to "tudo",
-            "q" to "que"
-        )
+        fun createForTesting(
+            initialLanguage: HilmLanguageId,
+            assetProvider: LexiconAssetProvider,
+            userWordStore: UserWordStore = InMemoryUserWordStore()
+        ): HilmWordSuggester {
+            return HilmWordSuggester(
+                initialLanguage = initialLanguage,
+                assetProvider = assetProvider,
+                userWordStore = userWordStore,
+                asyncLoad = false
+            )
+        }
 
-        private val KEY_NEIGHBORS = mapOf(
-            'q' to "wa",
-            'w' to "qesa",
-            'e' to "wrsd",
-            'r' to "etdf",
-            't' to "ryfg",
-            'y' to "tugh",
-            'u' to "yihj",
-            'i' to "uojk",
-            'o' to "ipkl",
-            'p' to "olç",
-            'a' to "qwsz",
-            's' to "awedxz",
-            'd' to "serfcx",
-            'f' to "drtgvc",
-            'g' to "ftyhbv",
-            'h' to "gyujnb",
-            'j' to "huikmn",
-            'k' to "jiolm",
-            'l' to "kopç",
-            'z' to "asx",
-            'x' to "zsdc",
-            'c' to "xdfv",
-            'v' to "cfgb",
-            'b' to "vghn",
-            'n' to "bhjm",
-            'm' to "njk"
-        )
+        fun normalizeEffectiveLanguage(language: HilmLanguageId): HilmLanguageId {
+            return when (language) {
+                HilmLanguageId.SYSTEM -> HilmLanguageId.PT_BR
+                else -> language
+            }
+        }
+
+        fun userWordsKey(language: HilmLanguageId): String {
+            return when (normalizeEffectiveLanguage(language)) {
+                HilmLanguageId.PT_BR -> "learned_words_pt_BR"
+                HilmLanguageId.EN_US -> "learned_words_en_US"
+                HilmLanguageId.ES -> "learned_words_es"
+                HilmLanguageId.SYSTEM -> "learned_words_pt_BR"
+            }
+        }
+
+        fun isWordTokenChar(ch: Char, fullToken: String, index: Int, language: HilmLanguageId): Boolean {
+            if (Character.isLetter(ch)) return true
+            if (normalizeEffectiveLanguage(language) == HilmLanguageId.EN_US &&
+                (ch == '\'' || ch == '’') &&
+                index > 0 &&
+                index < fullToken.length - 1
+            ) {
+                return Character.isLetter(fullToken[index - 1]) && Character.isLetter(fullToken[index + 1])
+            }
+            return false
+        }
+
+        fun sanitizeToken(raw: String, language: HilmLanguageId): String {
+            val trimmed = raw.trim().replace('’', '\'')
+            val sb = StringBuilder(trimmed.length)
+            for (i in trimmed.indices) {
+                val ch = trimmed[i]
+                if (isWordTokenChar(ch, trimmed, i, language)) {
+                    sb.append(ch)
+                }
+            }
+            return sb.toString()
+        }
+
+        private fun isValidTokenString(clean: String, language: HilmLanguageId): Boolean {
+            if (clean.isEmpty()) return false
+            for (i in clean.indices) {
+                if (!isWordTokenChar(clean[i], clean, i, language)) return false
+            }
+            return clean.any { Character.isLetter(it) }
+        }
+
+        fun foldAccents(word: String, language: HilmLanguageId): String {
+            val eff = normalizeEffectiveLanguage(language)
+            val lower = word.lowercase(eff.locale).replace('’', '\'')
+            val sentinelPrepared = if (eff == HilmLanguageId.ES) {
+                lower.replace('ñ', '\uE001')
+            } else {
+                lower
+            }
+            val nfd = Normalizer.normalize(sentinelPrepared, Normalizer.Form.NFD)
+            val sb = StringBuilder(nfd.length)
+            for (ch in nfd) {
+                if (ch == '\uE001') {
+                    sb.append('ñ')
+                } else if (Character.getType(ch) != Character.NON_SPACING_MARK.toInt()) {
+                    sb.append(ch)
+                }
+            }
+            return sb.toString()
+        }
+
+        private fun fallbackAbbreviations(language: HilmLanguageId): Map<String, String> {
+            return when (normalizeEffectiveLanguage(language)) {
+                HilmLanguageId.PT_BR -> mapOf(
+                    "vc" to "você",
+                    "vcs" to "vocês",
+                    "pq" to "porque",
+                    "tb" to "também",
+                    "tbm" to "também",
+                    "obg" to "obrigado",
+                    "q" to "que",
+                    "hj" to "hoje",
+                    "msg" to "mensagem",
+                    "blz" to "beleza",
+                    "cmg" to "comigo",
+                    "ctg" to "contigo",
+                    "td" to "tudo",
+                    "qd" to "quando",
+                    "qnd" to "quando",
+                    "mto" to "muito",
+                    "abs" to "abraços",
+                    "att" to "atenciosamente",
+                    "pfv" to "por favor",
+                    "vlw" to "valeu",
+                    "flw" to "falou",
+                    "nao" to "não"
+                )
+                HilmLanguageId.EN_US -> mapOf(
+                    "u" to "you",
+                    "ur" to "your",
+                    "r" to "are",
+                    "pls" to "please",
+                    "plz" to "please",
+                    "thx" to "thanks",
+                    "ty" to "thank you",
+                    "idk" to "I don't know",
+                    "imo" to "in my opinion",
+                    "tbh" to "to be honest",
+                    "brb" to "be right back",
+                    "omw" to "on my way",
+                    "btw" to "by the way",
+                    "fyi" to "for your information",
+                    "im" to "I'm",
+                    "dont" to "don't",
+                    "cant" to "can't",
+                    "wont" to "won't"
+                )
+                HilmLanguageId.ES, HilmLanguageId.SYSTEM -> mapOf(
+                    "q" to "que",
+                    "xq" to "porque",
+                    "pq" to "porque",
+                    "tb" to "también",
+                    "tmb" to "también",
+                    "porfa" to "por favor",
+                    "dnd" to "donde",
+                    "msj" to "mensaje",
+                    "grax" to "gracias",
+                    "salu2" to "saludos",
+                    "bn" to "bien",
+                    "tbien" to "también"
+                )
+            }
+        }
+
+        private fun fallbackNeighbors(language: HilmLanguageId): Map<Char, String> {
+            val base = hashMapOf(
+                'q' to "wa", 'w' to "qase", 'e' to "wsdr", 'r' to "edft", 't' to "rfgy",
+                'y' to "tghu", 'u' to "yhji", 'i' to "ujko", 'o' to "iklp", 'p' to "olçñ",
+                'a' to "qwsz", 's' to "awedxz", 'd' to "serfcx", 'f' to "drtgvc", 'g' to "ftyhbv",
+                'h' to "gyujnb", 'j' to "huikmn", 'k' to "jiolm", 'l' to "kopçñ",
+                'z' to "asx", 'x' to "zsdc", 'c' to "xdfvç", 'v' to "cfgb", 'b' to "vghn",
+                'n' to "bhjmñ", 'm' to "njk"
+            )
+            when (normalizeEffectiveLanguage(language)) {
+                HilmLanguageId.PT_BR -> base['ç'] = "lpoc"
+                HilmLanguageId.ES -> base['ñ'] = "lpon"
+                HilmLanguageId.EN_US, HilmLanguageId.SYSTEM -> Unit
+            }
+            return base
+        }
+
+        private class AndroidLexiconAssetProvider(private val appContext: Context) : LexiconAssetProvider {
+            override fun openWordsStream(language: HilmLanguageId): InputStream? {
+                val eff = normalizeEffectiveLanguage(language)
+                val primary = "ime/packs/${eff.assetPackDir}/words.txt"
+                return openAssetOrNull(primary)
+                    ?: if (eff == HilmLanguageId.PT_BR) openAssetOrNull("ime/pt_br_words.txt") else null
+            }
+
+            override fun openAbbreviationsStream(language: HilmLanguageId): InputStream? {
+                val eff = normalizeEffectiveLanguage(language)
+                return openAssetOrNull("ime/packs/${eff.assetPackDir}/abbreviations.json")
+            }
+
+            override fun openLayoutMetaStream(language: HilmLanguageId): InputStream? {
+                val eff = normalizeEffectiveLanguage(language)
+                return openAssetOrNull("ime/packs/${eff.assetPackDir}/layout_meta.json")
+            }
+
+            private fun openAssetOrNull(path: String): InputStream? {
+                return try {
+                    appContext.assets.open(path)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        }
+
+        private class SharedPrefsUserWordStore(private val appContext: Context) : UserWordStore {
+            override fun loadWords(language: HilmLanguageId): Map<String, Int> {
+                val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                migrateLegacyV1IfNeeded(prefs)
+                val key = userWordsKey(language)
+                val raw = prefs.getString(key, "").orEmpty()
+                val out = LinkedHashMap<String, Int>(64)
+                raw.split('\n').forEach { line ->
+                    val parts = line.split('\t')
+                    if (parts.size == 2) {
+                        val w = parts[0].trim()
+                        val c = parts[1].toIntOrNull() ?: 1
+                        if (w.isNotEmpty()) out[w] = c
+                    }
+                }
+                return out
+            }
+
+            override fun saveWords(language: HilmLanguageId, words: Map<String, Int>) {
+                val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val serialized = words.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+                prefs.edit().putString(userWordsKey(language), serialized).apply()
+            }
+
+            private fun migrateLegacyV1IfNeeded(prefs: android.content.SharedPreferences) {
+                if (prefs.getBoolean(KEY_MIGRATED_V1_TO_PT_BR, false)) return
+                val legacy = prefs.getString(LEGACY_KEY_USER_WORDS, "").orEmpty()
+                val ptKey = userWordsKey(HilmLanguageId.PT_BR)
+                val editor = prefs.edit().putBoolean(KEY_MIGRATED_V1_TO_PT_BR, true)
+                if (legacy.isNotBlank() && prefs.getString(ptKey, "").isNullOrBlank()) {
+                    editor.putString(ptKey, legacy)
+                }
+                editor.apply()
+            }
+        }
+
+        private class InMemoryUserWordStore : UserWordStore {
+            private val backing = HashMap<HilmLanguageId, Map<String, Int>>()
+            override fun loadWords(language: HilmLanguageId): Map<String, Int> {
+                return backing[normalizeEffectiveLanguage(language)].orEmpty()
+            }
+            override fun saveWords(language: HilmLanguageId, words: Map<String, Int>) {
+                backing[normalizeEffectiveLanguage(language)] = LinkedHashMap(words)
+            }
+        }
     }
 }

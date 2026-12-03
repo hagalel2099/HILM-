@@ -1,183 +1,136 @@
-export type SlotId =
-  | "dock_1"
-  | "dock_2"
-  | "dock_4"
-  | "dock_5"
-  | "top_1"
-  | "top_2"
-  | "top_3"
-  | "top_4"
-  | "top_5"
-  | "left_1"
-  | "left_2"
-  | "left_3"
-  | "left_4"
-  | "left_5"
-  | "right_1"
-  | "right_2"
-  | "right_3"
-  | "right_4"
-  | "right_5";
+export type LauncherThemeId = "default" | "luna" | "maya" | "iris";
 
-export type BuiltInIconPackId =
+export type IconPackId =
   | "hilm-artifacts"
-  | "luna-holographic"
-  | "maya-ceramic-gold"
   | "obsidian-core"
   | "cyberpunk-holo"
   | "tron-neon"
-  | "titanium-liquid"
   | "liquid-gold-obsidian"
+  | "titanium-liquid"
   | "nosso-universo"
   | "monochrome-hud"
   | "orbital-glow"
   | "system-default";
 
-export type IconPackId = BuiltInIconPackId | (string & {});
+export type SlotPosition =
+  | "DOCK_1"
+  | "DOCK_2"
+  | "DOCK_4"
+  | "DOCK_5"
+  | "TOP_1"
+  | "TOP_2"
+  | "TOP_3"
+  | "TOP_4"
+  | "TOP_5"
+  | "LEFT_1"
+  | "LEFT_2"
+  | "LEFT_3"
+  | "LEFT_4"
+  | "LEFT_5"
+  | "RIGHT_1"
+  | "RIGHT_2"
+  | "RIGHT_3"
+  | "RIGHT_4"
+  | "RIGHT_5";
 
-export interface IconPackIconEntry {
-  key: string;
-  label: string;
-  file: string;
-  iconKeys?: string[];
-  packages?: string[];
-  keywords?: string[];
-}
-
-export interface IconPackDescriptor {
-  id: IconPackId;
-  name: string;
-  description: string;
-  author: string;
-  version: string;
-  kind: "illustrated" | "hud-style" | "system-default";
-  basePath?: string;
-  previewIcons?: string[];
-  icons?: IconPackIconEntry[];
-}
-
-export type LauncherThemeId =
-  | "default"
-  | "luna-entre-luz-e-sombra"
-  | "maya-holographic-presence";
-
-export type KeyboardStyleId =
-  | "auto"
-  | "default"
-  | "luna-entre-luz-e-sombra"
-  | "maya-holographic-presence"
-  | "iris-solar"
-  | "obsidiana-stealth"
-  | "hud-tron"
-  | "titanio-liquido"
-  | "terminal-retro"
-  | "colmeia-hexagonal"
-  | "pixel-8bits";
-
-export type KeyboardKeyShapeId =
-  | "auto"
-  | "rounded"
-  | "chamfered"
-  | "pill"
-  | "square"
-  | "underline"
-  | "hexagon"
-  | "pixel";
-
-export type WallpaperId =
-  | "ref-horizon"
-  | "luna-shadow-light"
-  | "maya-holographic-presence"
-  | "hilm-void"
-  | "obsidian-grid"
-  | "solar-nebula"
-  | "custom";
+export type AppCategory =
+  | "all"
+  | "communication"
+  | "media"
+  | "finance"
+  | "utilities"
+  | "system";
 
 export type TransitionEffectId =
   | "portal"
-  | "digital-disintegration"
-  | "light-sweep"
-  | "dimensional-slide"
-  | "energy-dissolve"
+  | "disintegration"
+  | "light_scan"
+  | "dimensional_slide"
+  | "energy_dissolve"
   | "classic";
 
-export interface TransitionConfig {
-  enabled: boolean;
-  effect: TransitionEffectId;
-  durationMs: number;
-}
+export type KeyboardStyleId =
+  | "auto"
+  | "hilm_classic"
+  | "luna_holo"
+  | "maya_ceramic"
+  | "iris_lumen"
+  | "obsidian_stealth"
+  | "tron_vector"
+  | "titanium_liquid"
+  | "crt_retro"
+  | "hex_honeycomb"
+  | "pixel_8bit";
+
+export type KeyboardKeyShape =
+  | "auto"
+  | "rounded"
+  | "chamfer"
+  | "pill"
+  | "square"
+  | "underline"
+  | "hex"
+  | "pixel";
 
 export interface InstalledAppItem {
   packageName: string;
-  activityName: string;
   label: string;
-  category: string;
-  accentHex: string;
+  category: Exclude<AppCategory, "all">;
   iconKey: string;
+  accentHex: string;
+  notifications: number;
+  aliases: string[];
+  dynamicShortcuts: string[];
 }
 
-export interface HilmKeyboardSnippet {
-  id: string;
-  trigger: string;
-  text: string;
+export interface SlotItem {
+  position: SlotPosition;
+  type: "app" | "folder" | "empty";
+  packageName?: string;
+  customLabel?: string;
+  folderTitle?: string;
+  folderPackages?: string[];
 }
 
-export type LauncherGestureTrigger =
-  | "swipeUp"
-  | "swipeDown"
-  | "doubleTap"
-  | "coreLongPress";
-
-export type LauncherGestureAction =
-  | "command_hud"
-  | "app_drawer"
-  | "notifications"
-  | "edit_mode"
-  | "settings"
-  | "top_drawer"
-  | "camera"
-  | "none";
-
-export interface LauncherGesturesConfig {
-  swipeUp: LauncherGestureAction;
-  swipeDown: LauncherGestureAction;
-  doubleTap: LauncherGestureAction;
-  coreLongPress: LauncherGestureAction;
-}
-
-export interface HudAccentConfig {
-  enabled: boolean;
+export interface HudThemePreset {
+  id: LauncherThemeId;
+  name: string;
+  subtitle: string;
+  wallpaperUrl: string;
   primaryHex: string;
   secondaryHex: string;
-  glowIntensity: number;
+  coreMode: "center" | "orbital-corner" | "palm-anchor";
 }
 
-export interface ShortcutSlotConfig {
-  slotId: SlotId;
-  packageName: string | null;
-  customLabel?: string;
-  customIconDataUrl?: string;
-}
-
-export interface LauncherPersistedState {
-  slots: Record<SlotId, ShortcutSlotConfig>;
-  themeId?: LauncherThemeId;
-  keyboardStyle?: KeyboardStyleId;
-  keyboardKeyShape?: KeyboardKeyShapeId;
-  keyboardAutocorrect?: boolean;
-  keyboardPressEffect?: boolean;
-  keyboardSnippets?: HilmKeyboardSnippet[];
-  keyboardNightAdaptive?: boolean;
-  keyboardNightStyle?: Exclude<KeyboardStyleId, "auto">;
-  keyboardAppRules?: Record<string, Exclude<KeyboardStyleId, "auto">>;
-  gestures?: LauncherGesturesConfig;
-  hudAccent?: HudAccentConfig;
+export interface LauncherConfigState {
+  schema: "nosso_universo_layout_v2";
+  themeId: LauncherThemeId;
   iconPack: IconPackId;
-  wallpaperId: WallpaperId;
-  customWallpaperUrl?: string;
-  panelOpacity: number;
-  recentPackages: string[];
-  transition: TransitionConfig;
+  hudOpacity: number;
+  hudGlow: number;
+  customColorsEnabled: boolean;
+  primaryHex: string;
+  secondaryHex: string;
+  transitionEffect: TransitionEffectId;
+  transitionDurationMs: number;
+  keyboardStyle: KeyboardStyleId;
+  keyboardShape: KeyboardKeyShape;
+  showClockWidget: boolean;
+  showBatteryWidget: boolean;
+  showMediaWidget: boolean;
+  slots: Record<SlotPosition, SlotItem>;
+  hiddenPackages: string[];
+  customAliases: Record<string, string[]>;
+}
+
+export interface CommandHudResult {
+  id: string;
+  kind: "math" | "command" | "quick_action" | "app";
+  title: string;
+  subtitle: string;
+  badge: string;
+  copyValue?: string;
+  app?: InstalledAppItem;
 }
 
 export interface AndroidProjectFile {
@@ -196,15 +149,24 @@ export interface AndroidProjectTreeResponse {
   files: AndroidProjectFile[];
 }
 
-export interface LauncherUpdateCheckResponse {
-  status: "up_to_date" | "update_available" | "no_apk_asset";
-  installedVersion: string;
-  latestVersion: string;
-  releaseName: string;
-  publishedAt: string | null;
-  releaseNotes: string | null;
-  assetId: number | null;
-  assetName: string | null;
-  assetSizeBytes: number | null;
-  downloadPath: string | null;
+export interface AndroidProjectFileContent {
+  path: string;
+  isBinary: boolean;
+  content: string | null;
+  size: number;
+}
+
+export interface OtaUpdateResponse {
+  status: "up_to_date" | "no_apk_asset" | "update_available" | "error";
+  currentVersion?: string;
+  latestVersion?: string;
+  releaseName?: string;
+  releaseNotes?: string;
+  publishedAt?: string;
+  assetId?: number;
+  assetName?: string;
+  assetSize?: number;
+  downloadUrl?: string;
+  error?: string;
+  errorCode?: string;
 }

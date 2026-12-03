@@ -1,39 +1,42 @@
 package com.nossouniverso.launcher.model
 
+import androidx.annotation.StringRes
+import com.nossouniverso.launcher.R
+
 enum class HilmTransitionEffect(
     val id: String,
-    val title: String,
-    val description: String
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int
 ) {
     PORTAL(
         id = "portal",
-        title = "Portal holográfico",
-        description = "Expansão em camadas concêntricas com profundidade ciano e laranja."
+        titleRes = R.string.transition_effect_portal_title,
+        descriptionRes = R.string.transition_effect_portal_desc
     ),
     DIGITAL_DISINTEGRATION(
         id = "digital-disintegration",
-        title = "Desintegração digital",
-        description = "Elementos se desfazem e se recompõem em micropartículas luminosas pontuais."
+        titleRes = R.string.transition_effect_disintegration_title,
+        descriptionRes = R.string.transition_effect_disintegration_desc
     ),
     LIGHT_SWEEP(
         id = "light-sweep",
-        title = "Varredura de luz",
-        description = "Uma faixa luminosa direcional revela painéis, telas e atalhos."
+        titleRes = R.string.transition_effect_sweep_title,
+        descriptionRes = R.string.transition_effect_sweep_desc
     ),
     DIMENSIONAL_SLIDE(
         id = "dimensional-slide",
-        title = "Deslizamento dimensional",
-        description = "Entrada e saída com perspectiva espacial, inclinação e profundidade."
+        titleRes = R.string.transition_effect_slide_title,
+        descriptionRes = R.string.transition_effect_slide_desc
     ),
     ENERGY_DISSOLVE(
         id = "energy-dissolve",
-        title = "Dissolução energética",
-        description = "Interface se dissolve e reaparece suavemente com onda de energia."
+        titleRes = R.string.transition_effect_dissolve_title,
+        descriptionRes = R.string.transition_effect_dissolve_desc
     ),
     CLASSIC(
         id = "classic",
-        title = "Transição clássica",
-        description = "Alternativa simples e leve com deslize e esmaecimento sutis."
+        titleRes = R.string.transition_effect_classic_title,
+        descriptionRes = R.string.transition_effect_classic_desc
     );
 
     companion object {

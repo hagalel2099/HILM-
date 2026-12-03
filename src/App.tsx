@@ -1,781 +1,344 @@
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
 import {
-  DEFAULT_GESTURES_CONFIG,
-  DEFAULT_HUD_ACCENT_CONFIG,
-  DEFAULT_KEYBOARD_SNIPPETS,
-  DEFAULT_LAUNCHER_STATE,
-  SLOT_IDS,
-  TRANSITION_EFFECTS,
-} from "./data/launcherCatalog";
+  Code2,
+  FolderArchive,
+  Palette,
+  RefreshCw,
+  Smartphone,
+  Terminal,
+} from "lucide-react";
 import type {
-  HilmKeyboardSnippet,
-  HudAccentConfig,
-  IconPackId,
-  InstalledAppItem,
-  KeyboardKeyShapeId,
-  KeyboardStyleId,
-  LauncherGestureAction,
-  LauncherGesturesConfig,
-  LauncherPersistedState,
+  LauncherConfigState,
   LauncherThemeId,
-  ShortcutSlotConfig,
-  SlotId,
-  TransitionConfig,
-  TransitionEffectId,
-  WallpaperId,
+  SlotPosition,
 } from "./types/launcher";
-import { LauncherPhonePreview } from "./components/LauncherPhonePreview";
-import {
-  StudioWorkspacePanel,
-  type WorkspaceTab,
-} from "./components/StudioWorkspacePanel";
+import { INITIAL_LAUNCHER_CONFIG, THEME_PRESETS } from "./data/launcherData";
+import { PhoneLauncherPreview } from "./components/PhoneLauncherPreview";
+import { StudioControlsPanel } from "./components/StudioControlsPanel";
+import { AndroidProjectExplorer } from "./components/AndroidProjectExplorer";
+import { OtaUpdaterPanel } from "./components/OtaUpdaterPanel";
 
-const STORAGE_KEY = "nosso_universo_launcher_state_v1";
-const VALID_TRANSITION_EFFECTS = new Set<TransitionEffectId>(
-  TRANSITION_EFFECTS.map((item) => item.id)
-);
-const VALID_KEYBOARD_STYLES = new Set<KeyboardStyleId>([
-  "auto",
-  "default",
-  "luna-entre-luz-e-sombra",
-  "maya-holographic-presence",
-  "iris-solar",
-  "obsidiana-stealth",
-  "hud-tron",
-  "titanio-liquido",
-  "terminal-retro",
-  "colmeia-hexagonal",
-  "pixel-8bits",
-]);
-const VALID_KEYBOARD_KEY_SHAPES = new Set<KeyboardKeyShapeId>([
-  "auto",
-  "rounded",
-  "chamfered",
-  "pill",
-  "square",
-  "underline",
-  "hexagon",
-  "pixel",
-]);
+type StudioTab = "simulator" | "customize" | "android" | "ota";
 
-const VALID_GESTURE_ACTIONS = new Set<LauncherGestureAction>([
-  "command_hud",
-  "app_drawer",
-  "notifications",
-  "edit_mode",
-  "settings",
-  "top_drawer",
-  "camera",
-  "none",
-]);
+const STORAGE_KEY = "nosso_universo_studio_config_v2";
 
-function isNonAutoKeyboardStyle(
-  value: unknown
-): value is Exclude<KeyboardStyleId, "auto"> {
-  return (
-    typeof value === "string" &&
-    value !== "auto" &&
-    VALID_KEYBOARD_STYLES.has(value as KeyboardStyleId)
-  );
-}
+export function App() {
+  const [activeTab, setActiveTab] = useState<StudioTab>("simulator");
+  const [editMode, setEditMode] = useState(false);
+  const [events, setEvents] = useState<string[]>([
+    "Núcleo HILM pronto · Toque no centro para OTA ou duplo toque para Telemetria.",
+  ]);
 
-function normalizeKeyboardSnippets(
-  raw: unknown,
-  fallback: HilmKeyboardSnippet[] = DEFAULT_KEYBOARD_SNIPPETS
-): HilmKeyboardSnippet[] {
-  if (!Array.isArray(raw)) return fallback;
-  const result: HilmKeyboardSnippet[] = [];
-  const seenTriggers = new Set<string>();
-  for (let i = 0; i < raw.length; i++) {
-    const item = raw[i];
-    if (!item || typeof item !== "object") continue;
-    const obj = item as Partial<HilmKeyboardSnippet>;
-    const cleanTrigger = String(obj.trigger ?? "")
-      .trim()
-      .replace(/^\/+/, "")
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]/g, "");
-    const cleanText = String(obj.text ?? "").trim();
-    if (!cleanTrigger || !cleanText || seenTriggers.has(cleanTrigger)) continue;
-    seenTriggers.add(cleanTrigger);
-    result.push({
-      id: typeof obj.id === "string" && obj.id.trim() ? obj.id : `snip_${cleanTrigger}_${i}`,
-      trigger: cleanTrigger,
-      text: cleanText,
-    });
-  }
-  return result;
-}
-
-function normalizeKeyboardAppRules(
-  raw: unknown,
-  fallback: Record<string, Exclude<KeyboardStyleId, "auto">> = {}
-): Record<string, Exclude<KeyboardStyleId, "auto">> {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return fallback;
-  const result: Record<string, Exclude<KeyboardStyleId, "auto">> = {};
-  for (const [pkg, style] of Object.entries(raw as Record<string, unknown>)) {
-    const cleanPkg = pkg.trim();
-    if (cleanPkg && isNonAutoKeyboardStyle(style)) {
-      result[cleanPkg] = style;
-    }
-  }
-  return result;
-}
-
-function normalizeGesturesConfig(
-  raw?: Partial<LauncherGesturesConfig> | null,
-  fallback: LauncherGesturesConfig = DEFAULT_GESTURES_CONFIG
-): LauncherGesturesConfig {
-  if (!raw || typeof raw !== "object") return fallback;
-  const pick = (val: unknown, fb: LauncherGestureAction): LauncherGestureAction =>
-    typeof val === "string" && VALID_GESTURE_ACTIONS.has(val as LauncherGestureAction)
-      ? (val as LauncherGestureAction)
-      : fb;
-  return {
-    swipeUp: pick(raw.swipeUp, fallback.swipeUp),
-    swipeDown: pick(raw.swipeDown, fallback.swipeDown),
-    doubleTap: pick(raw.doubleTap, fallback.doubleTap),
-    coreLongPress: pick(raw.coreLongPress, fallback.coreLongPress),
-  };
-}
-
-function normalizeHexColor(val: unknown, fallback: string): string {
-  if (typeof val !== "string") return fallback;
-  const trimmed = val.trim();
-  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed.toUpperCase() : fallback;
-}
-
-function normalizeHudAccentConfig(
-  raw?: Partial<HudAccentConfig> | null,
-  fallback: HudAccentConfig = DEFAULT_HUD_ACCENT_CONFIG
-): HudAccentConfig {
-  if (!raw || typeof raw !== "object") return fallback;
-  const glow =
-    typeof raw.glowIntensity === "number" && Number.isFinite(raw.glowIntensity)
-      ? Math.max(0, Math.min(100, Math.round(raw.glowIntensity)))
-      : fallback.glowIntensity;
-  return {
-    enabled: typeof raw.enabled === "boolean" ? raw.enabled : fallback.enabled,
-    primaryHex: normalizeHexColor(raw.primaryHex, fallback.primaryHex),
-    secondaryHex: normalizeHexColor(raw.secondaryHex, fallback.secondaryHex),
-    glowIntensity: glow,
-  };
-}
-
-function normalizeTransitionConfig(
-  raw?: Partial<TransitionConfig> | null,
-  fallback: TransitionConfig = DEFAULT_LAUNCHER_STATE.transition
-): TransitionConfig {
-  if (!raw || typeof raw !== "object") return fallback;
-  const effect =
-    raw.effect && VALID_TRANSITION_EFFECTS.has(raw.effect)
-      ? raw.effect
-      : fallback.effect;
-  const durationMs =
-    typeof raw.durationMs === "number" && Number.isFinite(raw.durationMs)
-      ? Math.max(180, Math.min(600, Math.round(raw.durationMs)))
-      : fallback.durationMs;
-  const enabled = typeof raw.enabled === "boolean" ? raw.enabled : fallback.enabled;
-  return { enabled, effect, durationMs };
-}
-
-function normalizeSlots(
-  rawSlots?: Record<string, Partial<ShortcutSlotConfig> | undefined> | null,
-  fallbackSlots: Record<SlotId, ShortcutSlotConfig> = DEFAULT_LAUNCHER_STATE.slots
-): Record<SlotId, ShortcutSlotConfig> {
-  const result = { ...fallbackSlots } as Record<SlotId, ShortcutSlotConfig>;
-  if (!rawSlots || typeof rawSlots !== "object") return result;
-
-  const hasAnyTopSlot = (["top_1", "top_2", "top_3", "top_4", "top_5"] as SlotId[]).some(
-    (id) => rawSlots[id] !== undefined
-  );
-  if (!hasAnyTopSlot) {
-    const legacyPlateMap: Array<[string, SlotId]> = [
-      ["plate_top_left", "top_1"],
-      ["plate_top_right", "top_2"],
-      ["plate_bottom_left", "top_3"],
-      ["plate_bottom_right", "top_4"],
-    ];
-    for (const [legacyKey, targetKey] of legacyPlateMap) {
-      const legacy = rawSlots[legacyKey];
-      if (legacy && typeof legacy === "object") {
-        result[targetKey] = {
-          slotId: targetKey,
-          packageName: legacy.packageName ?? null,
-          customLabel: legacy.customLabel,
-          customIconDataUrl: legacy.customIconDataUrl,
-        };
+  const [config, setConfig] = useState<LauncherConfigState>(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<LauncherConfigState>;
+        if (parsed.schema === "nosso_universo_layout_v2" && parsed.slots) {
+          return { ...INITIAL_LAUNCHER_CONFIG, ...parsed };
+        }
       }
+    } catch {
+      // Fallback to default launcher layout
     }
-  }
-
-  for (const id of SLOT_IDS) {
-    const entry = rawSlots[id];
-    if (entry && typeof entry === "object") {
-      result[id] = {
-        slotId: id,
-        packageName: entry.packageName ?? null,
-        customLabel: entry.customLabel,
-        customIconDataUrl: entry.customIconDataUrl,
-      };
-    }
-  }
-
-  return result;
-}
-
-function loadInitialState(): LauncherPersistedState {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_LAUNCHER_STATE;
-    const parsed = JSON.parse(raw) as Partial<LauncherPersistedState>;
-    return {
-      slots: normalizeSlots(parsed.slots as Record<string, Partial<ShortcutSlotConfig> | undefined>),
-      themeId:
-        parsed.themeId === "luna-entre-luz-e-sombra"
-          ? "luna-entre-luz-e-sombra"
-          : parsed.themeId === "maya-holographic-presence"
-            ? "maya-holographic-presence"
-            : "default",
-      keyboardStyle:
-        parsed.keyboardStyle && VALID_KEYBOARD_STYLES.has(parsed.keyboardStyle)
-          ? parsed.keyboardStyle
-          : "auto",
-      keyboardKeyShape:
-        parsed.keyboardKeyShape && VALID_KEYBOARD_KEY_SHAPES.has(parsed.keyboardKeyShape)
-          ? parsed.keyboardKeyShape
-          : "auto",
-      keyboardAutocorrect:
-        typeof parsed.keyboardAutocorrect === "boolean"
-          ? parsed.keyboardAutocorrect
-          : true,
-      keyboardPressEffect:
-        typeof parsed.keyboardPressEffect === "boolean"
-          ? parsed.keyboardPressEffect
-          : true,
-      keyboardSnippets: normalizeKeyboardSnippets(parsed.keyboardSnippets),
-      keyboardNightAdaptive:
-        typeof parsed.keyboardNightAdaptive === "boolean"
-          ? parsed.keyboardNightAdaptive
-          : false,
-      keyboardNightStyle: isNonAutoKeyboardStyle(parsed.keyboardNightStyle)
-        ? parsed.keyboardNightStyle
-        : "obsidiana-stealth",
-      keyboardAppRules: normalizeKeyboardAppRules(parsed.keyboardAppRules),
-      gestures: normalizeGesturesConfig(parsed.gestures),
-      hudAccent: normalizeHudAccentConfig(parsed.hudAccent),
-      iconPack:
-        parsed.iconPack &&
-        parsed.iconPack !== "luna-holographic" &&
-        parsed.iconPack !== "maya-ceramic-gold"
-          ? parsed.iconPack
-          : DEFAULT_LAUNCHER_STATE.iconPack,
-      wallpaperId: parsed.wallpaperId || DEFAULT_LAUNCHER_STATE.wallpaperId,
-      customWallpaperUrl: parsed.customWallpaperUrl,
-      panelOpacity:
-        typeof parsed.panelOpacity === "number"
-          ? parsed.panelOpacity
-          : DEFAULT_LAUNCHER_STATE.panelOpacity,
-      recentPackages: Array.isArray(parsed.recentPackages)
-        ? parsed.recentPackages
-        : DEFAULT_LAUNCHER_STATE.recentPackages,
-      transition: normalizeTransitionConfig(parsed.transition),
-    };
-  } catch {
-    return DEFAULT_LAUNCHER_STATE;
-  }
-}
-
-export function useLifecycleAnimation(isTopDrawerOpen: boolean) {
-  const [isAppInFocus, setIsAppInFocus] = useState<boolean>(() => {
-    if (typeof document === "undefined") return true;
-    return document.visibilityState === "visible";
+    return INITIAL_LAUNCHER_CONFIG;
   });
 
   useEffect(() => {
-    const syncLifecycleFocus = () => {
-      setIsAppInFocus(document.visibilityState === "visible");
-    };
-    const handleWindowFocus = () => {
-      setIsAppInFocus(document.visibilityState === "visible");
-    };
-    const handleWindowBlur = () => {
-      setIsAppInFocus(false);
-    };
-
-    document.addEventListener("visibilitychange", syncLifecycleFocus);
-    window.addEventListener("focus", handleWindowFocus);
-    window.addEventListener("blur", handleWindowBlur);
-
-    return () => {
-      document.removeEventListener("visibilitychange", syncLifecycleFocus);
-      window.removeEventListener("focus", handleWindowFocus);
-      window.removeEventListener("blur", handleWindowBlur);
-    };
-  }, []);
-
-  const isCoreAnimationPaused = !isAppInFocus || isTopDrawerOpen;
-  return {
-    isAppInFocus,
-    isCoreAnimationPaused,
-    isCoreAnimationActive: !isCoreAnimationPaused,
-  };
-}
-
-export default function App() {
-  const [state, setState] = useState<LauncherPersistedState>(loadInitialState);
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [isTopDrawerOpen, setIsTopDrawerOpen] = useState(false);
-  const { isCoreAnimationPaused } = useLifecycleAnimation(isTopDrawerOpen);
-  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("personalizacao");
-  const [mobileSection, setMobileSection] = useState<"launcher" | WorkspaceTab>(
-    "launcher"
-  );
-
-  useEffect(() => {
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
     } catch {
-      // Ignore storage quota errors on large custom images
+      // Ignore storage quota errors
     }
-  }, [state]);
+  }, [config]);
 
-  const handleAssignSlot = (slotId: SlotId, packageName: string) => {
-    setState((prev) => ({
-      ...prev,
-      slots: {
-        ...prev.slots,
-        [slotId]: {
-          slotId,
-          packageName,
-          customIconDataUrl: undefined,
-          customLabel: undefined,
-        },
-      },
-    }));
+  const logEvent = (msg: string) => {
+    const timestamp = new Date().toLocaleTimeString("pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+    setEvents((prev) => [`[${timestamp}] ${msg}`, ...prev].slice(0, 6));
   };
 
-  const handleRemoveSlot = (slotId: SlotId) => {
-    setState((prev) => ({
-      ...prev,
-      slots: {
-        ...prev.slots,
-        [slotId]: { slotId, packageName: null },
-      },
-    }));
+  const updateConfig = (patch: Partial<LauncherConfigState>) => {
+    setConfig((prev) => ({ ...prev, ...patch }));
   };
 
-  const handleSwapSlots = (a: SlotId, b: SlotId) => {
-    if (a === b) return;
-    setState((prev) => {
-      const slotA = prev.slots[a] || { slotId: a, packageName: null };
-      const slotB = prev.slots[b] || { slotId: b, packageName: null };
+  const handleSelectTheme = (themeId: LauncherThemeId) => {
+    const theme = THEME_PRESETS[themeId];
+    setConfig((prev) => ({
+      ...prev,
+      themeId,
+      primaryHex: theme.primaryHex,
+      secondaryHex: theme.secondaryHex,
+    }));
+    logEvent(`Tema alterado para ${theme.name}`);
+  };
+
+  const handleSwapSlots = (a: SlotPosition, b: SlotPosition) => {
+    setConfig((prev) => {
+      const slotA = { ...prev.slots[a], position: b };
+      const slotB = { ...prev.slots[b], position: a };
       return {
         ...prev,
         slots: {
           ...prev.slots,
-          [a]: { ...slotB, slotId: a },
-          [b]: { ...slotA, slotId: b },
+          [a]: slotB,
+          [b]: slotA,
         },
       };
     });
   };
 
-  const handleSetCustomIcon = (slotId: SlotId, dataUrl: string) => {
-    setState((prev) => ({
-      ...prev,
-      slots: {
-        ...prev.slots,
-        [slotId]: {
-          ...(prev.slots[slotId] || { slotId, packageName: null }),
-          customIconDataUrl: dataUrl,
-        },
-      },
-    }));
-  };
-
-  const handleRenameSlot = (slotId: SlotId, customLabel: string) => {
-    const trimmed = customLabel.trim();
-    setState((prev) => ({
-      ...prev,
-      slots: {
-        ...prev.slots,
-        [slotId]: {
-          ...(prev.slots[slotId] || { slotId, packageName: null }),
-          customLabel: trimmed.length > 0 ? trimmed : undefined,
-        },
-      },
-    }));
-  };
-
-  const handleLaunchApp = (app: InstalledAppItem) => {
-    setState((prev) => ({
-      ...prev,
-      recentPackages: [
-        app.packageName,
-        ...prev.recentPackages.filter((p) => p !== app.packageName),
-      ].slice(0, 8),
-    }));
-  };
-
-  const handleSelectTheme = (themeId: LauncherThemeId) => {
-    setState((prev) => {
-      if (themeId === "luna-entre-luz-e-sombra") {
-        return {
-          ...prev,
-          themeId,
-          wallpaperId: "luna-shadow-light",
-          panelOpacity: 40,
-        };
-      }
-      if (themeId === "maya-holographic-presence") {
-        return {
-          ...prev,
-          themeId,
-          wallpaperId: "maya-holographic-presence",
-          panelOpacity: 62,
-        };
-      }
-      return {
-        ...prev,
-        themeId: "default",
-        wallpaperId:
-          prev.wallpaperId === "luna-shadow-light" ||
-          prev.wallpaperId === "maya-holographic-presence"
-            ? "ref-horizon"
-            : prev.wallpaperId,
-        iconPack:
-          prev.iconPack === "luna-holographic" ||
-          prev.iconPack === "maya-ceramic-gold"
-            ? "hilm-artifacts"
-            : prev.iconPack,
-        panelOpacity: prev.panelOpacity <= 45 ? 78 : prev.panelOpacity,
-      };
+  const handleExportJson = () => {
+    const blob = new Blob([JSON.stringify(config, null, 2)], {
+      type: "application/json",
     });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "nosso_universo_layout_v2.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    logEvent("Backup nosso_universo_layout_v2.json exportado");
   };
 
-  const handleSelectIconPack = (iconPack: IconPackId) => {
-    setState((prev) => ({ ...prev, iconPack }));
-  };
-
-  const handleSelectWallpaper = (wallpaperId: WallpaperId, customUrl?: string) => {
-    setState((prev) => ({
-      ...prev,
-      wallpaperId,
-      themeId:
-        wallpaperId === "luna-shadow-light"
-          ? "luna-entre-luz-e-sombra"
-          : wallpaperId === "maya-holographic-presence"
-            ? "maya-holographic-presence"
-            : prev.themeId,
-      customWallpaperUrl:
-        wallpaperId === "custom" ? customUrl : prev.customWallpaperUrl,
-    }));
-  };
-
-  const handleChangeOpacity = (panelOpacity: number) => {
-    setState((prev) => ({ ...prev, panelOpacity }));
-  };
-
-  const handleUpdateTransition = (transition: TransitionConfig) => {
-    setState((prev) => ({
-      ...prev,
-      transition: normalizeTransitionConfig(transition, prev.transition),
-    }));
-  };
-
-  const handleSelectKeyboardStyle = (keyboardStyle: KeyboardStyleId) => {
-    setState((prev) => ({ ...prev, keyboardStyle }));
-  };
-
-  const handleSelectKeyboardKeyShape = (keyboardKeyShape: KeyboardKeyShapeId) => {
-    setState((prev) => ({ ...prev, keyboardKeyShape }));
-  };
-
-  const handleToggleKeyboardAutocorrect = (keyboardAutocorrect: boolean) => {
-    setState((prev) => ({ ...prev, keyboardAutocorrect }));
-  };
-
-  const handleToggleKeyboardPressEffect = (keyboardPressEffect: boolean) => {
-    setState((prev) => ({ ...prev, keyboardPressEffect }));
-  };
-
-  const handleUpdateKeyboardSnippets = (keyboardSnippets: HilmKeyboardSnippet[]) => {
-    setState((prev) => ({ ...prev, keyboardSnippets }));
-  };
-
-  const handleUpdateKeyboardAdaptive = (patch: {
-    keyboardNightAdaptive?: boolean;
-    keyboardNightStyle?: Exclude<KeyboardStyleId, "auto">;
-    keyboardAppRules?: Record<string, Exclude<KeyboardStyleId, "auto">>;
-  }) => {
-    setState((prev) => ({ ...prev, ...patch }));
-  };
-
-  const handleUpdateGestures = (gestures: LauncherGesturesConfig) => {
-    setState((prev) => ({ ...prev, gestures }));
-  };
-
-  const handleUpdateHudAccent = (hudAccent: HudAccentConfig) => {
-    setState((prev) => ({ ...prev, hudAccent }));
-  };
-
-  const handleResetState = () => {
-    setState(DEFAULT_LAUNCHER_STATE);
-    setIsEditMode(false);
-    setIsTopDrawerOpen(false);
-  };
-
-  const handleImportState = (imported: Partial<LauncherPersistedState>) => {
-    setState((prev) => ({
-      slots: normalizeSlots(
-        (imported.slots || prev.slots) as Record<string, Partial<ShortcutSlotConfig> | undefined>,
-        prev.slots
-      ),
-      themeId:
-        imported.themeId === "luna-entre-luz-e-sombra"
-          ? "luna-entre-luz-e-sombra"
-          : imported.themeId === "maya-holographic-presence"
-            ? "maya-holographic-presence"
-            : imported.themeId === "default"
-              ? "default"
-              : prev.themeId,
-      keyboardStyle:
-        imported.keyboardStyle && VALID_KEYBOARD_STYLES.has(imported.keyboardStyle)
-          ? imported.keyboardStyle
-          : prev.keyboardStyle,
-      keyboardKeyShape:
-        imported.keyboardKeyShape && VALID_KEYBOARD_KEY_SHAPES.has(imported.keyboardKeyShape)
-          ? imported.keyboardKeyShape
-          : prev.keyboardKeyShape,
-      keyboardAutocorrect:
-        typeof imported.keyboardAutocorrect === "boolean"
-          ? imported.keyboardAutocorrect
-          : prev.keyboardAutocorrect,
-      keyboardPressEffect:
-        typeof imported.keyboardPressEffect === "boolean"
-          ? imported.keyboardPressEffect
-          : prev.keyboardPressEffect,
-      keyboardSnippets:
-        imported.keyboardSnippets !== undefined
-          ? normalizeKeyboardSnippets(
-              imported.keyboardSnippets,
-              prev.keyboardSnippets ?? DEFAULT_KEYBOARD_SNIPPETS
-            )
-          : prev.keyboardSnippets ?? DEFAULT_KEYBOARD_SNIPPETS,
-      keyboardNightAdaptive:
-        typeof imported.keyboardNightAdaptive === "boolean"
-          ? imported.keyboardNightAdaptive
-          : prev.keyboardNightAdaptive ?? false,
-      keyboardNightStyle: isNonAutoKeyboardStyle(imported.keyboardNightStyle)
-        ? imported.keyboardNightStyle
-        : prev.keyboardNightStyle ?? "obsidiana-stealth",
-      keyboardAppRules:
-        imported.keyboardAppRules !== undefined
-          ? normalizeKeyboardAppRules(imported.keyboardAppRules, prev.keyboardAppRules ?? {})
-          : prev.keyboardAppRules ?? {},
-      gestures: normalizeGesturesConfig(
-        imported.gestures,
-        prev.gestures ?? DEFAULT_GESTURES_CONFIG
-      ),
-      hudAccent: normalizeHudAccentConfig(
-        imported.hudAccent,
-        prev.hudAccent ?? DEFAULT_HUD_ACCENT_CONFIG
-      ),
-      iconPack:
-        imported.iconPack &&
-        imported.iconPack !== "luna-holographic" &&
-        imported.iconPack !== "maya-ceramic-gold"
-          ? imported.iconPack
-          : prev.iconPack === "luna-holographic" ||
-              prev.iconPack === "maya-ceramic-gold"
-            ? DEFAULT_LAUNCHER_STATE.iconPack
-            : prev.iconPack,
-      wallpaperId: imported.wallpaperId || prev.wallpaperId,
-      customWallpaperUrl: imported.customWallpaperUrl ?? prev.customWallpaperUrl,
-      panelOpacity:
-        typeof imported.panelOpacity === "number"
-          ? Math.max(25, Math.min(95, imported.panelOpacity))
-          : prev.panelOpacity,
-      recentPackages: Array.isArray(imported.recentPackages)
-        ? imported.recentPackages.slice(0, 8)
-        : prev.recentPackages,
-      transition: normalizeTransitionConfig(imported.transition, prev.transition),
-    }));
-  };
-
-  const handleNavClick = (target: "launcher" | WorkspaceTab) => {
-    setMobileSection(target);
-    if (target !== "launcher") {
-      setWorkspaceTab(target);
+  const handleImportJson = (raw: string) => {
+    try {
+      const parsed = JSON.parse(raw) as Partial<LauncherConfigState>;
+      if (parsed.schema !== "nosso_universo_layout_v2" || !parsed.slots) {
+        logEvent("JSON inválido: esperado esquema nosso_universo_layout_v2");
+        return;
+      }
+      setConfig({ ...INITIAL_LAUNCHER_CONFIG, ...parsed });
+      logEvent("Backup JSON restaurado com sucesso");
+    } catch {
+      logEvent("Erro ao ler arquivo JSON");
     }
   };
 
+  const handleReset = () => {
+    setConfig(INITIAL_LAUNCHER_CONFIG);
+    logEvent("Configuração restaurada para o padrão HILM");
+  };
+
   return (
-    <div className="min-h-screen flex flex-col bg-[#05080D] text-slate-100">
-      {/* Top Bar Contract: 3 zones separated by gap-8 */}
-      <header className="sticky top-0 z-40 border-b border-slate-800/90 bg-[#060A11]/95 backdrop-blur-md">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+    <div className="min-h-screen bg-[#050811] text-slate-100 flex flex-col">
+      {/* 3-Zone Top Header Bar */}
+      <header className="sticky top-0 z-40 border-b border-slate-800/90 bg-[#060A15]/95">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3 sm:gap-6">
+          {/* Zone 1: Brand Wordmark */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            <img
+              src="/assets/hilm_central_core.png"
+              alt="Núcleo HILM"
+              className="w-7 h-7 sm:w-8 sm:h-8 object-contain"
+            />
+            <div className="leading-tight">
+              <div className="font-display font-bold text-sm text-white whitespace-nowrap">
+                Nosso Universo
+              </div>
+              <div className="text-[10px] sm:text-[11px] font-mono text-cyan-400 whitespace-nowrap">
+                Launcher · Núcleo HILM
+              </div>
+            </div>
+          </div>
+
+          {/* Zone 3 (mobile compact / desktop right): Primary CTA */}
           <a
-            href="#top"
-            className="font-display text-lg font-bold tracking-wide text-slate-100 whitespace-nowrap shrink-0"
+            href="/api/android-project/download-zip"
+            className="md:order-3 inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-lg bg-cyan-500 text-slate-950 font-semibold text-xs hover:bg-cyan-400 transition-colors whitespace-nowrap shrink-0"
           >
-            Nosso Universo
+            <FolderArchive className="w-3.5 h-3.5" />
+            <span>ZIP AndroidIDE</span>
           </a>
 
+          {/* Zone 2: Navigation Tabs */}
           <nav
-            aria-label="Navegação principal"
-            className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-400"
+            aria-label="Seções do Studio"
+            className="w-full md:w-auto md:order-2 flex items-center gap-1.5 sm:gap-3 overflow-x-auto pb-0.5 md:pb-0"
           >
-            <button
-              type="button"
-              onClick={() => handleNavClick("launcher")}
-              className={`hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer md:hidden ${
-                mobileSection === "launcher" ? "text-cyan-300" : ""
-              }`}
-            >
-              Launcher
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavClick("personalizacao")}
-              className={`hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                workspaceTab === "personalizacao"
-                  ? "text-cyan-300 underline underline-offset-8 decoration-cyan-400/70"
-                  : ""
-              }`}
-            >
-              Personalização
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavClick("androidide")}
-              className={`hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                workspaceTab === "androidide"
-                  ? "text-cyan-300 underline underline-offset-8 decoration-cyan-400/70"
-                  : ""
-              }`}
-            >
-              Projeto AndroidIDE
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavClick("criterios")}
-              className={`hover:text-slate-100 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                workspaceTab === "criterios"
-                  ? "text-cyan-300 underline underline-offset-8 decoration-cyan-400/70"
-                  : ""
-              }`}
-            >
-              Critérios
-            </button>
+            {(
+              [
+                ["simulator", "Simulador", Smartphone],
+                ["customize", "Personalizar", Palette],
+                ["android", "Código Android", Code2],
+                ["ota", "OTA", RefreshCw],
+              ] as const
+            ).map(([id, label, Icon]) => {
+              const active = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveTab(id)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? "bg-cyan-500/15 text-cyan-200 border border-cyan-400/50"
+                      : "text-slate-400 hover:text-slate-100 border border-slate-800/80 md:border-transparent"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
           </nav>
-
-          <div className="flex items-center shrink-0">
-            <a
-              href="/api/android-project/download-zip"
-              download="NossoUniversoLauncher-AndroidIDE.zip"
-              className="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-semibold flex items-center gap-2 whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Download className="w-4 h-4" />
-              <span>Baixar ZIP</span>
-            </a>
-          </div>
-        </div>
-
-        {/* Mobile Section Switcher */}
-        <div className="flex md:hidden items-center gap-1 px-4 pb-2.5 overflow-x-auto">
-          {(
-            [
-              { id: "launcher", label: "Launcher" },
-              { id: "personalizacao", label: "Personalização" },
-              { id: "androidide", label: "AndroidIDE" },
-              { id: "criterios", label: "Critérios" },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => handleNavClick(tab.id)}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
-                mobileSection === tab.id
-                  ? "bg-cyan-500/15 text-cyan-300 border border-cyan-400/40"
-                  : "text-slate-400 bg-slate-900/70"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
         </div>
       </header>
 
-      {/* Main Split Studio Layout */}
-      <main
-        id="top"
-        className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
-      >
-        {/* Left Stage: Interactive Smartphone Launcher */}
-        <section
-          aria-label="Preview interativo do Nosso Universo Launcher"
-          className={`lg:col-span-5 xl:col-span-4 flex flex-col items-center ${
-            mobileSection === "launcher" ? "flex" : "hidden lg:flex"
-          }`}
-        >
-          <LauncherPhonePreview
-            state={state}
-            isEditMode={isEditMode}
-            isCoreAnimationPaused={isCoreAnimationPaused}
-            topDrawerOpen={isTopDrawerOpen}
-            onTopDrawerOpenChange={setIsTopDrawerOpen}
-            onToggleEditMode={setIsEditMode}
-            onAssignSlot={handleAssignSlot}
-            onRemoveSlot={handleRemoveSlot}
-            onSwapSlots={handleSwapSlots}
-            onSetCustomIcon={handleSetCustomIcon}
-            onRenameSlot={handleRenameSlot}
-            onLaunchApp={handleLaunchApp}
-            onOpenCustomization={() => handleNavClick("personalizacao")}
-          />
-          <p className="mt-3 text-xs text-slate-400 text-center max-w-[340px]">
-            Toque nas abas laterais para abrir as gavetas; deslize para cima ou toque duas vezes no fundo para abrir o Comando HILM.
-          </p>
-        </section>
+      {/* Main Content */}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+        {activeTab === "simulator" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Left/Center: Interactive Phone Simulator */}
+            <div className="lg:col-span-5 flex justify-center">
+              <PhoneLauncherPreview
+                config={config}
+                editMode={editMode}
+                onToggleEditMode={() => setEditMode((e) => !e)}
+                onSwapSlots={handleSwapSlots}
+                onLogEvent={logEvent}
+                onOpenOtaTab={() => setActiveTab("ota")}
+              />
+            </div>
 
-        {/* Right Stage: Customization, Real AndroidIDE Project & Acceptance Criteria */}
-        <section
-          aria-label="Estúdio de configuração e código AndroidIDE"
-          className={`lg:col-span-7 xl:col-span-8 lg:h-[780px] ${
-            mobileSection !== "launcher" ? "block" : "hidden lg:block"
-          }`}
-        >
-          <StudioWorkspacePanel
-            activeTab={workspaceTab}
-            onChangeTab={(tab) => {
-              setWorkspaceTab(tab);
-              setMobileSection(tab);
-            }}
-            state={state}
-            isEditMode={isEditMode}
-            onToggleEditMode={setIsEditMode}
-            onSelectTheme={handleSelectTheme}
-            onSelectKeyboardStyle={handleSelectKeyboardStyle}
-            onSelectKeyboardKeyShape={handleSelectKeyboardKeyShape}
-            onToggleKeyboardAutocorrect={handleToggleKeyboardAutocorrect}
-            onToggleKeyboardPressEffect={handleToggleKeyboardPressEffect}
-            onUpdateKeyboardSnippets={handleUpdateKeyboardSnippets}
-            onUpdateKeyboardAdaptive={handleUpdateKeyboardAdaptive}
-            onUpdateGestures={handleUpdateGestures}
-            onUpdateHudAccent={handleUpdateHudAccent}
-            onSelectIconPack={handleSelectIconPack}
-            onSelectWallpaper={handleSelectWallpaper}
-            onChangeOpacity={handleChangeOpacity}
-            onUpdateTransition={handleUpdateTransition}
-            onImportState={handleImportState}
-            onResetState={handleResetState}
-          />
-        </section>
+            {/* Right: Quick Controls + Feature Guide + Activity Stream */}
+            <div className="lg:col-span-7 space-y-5">
+              {/* Quick Theme & Pack Strip */}
+              <section className="rounded-xl border border-slate-800 bg-[#0B111E] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h1 className="text-lg font-display font-bold text-white">
+                      Prévia Interativa do Launcher HUD
+                    </h1>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      Teste os 4 temas espaciais, os 19 slots retráteis, o Command HUD em PT-BR e o Teclado HILM integrado.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("customize")}
+                    className="px-3 py-1.5 rounded-lg border border-slate-700 text-xs text-cyan-300 hover:border-cyan-400 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    Abrir Construtor HUD
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {(Object.keys(THEME_PRESETS) as LauncherThemeId[]).map((tid) => {
+                    const t = THEME_PRESETS[tid];
+                    const active = config.themeId === tid;
+                    return (
+                      <button
+                        key={tid}
+                        type="button"
+                        onClick={() => handleSelectTheme(tid)}
+                        className={`rounded-xl border p-2 text-left transition-colors cursor-pointer ${
+                          active
+                            ? "border-cyan-400 bg-cyan-500/12"
+                            : "border-slate-800 bg-[#070B14] hover:border-slate-700"
+                        }`}
+                      >
+                        <img
+                          src={t.wallpaperUrl}
+                          alt={t.name}
+                          className="w-full h-20 object-cover rounded-lg mb-2"
+                        />
+                        <div className="text-xs font-semibold text-white truncate">
+                          {t.name.split(" (")[0]}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Interactive Guide */}
+              <section className="rounded-xl border border-slate-800 bg-[#0B111E] p-5">
+                <h2 className="text-sm font-display font-semibold text-white mb-3">
+                  Como interagir com a prévia do aparelho
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-lg border border-slate-800 bg-[#070B14] p-3">
+                    <div className="font-semibold text-cyan-300 mb-1">Núcleo HILM Central</div>
+                    <p className="text-slate-400 leading-relaxed">
+                      Toque 1x para abrir o popover OTA ou dê um duplo toque para abrir o painel de telemetria ao vivo (RAM, CPU sysfs, bateria e rede).
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-[#070B14] p-3">
+                    <div className="font-semibold text-cyan-300 mb-1">19 Slots & Pastas</div>
+                    <p className="text-slate-400 leading-relaxed">
+                      Abra as gavetas do topo e laterais, toque na pasta &ldquo;Dev &amp; Código&rdquo; ou ative &ldquo;HUD&rdquo; no topo da tela para trocar slots de lugar.
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-[#070B14] p-3">
+                    <div className="font-semibold text-cyan-300 mb-1">Command HUD + Teclado HILM</div>
+                    <p className="text-slate-400 leading-relaxed">
+                      Toque no botão central da doca inferior e digite <span className="font-mono text-slate-200">15% de 240</span>, <span className="font-mono text-slate-200">timer 5m</span>, <span className="font-mono text-slate-200">zap</span> ou <span className="font-mono text-slate-200">pix</span>.
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-slate-800 bg-[#070B14] p-3">
+                    <div className="font-semibold text-cyan-300 mb-1">Código Kotlin & Documentação</div>
+                    <p className="text-slate-400 leading-relaxed">
+                      Acesse a aba <span className="text-slate-200">Código Android</span> para inspecionar as classes reais e o arquivo <span className="font-mono text-slate-200">funcoes_e_diferenciais_launcher.txt</span>.
+                    </p>
+                  </div>
+                </div>
+              </section>
+
+              {/* Interaction History */}
+              <section className="rounded-xl border border-slate-800 bg-[#0B111E] p-4">
+                <div className="flex items-center gap-2 text-xs font-display font-semibold text-slate-200 mb-2">
+                  <Terminal className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>Eventos da Prévia</span>
+                </div>
+                <ul className="space-y-1 font-mono text-[11px] tabular-nums text-slate-400">
+                  {events.map((ev, i) => (
+                    <li key={i} className={i === 0 ? "text-cyan-300" : ""}>
+                      {ev}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "customize" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            <div className="lg:col-span-5 flex justify-center lg:sticky lg:top-22">
+              <PhoneLauncherPreview
+                config={config}
+                editMode={editMode}
+                onToggleEditMode={() => setEditMode((e) => !e)}
+                onSwapSlots={handleSwapSlots}
+                onLogEvent={logEvent}
+                onOpenOtaTab={() => setActiveTab("ota")}
+              />
+            </div>
+            <div className="lg:col-span-7">
+              <StudioControlsPanel
+                config={config}
+                onUpdate={updateConfig}
+                onSelectTheme={handleSelectTheme}
+                onResetDefaults={handleReset}
+                onExportJson={handleExportJson}
+                onImportJson={handleImportJson}
+              />
+            </div>
+          </div>
+        )}
+
+        {activeTab === "android" && <AndroidProjectExplorer />}
+
+        {activeTab === "ota" && <OtaUpdaterPanel />}
       </main>
     </div>
   );
 }
+
+export default App;

@@ -33,7 +33,11 @@ import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.HilmKeyboardSnippet
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.data.ThemeWallpaperManager
+import com.nossouniverso.launcher.i18n.HilmLanguageId
+import com.nossouniverso.launcher.i18n.HilmLocaleManager
+import com.nossouniverso.launcher.i18n.withHilmLocale
 import com.nossouniverso.launcher.ime.HilmInputMethodService
+import com.nossouniverso.launcher.model.CoreSkinHudColorMode
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.HilmTransitionEffect
 import com.nossouniverso.launcher.model.IconPackInfo
@@ -49,6 +53,10 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 class LauncherSettingsActivity : AppCompatActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withHilmLocale(ShortcutStorage(newBase)))
+    }
 
     private lateinit var app: NossoUniversoApp
     private lateinit var txtDefaultStatus: TextView
@@ -68,6 +76,10 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var txtThemeWallpaperStatus: TextView
     private lateinit var btnChangeThemeWallpaper: Button
     private lateinit var btnRestoreThemeWallpaper: Button
+    private lateinit var txtCoreSkinActiveStatus: TextView
+    private lateinit var txtCoreSkinActiveNote: TextView
+    private lateinit var radioCoreSkinHudMode: RadioGroup
+    private lateinit var btnOpenCoreSkinCatalog: Button
     private lateinit var radioIconPacks: RadioGroup
     private lateinit var seekOpacity: SeekBar
 
@@ -108,6 +120,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var switchHudWidgetMedia: SwitchCompat
 
     private lateinit var settingsContentContainer: LinearLayout
+    private lateinit var folderSummaryLanguage: TextView
+    private lateinit var radioAppLanguage: RadioGroup
+    private lateinit var switchCommandPtFallback: SwitchCompat
     private lateinit var folderSummaryKeyboard: TextView
     private lateinit var folderSummaryAppearance: TextView
     private lateinit var folderSummaryAdaptive: TextView
@@ -145,9 +160,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
             contentResolver.openOutputStream(uri)?.use { out ->
                 out.write(payload.toByteArray(StandardCharsets.UTF_8))
             } ?: error("Output stream unavailable")
-            Toast.makeText(this, "Backup exportado com sucesso.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.settings_backup_exported_toast, Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {
-            Toast.makeText(this, "Não foi possível exportar o backup.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.settings_backup_export_error, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -162,7 +177,10 @@ class LauncherSettingsActivity : AppCompatActivity() {
             val ok = raw.isNotBlank() && app.shortcutStorage.importBackupJson(raw)
             if (ok) {
                 app.iconPackManager.clearCache()
+                app.coreSkinManager.clearSpecCache()
+                setupLanguageSelector()
                 setupThemeSelector()
+                setupCoreSkinSection()
                 setupKeyboardStyleSelector()
                 setupKeyboardKeyShapeSelector()
                 switchKeyboardAutocorrect.isChecked = app.shortcutStorage.isKeyboardAutocorrectEnabled()
@@ -177,12 +195,12 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 setupHiddenAppsManager()
                 loadTransitionsSection(replayPreview = true)
                 refreshFolderSummaries()
-                Toast.makeText(this, "Backup restaurado com sucesso.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.settings_backup_imported_success, Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(this, "Arquivo de backup inválido.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.settings_backup_invalid_short, Toast.LENGTH_SHORT).show()
             }
         } catch (_: Exception) {
-            Toast.makeText(this, "Não foi possível importar o backup.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.settings_backup_import_error, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -197,7 +215,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 this,
                 getString(
                     R.string.theme_wallpaper_applied_toast,
-                    ThemeWallpaperManager.getThemeDisplayName(targetTheme)
+                    ThemeWallpaperManager.getThemeDisplayName(this, targetTheme)
                 ),
                 Toast.LENGTH_SHORT
             ).show()
@@ -245,6 +263,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
         app = application as NossoUniversoApp
 
         settingsContentContainer = findViewById(R.id.settingsContentContainer)
+        folderSummaryLanguage = findViewById(R.id.folderSummaryLanguage)
+        radioAppLanguage = findViewById(R.id.radioAppLanguage)
+        switchCommandPtFallback = findViewById(R.id.switchCommandPtFallback)
         folderSummaryKeyboard = findViewById(R.id.folderSummaryKeyboard)
         folderSummaryAppearance = findViewById(R.id.folderSummaryAppearance)
         folderSummaryAdaptive = findViewById(R.id.folderSummaryAdaptive)
@@ -272,6 +293,10 @@ class LauncherSettingsActivity : AppCompatActivity() {
         txtThemeWallpaperStatus = findViewById(R.id.txtThemeWallpaperStatus)
         btnChangeThemeWallpaper = findViewById(R.id.btnChangeThemeWallpaper)
         btnRestoreThemeWallpaper = findViewById(R.id.btnRestoreThemeWallpaper)
+        txtCoreSkinActiveStatus = findViewById(R.id.txtCoreSkinActiveStatus)
+        txtCoreSkinActiveNote = findViewById(R.id.txtCoreSkinActiveNote)
+        radioCoreSkinHudMode = findViewById(R.id.radioCoreSkinHudMode)
+        btnOpenCoreSkinCatalog = findViewById(R.id.btnOpenCoreSkinCatalog)
         radioIconPacks = findViewById(R.id.radioIconPacks)
         seekOpacity = findViewById(R.id.seekOpacity)
         pendingWallpaperThemeId = savedInstanceState?.getString("pending_wallpaper_theme_id")
@@ -322,18 +347,18 @@ class LauncherSettingsActivity : AppCompatActivity() {
             try {
                 startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             } catch (_: Exception) {
-                Toast.makeText(this, "Abra Configurações > Idioma e entrada > Teclado na tela.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, R.string.settings_enable_kb_fallback, Toast.LENGTH_LONG).show()
             }
         }
 
         btnSelectKeyboard.setOnClickListener {
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             if (imm == null) {
-                Toast.makeText(this, "Seletor de teclado indisponível.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.settings_kb_picker_unavailable, Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             if (!isHilmKeyboardEnabled(imm)) {
-                Toast.makeText(this, "Primeiro ative o Teclado HILM nas configurações do sistema.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.settings_enable_kb_first, Toast.LENGTH_SHORT).show()
                 try {
                     startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
                 } catch (_: Exception) {
@@ -364,15 +389,23 @@ class LauncherSettingsActivity : AppCompatActivity() {
             )
         }
 
+        btnOpenCoreSkinCatalog.setOnClickListener {
+            startActivity(Intent(this, CoreSkinCatalogActivity::class.java))
+            HilmTransitionAnimator.applyActivityEnterTransition(
+                this,
+                app.shortcutStorage.getTransitionConfig()
+            )
+        }
+
         btnClearClipboardHistory.setOnClickListener {
             AlertDialog.Builder(this)
-                .setTitle("Limpar área de transferência local")
-                .setMessage("Deseja remover todo o histórico salvo localmente pelo Teclado HILM?")
-                .setPositiveButton("Limpar") { _, _ ->
+                .setTitle(R.string.settings_clear_clipboard_title)
+                .setMessage(R.string.settings_clear_clipboard_message)
+                .setPositiveButton(R.string.clear_btn) { _, _ ->
                     app.shortcutStorage.saveClipboardHistoryJson("[]")
-                    Toast.makeText(this, "Histórico local da área de transferência limpo.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.settings_clipboard_cleared, Toast.LENGTH_SHORT).show()
                 }
-                .setNegativeButton("Cancelar", null)
+                .setNegativeButton(R.string.cancel_btn, null)
                 .show()
         }
 
@@ -383,7 +416,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 }
                 startActivity(intent)
             } catch (_: Exception) {
-                Toast.makeText(this, "Não foi possível abrir os detalhes do aplicativo.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.settings_app_details_error, Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -398,7 +431,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnResetShortcuts).setOnClickListener {
             app.shortcutStorage.clearAllSlots()
-            Toast.makeText(this, "Atalhos restaurados.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.settings_reset_shortcuts_short, Toast.LENGTH_SHORT).show()
             finish()
         }
 
@@ -420,12 +453,13 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 this,
                 getString(
                     R.string.theme_wallpaper_restored_toast,
-                    ThemeWallpaperManager.getThemeDisplayName(activeTheme)
+                    ThemeWallpaperManager.getThemeDisplayName(this, activeTheme)
                 ),
                 Toast.LENGTH_SHORT
             ).show()
         }
 
+        setupLanguageSelector()
         setupThemeSelector()
         setupKeyboardStyleSelector()
         setupKeyboardKeyShapeSelector()
@@ -463,6 +497,14 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
     private fun setupFolderAccordions(savedInstanceState: Bundle?) {
         val initialEntries = listOf(
+            FolderUi(
+                key = "language",
+                header = findViewById(R.id.folderHeaderLanguage),
+                body = findViewById(R.id.folderBodyLanguage),
+                chevron = findViewById(R.id.folderChevronLanguage),
+                summary = folderSummaryLanguage,
+                expanded = savedInstanceState?.getBoolean("folder_language", false) ?: false
+            ),
             FolderUi(
                 key = "keyboard",
                 header = findViewById(R.id.folderHeaderKeyboard),
@@ -546,55 +588,117 @@ class LauncherSettingsActivity : AppCompatActivity() {
     }
 
     private fun refreshFolderSummaries() {
+        val configuredLang = app.shortcutStorage.getAppLanguage()
+        val effectiveLang = HilmLocaleManager.resolveEffectiveLanguage(configuredLang)
+        val effectiveName = getString(
+            when (effectiveLang) {
+                HilmLanguageId.PT_BR -> R.string.language_pt_br
+                HilmLanguageId.EN_US -> R.string.language_en_us
+                HilmLanguageId.ES -> R.string.language_es
+                HilmLanguageId.SYSTEM -> R.string.language_en_us
+            }
+        )
+        val langBase = if (configuredLang == HilmLanguageId.SYSTEM) {
+            getString(R.string.settings_summary_language_system_format, effectiveName)
+        } else {
+            effectiveName
+        }
+        val fallbackTag = if (app.shortcutStorage.isCommandPtFallbackEnabled() &&
+            effectiveLang != HilmLanguageId.PT_BR
+        ) {
+            getString(R.string.settings_summary_language_fallback_on)
+        } else {
+            ""
+        }
+        folderSummaryLanguage.text = langBase + fallbackTag
+
         val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         val isEnabled = imm != null && isHilmKeyboardEnabled(imm)
         val isSelected = isEnabled && isHilmKeyboardSelected()
-        val autocorrectLabel = if (app.shortcutStorage.isKeyboardAutocorrectEnabled()) "Autocorreção ativa" else "Sem autocorreção"
-        val kbStatusShort = when {
-            isSelected -> "Selecionado como padrão"
-            isEnabled -> "Habilitado (não selecionado)"
-            else -> "Não habilitado no sistema"
-        }
-        folderSummaryKeyboard.text = "$kbStatusShort · $autocorrectLabel"
+        val autocorrectLabel = getString(
+            if (app.shortcutStorage.isKeyboardAutocorrectEnabled()) {
+                R.string.settings_summary_autocorrect_on
+            } else {
+                R.string.settings_summary_autocorrect_off
+            }
+        )
+        val kbStatusShort = getString(
+            when {
+                isSelected -> R.string.settings_summary_kb_selected
+                isEnabled -> R.string.settings_summary_kb_enabled
+                else -> R.string.settings_summary_kb_disabled
+            }
+        )
+        folderSummaryKeyboard.text = getString(R.string.settings_summary_pair_format, kbStatusShort, autocorrectLabel)
 
         val kbStyleRaw = app.shortcutStorage.getKeyboardStyle()
         val kbStyleLabel = if (kbStyleRaw == ShortcutStorage.KEYBOARD_STYLE_AUTO) {
-            "Auto (${styleTitleForId(app.shortcutStorage.getEffectiveKeyboardTheme())})"
+            getString(
+                R.string.settings_summary_style_auto_format,
+                styleTitleForId(app.shortcutStorage.getEffectiveKeyboardTheme())
+            )
         } else {
             styleTitleForId(kbStyleRaw)
         }
         val transitionCfg = app.shortcutStorage.getTransitionConfig()
-        val transitionLabel = if (transitionCfg.enabled) transitionCfg.effect.title else "Transições desligadas"
-        val notifState = if (app.shortcutStorage.isNotificationBadgesEnabled()) {
-            if (HilmNotificationHub.isNotificationAccessEnabled(this)) "Notif. HUD ativa" else "Notif. aguardando permissão"
+        val transitionLabel = if (transitionCfg.enabled) {
+            getString(transitionCfg.effect.titleRes)
         } else {
-            "Notif. HUD oculta"
+            getString(R.string.settings_summary_transitions_off)
         }
+        val notifState = getString(
+            if (app.shortcutStorage.isNotificationBadgesEnabled()) {
+                if (HilmNotificationHub.isNotificationAccessEnabled(this)) {
+                    R.string.settings_summary_notif_active
+                } else {
+                    R.string.settings_summary_notif_pending
+                }
+            } else {
+                R.string.settings_summary_notif_hidden
+            }
+        )
         val widgetCount = listOf(
             app.shortcutStorage.isHudClockWidgetEnabled(),
             app.shortcutStorage.isHudBatteryWidgetEnabled(),
             app.shortcutStorage.isHudMediaWidgetEnabled()
         ).count { it }
-        val widgetsTag = if (widgetCount > 0) " · $widgetCount módulo(s) HUD" else ""
-        folderSummaryAppearance.text = "$kbStyleLabel · $transitionLabel · $notifState$widgetsTag"
+        val widgetsTag = if (widgetCount > 0) {
+            getString(R.string.settings_summary_widgets_tag_format, widgetCount)
+        } else {
+            ""
+        }
+        folderSummaryAppearance.text = getString(
+            R.string.settings_summary_appearance_format,
+            kbStyleLabel,
+            transitionLabel,
+            notifState,
+            widgetsTag
+        )
 
-        val nightActive = if (app.shortcutStorage.isKeyboardNightAdaptiveEnabled()) "Noturno 20h–06h ativo" else "Noturno desligado"
+        val nightActive = getString(
+            if (app.shortcutStorage.isKeyboardNightAdaptiveEnabled()) {
+                R.string.settings_summary_night_on
+            } else {
+                R.string.settings_summary_night_off
+            }
+        )
         val rulesCount = app.shortcutStorage.getKeyboardAppRules().size
-        folderSummaryAdaptive.text = "$nightActive · $rulesCount regra(s) por app"
+        folderSummaryAdaptive.text = getString(R.string.settings_summary_adaptive_format, nightActive, rulesCount)
 
         val snippetsCount = app.shortcutStorage.getKeyboardSnippets().size
-        folderSummarySnippets.text = "$snippetsCount snippet(s) offline · 4 gestos ativos"
+        folderSummarySnippets.text = getString(R.string.settings_summary_snippets_format, snippetsCount)
 
         val packs = app.iconPackManager.getAvailableIconPacks()
         val currentPackId = app.shortcutStorage.getSelectedIconPackId()
-        val packTitle = packs.firstOrNull { it.id == currentPackId }?.title ?: "HILM Artefatos 3D"
-        folderSummaryIcons.text = "Pacote ativo: $packTitle"
+        val packTitle = packs.firstOrNull { it.id == currentPackId }?.title
+            ?: getString(R.string.icon_pack_fallback_3d_short)
+        folderSummaryIcons.text = getString(R.string.settings_summary_icons_format, packTitle)
 
         val hiddenCount = app.shortcutStorage.getHiddenPackages().size
         folderSummaryPrivacy.text = if (hiddenCount > 0) {
-            "100% local · $hiddenCount app(s) oculto(s) · Backup .json"
+            getString(R.string.settings_summary_privacy_hidden_format, hiddenCount)
         } else {
-            "100% local e offline · Backup e limpeza de dados"
+            getString(R.string.folder_privacy_summary)
         }
     }
 
@@ -602,7 +706,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
         super.onResume()
         refreshDefaultStatus()
         refreshKeyboardStatus()
+        setupLanguageSelector()
         setupThemeSelector()
+        setupCoreSkinSection()
         setupKeyboardStyleSelector()
         setupKeyboardKeyShapeSelector()
         setupAdaptiveKeyboardSection()
@@ -622,6 +728,39 @@ class LauncherSettingsActivity : AppCompatActivity() {
             refreshKeyboardStatus()
             refreshNotificationBadgesControls()
             refreshAccessibilityLockStatus()
+            refreshFolderSummaries()
+        }
+    }
+
+    private fun setupLanguageSelector() {
+        radioAppLanguage.setOnCheckedChangeListener(null)
+        val currentLanguage = app.shortcutStorage.getAppLanguage()
+        radioAppLanguage.check(
+            when (currentLanguage) {
+                HilmLanguageId.PT_BR -> R.id.rbLangPtBr
+                HilmLanguageId.EN_US -> R.id.rbLangEnUs
+                HilmLanguageId.ES -> R.id.rbLangEs
+                HilmLanguageId.SYSTEM -> R.id.rbLangSystem
+            }
+        )
+        radioAppLanguage.setOnCheckedChangeListener { _, checkedId ->
+            val targetLanguage = when (checkedId) {
+                R.id.rbLangPtBr -> HilmLanguageId.PT_BR
+                R.id.rbLangEnUs -> HilmLanguageId.EN_US
+                R.id.rbLangEs -> HilmLanguageId.ES
+                else -> HilmLanguageId.SYSTEM
+            }
+            if (targetLanguage == app.shortcutStorage.getAppLanguage()) return@setOnCheckedChangeListener
+            HilmLocaleManager.applyGlobalLocale(app.shortcutStorage, targetLanguage)
+            app.iconPackManager.clearCache()
+            Toast.makeText(this, R.string.language_applied_toast, Toast.LENGTH_SHORT).show()
+            recreate()
+        }
+
+        switchCommandPtFallback.setOnCheckedChangeListener(null)
+        switchCommandPtFallback.isChecked = app.shortcutStorage.isCommandPtFallbackEnabled()
+        switchCommandPtFallback.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setCommandPtFallbackEnabled(isChecked)
             refreshFolderSummaries()
         }
     }
@@ -745,18 +884,73 @@ class LauncherSettingsActivity : AppCompatActivity() {
             app.iconPackManager.clearCache()
             setupIconPacks()
             refreshThemeWallpaperSection()
+            refreshCoreSkinSection()
             refreshFolderSummaries()
         }
         refreshThemeWallpaperSection()
     }
 
+    private fun setupCoreSkinSection() {
+        radioCoreSkinHudMode.setOnCheckedChangeListener(null)
+        val currentMode = app.shortcutStorage.getCoreSkinHudColorMode()
+        radioCoreSkinHudMode.check(
+            if (currentMode == CoreSkinHudColorMode.HARMONIZE_HUD) {
+                R.id.rbCoreSkinColorHarmonizeHud
+            } else {
+                R.id.rbCoreSkinColorOriginal
+            }
+        )
+        radioCoreSkinHudMode.setOnCheckedChangeListener { _, checkedId ->
+            val targetMode = if (checkedId == R.id.rbCoreSkinColorHarmonizeHud) {
+                CoreSkinHudColorMode.HARMONIZE_HUD
+            } else {
+                CoreSkinHudColorMode.ORIGINAL
+            }
+            if (targetMode != app.shortcutStorage.getCoreSkinHudColorMode()) {
+                app.shortcutStorage.setCoreSkinHudColorMode(targetMode)
+                refreshCoreSkinSection()
+            }
+        }
+        refreshCoreSkinSection()
+    }
+
+    private fun refreshCoreSkinSection() {
+        val selectedId = app.shortcutStorage.getSelectedCoreSkinId()
+        val activeTheme = app.shortcutStorage.getLauncherTheme()
+        val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
+        val skinName = app.coreSkinManager.getSelectedSkinDisplayName()
+        val isAuto = selectedId == ShortcutStorage.CORE_SKIN_AUTO || skinName == null
+
+        txtCoreSkinActiveStatus.text = if (isAuto) {
+            getString(R.string.core_skin_settings_status_auto)
+        } else {
+            getString(R.string.core_skin_settings_status_selected_format, skinName)
+        }
+
+        val hudEnabled = app.shortcutStorage.isHudCustomAccentEnabled()
+        val hudMode = app.shortcutStorage.getCoreSkinHudColorMode()
+        txtCoreSkinActiveNote.text = when {
+            isLuna && !isAuto -> getString(R.string.core_skin_luna_preserved_notice)
+            hudMode == CoreSkinHudColorMode.HARMONIZE_HUD && !hudEnabled ->
+                getString(R.string.core_skin_hud_harmonize_needs_accent)
+            isAuto -> getString(R.string.core_skin_auto_description)
+            else -> getString(R.string.core_skin_settings_compatible_note)
+        }
+        txtCoreSkinActiveNote.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (isLuna && !isAuto) R.color.luna_white_blue else R.color.hud_text_secondary
+            )
+        )
+    }
+
     private fun refreshThemeWallpaperSection() {
         val activeTheme = app.shortcutStorage.getLauncherTheme()
-        val themeName = ThemeWallpaperManager.getThemeDisplayName(activeTheme)
+        val themeName = ThemeWallpaperManager.getThemeDisplayName(this, activeTheme)
         val customConfig = app.shortcutStorage.getThemeWallpaperConfig(activeTheme)
         val hasCustom = customConfig != null && File(customConfig.filePath).exists()
 
-        txtThemeWallpaperTitle.text = "Papel de parede · $themeName"
+        txtThemeWallpaperTitle.text = getString(R.string.settings_wallpaper_dialog_title, themeName)
         txtThemeWallpaperStatus.text = getString(
             if (hasCustom) R.string.theme_wallpaper_status_custom
             else R.string.theme_wallpaper_status_default
@@ -809,11 +1003,10 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
     private fun refreshDefaultStatus() {
         val isDefault = app.appRepository.isDefaultLauncher()
-        txtDefaultStatus.text = if (isDefault) {
-            getString(R.string.default_launcher_active)
-        } else {
-            "O Nosso Universo ainda não está definido como launcher padrão do sistema."
-        }
+        txtDefaultStatus.text = getString(
+            if (isDefault) R.string.default_launcher_active
+            else R.string.settings_default_launcher_inactive
+        )
         btnSetDefaultLauncher.isEnabled = !isDefault
     }
 
@@ -864,18 +1057,16 @@ class LauncherSettingsActivity : AppCompatActivity() {
         val packs = app.iconPackManager.getAvailableIconPacks()
         val currentId = app.shortcutStorage.getSelectedIconPackId()
         val activePack = packs.firstOrNull { it.id == currentId }
+        val activeTitle = activePack?.title ?: getString(R.string.icon_pack_fallback_3d_title)
         val activeTheme = app.shortcutStorage.getLauncherTheme()
         txtSettingsActivePack.text = when (activeTheme) {
             ShortcutStorage.THEME_LUNA ->
-                "Tema Luna ativo (ícones holográficos exclusivos) · Padrão salvo: ${activePack?.title ?: "HILM Artefatos 3D (Universal)"}"
+                getString(R.string.theme_active_icons_luna_format, activeTitle)
             ShortcutStorage.THEME_MAYA ->
-                "Tema Maya ativo (cerâmica tecnológica & ouro mel exclusivos) · Padrão salvo: ${activePack?.title ?: "HILM Artefatos 3D (Universal)"}"
+                getString(R.string.theme_active_icons_maya_format, activeTitle)
             ShortcutStorage.THEME_IRIS ->
-                "Tema Íris Lumen ativo (vidro tecnológico ciano & cobre exclusivos) · Padrão salvo: ${activePack?.title ?: "HILM Artefatos 3D (Universal)"}"
-            else -> getString(
-                R.string.active_icon_pack_format,
-                activePack?.title ?: "HILM Artefatos 3D (Universal)"
-            )
+                getString(R.string.theme_active_icons_iris_format, activeTitle)
+            else -> getString(R.string.active_icon_pack_format, activeTitle)
         }
 
         radioIconPacks.setOnCheckedChangeListener(null)
@@ -897,18 +1088,15 @@ class LauncherSettingsActivity : AppCompatActivity() {
             val selected = group.findViewById<RadioButton>(checkedId)?.tag as? String ?: return@setOnCheckedChangeListener
             app.shortcutStorage.setSelectedIconPackId(selected)
             app.iconPackManager.clearCache()
-            val updated = packs.firstOrNull { it.id == selected }
+            val updatedTitle = packs.firstOrNull { it.id == selected }?.title ?: selected
             txtSettingsActivePack.text = when (app.shortcutStorage.getLauncherTheme()) {
                 ShortcutStorage.THEME_LUNA ->
-                    "Tema Luna ativo (ícones holográficos exclusivos) · Padrão salvo: ${updated?.title ?: selected}"
+                    getString(R.string.theme_active_icons_luna_format, updatedTitle)
                 ShortcutStorage.THEME_MAYA ->
-                    "Tema Maya ativo (cerâmica tecnológica & ouro mel exclusivos) · Padrão salvo: ${updated?.title ?: selected}"
+                    getString(R.string.theme_active_icons_maya_format, updatedTitle)
                 ShortcutStorage.THEME_IRIS ->
-                    "Tema Íris Lumen ativo (vidro tecnológico ciano & cobre exclusivos) · Padrão salvo: ${updated?.title ?: selected}"
-                else -> getString(
-                    R.string.active_icon_pack_format,
-                    updated?.title ?: selected
-                )
+                    getString(R.string.theme_active_icons_iris_format, updatedTitle)
+                else -> getString(R.string.active_icon_pack_format, updatedTitle)
             }
             refreshFolderSummaries()
         }
@@ -933,7 +1121,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         HilmTransitionEffect.values().forEachIndexed { index, effect ->
             val rb = RadioButton(this).apply {
                 id = 2000 + index
-                text = "${effect.title}\n${effect.description}"
+                text = "${getString(effect.titleRes)}\n${getString(effect.descriptionRes)}"
                 setTextColor(ContextCompat.getColor(context, R.color.hud_text_primary))
                 textSize = 13f
                 setPadding(12, 16, 12, 16)
@@ -1028,11 +1216,18 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
             val hasPendingChanges = draftTransitionConfig != savedTransitionConfig
             txtTransitionPreviewStatus.text = if (hasPendingChanges) {
-                "Em prévia (${draftTransitionConfig.effect.title}) — toque em Aplicar Transição para salvar."
+                getString(
+                    R.string.settings_transition_preview_pending,
+                    getString(draftTransitionConfig.effect.titleRes)
+                )
             } else if (!savedTransitionConfig.enabled) {
-                "Aplicado: efeitos de transição desativados."
+                getString(R.string.settings_transition_applied_disabled)
             } else {
-                "Aplicado: ${savedTransitionConfig.effect.title} (${savedTransitionConfig.durationMs} ms)."
+                getString(
+                    R.string.settings_transition_applied_format,
+                    getString(savedTransitionConfig.effect.titleRes),
+                    savedTransitionConfig.durationMs
+                )
             }
             txtTransitionPreviewStatus.setTextColor(
                 ContextCompat.getColor(
@@ -1052,17 +1247,17 @@ class LauncherSettingsActivity : AppCompatActivity() {
     }
 
     private fun keyboardStyleDisplayOptions(): List<Pair<String, String>> = listOf(
-        ShortcutStorage.THEME_DEFAULT to "HILM Clássico",
-        ShortcutStorage.THEME_LUNA to "Luna Holográfico",
-        ShortcutStorage.THEME_MAYA to "Maya Cerâmica",
-        ShortcutStorage.KEYBOARD_STYLE_IRIS_LUMEN to "Íris Lumen (Vidro & Cobre)",
-        ShortcutStorage.KEYBOARD_STYLE_IRIS to "Íris Solar",
-        ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN to "Obsidiana Stealth",
-        ShortcutStorage.KEYBOARD_STYLE_TRON to "HUD Vetorial / Tron",
-        ShortcutStorage.KEYBOARD_STYLE_TITANIUM to "Titânio Líquido",
-        ShortcutStorage.KEYBOARD_STYLE_TERMINAL to "Terminal Retrô",
-        ShortcutStorage.KEYBOARD_STYLE_HEX_HIVE to "Colmeia Hexagonal",
-        ShortcutStorage.KEYBOARD_STYLE_PIXEL_8BIT to "Pixel 8-Bits"
+        ShortcutStorage.THEME_DEFAULT to getString(R.string.keyboard_style_short_default),
+        ShortcutStorage.THEME_LUNA to getString(R.string.keyboard_style_short_luna),
+        ShortcutStorage.THEME_MAYA to getString(R.string.keyboard_style_short_maya),
+        ShortcutStorage.KEYBOARD_STYLE_IRIS_LUMEN to getString(R.string.keyboard_style_short_iris_lumen),
+        ShortcutStorage.KEYBOARD_STYLE_IRIS to getString(R.string.keyboard_style_short_iris),
+        ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN to getString(R.string.keyboard_style_short_obsidian),
+        ShortcutStorage.KEYBOARD_STYLE_TRON to getString(R.string.keyboard_style_short_tron),
+        ShortcutStorage.KEYBOARD_STYLE_TITANIUM to getString(R.string.keyboard_style_short_titanium),
+        ShortcutStorage.KEYBOARD_STYLE_TERMINAL to getString(R.string.keyboard_style_short_terminal),
+        ShortcutStorage.KEYBOARD_STYLE_HEX_HIVE to getString(R.string.keyboard_style_short_hex_hive),
+        ShortcutStorage.KEYBOARD_STYLE_PIXEL_8BIT to getString(R.string.keyboard_style_short_pixel_8bit)
     )
 
     private fun styleTitleForId(styleId: String): String {
@@ -1089,14 +1284,14 @@ class LauncherSettingsActivity : AppCompatActivity() {
             val labels = options.map { it.second }.toTypedArray()
             val activeIdx = options.indexOfFirst { it.first == app.shortcutStorage.getKeyboardNightStyle() }
             AlertDialog.Builder(this)
-                .setTitle("Estilo noturno automático (20h às 06h)")
+                .setTitle(R.string.settings_night_style_dialog_title)
                 .setSingleChoiceItems(labels, activeIdx) { dialog, which ->
                     app.shortcutStorage.setKeyboardNightStyle(options[which].first)
                     setupAdaptiveKeyboardSection()
                     refreshFolderSummaries()
                     dialog.dismiss()
                 }
-                .setNegativeButton("Cancelar", null)
+                .setNegativeButton(R.string.cancel_btn, null)
                 .show()
         }
 
@@ -1114,7 +1309,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         val installedByPkg = app.appRepository.loadInstalledApps().associateBy { it.packageName }
         if (rules.isEmpty()) {
             val emptyTv = TextView(this).apply {
-                text = "Nenhuma regra por app cadastrada. O estilo padrão será usado."
+                text = getString(R.string.settings_app_rules_empty_detail)
                 setTextColor(ContextCompat.getColor(context, R.color.hud_text_secondary))
                 textSize = 12f
                 setPadding(4, 6, 4, 6)
@@ -1127,7 +1322,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         rules.forEach { (pkg, styleId) ->
             val appName = installedByPkg[pkg]?.label ?: pkg
             val row = Button(this).apply {
-                text = "$appName ($pkg) -> ${styleTitleForId(styleId)}"
+                text = getString(R.string.settings_app_rule_item_format, appName, pkg, styleTitleForId(styleId))
                 isAllCaps = false
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 setTextColor(ContextCompat.getColor(context, R.color.hud_text_primary))
@@ -1137,7 +1332,12 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 setOnClickListener {
                     AlertDialog.Builder(this@LauncherSettingsActivity)
                         .setTitle(appName)
-                        .setItems(arrayOf("Alterar estilo", "Remover regra")) { _, idx ->
+                        .setItems(
+                            arrayOf(
+                                getString(R.string.settings_app_rule_action_change),
+                                getString(R.string.settings_app_rule_action_remove)
+                            )
+                        ) { _, idx ->
                             if (idx == 0) {
                                 pickStyleForPackage(pkg, appName)
                             } else {
@@ -1156,17 +1356,17 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private fun showAddAppRuleDialog() {
         val apps = app.appRepository.loadInstalledApps().distinctBy { it.packageName }
         if (apps.isEmpty()) {
-            Toast.makeText(this, "Nenhum aplicativo listado.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.settings_no_apps_toast, Toast.LENGTH_SHORT).show()
             return
         }
         val labels = apps.map { "${it.label} (${it.packageName})" }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Escolher aplicativo")
+            .setTitle(R.string.settings_pick_app_title)
             .setItems(labels) { _, idx ->
                 val chosen = apps[idx]
                 pickStyleForPackage(chosen.packageName, chosen.label)
             }
-            .setNegativeButton("Cancelar", null)
+            .setNegativeButton(R.string.cancel_btn, null)
             .show()
     }
 
@@ -1174,13 +1374,13 @@ class LauncherSettingsActivity : AppCompatActivity() {
         val options = keyboardStyleDisplayOptions()
         val labels = options.map { it.second }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Estilo para $appLabel")
+            .setTitle(getString(R.string.settings_choose_style_for_app_format, appLabel))
             .setItems(labels) { _, idx ->
                 app.shortcutStorage.setKeyboardAppRule(packageName, options[idx].first)
                 renderKeyboardAppRules()
                 refreshFolderSummaries()
             }
-            .setNegativeButton("Cancelar", null)
+            .setNegativeButton(R.string.cancel_btn, null)
             .show()
     }
 
@@ -1189,7 +1389,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         val snippets = app.shortcutStorage.getKeyboardSnippets()
         if (snippets.isEmpty()) {
             val emptyTv = TextView(this).apply {
-                text = "Nenhum snippet salvo. Crie um atalho como /pix ou /email."
+                text = getString(R.string.settings_snippets_empty_detail)
                 setTextColor(ContextCompat.getColor(context, R.color.hud_text_secondary))
                 textSize = 12f
                 setPadding(4, 6, 4, 6)
@@ -1201,7 +1401,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         snippets.forEach { snip ->
             val preview = if (snip.text.length > 42) "${snip.text.take(42)}…" else snip.text
             val btn = Button(this).apply {
-                text = "/${snip.trigger}  ->  $preview"
+                text = getString(R.string.settings_snippet_item_format, snip.trigger, preview)
                 isAllCaps = false
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 setTextColor(ContextCompat.getColor(context, R.color.hud_text_primary))
@@ -1222,12 +1422,12 @@ class LauncherSettingsActivity : AppCompatActivity() {
             setPadding(pad, pad / 2, pad, pad / 2)
         }
         val inputTrigger = EditText(this).apply {
-            hint = "Atalho sem barra (ex: pix, email)"
+            hint = getString(R.string.settings_snippet_trigger_input_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             setText(existing?.trigger.orEmpty())
         }
         val inputText = EditText(this).apply {
-            hint = "Texto expandido ao tocar na sugestão"
+            hint = getString(R.string.settings_snippet_text_input_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 2
             setText(existing?.text.orEmpty())
@@ -1236,22 +1436,25 @@ class LauncherSettingsActivity : AppCompatActivity() {
         container.addView(inputText)
 
         val builder = AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "Novo Snippet (/atalho)" else "Editar /${existing.trigger}")
+            .setTitle(
+                if (existing == null) getString(R.string.settings_snippet_new_title)
+                else getString(R.string.settings_snippet_edit_trigger_title, existing.trigger)
+            )
             .setView(container)
-            .setPositiveButton("Salvar") { _, _ ->
+            .setPositiveButton(R.string.save_btn) { _, _ ->
                 val trigger = app.shortcutStorage.sanitizeSnippetTrigger(inputTrigger.text.toString())
                 val body = inputText.text.toString().trim()
                 if (trigger.isEmpty() || body.isEmpty()) {
-                    Toast.makeText(this, "Preencha atalho e texto.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.settings_snippet_fill_short_toast, Toast.LENGTH_SHORT).show()
                 } else {
                     app.shortcutStorage.upsertKeyboardSnippet(trigger, body, existing?.id)
                     renderKeyboardSnippets()
                     refreshFolderSummaries()
                 }
             }
-            .setNegativeButton("Cancelar", null)
+            .setNegativeButton(R.string.cancel_btn, null)
         if (existing != null) {
-            builder.setNeutralButton("Excluir") { _, _ ->
+            builder.setNeutralButton(R.string.delete_pack) { _, _ ->
                 app.shortcutStorage.deleteKeyboardSnippet(existing.id)
                 renderKeyboardSnippets()
                 refreshFolderSummaries()
@@ -1267,6 +1470,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         switchHudCustomAccent.setOnCheckedChangeListener { _, isChecked ->
             app.shortcutStorage.setHudCustomAccentEnabled(isChecked)
             refreshHudBuilderControls()
+            refreshCoreSkinSection()
         }
 
         val presets = listOf(
@@ -1325,8 +1529,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
         val secondary = app.shortcutStorage.getHudSecondaryAccentHex()
         val glow = app.shortcutStorage.getHudGlowIntensity()
 
-        btnHudPrimaryColor.text = "Primária: $primary"
-        btnHudSecondaryColor.text = "Secundária: $secondary"
+        btnHudPrimaryColor.text = getString(R.string.settings_hud_primary_btn_format, primary)
+        btnHudSecondaryColor.text = getString(R.string.settings_hud_secondary_btn_format, secondary)
         btnHudPrimaryColor.setTextColor(app.shortcutStorage.parseColorSafe(primary, Color.CYAN))
         btnHudSecondaryColor.setTextColor(app.shortcutStorage.parseColorSafe(secondary, Color.YELLOW))
         txtHudGlowValue.text = getString(R.string.hud_glow_format, glow)
@@ -1346,7 +1550,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
             app.shortcutStorage.getHudSecondaryAccentHex()
         }
         val input = EditText(this).apply {
-            hint = "#22D3EE"
+            hint = getString(R.string.settings_hex_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
             setText(currentHex)
             setSelection(text.length)
@@ -1354,12 +1558,15 @@ class LauncherSettingsActivity : AppCompatActivity() {
             setPadding(pad, pad / 2, pad, pad / 2)
         }
         AlertDialog.Builder(this)
-            .setTitle(if (isPrimary) "Cor Primária do HUD (HEX)" else "Cor Secundária do HUD (HEX)")
+            .setTitle(
+                if (isPrimary) R.string.settings_hex_dialog_primary_title
+                else R.string.settings_hex_dialog_secondary_title
+            )
             .setView(input)
-            .setPositiveButton("Aplicar") { _, _ ->
+            .setPositiveButton(R.string.apply_label) { _, _ ->
                 val clean = app.shortcutStorage.normalizeHexColor(input.text.toString(), "")
                 if (clean.isEmpty()) {
-                    Toast.makeText(this, "Use formato HEX de 6 dígitos (ex: #22D3EE).", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.settings_hex_invalid_length, Toast.LENGTH_SHORT).show()
                 } else {
                     app.shortcutStorage.setHudCustomAccentEnabled(true)
                     if (isPrimary) {
@@ -1371,20 +1578,20 @@ class LauncherSettingsActivity : AppCompatActivity() {
                     refreshHudBuilderControls()
                 }
             }
-            .setNegativeButton("Cancelar", null)
+            .setNegativeButton(R.string.cancel_btn, null)
             .show()
     }
 
     private fun gestureActionOptions(): List<Pair<String, String>> = listOf(
-        ShortcutStorage.ACTION_COMMAND_HUD to "Comando HUD & Busca",
-        ShortcutStorage.ACTION_APP_DRAWER to "Gaveta de Aplicativos",
-        ShortcutStorage.ACTION_NOTIFICATIONS to "Painel de Notificações",
-        ShortcutStorage.ACTION_LOCK_SCREEN to "Bloquear tela (Acessibilidade)",
-        ShortcutStorage.ACTION_EDIT_MODE to "Alternar Modo de Edição",
-        ShortcutStorage.ACTION_SETTINGS to "Configurações do Launcher",
-        ShortcutStorage.ACTION_TOP_DRAWER to "Alternar Gaveta Superior",
-        ShortcutStorage.ACTION_CAMERA to "Abrir Câmera",
-        ShortcutStorage.ACTION_NONE to "Nenhuma ação (Desativado)"
+        ShortcutStorage.ACTION_COMMAND_HUD to getString(R.string.gesture_label_command_hud),
+        ShortcutStorage.ACTION_APP_DRAWER to getString(R.string.gesture_label_app_drawer),
+        ShortcutStorage.ACTION_NOTIFICATIONS to getString(R.string.gesture_label_notifications),
+        ShortcutStorage.ACTION_LOCK_SCREEN to getString(R.string.gesture_label_lock_screen),
+        ShortcutStorage.ACTION_EDIT_MODE to getString(R.string.gesture_label_edit_mode),
+        ShortcutStorage.ACTION_SETTINGS to getString(R.string.gesture_label_settings),
+        ShortcutStorage.ACTION_TOP_DRAWER to getString(R.string.gesture_label_top_drawer),
+        ShortcutStorage.ACTION_CAMERA to getString(R.string.gesture_label_camera),
+        ShortcutStorage.ACTION_NONE to getString(R.string.gesture_label_none)
     )
 
     private fun actionLabel(actionId: String): String {
@@ -1393,16 +1600,16 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
     private fun setupGesturesSection() {
         val bindings = listOf(
-            Triple(btnGestureSwipeUp, ShortcutStorage.GESTURE_SWIPE_UP, "Deslizar para cima"),
-            Triple(btnGestureSwipeDown, ShortcutStorage.GESTURE_SWIPE_DOWN, "Deslizar para baixo"),
-            Triple(btnGestureDoubleTap, ShortcutStorage.GESTURE_DOUBLE_TAP, "Toque duplo na tela"),
-            Triple(btnGestureCoreLongPress, ShortcutStorage.GESTURE_CORE_LONG_PRESS, "Segurar Núcleo HILM")
+            Triple(btnGestureSwipeUp, ShortcutStorage.GESTURE_SWIPE_UP, getString(R.string.gesture_short_swipe_up)),
+            Triple(btnGestureSwipeDown, ShortcutStorage.GESTURE_SWIPE_DOWN, getString(R.string.gesture_short_swipe_down)),
+            Triple(btnGestureDoubleTap, ShortcutStorage.GESTURE_DOUBLE_TAP, getString(R.string.gesture_short_double_tap)),
+            Triple(btnGestureCoreLongPress, ShortcutStorage.GESTURE_CORE_LONG_PRESS, getString(R.string.gesture_short_core_long))
         )
         val options = gestureActionOptions()
         val labels = options.map { it.second }.toTypedArray()
         bindings.forEach { (btn, trigger, title) ->
             val current = app.shortcutStorage.getGestureAction(trigger)
-            btn.text = "$title  ·  ${actionLabel(current)}"
+            btn.text = getString(R.string.settings_gesture_btn_format, title, actionLabel(current))
             btn.setOnClickListener {
                 val activeIdx = options.indexOfFirst { it.first == app.shortcutStorage.getGestureAction(trigger) }
                 AlertDialog.Builder(this)
@@ -1417,18 +1624,18 @@ class LauncherSettingsActivity : AppCompatActivity() {
                         ) {
                             Toast.makeText(
                                 this,
-                                "Ative o serviço de acessibilidade do HILM abaixo para usar o bloqueio de tela.",
+                                R.string.settings_lock_enable_toast,
                                 Toast.LENGTH_LONG
                             ).show()
                         }
                     }
-                    .setNegativeButton("Cancelar", null)
+                    .setNegativeButton(R.string.cancel_btn, null)
                     .show()
             }
         }
         btnAccessibilityLockAccess.setOnClickListener {
             if (!HilmAccessibilityService.openAccessibilitySettings(this)) {
-                Toast.makeText(this, "Abra Configurações > Acessibilidade.", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, R.string.settings_accessibility_open_fallback, Toast.LENGTH_LONG).show()
             }
         }
         refreshAccessibilityLockStatus()
@@ -1458,7 +1665,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
             if (isChecked && !HilmNotificationHub.isNotificationAccessEnabled(this)) {
                 Toast.makeText(
                     this,
-                    "Toque no botão abaixo para autorizar a leitura de notificações.",
+                    R.string.settings_notif_enable_toast,
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -1467,7 +1674,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
             if (!HilmNotificationHub.openNotificationAccessSettings(this)) {
                 Toast.makeText(
                     this,
-                    "Abra Configurações > Notificações > Acesso às notificações.",
+                    R.string.settings_notif_open_fallback,
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -1519,7 +1726,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
             if (isChecked && !HilmNotificationHub.isNotificationAccessEnabled(this)) {
                 Toast.makeText(
                     this,
-                    "Autorize o acesso às notificações acima para o Deck de Mídia ler o player ativo.",
+                    R.string.settings_media_notif_toast,
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -1556,29 +1763,33 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         val labels = hiddenPkgs.map { pkg ->
             val name = installedByPkg[pkg]?.label ?: pkg
-            "Reexibir: $name"
+            getString(R.string.settings_hidden_unhide_prefix_format, name)
         }.toTypedArray()
 
         AlertDialog.Builder(this)
-            .setTitle("Aplicativos ocultos (${hiddenPkgs.size})")
+            .setTitle(getString(R.string.settings_hidden_apps_dialog_title, hiddenPkgs.size))
             .setItems(labels) { _, which ->
                 val target = hiddenPkgs[which]
                 app.shortcutStorage.unhideApp(target)
                 refreshHiddenAppsButton()
                 refreshFolderSummaries()
                 val label = installedByPkg[target]?.label ?: target
-                Toast.makeText(this, "$label voltou para a gaveta.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    getString(R.string.drawer_app_returned_short, label),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
-            .setPositiveButton("+ Ocultar app") { _, _ ->
+            .setPositiveButton(R.string.settings_hidden_add_btn) { _, _ ->
                 showPickAppsToHideDialog(allApps)
             }
-            .setNeutralButton("Reexibir todos") { _, _ ->
+            .setNeutralButton(R.string.settings_hidden_apps_restore_all) { _, _ ->
                 app.shortcutStorage.setHiddenPackages(emptySet())
                 refreshHiddenAppsButton()
                 refreshFolderSummaries()
-                Toast.makeText(this, "Todos os aplicativos ocultos foram restaurados.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.settings_hidden_apps_restored_all, Toast.LENGTH_SHORT).show()
             }
-            .setNegativeButton("Fechar", null)
+            .setNegativeButton(R.string.close_label, null)
             .show()
     }
 
@@ -1586,20 +1797,24 @@ class LauncherSettingsActivity : AppCompatActivity() {
         val hidden = app.shortcutStorage.getHiddenPackages()
         val visibleApps = allApps.filter { it.packageName !in hidden }
         if (visibleApps.isEmpty()) {
-            Toast.makeText(this, "Todos os aplicativos disponíveis já estão ocultos.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.settings_hidden_all_hidden_toast, Toast.LENGTH_SHORT).show()
             return
         }
         val labels = visibleApps.map { it.label }.toTypedArray()
         AlertDialog.Builder(this)
-            .setTitle("Ocultar aplicativo da gaveta")
+            .setTitle(R.string.settings_hide_app_dialog_title)
             .setItems(labels) { _, which ->
                 val chosen = visibleApps[which]
                 app.shortcutStorage.hideApp(chosen.packageName)
                 refreshHiddenAppsButton()
                 refreshFolderSummaries()
-                Toast.makeText(this, "${chosen.label} ocultado da gaveta.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    getString(R.string.drawer_app_hidden_short, chosen.label),
+                    Toast.LENGTH_SHORT
+                ).show()
             }
-            .setNegativeButton("Cancelar", null)
+            .setNegativeButton(R.string.cancel_btn, null)
             .show()
     }
 }

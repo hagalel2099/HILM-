@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Nosso Universo Launcher Studio",
+  "short_name": "Nosso Universo",
+  "description": "Simulador interativo HUD Núcleo HILM e Studio AndroidIDE do Nosso Universo Launcher.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#070B14",
+  "background_color": "#050811",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,240 @@
+================================================================================
+HILM / NOSSO UNIVERSO LAUNCHER — PLANO CONSOLIDADO DE INTERNACIONALIZAÇÃO (v4)
+Idiomas-alvo: Português Brasileiro (PT-BR), Inglês (EN-US) e Espanhol (ES)
+Modelo: Idioma Global Único alterado exclusivamente nas Configurações do HILM
+================================================================================
+
+
+1. MUDANÇAS ARQUITETURAIS EM RELAÇÃO À VERSÃO 3
+--------------------------------------------------------------------------------
+Com a remoção total da troca de idioma a partir do teclado, a arquitetura do
+IME e do Launcher torna-se mais limpa, direta e previsível:
+
+1) Controle exclusivo nas Configurações (`LauncherSettingsActivity`):
+   - O idioma global só pode ser alterado em Configurações -> Idioma
+     (Sistema / Auto, Português (Brasil), English (US), Español).
+
+2) IME 100% consumidor passivo (`HilmInputMethodService`):
+   - Removidos: seletor de idioma no teclado, tecla de globo/idioma, troca
+     global pelo IME, sincronização bidirecional de subtipos
+     (`onCurrentInputMethodSubtypeChanged`) e tratamentos de troca de idioma
+     durante o `Command HUD` aberto.
+   - Removida a necessidade de recriação diferida da `HomeActivity` por
+     alterações originadas no teclado (como a mudança ocorre apenas dentro de
+     `LauncherSettingsActivity`, a `HomeActivity` se atualiza normalmente ao
+     retornar, sem risco de roubar foco de apps externos).
+
+3) Subtipo único adaptativo em `res/xml/method.xml`:
+   - Declara 1 único `<subtype>` no `method.xml`, evitando múltiplos subtipos
+     duplicados do HILM no seletor do sistema Android.
+   - Esse subtipo único adapta layout QWERTY (`ç`/`ñ`), moedas (`R$`/`$`),
+     pontuação (`¿`/`¡`), barra de espaço, tecla Enter (`resolveEnterLabel()`),
+     textos no `Canvas`, dicionário, abreviações e regras de correção
+     exclusivamente ao idioma global salvo no `ShortcutStorage`.
+
+
+2. INICIALIZAÇÃO DETERMINÍSTICA VIA `ShortcutStorage` (ZERO FLASH EM PT-BR)
+--------------------------------------------------------------------------------
+No `AndroidManifest.xml` atual, todos os componentes do HILM executam no mesmo
+processo padrão (sem `android:process`). O Android garante que `Application`
+inicializa antes de qualquer `Activity`, `Service` ou `BroadcastReceiver`.
+
+Sequência exata de bootstrap:
+
+2.1) `NossoUniversoApp.onCreate()` (antes de tudo)
+  1. Instanciar `shortcutStorage = ShortcutStorage(this)` logo na primeira linha
+     de `onCreate()` (leitura síncrona rápida de `nosso_universo_prefs`).
+  2. Resolver `targetId = HilmLocaleManager.resolveTargetLanguage(...)` com regra
+     determinística para o modo `SYSTEM/AUTO`:
+     * `language == "pt"` -> `PT_BR`
+     * `language == "es"` -> `ES`
+     * `language == "en"` -> `EN_US`
+     * Qualquer outro idioma do Android (ex.: `fr`, `de`, `ja`) -> fallback
+       fixo único para um dos 3 idiomas suportados (ex.: `EN_US` ou `PT_BR`),
+       jamais deixando `LocaleListCompat` vazio quando o OS não for suportado.
+  3. Aplicar `targetLocale` no processo ANTES de criar `IconPackManager` e
+     `AppRepository`:
+     * Chamar `Locale.setDefault(targetLocale)` (evita que formatadores como
+       `SimpleDateFormat` / `String.format` herdem o locale antigo).
+     * Chamar `AppCompatDelegate.setApplicationLocales(LocaleListCompat.create(targetLocale))`
+       somente se `AppCompatDelegate.getApplicationLocales()` ainda diferir do
+       alvo (evitando chamada Binder redundante ao `LocaleManager` na API 33+).
+  4. Só então instanciar `iconPackManager` e `appRepository`, garantindo que
+     ambos retornem apenas IDs/`@StringRes`/enums e jamais resolvam
+     `R.string.*` via `applicationContext` (`this`) na API < 33.
+
+2.2) `Activities` (`HomeActivity`, `LauncherSettingsActivity`,
+     `IconPackManagerActivity`, `ThemeWallpaperPreviewActivity`)
+  - Na API 23–32, `AppCompatActivity` aplica o `LocaleListCompat` já definido em
+    `NossoUniversoApp.onCreate()` dentro de seu próprio `attachBaseContext()`
+    antes de `onCreate()` e `setContentView()`.
+  - Na API 33+, `LocaleManager` já entrega o `Context` localizado antes mesmo
+    da inflação do layout.
+  - Resultado: `activity_home.xml`, `activity_settings.xml`, `HudClockWidgetView`,
+    `HudBatteryWidgetView` e `HudMediaWidgetView` nascem no idioma correto já
+    no primeiro frame (zero FOUC e zero recriação dupla no cold start).
+
+2.3) `Services` iniciados diretamente pelo sistema (`HilmInputMethodService` e
+     `HilmNotificationListenerService`)
+  - Quando o usuário abre outro app (ex.: WhatsApp) e aciona o Teclado HILM sem
+    abrir a `HomeActivity`, o Android executa `NossoUniversoApp.onCreate()` e
+    em seguida chama `attachBaseContext(newBase)` no Service antes de
+    `onCreate()` e `onCreateInputView()`:
+    * `HilmInputMethodService.attachBaseContext(newBase)`: lê o idioma salvo no
+      `ShortcutStorage` e chama `super.attachBaseContext(newBase.withHilmLocale(lang))`.
+      Mantém um `localizedContext` derivado de `baseContext.withHilmLocale(lang)`
+      para instanciar `HilmKeyboardView(localizedContext)` e evita usar
+      `applicationContext` para ler `R.string.*` na API < 33. Assim,
+      `HilmWordSuggester` inicia carregando diretamente o dicionário do idioma
+      global (nunca carrega `pt_br_words.txt` por padrão primeiro) e o `Canvas`
+      do `HilmKeyboardView` já lê `strings.xml` no idioma certo desde o frame 0.
+    * `HilmNotificationListenerService.attachBaseContext(newBase)`: aplica
+      `withHilmLocale(lang)` e não armazena mais fallback fixo em memória no
+      `HilmNotificationHub` (fallback resolvido apenas na UI via `@StringRes`).
+
+2.4) `BroadcastReceiver` (`UpdateInstallReceiver`)
+  - Em `onReceive(context, intent)`, trafegar somente `EXTRA_INSTALL_STATUS` (e
+    eventual código/detalhe bruto do `PackageInstaller`) via
+    `ACTION_INSTALL_UI_RESULT` para que a `HomeActivity` resolva as mensagens
+    via `@StringRes` (mantendo `context.withHilmLocale(...)` se precisar emitir
+    texto fora de uma `Activity`).
+
+2.5) Propagação ao vivo quando o idioma é alterado em `LauncherSettingsActivity`
+  1. Grava o novo idioma em `ShortcutStorage.setGlobalLanguage(tag)`.
+  2. Atualiza `Locale.setDefault(...)` e `AppCompatDelegate.setApplicationLocales(...)`:
+     * `LauncherSettingsActivity` reflete imediatamente;
+     * `HomeActivity` (logo abaixo na pilha, sem `locale|layoutDirection` em
+       `configChanges`) atualiza/recria naturalmente ao retornar, invalidando
+       caches em memória (`installedApps`, `slots`, `coreDashboardPanel`,
+       `HudClockWidgetView.refreshLocale()`).
+  3. `HilmInputMethodService` já ativo em memória observa
+     `OnSharedPreferenceChangeListener` em `nosso_universo_prefs`:
+     * Atualiza `localizedContext = baseContext.withHilmLocale(newLang)` (pois
+       um `Service` vivo na RAM não passa novamente por `attachBaseContext()`);
+     * Reseta composição atual;
+     * Recarrega `HilmWordSuggester` com `generationId` (impedindo sugestões
+       tardias do idioma anterior);
+     * Recria/reaplica `HilmKeyboardView(localizedContext)` com os novos
+       recursos localizados.
+
+2.6) Política de Persistência e Manifesto (`autoStoreLocales` vs `ShortcutStorage`)
+  - Fonte única de verdade: `ShortcutStorage` (NÃO ativar `autoStoreLocales="true"`
+    / `AppLocalesMetadataHolderService` em paralelo para evitar divergência
+    com IME, backup JSON e API < 33).
+  - NÃO declarar `android:localeConfig="@xml/locales_config"` no
+    `AndroidManifest.xml`, impedindo que as Configurações do Android 13+
+    exibam seletor externo de idioma fora das Configurações do HILM.
+  - Documentar que rótulos exibidos pelo próprio Android nas Configurações do
+    sistema (`keyboard_service_name`, `notification_listener_label`,
+    `accessibility_service_label`, `accessibility_lock_description` em
+    `res/xml/hilm_accessibility_config.xml`) continuam obedecendo ao idioma do
+    sistema operacional.
+
+
+3. DIRETRIZES MANTIDAS DA VERSÃO 3
+--------------------------------------------------------------------------------
+- Nomes de apps (`PackageManager`): manter nomes nativos do `PackageManager` na
+  listagem (evitando IPC frágil em Split APKs); usar camada semântica no
+  `HilmCommandEngine` e `AppRepository.classifyApp()` para busca multilíngue de
+  apps do sistema ("settings" -> `com.android.settings`); traduzir integralmente
+  `AppCategory`, pastas sem `customLabel` (`@string/folder_default_name`) e
+  rótulos de prévia no `IconPackManager.kt`.
+
+- Comandos e compatibilidade opcional: manter os 14 `HilmCommandActionId`
+  independentes do idioma, com 1 pack por idioma
+  (`assets/commands/{pt-BR,en-US,es}.json`) e toggle opcional (desligado por
+  padrão) para aliases/keywords PT-BR como fallback secundário.
+
+- Otimizações no `HilmWordSuggester`:
+  * Manter apenas 1 índice ativo em RAM por vez;
+  * Substituir o scan linear de `allEntries` (linha 240) por `lengthBuckets`
+    e reutilizar buffer `IntArray` em `damerauLevenshtein()` (linha 333) antes
+    de ampliar os dicionários;
+  * Compactar `foldedMap` na ART 64-bit;
+  * Suportar `'` interno (`don't`, `I'm`) e capitalização de `"I"` em EN-US,
+    além de prioridade explícita de `ñ` e abertura `¿`/`¡` sem autocorreção
+    em ES.
+
+- Métricas realistas (comprováveis vs. metas a medir):
+  * Base atual comprovada: `pt_br_words.txt` = 1.706 palavras (12,4 KB);
+    `strings.xml` = 147 entradas (12,6 KB) + ~490 literais Kotlin + 22 XMLs;
+    `KEY_USER_WORDS` limitado a 150 palavras.
+  * Metas a medir via Memory Profiler, APK Analyzer e benchmark: ~1,2–2,5 MB
+    RAM na estrutura atual ou < 1,0 MB após compactação para ~5k–8k palavras;
+    latência fuzzy p95 < 1,5 ms; ~80–180 KB comprimidos adicionais no APK;
+    < 30 KB para os 3 namespaces em `SharedPreferences`.
+
+
+4. PLANO DE IMPLEMENTAÇÃO CONSOLIDADO (VERSÃO 4)
+--------------------------------------------------------------------------------
+Fase 0 — Baseline, Benchmark e Otimização Prévia do Suggester
+  * Criar testes unitários de regressão para `HilmCommandEngine` (cálculos,
+    comandos dinâmicos, ranking), `HilmWordSuggester` e backup
+    `nosso_universo_layout_v2` em `ShortcutStorage`.
+  * Implementar `lengthBuckets`, reuso de matriz no `damerauLevenshtein()` e
+    compactação do `foldedMap` + benchmark de latência e memória.
+
+Fase 1 — Bootstrap Global via `ShortcutStorage` e Desacoplamento de Strings
+  * Criar `HilmLanguageId`, `HilmLanguageCatalog`, `HilmLocaleManager` e
+    `Context.withHilmLocale()` ancorados exclusivamente em `ShortcutStorage`.
+  * Configurar `NossoUniversoApp.onCreate()` para resolver o idioma salvo
+    (incluindo fallback determinístico do modo `SYSTEM/AUTO`) antes de
+    instanciar `IconPackManager` e `AppRepository` e aplicar `AppCompatDelegate`
+    (apenas quando diferente do atual) / `Locale.setDefault()`.
+  * Extrair todas as strings de `activity_home.xml`, `activity_settings.xml`,
+    `HomeActivity`, `LauncherSettingsActivity`, `AppDrawerBottomSheet`,
+    `ThemeWallpaperManager`, `IconPackManager` e `IconPackManagerActivity`
+    para `res/values/strings.xml`, garantindo que os singletons não resolvam
+    `R.string.*` via `applicationContext` na API < 33.
+  * Converter `AppCategory`, `HilmTransitionEffect`, `HudTelemetryCollector` e
+    `LauncherUpdateManager` para IDs/códigos + `@StringRes`.
+  * Remover `"Notificação ativa"` do `HilmNotificationHub` /
+    `HilmNotificationListenerService`, resolvendo o fallback apenas na UI.
+
+Fase 2 — Traduções (`EN-US`, `ES`), Widgets, Services e UI do IME
+  * Criar `res/values-en/strings.xml` e `res/values-es/strings.xml` (sem
+    `android:localeConfig` no Manifest para manter controle exclusivo no HILM).
+  * Atualizar `HudClockWidgetView` (`refreshLocale()` + `is24HourFormat`),
+    `HudBatteryWidgetView`, `HudMediaWidgetView` e `UpdateInstallReceiver`
+    (trafegando apenas status/código para a `HomeActivity`).
+  * Implementar `attachBaseContext()` + `localizedContext` atualizável para
+    `HilmKeyboardView` + observador de preferência em `HilmInputMethodService`
+    e `attachBaseContext()` em `HilmNotificationListenerService`.
+  * Simplificar `res/xml/method.xml` para 1 único subtipo adaptativo (sem
+    seletor de idioma no teclado).
+  * Localizar textos desenhados em `Canvas` no `HilmKeyboardView` (com
+    `truncateText` / ajuste de largura para EN/ES), `badgeText` do
+    `HilmKeyboardTheme`, `HilmEmojiCatalog` e `resolveEnterLabel()`.
+  * Adicionar o seletor global em `LauncherSettingsActivity` garantindo
+    invalidação/recarga de caches em memória (`installedApps`, `slots`,
+    `coreDashboardPanel`, `HudClockWidgetView`) na `HomeActivity`.
+
+Fase 3 — Dicionários (`PT-BR`, `EN-US`, `ES`), Layouts e Aprendizado Isolado
+  * Curar e empacotar `assets/ime/packs/{pt-BR,en-US,es}/` (`words.txt`,
+    `abbreviations.json`, `layout_meta.json`).
+  * Refatorar `HilmWordSuggester` para carregar 1 índice ativo no idioma global
+    + namespaces separados (`learned_words_pt_BR`, `learned_words_en_US`,
+    `learned_words_es`), migrando `learned_words_v1` obrigatoriamente para
+    `learned_words_pt_BR`.
+  * Adaptar `HilmKeyboardLayout` (`ç`/`ñ`, `R$`/`$`, `¿`/`¡`) e regras de
+    tokenização/capitalização (`'`/`I` em EN-US; preservação de `ñ` e ignorar
+    `¿`/`¡` na autocorreção em ES).
+
+Fase 4 — Motor de Comandos por Idioma e Compatibilidade Opcional
+  * Externalizar comandos, keywords, `builtInAppHints` e regex dinâmicas de
+    `HilmCommandEngine` para `assets/commands/{pt-BR,en-US,es}.json` mantendo
+    `HilmCommandActionId` único.
+  * Adaptar calculadora (`de`/`of` e separadores `,`/`.`) e
+    `AppRepository.classifyApp()` para buscas semânticas de apps do sistema.
+  * Implementar toggle opcional nas Configurações (desligado por padrão) para
+    manter aliases de comandos PT-BR como fallback secundário.
+
+Fase 5 — Validação, Lint e Medição Real
+  * Habilitar verificação `MissingTranslation` no Gradle.
+  * Executar bateria completa: sugestões/autocorreção em PT-BR, EN-US e ES,
+    isolamento de aprendizado, backup `v2`, cold start direto em `HomeActivity`
+    e abertura direta do `HilmInputMethodService` em app externo já no idioma
+    configurado (zero flash em PT-BR).
+  * Medir RAM, latência p95 e tamanho final do APK via Android Memory Profiler
+    e APK Analyzer em dispositivo real.
+================================================================================

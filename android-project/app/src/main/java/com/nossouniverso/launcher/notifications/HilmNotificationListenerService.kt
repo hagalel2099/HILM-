@@ -1,10 +1,17 @@
 package com.nossouniverso.launcher.notifications
 
 import android.app.Notification
+import android.content.Context
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import com.nossouniverso.launcher.data.ShortcutStorage
+import com.nossouniverso.launcher.i18n.withHilmLocale
 
 class HilmNotificationListenerService : NotificationListenerService() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withHilmLocale(ShortcutStorage(newBase)))
+    }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
@@ -54,7 +61,7 @@ class HilmNotificationListenerService : NotificationListenerService() {
                 HilmNotificationItem(
                     key = sbn.key,
                     packageName = pkg,
-                    title = title.ifEmpty { "Notificação ativa" },
+                    title = title,
                     text = text,
                     postTime = sbn.postTime,
                     contentIntent = notif.contentIntent

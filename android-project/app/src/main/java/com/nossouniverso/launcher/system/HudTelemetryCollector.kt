@@ -14,10 +14,43 @@ import android.os.PowerManager
 import android.os.StatFs
 import android.os.SystemClock
 import android.view.WindowManager
+import androidx.annotation.StringRes
+import com.nossouniverso.launcher.R
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+enum class HudPlugSource(@StringRes val labelRes: Int) {
+    AC(R.string.telemetry_plug_ac),
+    USB(R.string.telemetry_plug_usb),
+    WIRELESS(R.string.telemetry_plug_wireless),
+    CHARGING(R.string.telemetry_plug_charging),
+    BATTERY(R.string.telemetry_plug_battery)
+}
+
+enum class HudThermalState(@StringRes val labelRes: Int) {
+    UNAVAILABLE_LEGACY(R.string.telemetry_thermal_unavailable_legacy),
+    UNAVAILABLE(R.string.telemetry_thermal_unavailable),
+    NORMAL(R.string.telemetry_thermal_normal),
+    LIGHT(R.string.telemetry_thermal_light),
+    MODERATE(R.string.telemetry_thermal_moderate),
+    SEVERE(R.string.telemetry_thermal_severe),
+    CRITICAL(R.string.telemetry_thermal_critical),
+    EMERGENCY(R.string.telemetry_thermal_emergency),
+    RESTRICTED(R.string.telemetry_thermal_restricted)
+}
+
+enum class HudNetworkType(@StringRes val labelRes: Int) {
+    UNAVAILABLE(R.string.telemetry_network_unavailable),
+    OFFLINE(R.string.telemetry_network_offline),
+    NO_INTERNET(R.string.telemetry_network_no_internet),
+    WIFI(R.string.telemetry_network_wifi),
+    CELLULAR(R.string.telemetry_network_cellular),
+    ETHERNET(R.string.telemetry_network_ethernet),
+    VPN(R.string.telemetry_network_vpn),
+    CONNECTED(R.string.telemetry_network_connected)
+}
 
 data class HudTelemetrySnapshot(
     val ramUsedBytes: Long,
@@ -30,17 +63,17 @@ data class HudTelemetrySnapshot(
     val storagePercent: Int,
     val batteryPercent: Int,
     val batteryCharging: Boolean,
-    val batteryPlugLabel: String,
+    val batteryPlugSource: HudPlugSource,
     val batteryTempC: Float?,
     val batteryVoltageMv: Int?,
     val batteryCurrentMa: Int?,
-    val thermalStatusLabel: String,
+    val thermalState: HudThermalState,
     val thermalElevated: Boolean,
     val cpuCores: Int,
     val cpuAvgFreqMhz: Int?,
     val cpuMaxFreqMhz: Int?,
     val cpuClockPercent: Int?,
-    val networkLabel: String,
+    val networkType: HudNetworkType,
     val downstreamMbps: Int?,
     val totalRxBytes: Long?,
     val totalTxBytes: Long?,
@@ -48,7 +81,8 @@ data class HudTelemetrySnapshot(
     val txBytesPerSec: Long?,
     val refreshRateHz: Int,
     val uptimeMs: Long,
-    val androidVersionLabel: String
+    val deviceModel: String,
+    val androidRelease: String
 )
 
 class HudTelemetryCollector(private val context: Context) {
@@ -76,9 +110,9 @@ class HudTelemetryCollector(private val context: Context) {
 
         val (storageUsed, storageTotal, storageFree, storagePct) = readInternalStorage()
         val battery = readBatteryInfo()
-        val (thermalLabel, thermalElevated) = readThermalStatus()
+        val (thermalState, thermalElevated) = readThermalStatus()
         val (cores, avgMhz, maxMhz, clockPct) = readCpuClockInfo()
-        val (networkLabel, downMbps) = readNetworkState()
+        val (networkType, downMbps) = readNetworkState()
 
         val nowMs = SystemClock.elapsedRealtime()
         val rawRx = TrafficStats.getTotalRxBytes()
@@ -114,17 +148,17 @@ class HudTelemetryCollector(private val context: Context) {
             storagePercent = storagePct,
             batteryPercent = battery.percent,
             batteryCharging = battery.charging,
-            batteryPlugLabel = battery.plugLabel,
+            batteryPlugSource = battery.plugSource,
             batteryTempC = battery.tempC,
             batteryVoltageMv = battery.voltageMv,
             batteryCurrentMa = battery.currentMa,
-            thermalStatusLabel = thermalLabel,
+            thermalState = thermalState,
             thermalElevated = thermalElevated,
             cpuCores = cores,
             cpuAvgFreqMhz = avgMhz,
             cpuMaxFreqMhz = maxMhz,
             cpuClockPercent = clockPct,
-            networkLabel = networkLabel,
+            networkType = networkType,
             downstreamMbps = downMbps,
             totalRxBytes = validRx,
             totalTxBytes = validTx,
@@ -132,7 +166,8 @@ class HudTelemetryCollector(private val context: Context) {
             txBytesPerSec = txRate,
             refreshRateHz = readDisplayRefreshRateHz(),
             uptimeMs = nowMs,
-            androidVersionLabel = "${Build.MODEL} · Android ${Build.VERSION.RELEASE}"
+            deviceModel = Build.MODEL.orEmpty(),
+            androidRelease = Build.VERSION.RELEASE.orEmpty()
         )
     }
 
@@ -159,7 +194,7 @@ class HudTelemetryCollector(private val context: Context) {
     private data class BatteryTuple(
         val percent: Int,
         val charging: Boolean,
-        val plugLabel: String,
+        val plugSource: HudPlugSource,
         val tempC: Float?,
         val voltageMv: Int?,
         val currentMa: Int?
@@ -178,11 +213,11 @@ class HudTelemetryCollector(private val context: Context) {
         val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
         val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-        val plugLabel = when (plugged) {
-            BatteryManager.BATTERY_PLUGGED_AC -> "Tomada (AC)"
-            BatteryManager.BATTERY_PLUGGED_USB -> "USB"
-            BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Sem fio"
-            else -> if (charging) "Carregando" else "Bateria"
+        val plugSource = when (plugged) {
+            BatteryManager.BATTERY_PLUGGED_AC -> HudPlugSource.AC
+            BatteryManager.BATTERY_PLUGGED_USB -> HudPlugSource.USB
+            BatteryManager.BATTERY_PLUGGED_WIRELESS -> HudPlugSource.WIRELESS
+            else -> if (charging) HudPlugSource.CHARGING else HudPlugSource.BATTERY
         }
         val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
         val tempC = if (tempTenths > 0) tempTenths / 10f else null
@@ -205,28 +240,28 @@ class HudTelemetryCollector(private val context: Context) {
             null
         }
 
-        return BatteryTuple(pct, charging, plugLabel, tempC, voltageMv, currentMa)
+        return BatteryTuple(pct, charging, plugSource, tempC, voltageMv, currentMa)
     }
 
-    private fun readThermalStatus(): Pair<String, Boolean> {
+    private fun readThermalStatus(): Pair<HudThermalState, Boolean> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return "Indisponível (Android < 10)" to false
+            return HudThermalState.UNAVAILABLE_LEGACY to false
         }
         return try {
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-                ?: return "Indisponível" to false
+                ?: return HudThermalState.UNAVAILABLE to false
             when (pm.currentThermalStatus) {
-                PowerManager.THERMAL_STATUS_NONE -> "Normal" to false
-                PowerManager.THERMAL_STATUS_LIGHT -> "Aquecimento leve" to false
-                PowerManager.THERMAL_STATUS_MODERATE -> "Moderado" to true
-                PowerManager.THERMAL_STATUS_SEVERE -> "Elevado (throttling)" to true
-                PowerManager.THERMAL_STATUS_CRITICAL -> "Crítico" to true
+                PowerManager.THERMAL_STATUS_NONE -> HudThermalState.NORMAL to false
+                PowerManager.THERMAL_STATUS_LIGHT -> HudThermalState.LIGHT to false
+                PowerManager.THERMAL_STATUS_MODERATE -> HudThermalState.MODERATE to true
+                PowerManager.THERMAL_STATUS_SEVERE -> HudThermalState.SEVERE to true
+                PowerManager.THERMAL_STATUS_CRITICAL -> HudThermalState.CRITICAL to true
                 PowerManager.THERMAL_STATUS_EMERGENCY,
-                PowerManager.THERMAL_STATUS_SHUTDOWN -> "Emergência térmica" to true
-                else -> "Normal" to false
+                PowerManager.THERMAL_STATUS_SHUTDOWN -> HudThermalState.EMERGENCY to true
+                else -> HudThermalState.NORMAL to false
             }
         } catch (_: Exception) {
-            "Restrito" to false
+            HudThermalState.RESTRICTED to false
         }
     }
 
@@ -279,26 +314,26 @@ class HudTelemetryCollector(private val context: Context) {
         }
     }
 
-    private fun readNetworkState(): Pair<String, Int?> {
+    private fun readNetworkState(): Pair<HudNetworkType, Int?> {
         return try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-                ?: return "Indisponível" to null
-            val active = cm.activeNetwork ?: return "Offline" to null
-            val caps = cm.getNetworkCapabilities(active) ?: return "Offline" to null
+                ?: return HudNetworkType.UNAVAILABLE to null
+            val active = cm.activeNetwork ?: return HudNetworkType.OFFLINE to null
+            val caps = cm.getNetworkCapabilities(active) ?: return HudNetworkType.OFFLINE to null
             val hasNet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            val label = when {
-                !hasNet -> "Sem internet"
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Dados móveis"
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
-                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
-                else -> "Conectado"
+            val networkType = when {
+                !hasNet -> HudNetworkType.NO_INTERNET
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> HudNetworkType.WIFI
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> HudNetworkType.CELLULAR
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> HudNetworkType.ETHERNET
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> HudNetworkType.VPN
+                else -> HudNetworkType.CONNECTED
             }
             val downKbps = caps.linkDownstreamBandwidthKbps
             val downMbps = if (downKbps > 0) (downKbps / 1000f).roundToInt().coerceAtLeast(1) else null
-            label to downMbps
+            networkType to downMbps
         } catch (_: Exception) {
-            "Indisponível" to null
+            HudNetworkType.UNAVAILABLE to null
         }
     }
 

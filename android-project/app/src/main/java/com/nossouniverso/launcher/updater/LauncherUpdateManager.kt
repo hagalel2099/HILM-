@@ -12,6 +12,9 @@ import android.os.Looper
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.nossouniverso.launcher.BuildConfig
+import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.data.ShortcutStorage
+import com.nossouniverso.launcher.i18n.withHilmLocale
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -64,6 +67,10 @@ class LauncherUpdateManager(private val context: Context) {
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private fun localizedCtx(): Context {
+        return appContext.withHilmLocale(ShortcutStorage(appContext))
+    }
+
     fun getInstalledVersionInfo(): Pair<String, Long> {
         return try {
             val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -91,10 +98,11 @@ class LauncherUpdateManager(private val context: Context) {
     fun checkForUpdates(callback: (UpdateCheckResult) -> Unit) {
         val workerOrigin = resolveWorkerOrigin(BuildConfig.UPDATE_API_BASE_URL)
         if (workerOrigin == null) {
+            val resCtx = localizedCtx()
             mainHandler.post {
                 callback(
                     UpdateCheckResult.Failure(
-                        "Endereço do Worker do Cloudflare não configurado neste APK (NOSSO_UNIVERSO_UPDATE_URL)."
+                        resCtx.getString(R.string.updater_worker_not_configured)
                     )
                 )
             }
@@ -125,11 +133,12 @@ class LauncherUpdateManager(private val context: Context) {
                     } catch (_: Exception) {
                         ""
                     }
+                    val resCtx = localizedCtx()
                     val message = when {
                         statusCode == 404 && workerError.contains("não contém APK", ignoreCase = true) ->
-                            "A release mais recente publicada ainda não possui um pacote .apk anexado."
+                            resCtx.getString(R.string.updater_no_apk_published)
                         workerError.isNotBlank() -> workerError
-                        else -> "Não foi possível consultar atualizações no Worker (HTTP $statusCode)."
+                        else -> resCtx.getString(R.string.updater_http_error_format, statusCode)
                     }
                     mainHandler.post { callback(UpdateCheckResult.Failure(message)) }
                     return@execute
@@ -138,10 +147,11 @@ class LauncherUpdateManager(private val context: Context) {
                 val releaseJson = JSONObject(body)
                 val tagName = releaseJson.optString("tag_name").trim()
                 if (tagName.isBlank()) {
+                    val resCtx = localizedCtx()
                     mainHandler.post {
                         callback(
                             UpdateCheckResult.Failure(
-                                "Resposta do Worker sem identificação de versão (tag_name)."
+                                resCtx.getString(R.string.updater_missing_tag)
                             )
                         )
                     }
@@ -175,7 +185,7 @@ class LauncherUpdateManager(private val context: Context) {
                     }
 
                     if (resolvedDownloadUrl.isBlank() || !assetName.lowercase().endsWith(".apk")) {
-                        UpdateCheckResult.Failure("Pacote APK inválido retornado pelo Worker.")
+                        UpdateCheckResult.Failure(localizedCtx().getString(R.string.updater_invalid_apk_asset))
                     } else {
                         UpdateCheckResult.UpdateAvailable(
                             installedVersion = installedVersion,
@@ -191,24 +201,31 @@ class LauncherUpdateManager(private val context: Context) {
 
                 mainHandler.post { callback(result) }
             } catch (_: UnknownHostException) {
+                val resCtx = localizedCtx()
                 mainHandler.post {
-                    callback(UpdateCheckResult.Failure("Sem conexão com a internet ou Worker inacessível."))
+                    callback(UpdateCheckResult.Failure(resCtx.getString(R.string.updater_no_internet)))
                 }
             } catch (_: SocketTimeoutException) {
+                val resCtx = localizedCtx()
                 mainHandler.post {
-                    callback(UpdateCheckResult.Failure("Tempo limite excedido ao consultar atualizações."))
+                    callback(UpdateCheckResult.Failure(resCtx.getString(R.string.updater_timeout)))
                 }
             } catch (e: IOException) {
+                val resCtx = localizedCtx()
                 mainHandler.post {
                     callback(
                         UpdateCheckResult.Failure(
-                            "Falha de rede ao consultar atualizações: ${e.localizedMessage ?: "erro de E/S"}"
+                            resCtx.getString(
+                                R.string.updater_io_error_format,
+                                e.localizedMessage ?: resCtx.getString(R.string.updater_io_fallback)
+                            )
                         )
                     )
                 }
             } catch (_: Exception) {
+                val resCtx = localizedCtx()
                 mainHandler.post {
-                    callback(UpdateCheckResult.Failure("Erro ao interpretar resposta do Worker de atualização."))
+                    callback(UpdateCheckResult.Failure(resCtx.getString(R.string.updater_parse_error)))
                 }
             } finally {
                 conn?.disconnect()
@@ -226,8 +243,9 @@ class LauncherUpdateManager(private val context: Context) {
             update.downloadPath.startsWith("http://", ignoreCase = true)
 
         if (workerOrigin == null && !hasAbsoluteDownloadUrl) {
+            val resCtx = localizedCtx()
             mainHandler.post {
-                onComplete(ApkDownloadResult.Failure("Endereço do Worker de atualização não configurado."))
+                onComplete(ApkDownloadResult.Failure(resCtx.getString(R.string.updater_download_url_missing)))
             }
             return
         }
@@ -276,10 +294,11 @@ class LauncherUpdateManager(private val context: Context) {
                     } catch (_: Exception) {
                         ""
                     }
+                    val resCtx = localizedCtx()
                     mainHandler.post {
                         onComplete(
                             ApkDownloadResult.Failure(
-                                serverMsg.ifBlank { "Erro ao baixar o pacote APK (HTTP $statusCode)." }
+                                serverMsg.ifBlank { resCtx.getString(R.string.updater_download_http_error_format, statusCode) }
                             )
                         )
                     }
@@ -315,10 +334,11 @@ class LauncherUpdateManager(private val context: Context) {
 
                 if (!isValidApkFile(partFile)) {
                     partFile.delete()
+                    val resCtx = localizedCtx()
                     mainHandler.post {
                         onComplete(
                             ApkDownloadResult.Failure(
-                                "O arquivo baixado não é um pacote APK válido."
+                                resCtx.getString(R.string.updater_download_invalid_apk)
                             )
                         )
                     }
@@ -336,27 +356,34 @@ class LauncherUpdateManager(private val context: Context) {
                 mainHandler.post { onComplete(ApkDownloadResult.Success(finalFile)) }
             } catch (_: UnknownHostException) {
                 partFile.delete()
+                val resCtx = localizedCtx()
                 mainHandler.post {
-                    onComplete(ApkDownloadResult.Failure("Conexão perdida durante o download do APK."))
+                    onComplete(ApkDownloadResult.Failure(resCtx.getString(R.string.updater_download_connection_lost)))
                 }
             } catch (_: SocketTimeoutException) {
                 partFile.delete()
+                val resCtx = localizedCtx()
                 mainHandler.post {
-                    onComplete(ApkDownloadResult.Failure("Tempo limite excedido ao baixar o pacote de atualização."))
+                    onComplete(ApkDownloadResult.Failure(resCtx.getString(R.string.updater_download_timeout)))
                 }
             } catch (e: IOException) {
                 partFile.delete()
+                val resCtx = localizedCtx()
                 mainHandler.post {
                     onComplete(
                         ApkDownloadResult.Failure(
-                            "Falha no download da atualização: ${e.localizedMessage ?: "erro de rede"}"
+                            resCtx.getString(
+                                R.string.updater_download_io_error_format,
+                                e.localizedMessage ?: resCtx.getString(R.string.updater_download_network_fallback)
+                            )
                         )
                     )
                 }
             } catch (_: Exception) {
                 partFile.delete()
+                val resCtx = localizedCtx()
                 mainHandler.post {
-                    onComplete(ApkDownloadResult.Failure("Erro inesperado ao preparar o pacote APK."))
+                    onComplete(ApkDownloadResult.Failure(resCtx.getString(R.string.updater_download_unexpected_error)))
                 }
             } finally {
                 conn?.disconnect()
@@ -412,7 +439,7 @@ class LauncherUpdateManager(private val context: Context) {
         onSessionError: (String) -> Unit
     ) {
         if (!apkFile.exists() || !isValidApkFile(apkFile)) {
-            onSessionError("Arquivo APK inválido ou não encontrado para instalação.")
+            onSessionError(localizedCtx().getString(R.string.updater_install_invalid_file))
             return
         }
 

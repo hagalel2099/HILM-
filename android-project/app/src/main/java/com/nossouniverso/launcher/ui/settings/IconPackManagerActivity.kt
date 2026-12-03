@@ -1,5 +1,6 @@
 package com.nossouniverso.launcher.ui.settings
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -24,6 +25,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.ShortcutStorage
+import com.nossouniverso.launcher.i18n.withHilmLocale
 import com.nossouniverso.launcher.model.IconPackInfo
 import com.nossouniverso.launcher.model.IconPackKind
 import com.nossouniverso.launcher.model.IconPackPreviewItem
@@ -31,6 +33,10 @@ import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
 import java.util.concurrent.Executors
 
 class IconPackManagerActivity : AppCompatActivity() {
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withHilmLocale(ShortcutStorage(newBase)))
+    }
 
     private lateinit var app: NossoUniversoApp
     private lateinit var txtActivePackSummary: TextView
@@ -86,7 +92,7 @@ class IconPackManagerActivity : AppCompatActivity() {
             applyIconPack(
                 IconPackInfo(
                     id = IconPackInfo.STYLE_SYSTEM_DEFAULT,
-                    title = "Ícones Originais do Android",
+                    title = getString(R.string.icon_pack_builtin_system_title),
                     kind = IconPackKind.SYSTEM_DEFAULT
                 )
             )
@@ -132,8 +138,14 @@ class IconPackManagerActivity : AppCompatActivity() {
                 result.onSuccess { importedPack ->
                     refreshPacks()
                     AlertDialog.Builder(this)
-                        .setTitle("Pacote importado")
-                        .setMessage("${importedPack.title} (${importedPack.iconCount} ícones) foi adicionado. Deseja aplicar agora?")
+                        .setTitle(R.string.icon_pack_import_dialog_title)
+                        .setMessage(
+                            getString(
+                                R.string.icon_pack_import_dialog_msg,
+                                importedPack.title,
+                                importedPack.iconCount
+                            )
+                        )
                         .setPositiveButton(R.string.apply_icon_pack) { _, _ ->
                             applyIconPack(importedPack)
                         }
@@ -142,7 +154,7 @@ class IconPackManagerActivity : AppCompatActivity() {
                 }.onFailure { err ->
                     Toast.makeText(
                         this,
-                        err.message ?: "Não foi possível importar o pacote .zip.",
+                        err.message ?: getString(R.string.icon_pack_import_error_generic),
                         Toast.LENGTH_LONG
                     ).show()
                 }
@@ -152,12 +164,12 @@ class IconPackManagerActivity : AppCompatActivity() {
 
     private fun confirmDeleteImportedPack(pack: IconPackInfo) {
         AlertDialog.Builder(this)
-            .setTitle("Remover pacote importado")
-            .setMessage("Deseja excluir '${pack.title}' do armazenamento interno?")
+            .setTitle(R.string.icon_pack_delete_dialog_title)
+            .setMessage(getString(R.string.icon_pack_delete_dialog_msg, pack.title))
             .setPositiveButton(R.string.delete_pack) { _, _ ->
                 if (app.iconPackManager.deleteImportedPack(pack.id)) {
                     refreshPacks()
-                    Toast.makeText(this, "Pacote removido.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.icon_pack_deleted_short, Toast.LENGTH_SHORT).show()
                 }
             }
             .setNegativeButton(R.string.close_label, null)
@@ -168,14 +180,16 @@ class IconPackManagerActivity : AppCompatActivity() {
         val packs = app.iconPackManager.getAvailableIconPacks()
         val selectedId = app.shortcutStorage.getSelectedIconPackId()
         val activePack = packs.firstOrNull { it.id == selectedId }
-        val isLunaTheme = app.shortcutStorage.getLauncherTheme() == "luna"
-        txtActivePackSummary.text = if (isLunaTheme) {
-            "Tema Luna ativo (ícones holográficos exclusivos) · Padrão salvo: ${activePack?.title ?: "HILM Artefatos 3D (Universal)"}"
-        } else {
-            getString(
-                R.string.active_icon_pack_format,
-                activePack?.title ?: "HILM Artefatos 3D (Universal)"
-            )
+        val activeTitle = activePack?.title ?: getString(R.string.icon_pack_fallback_3d_title)
+        val activeTheme = app.shortcutStorage.getLauncherTheme()
+        txtActivePackSummary.text = when (activeTheme) {
+            ShortcutStorage.THEME_LUNA ->
+                getString(R.string.theme_active_icons_luna_format, activeTitle)
+            ShortcutStorage.THEME_MAYA ->
+                getString(R.string.theme_active_icons_maya_format, activeTitle)
+            ShortcutStorage.THEME_IRIS ->
+                getString(R.string.theme_active_icons_iris_format, activeTitle)
+            else -> getString(R.string.active_icon_pack_format, activeTitle)
         }
         btnRestoreOriginalIcons.isEnabled = selectedId != IconPackInfo.STYLE_SYSTEM_DEFAULT
         adapter.submit(packs, selectedId)
@@ -200,7 +214,7 @@ class IconPackManagerActivity : AppCompatActivity() {
         val recycler = dialogView.findViewById<RecyclerView>(R.id.recyclerPreviewIcons)
 
         txtTitle.text = pack.title
-        txtSub.text = pack.subtitle.ifBlank { "Prévia dos ícones desta coleção" }
+        txtSub.text = pack.subtitle.ifBlank { getString(R.string.icon_pack_preview_default_sub) }
         recycler.layoutManager = GridLayoutManager(this, 4)
 
         val previewEntries: List<Pair<String, Drawable?>> = when (pack.kind) {
@@ -332,14 +346,19 @@ class IconPackManagerActivity : AppCompatActivity() {
                 txtTitle.text = pack.title
                 txtMeta.text = when (pack.kind) {
                     IconPackKind.ILLUSTRATED_ASSET ->
-                        "Coleção Ilustrada · ${pack.iconCount} ícones PNG · v${pack.version}"
+                        getString(R.string.icon_pack_card_meta_illustrated, pack.iconCount, pack.version)
                     IconPackKind.IMPORTED_PACK ->
-                        "Importado (.zip) · ${pack.iconCount} ícones · v${pack.version}"
-                    IconPackKind.BUILT_IN_STYLE -> "Estilo HUD Integrado"
-                    IconPackKind.SYSTEM_DEFAULT -> "Padrão Original do Sistema"
-                    IconPackKind.EXTERNAL_APK -> "Pacote Externo (${pack.packageName ?: ""})"
+                        getString(R.string.icon_pack_card_meta_imported, pack.iconCount, pack.version)
+                    IconPackKind.BUILT_IN_STYLE ->
+                        getString(R.string.icon_pack_card_meta_builtin)
+                    IconPackKind.SYSTEM_DEFAULT ->
+                        getString(R.string.icon_pack_card_meta_system)
+                    IconPackKind.EXTERNAL_APK ->
+                        getString(R.string.icon_pack_card_meta_external, pack.packageName ?: "")
                 }
-                txtSubtitle.text = pack.subtitle.ifBlank { "Estilização visual aplicada aos atalhos e à gaveta." }
+                txtSubtitle.text = pack.subtitle.ifBlank {
+                    getString(R.string.icon_pack_card_default_sub)
+                }
                 txtBadge.visibility = if (isActive) View.VISIBLE else View.GONE
                 txtBadge.text = getString(R.string.active_badge)
 

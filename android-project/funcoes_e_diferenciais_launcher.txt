@@ -1,0 +1,380 @@
+================================================================================
+NOSSO UNIVERSO LAUNCHER (NÚCLEO HILM) — FUNÇÕES E DIFERENCIAIS
+================================================================================
+Documento gerado diretamente a partir do código-fonte atual do projeto Android
+("Nosso Universo" / pacote com.nossouniverso.launcher) e do atualizador OTA.
+
+Visão Geral:
+O Nosso Universo Launcher é um launcher Android nativo em Kotlin com interface
+HUD futurista centrada no "Núcleo HILM" (Hagalel, Íris, Luna e Maya), que integra
+no mesmo aplicativo a tela inicial, um terminal inteligente de busca e comandos
+em PT-BR, um teclado próprio (IME) integrado ao launcher, motor de renderização
+de ícones 3D, telemetria em tempo real, notificações, widgets HUD e atualizador
+OTA privado.
+
+
+================================================================================
+PARTE 1 — O QUE TORNA ESTE LAUNCHER DIFERENTE DOS DEMAIS
+================================================================================
+
+1. INTEGRAÇÃO NATIVA E BIDIRECIONAL ENTRE LAUNCHER E TECLADO PRÓPRIO (IME)
+   - Diferente de launchers comuns que dependem de teclados genéricos de
+     terceiros, o Nosso Universo inclui seu próprio serviço de teclado nativo
+     (HilmInputMethodService) dentro do mesmo app.
+   - Quando o usuário abre a busca/comando do launcher, a barra envia
+     metadados privados (PRIVATE_IME_OPT_COMMAND_HUD) para o teclado HILM.
+   - O teclado muda automaticamente sua tecla Enter para "EXECUTAR" e passa a
+     exibir os 3 principais resultados vivos do launcher (cálculo matemático,
+     comando dinâmico, ação rápida ou app ranqueado) diretamente na barra de
+     sugestões do teclado, permitindo executar com 1 toque sem tirar os dedos
+     da área de digitação.
+
+2. MOTOR DE COMANDO UNIFICADO "HILM COMMAND HUD" 100% OFFLINE E EM PT-BR
+   - A busca do launcher funciona como um mini-terminal unificado offline:
+     * Calculadora em tempo real com suporte a parênteses, vírgula decimal,
+       porcentagens e linguagem natural ("15% de 240"), com cópia em 1 toque.
+     * Comandos dinâmicos em português: "timer 5m", "alarme 07:30",
+       "ligar <número>" e "web / google / buscar / ? <termo>".
+     * 14 ações rápidas do sistema e do launcher (Wi-Fi, Bluetooth, Tela, Som,
+       Bateria, Lanterna, Bloqueio de Tela, Notificações, Ocultos, etc.).
+     * Aprendizado local automático: aprende erros de digitação do usuário
+       (associa a consulta errada ao app escolhido depois), aplica tolerância
+       a erros (Damerau-Levenshtein), aceita siglas/acrônimos, reconhece
+       gírias brasileiras ("zap", "pix", "banco", "lanterna"), permite
+       apelidos personalizados por app e aprende os horários do dia
+       (madrugada/manhã/tarde/noite) em que você mais abre cada aplicativo.
+
+3. ARQUITETURA DE TELA INICIAL LIMPA COM 19 ATALHOS OCULTÁVEIS E NÚCLEO VIVO
+   - Em vez de grades cheias de páginas poluindo o papel de parede, a tela
+     inicial organiza até 19 atalhos em uma moldura HUD tática:
+     * 4 atalhos visíveis na doca inferior (ao lado do botão central);
+     * 5 atalhos na gaveta superior retrátil;
+     * 5 atalhos na gaveta lateral esquerda (aberta por botão ou deslize da borda);
+     * 5 atalhos na gaveta lateral direita (aberta por botão ou deslize da borda).
+   - No centro fica o Núcleo HILM (HilmCoreView) com 3 órbitas elípticas 3D
+     independentes com rastro luminoso (Íris, Luna e Maya), reagindo a toques:
+     1 toque abre o atualizador, toque duplo abre o painel de telemetria ao vivo
+     e toque longo dispara um gesto configurável.
+
+4. TEMAS DE PERSONAGEM COM INTEGRAÇÃO ESPACIAL E AMBIENTE HOLOGRÁFICO
+   - Os temas não trocam apenas cores ou imagens estáticas; eles adaptam o
+     comportamento espacial e os shaders da interface:
+     * Padrão (Núcleo HILM)
+     * Luna (Entre Luz e Sombra): oculta o núcleo central para destacar a
+       ilustração, ativa o botão orbital dedicado no canto e aplica gavetas em
+       vidro holográfico pulsante.
+     * Maya (Presença Holográfica): paleta dourado-mel, azul elétrico e cobre,
+       com órbitas temáticas dedicadas no núcleo.
+     * Íris Lumen: posiciona dinamicamente o Núcleo HILM flutuando sobre a
+       palma direita da personagem e ativa uma camada ambiente holográfica
+       (IrisHologramAmbientView) com varreduras e micropartículas que respeitam
+       a opção de movimento reduzido do Android.
+   - Inclui ainda o Construtor de HUD (cores HEX primária/secundária livres,
+     presets e intensidade de brilho de 0% a 100%) e recorte/enquadramento
+     dedicado de papel de parede por tema com guias do HUD.
+
+5. MOTOR DE RENDERIZAÇÃO PROCEDURAL DE ÍCONES 3D E IMPORTAÇÃO .ZIP SEM RECOMPILAR
+   - Diferente de launchers que apenas aplicam máscaras simples ou exigem APKs
+     da Play Store, o IconPackManager possui renderizadores próprios em tempo
+     real (incluindo shader SDF/height-field e preservação da silhueta colorida
+     sobre bases CGI 3D no estilo "HILM Artefatos 3D") capazes de estilizar
+     automaticamente QUALQUER app de terceiro ainda não mapeado.
+   - Aceita pacotes .ZIP locais offline (até 60 MB / 600 arquivos), além de
+     suportar pacotes externos tradicionais (ADW, GO Launcher e Nova Launcher) e
+     imagem customizada individual por atalho.
+
+6. TECLADO PROFUNDO COM ESTILOS DE MATERIAL, REGRAS POR APP E SNIPPETS OFFLINE
+   - O teclado integrado vai muito além de um teclado básico: possui 11 estilos
+     visuais com acabamentos distintos (Vidro Holo, Cerâmica Acetinada, Metal
+     Escovado, OLED Stealth, Vetorial Tron, CRT Fósforo, Colmeia de Mel, Pixel
+     8-Bits etc.), 7 formatos de tecla, modo noturno automático (20h às 06h),
+     estilo diferente por aplicativo (ex.: um visual para WhatsApp e outro
+     para terminal/IDE), snippets offline com gatilho "/atalho", área de
+     transferência local com itens fixados e proteção automática para textos
+     sensíveis (mantidos só na RAM).
+
+7. ATUALIZADOR OTA DISCRETO E PRIVADO VIA CLOUDFLARE WORKER
+   - O launcher se autoatualiza diretamente pelo toque no Núcleo HILM usando um
+     Worker na Cloudflare como proxy seguro para releases de um repositório
+     privado no GitHub, sem expor tokens no APK, com barra de progresso,
+     instalação via PackageInstaller e reabertura automática pós-atualização.
+
+8. PRIVACIDADE 100% LOCAL COM BACKUP COMPLETO EM JSON
+   - Não possui telemetria enviada para servidores, anúncios ou contas
+     obrigatórias: apelidos, aprendizado de busca, snippets, histórico de
+     clipboard, regras por app, atalhos, pastas, temas e animações ficam
+     armazenados localmente e podem ser exportados/importados em um único
+     arquivo `.json` (esquema `nosso_universo_layout_v2`).
+
+
+================================================================================
+PARTE 2 — TODAS AS FUNÇÕES IMPLEMENTADAS DO LAUNCHER
+================================================================================
+
+--------------------------------------------------------------------------------
+1. TELA INICIAL HUD, NÚCLEO HILM E ATALHOS
+--------------------------------------------------------------------------------
+- Moldura HUD Vetorial (HudFrameView): trilhos superior e laterais estilizados
+  com opacidade configurável (25% a 95%) e brilho dinâmico ajustável.
+- Núcleo HILM Central Interativo (HilmCoreView):
+  * 3 orbes orbitais em 3D (Íris, Luna e Maya) com profundidade, escala por
+    perspectiva e trilhas luminosas.
+  * Indicadores integrados de bateria e contagem de notificações no núcleo.
+  * Toque simples: abre o popover de verificação/instalação de atualizações.
+  * Toque duplo: abre/fecha o Painel de Telemetria ao vivo.
+  * Toque longo: executa a ação de gesto configurada.
+- Sistema de 19 Slots de Atalhos (SlotPosition):
+  * 4 slots fixos na doca inferior (DOCK_1, DOCK_2, DOCK_4, DOCK_5) ao redor
+    do botão central da gaveta de apps.
+  * 5 slots na gaveta superior retrátil (TOP_1 a TOP_5), aberta por botão no
+    topo ou gesto configurado.
+  * 5 slots na gaveta lateral esquerda (LEFT_1 a LEFT_5), aberta pelo puxador
+    lateral ou deslizando da borda esquerda para a direita.
+  * 5 slots na gaveta lateral direita (RIGHT_1 a RIGHT_5), aberta pelo puxador
+    lateral ou deslizando da borda direita para a esquerda.
+- Pastas Inteligentes nos Slots:
+  * Permite converter qualquer atalho ou espaço vazio em pasta (até 16 apps por
+    pasta via adição incremental).
+  * Visual de miniatura agrupada no slot e modal em grade 3 colunas com badge
+    de notificações por app, botão "+ App", "Renomear", "Opções" e remoção
+    rápida com toque longo.
+  * Opção de desfazer pasta (mantendo o 1º app) ou limpar o slot.
+- Modo de Edição e Personalização de Slots:
+  * Barra dedicada de edição na tela inicial.
+  * Reorganização por arrastar e soltar (Drag & Drop) ou por dois toques para
+    trocar posições entre quaisquer dos 19 slots.
+  * Menu de contexto completo por slot: selecionar app, criar/editar pasta,
+    renomear atalho, escolher imagem própria da galeria como ícone do slot,
+    abrir atalhos dinâmicos do Android (App Shortcuts / Android 7.1+), ver/limpar
+    notificações ativas do app e remover atalho.
+
+--------------------------------------------------------------------------------
+2. GAVETA DE APLICATIVOS & MOTOR DE COMANDO HUD (AppDrawerBottomSheet + Engine)
+--------------------------------------------------------------------------------
+- Grade de Aplicativos + Barra de Recentes:
+  * Faixa horizontal com os 5 últimos apps abertos (excluindo ocultos).
+  * Grade de 4 colunas com todos os apps instalados (atualizada em tempo real
+    quando apps são instalados, removidos ou alterados no sistema).
+- Filtros por Categoria (AppCategory) e Apps Ocultos:
+  * Chips de filtro: Todos, Comunicação, Mídia & Jogos, Trabalho & Finanças,
+    Utilitários, Sistema e aba dedicada "Ocultos".
+  * Classificação automática de apps com heurísticas brasileiras (bancos como
+    Nubank, Inter, Itaú, Bradesco, Santander, Caixa, PicPay, Mercado Pago,
+    C6, BB; mensageiros; mídias/jogos; utilitários e sistema).
+  * Ocultação e restauração individual ou em lote de aplicativos da gaveta.
+- Busca Inteligente & Ranqueamento Multicamada (HilmCommandEngine):
+  * Normalização sem acentos (pt-BR), busca por nome, nome do pacote, iniciais/
+    acrônimos (ex.: "wp" -> WhatsApp) e tolerância a pequenos erros de digitação
+    (distância Damerau-Levenshtein).
+  * Memória automática de correção de busca (aprende quando você digita algo
+    errado e toca em um app específico).
+  * Dicionário embutido em português (ex.: "zap", "pix", "banco", "lanterna",
+    "navegador", "fotos", "agenda", "alarme", "clima", etc.).
+  * Apelidos HUD personalizados por aplicativo definidos pelo próprio usuário
+    (via menu longo do app ou arquivo de backup).
+  * Pontuação contextual por período do dia (madrugada, manhã, tarde e noite)
+    baseada no histórico local de uso.
+- Calculadora Integrada em Tempo Real:
+  * Avalia expressões matemáticas digitadas diretamente na busca (`+`, `-`, `*`,
+    `/`, `×`, `÷`, `%`, parênteses, decimais com vírgula ou ponto).
+  * Suporta expressões em português como `"15% de 240"` ou `"20% * 150"`.
+  * Exibe o resultado formatado no padrão brasileiro e copia para a área de
+    transferência ao tocar.
+- Comandos Dinâmicos de Sistema em PT-BR:
+  * Timer: `timer 5m`, `timer 30s`, `timer 1h` (abre contagem regressiva).
+  * Alarme: `alarme 07:30`, `despertador 7h30` (programa alarme no relógio).
+  * Ligação: `ligar 11999999999` ou `tel ...` (abre discador preenchido).
+  * Pesquisa Web: `web ...`, `google ...`, `buscar ...`, `pesquisar ...` ou
+    `? <termo>` (abre busca no navegador).
+- 14 Ações Rápidas do Sistema e Launcher:
+  * Configurações do Launcher, Temas, Teclado HILM, Pacotes de Ícones,
+    Alternar Modo de Edição, Alternar Lanterna traseira (via Camera2 API),
+    Bloquear Tela (sem root via Acessibilidade), Expandir Painel de
+    Notificações, Abrir Apps Ocultos, Wi-Fi, Bluetooth, Tela/Brilho, Som e
+    Bateria.
+- Menu Longo nos Apps da Gaveta:
+  * Mostra até 2 notificações ativas clicáveis + opção de limpar notificações.
+  * Lista até 5 atalhos internos do Android (LauncherApps shortcuts).
+  * Permite fixar automaticamente no primeiro slot vazio da tela inicial,
+    definir apelidos HUD, ocultar/reexibir, abrir Info do App ou desinstalar.
+
+--------------------------------------------------------------------------------
+3. TECLADO NATIVO INTEGRADO (HilmInputMethodService + HilmKeyboardView)
+--------------------------------------------------------------------------------
+- Serviço IME Completo do Sistema:
+  * Funciona como teclado padrão em qualquer app do Android (WhatsApp,
+    navegadores, notas, etc.) após ativação nas configurações.
+- Modo Especial "Command HUD" dentro do Launcher:
+  * Detecta automaticamente quando está digitando na barra de comando do
+    launcher (`HilmCommandContract`).
+  * Renomeia a tecla Enter para `EXECUTAR` (acionando diretamente o melhor alvo).
+  * Exibe os 3 melhores resultados do launcher (cálculo, comando ou app) como
+    chips clicáveis na barra superior do teclado.
+- Layouts, Digitação e Acentuação PT-BR:
+  * 4 modos de teclado: Alfabético QWERTY com `ç`, Símbolos 1, Símbolos 2 e
+    Numérico dedicado.
+  * Shift com 3 estados (desligado, Shift único e Caps Lock por toque duplo).
+  * Toque longo em letras/pontuação abre popup deslizante com acentos e
+    símbolos (á, à, â, ã, é, ê, í, ó, ô, õ, ú, ç, ñ, pontuações, etc.).
+  * Tecla de espaço com troca rápida de teclado (toque longo) e Backspace com
+    repetição contínua ao segurar.
+- Sugestões, Autocorreção e Aprendizado Local (HilmWordSuggester):
+  * Dicionário embutido em português brasileiro (`assets/ime/pt_br_words.txt`)
+    combinado com aprendizado local das palavras mais usadas pelo usuário.
+  * Autocorreção opcional ao pressionar espaço/pontuação, com reversão
+    inteligente ao apagar com Backspace logo após uma autocorreção.
+  * Respeito automático à privacidade: desativa sugestões e aprendizado em
+    campos de senha, e-mail, URL ou quando o app solicita `no personalized
+    learning`.
+- Snippets Offline por Atalho (`/`):
+  * Ao digitar `/trigger` (ex.: `/pix`, `/email`, `/ok` ou personalizados
+    criados nas configurações), oferece a expansão instantânea na barra de
+    sugestões.
+- Painel Integrado de Emojis (HilmEmojiCatalog):
+  * Grade rolável organizada por categorias (Recentes, Rostos, Gestos & Amor,
+    Tech & HUD e outras) com memorização dos 24 emojis recentes.
+- Área de Transferência Local Inteligente (HilmClipboardHelper):
+  * Captura e armazena textos copiados localmente com funções de fixar/desafixar,
+    remover item individual ou limpar itens não fixados.
+  * Proteção de privacidade para conteúdos marcados como sensíveis no Android 13+
+    (`EXTRA_IS_SENSITIVE`): ficam apenas em memória RAM para colagem imediata
+    e nunca são gravados em disco.
+- 11 Estilos Visuais + 7 Formatos de Tecla + Regras Adaptativas:
+  * Estilos: Automático (segue tema do launcher), HILM Clássico, Luna
+    Holográfico, Maya Cerâmica, Íris Lumen (Vidro & Cobre), Íris Solar,
+    Obsidiana Stealth (OLED preto), HUD Vetorial / Tron, Titânio Líquido,
+    Terminal Retrô (CRT verde monoespaçado), Colmeia Hexagonal e Pixel 8-Bits.
+  * Formatos de tecla: Automático, Arredondada, Chanfrada, Pílula, Quadrada,
+    Sublinhada, Hexágono e Pixel.
+  * Efeitos luminosos ao pressionar (Orbital Glow, Solar Pulse, Tech Scan,
+    Metallic Sheen e CRT Flash) configuráveis.
+  * Modo Noturno Automático: troca para um estilo noturno escolhido entre
+    20h00 e 06h00.
+  * Regras por Aplicativo: permite escolher um visual específico de teclado para
+    cada app instalado.
+
+--------------------------------------------------------------------------------
+4. TEMAS, PAPÉIS DE PAREDE CUSTOMIZADOS E CONSTRUTOR DE HUD
+--------------------------------------------------------------------------------
+- 4 Temas Oficiais na Tela Inicial:
+  * Padrão (Núcleo HILM)
+  * Luna (Entre Luz e Sombra)
+  * Maya (Presença Holográfica)
+  * Íris Lumen (Projeção sobre a palma + ambiente holográfico animado)
+- Gerenciador de Papel de Parede por Tema (`ThemeWallpaperPreviewActivity` +
+  `WallpaperFramingView`):
+  * Cada tema pode ter uma foto/imagem personalizada independente sem apagar a
+    dos outros temas.
+  * Tela dedicada de enquadramento com gesto de pinça/arraste, controle de
+    zoom (100% a 300%), redefinição de enquadramento, toggle de guias visuais do
+    HUD na prévia e botão para restaurar o papel de parede padrão do tema.
+- Construtor de HUD (HUD Builder):
+  * Ativação de cores personalizadas livres em HEX (Primária e Secundária).
+  * 5 presets rápidos (HILM, Luna, Maya, Tron e Íris).
+  * Controle deslizante de intensidade de brilho/glow do HUD (0% a 100%) e
+    opacidade dos painéis (25% a 95%).
+
+--------------------------------------------------------------------------------
+5. EFEITOS DE TRANSIÇÃO E PORTAL DIMENSIONAL
+--------------------------------------------------------------------------------
+- 6 Efeitos Configuráveis (`HilmTransitionEffect` + `HilmPortalOverlayView` +
+  `HilmTransitionAnimator`):
+  * Portal holográfico (expansão em camadas concêntricas a partir do ícone)
+  * Desintegração digital (micropartículas pontuais)
+  * Varredura de luz (feixe direcional)
+  * Deslizamento dimensional (perspectiva espacial)
+  * Dissolução energética
+  * Transição clássica (leve e sutil)
+- Ajustes Finos e Acessibilidade:
+  * Liga/desliga global, controle de duração entre 180 ms e 600 ms, palco de
+    pré-visualização ao vivo nas configurações (`TransitionPreviewView`) e
+    respeito automático à escala de animações / redução de movimento do Android.
+
+--------------------------------------------------------------------------------
+6. PACOTES DE ÍCONES E RENDERIZAÇÃO UNIVERSAL
+--------------------------------------------------------------------------------
+- 6 Coleções Integradas em Assets (`assets/icon_packs`):
+  * HILM Artefatos 3D (Universal — classifica apps em 6 arquétipos como lente
+    óptica, ondas acústicas, planos de vidro, pulsos de comunicação, orbe
+    orbital e mecânica de precisão, combinando o símbolo colorido original do
+    app sobre bases 3D CGI)
+  * Obsidian Core
+  * Cyberpunk Holo
+  * Tron Neon
+  * Liquid Gold & Obsidian (com renderizador SDF/height-field procedural)
+  * Titanium Liquid
+- Estilos Embutidos Adicionais:
+  * Nosso Universo Padrão (HUD Ciano & Âmbar), HUD Monocromático Prata e
+    Ícones Originais do Android.
+- Temas Exclusivos Automáticos:
+  * Nos temas Luna, Maya e Íris Lumen, o IconPackManager gera automaticamente
+    ícones unificados exclusivos do tema para todos os apps.
+- Importação Offline de Pacotes `.ZIP`:
+  * Lê arquivos `.zip` locais com imagens PNG/WEBP e `manifest.json` (ou gera
+    manifesto automático), com prévia em grade antes de aplicar e exclusão do
+    armazenamento interno quando desejado.
+- Compatibilidade com Pacotes Externos:
+  * Descobre e aplica icon packs instalados no sistema compatíveis com ADW, GO
+    Launcher e Nova Launcher.
+
+--------------------------------------------------------------------------------
+7. TELEMETRIA AO VIVO, NOTIFICAÇÕES, WIDGETS HUD E GESTOS
+--------------------------------------------------------------------------------
+- Painel de Telemetria ao Vivo (`HudTelemetryCollector`, atualização a cada 2s):
+  * Memória RAM usada/total, percentual e alerta de memória baixa.
+  * Armazenamento interno usado/total e percentual.
+  * Núcleos de CPU, frequência média/máxima em MHz via sysfs e barra de clock.
+  * Status térmico do aparelho (PowerManager thermal status).
+  * Bateria: porcentagem, fonte (Tomada/USB/Sem fio/Bateria), temperatura (°C),
+    tensão (mV) e corrente (mA).
+  * Rede ativa (Wi-Fi/Dados/Ethernet/VPN), largura de banda estimada (Mbps) e
+    tráfego total/em tempo real (↓ RX / ↑ TX por segundo).
+  * Taxa de atualização da tela (Hz), uptime do sistema, modelo e versão Android.
+- Notificações HUD (`HilmNotificationListenerService` + `HilmNotificationHub`):
+  * Contadores numéricos (badges) em tempo real nos slots da tela inicial,
+    pastas, gaveta de apps e no Núcleo HILM.
+  * Visualização de prévia e limpeza de notificações no menu de contexto do app.
+- 3 Widgets HUD Opcionais na Faixa Superior:
+  * Relógio HUD (`HudClockWidgetView`): hora/data ao vivo; toque abre alarmes.
+  * Bateria HUD (`HudBatteryWidgetView`): porcentagem, carga e temperatura;
+    toque abre uso de bateria do sistema.
+  * Deck de Mídia (`HudMediaWidgetView`): lê sessões ativas do Android
+    (Spotify, YouTube, etc.), exibe capa/título/artista/app e oferece botões
+    Anterior, Play/Pause, Próximo e abrir o player.
+- 4 Gestos Configuráveis + Bloqueio sem Root:
+  * Gatilhos: Deslizar para cima, Deslizar para baixo, Toque duplo na área
+    vazia e Segurar o Núcleo HILM.
+  * Ações atribuíveis: Comando HUD, Gaveta de Apps, Painel de Notificações,
+    Bloquear Tela (via `HilmAccessibilityService` em Android 9+), Modo de
+    Edição, Configurações, Gaveta Superior, Câmera ou Desativado.
+  * Além dos gestos fixos de borda esquerda/direita para abrir as asas laterais.
+
+--------------------------------------------------------------------------------
+8. ATUALIZADOR OTA PRIVADO E BACKUP/RESTAURAÇÃO
+--------------------------------------------------------------------------------
+- Atualizador Integrado (`LauncherUpdateManager` + `UpdateInstallReceiver` +
+  Cloudflare Worker em `cloudflare-launcher-updater/`):
+  * Consulta a release mais recente do repositório privado `hagalel2099/HILM-`
+    por meio de um Cloudflare Worker autenticado por secret, compara versões
+    SemVer, baixa o `.apk` com barra de progresso, valida assinatura ZIP/APK,
+    solicita permissão de fontes desconhecidas se necessário, instala via
+    `PackageInstaller` e reabre o launcher após a troca do pacote exibindo
+    confirmação da nova versão.
+- Backup e Privacidade (`ShortcutStorage`):
+  * Exportação e importação completa em `.json` (19 slots, pastas, ícones
+    personalizados, apelidos, apps ocultos, gestos, temas, opacidade, HUD
+    Builder, widgets, transições, estilos/snippets/regras do teclado).
+  * Limpeza rápida do histórico local da área de transferência e atalho para
+    permissões/privacidade do app no Android.
+  * Ferramenta para definir o Nosso Universo como launcher padrão do sistema
+    (`RoleManager` / `ACTION_HOME_SETTINGS`) e restaurar atalhos de fábrica.
+
+
+================================================================================
+OBSERVAÇÃO IMPORTANTE (ITENS APENAS PLANEJADOS NO REPOSITÓRIO)
+================================================================================
+- Comandos de Voz (Núcleo HILM por voz): existem apenas documentos de estudo e
+  planejamento em `android-project/analise_viabilidade_voz_hilm.txt` e
+  `android-project/plano_implementacao_voz_hilm.txt`. O reconhecimento de voz
+  ainda NÃO está implementado no código do aplicativo.
+================================================================================

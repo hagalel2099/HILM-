@@ -22,6 +22,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.nossouniverso.launcher.R
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.min
@@ -207,7 +208,7 @@ class HudMediaWidgetView @JvmOverloads constructor(
         val btnSize = (34f * density).toInt()
         btnPrev = HudTransportGlyphView(context, HudTransportGlyphView.GlyphType.PREV).apply {
             layoutParams = LinearLayout.LayoutParams(btnSize, btnSize)
-            contentDescription = "Faixa anterior"
+            contentDescription = context.getString(R.string.widget_media_prev_desc)
             setOnClickListener { onPrevious?.invoke() }
         }
         btnPlayPause = HudTransportGlyphView(context, HudTransportGlyphView.GlyphType.PLAY).apply {
@@ -215,12 +216,12 @@ class HudMediaWidgetView @JvmOverloads constructor(
                 marginStart = (2f * density).toInt()
                 marginEnd = (2f * density).toInt()
             }
-            contentDescription = "Reproduzir ou pausar"
+            contentDescription = context.getString(R.string.widget_media_play_pause_desc)
             setOnClickListener { onPlayPause?.invoke() }
         }
         btnNext = HudTransportGlyphView(context, HudTransportGlyphView.GlyphType.NEXT).apply {
             layoutParams = LinearLayout.LayoutParams(btnSize, btnSize)
-            contentDescription = "Próxima faixa"
+            contentDescription = context.getString(R.string.widget_media_next_desc)
             setOnClickListener { onNext?.invoke() }
         }
 
@@ -243,7 +244,7 @@ class HudMediaWidgetView @JvmOverloads constructor(
         appFallbackIcon: Drawable?
     ) {
         sourceView.text = if (playing) "▶ ${sourceName.uppercase()}" else "❚❚ ${sourceName.uppercase()}"
-        titleView.text = title.ifBlank { "Áudio ativo" }
+        titleView.text = title.ifBlank { context.getString(R.string.widget_media_active_audio) }
         titleView.isSelected = playing
         artistView.text = artist.ifBlank { sourceName }
         isPlaying = playing

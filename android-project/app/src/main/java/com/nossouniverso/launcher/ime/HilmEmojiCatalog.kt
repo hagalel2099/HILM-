@@ -1,9 +1,12 @@
 package com.nossouniverso.launcher.ime
 
+import androidx.annotation.StringRes
+import com.nossouniverso.launcher.R
+
 data class HilmEmojiCategory(
     val id: String,
     val icon: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val emojis: List<String>
 )
 
@@ -13,20 +16,20 @@ object HilmEmojiCatalog {
 
     val defaultRecents = listOf(
         "😀", "😂", "❤️", "👍", "🔥", "✨", "🙏", "😍",
-        "🥳", "😎", "🤔", "👏", "🚀", "😭", "✅", "🇧🇷"
+        "🥳", "😎", "🤔", "👏", "🚀", "😭", "✅", "🌐"
     )
 
     val categories: List<HilmEmojiCategory> = listOf(
         HilmEmojiCategory(
             id = CATEGORY_RECENT,
             icon = "🕒",
-            label = "Recentes",
+            labelRes = R.string.ime_emoji_cat_recents,
             emojis = defaultRecents
         ),
         HilmEmojiCategory(
             id = "faces",
             icon = "😀",
-            label = "Rostos",
+            labelRes = R.string.ime_emoji_cat_faces,
             emojis = listOf(
                 "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
                 "😊", "😇", "🙂", "🙃", "😉", "😌", "😍", "🥰",
@@ -43,7 +46,7 @@ object HilmEmojiCatalog {
         HilmEmojiCategory(
             id = "gestures",
             icon = "👍",
-            label = "Gestos & Amor",
+            labelRes = R.string.ime_emoji_cat_gestures,
             emojis = listOf(
                 "👍", "👎", "👌", "🤌", "🤏", "✌️", "🤞", "🤟",
                 "🤘", "🤙", "👈", "👉", "👆", "👇", "☝️", "👋",
@@ -56,7 +59,7 @@ object HilmEmojiCatalog {
         HilmEmojiCategory(
             id = "objects",
             icon = "🔥",
-            label = "Tech & HUD",
+            labelRes = R.string.ime_emoji_cat_tech,
             emojis = listOf(
                 "🔥", "✨", "⭐", "🌟", "💫", "⚡", "💥", "💯",
                 "🎉", "🎊", "🎈", "🎁", "🏆", "🥇", "🎯", "🎮",
@@ -68,7 +71,7 @@ object HilmEmojiCatalog {
         HilmEmojiCategory(
             id = "food",
             icon = "☕",
-            label = "Comidas",
+            labelRes = R.string.ime_emoji_cat_food,
             emojis = listOf(
                 "☕", "🍵", "🥤", "🧃", "🍺", "🍻", "🥂", "🍷",
                 "🍕", "🍔", "🍟", "🌭", "🥪", "🌮", "🌯", "🍝",
@@ -79,11 +82,11 @@ object HilmEmojiCatalog {
         HilmEmojiCategory(
             id = "symbols",
             icon = "✅",
-            label = "Símbolos",
+            labelRes = R.string.ime_emoji_cat_symbols,
             emojis = listOf(
                 "✅", "❌", "⚠️", "❗", "❓", "ℹ️", "➕", "➖",
                 "➗", "✖️", "➡️", "⬅️", "⬆️", "⬇️", "↗️", "🔄",
-                "🔁", "🔔", "🔕", "💬", "💭", "🏁", "🇧🇷", "📍"
+                "🔁", "🔔", "🔕", "💬", "💭", "🏁", "🌐", "📍"
             )
         )
     )

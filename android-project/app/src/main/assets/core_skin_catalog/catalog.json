@@ -1,0 +1,37 @@
+{
+  "catalogVersion": 1,
+  "skins": [
+    {
+      "skinId": "reator_solar",
+      "name": "REATOR SOLAR",
+      "description": "Esfera de titânio metálico escuro com núcleo de fissão dourado-âmbar, reflexos líquidos rotativos, rastros finos de plasma e telemetria integrada.",
+      "localizedNames": {
+        "pt": "REATOR SOLAR",
+        "en": "SOLAR REACTOR",
+        "es": "REACTOR SOLAR"
+      },
+      "localizedDescriptions": {
+        "pt": "Esfera de titânio metálico escuro com núcleo de fissão dourado-âmbar, reflexos líquidos rotativos, rastros finos de plasma e telemetria integrada.",
+        "en": "Dark metallic titanium sphere with a concentrated amber-gold fission core, rotating liquid specular reflections, thin plasma trails, and integrated telemetry.",
+        "es": "Esfera de titanio metálico oscuro con núcleo de fisión dorado-ámbar, reflejos líquidos rotativos, estelas finas de plasma y telemetría integrada."
+      },
+      "author": "HILM Reactor Labs",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "sphere_v1"
+      },
+      "commerce": {
+        "tier": "commercial",
+        "sku": "hilm_core_skin_reator_solar",
+        "priceLabel": "R$ 9,90",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/reator_solar.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/reator_solar_cover.png"
+    }
+  ]
+}

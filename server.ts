@@ -190,6 +190,33 @@ async function startServer() {
   const app = express();
   const PORT = 3000;
 
+  app.get("/sw.js", (_req, res) => {
+    const swPath = path.resolve(__dirname, "public", "sw.js");
+    res.setHeader("Content-Type", "application/javascript; charset=utf-8");
+    res.setHeader(
+      "Cache-Control",
+      "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0"
+    );
+    res.setHeader("Pragma", "no-cache");
+    res.setHeader("Expires", "0");
+    if (fs.existsSync(swPath)) {
+      res.sendFile(swPath);
+      return;
+    }
+    res.send(
+      `self.addEventListener("install",()=>self.skipWaiting());self.addEventListener("activate",(e)=>e.waitUntil(self.caches.keys().then((k)=>Promise.all(k.map((n)=>self.caches.delete(n)))).then(()=>self.registration.unregister())));`
+    );
+  });
+
+  app.get("/download/hilm-plano-i18n.txt", (_req, res) => {
+    const txtPath = path.resolve(__dirname, "public", "hilm-plano-internacionalizacao.txt");
+    if (!fs.existsSync(txtPath)) {
+      res.status(404).send("Arquivo não encontrado.");
+      return;
+    }
+    res.download(txtPath, "hilm-plano-internacionalizacao.txt");
+  });
+
   app.get("/api/android-project/tree", (_req, res) => {
     try {
       const files = collectFiles(ANDROID_PROJECT_DIR, ANDROID_PROJECT_DIR);

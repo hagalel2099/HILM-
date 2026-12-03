@@ -1,0 +1,144 @@
+{
+  "actions": [
+    {
+      "id": "cmd_wifi",
+      "title": "Wi-Fi Settings",
+      "subtitle": "Open wireless networks and internet",
+      "badge": "SYSTEM",
+      "keywords": ["wifi", "wi-fi", "internet", "network", "wlan", "wireless"]
+    },
+    {
+      "id": "cmd_bluetooth",
+      "title": "Bluetooth",
+      "subtitle": "Pair headphones, speakers, and devices",
+      "badge": "SYSTEM",
+      "keywords": ["bluetooth", "bt", "headphones", "pair", "wireless audio"]
+    },
+    {
+      "id": "cmd_display",
+      "title": "Display & Brightness",
+      "subtitle": "Adjust screen brightness and timeout",
+      "badge": "SYSTEM",
+      "keywords": ["brightness", "screen", "display", "light", "dark"]
+    },
+    {
+      "id": "cmd_sound",
+      "title": "Sound & Vibration",
+      "subtitle": "Media, ringtone, and alert volumes",
+      "badge": "SYSTEM",
+      "keywords": ["sound", "volume", "mute", "vibration", "ringtone", "audio"]
+    },
+    {
+      "id": "cmd_battery",
+      "title": "Battery & Power",
+      "subtitle": "Battery usage and power saving",
+      "badge": "SYSTEM",
+      "keywords": ["battery", "power", "charge", "saver", "energy"]
+    },
+    {
+      "id": "cmd_settings",
+      "title": "HILM Settings",
+      "subtitle": "Full Nosso Universo control panel",
+      "badge": "HILM",
+      "keywords": ["settings", "config", "preferences", "language", "hilm"]
+    },
+    {
+      "id": "cmd_themes",
+      "title": "Themes & Visuals",
+      "subtitle": "HUD Default, Luna, Maya, or Iris",
+      "badge": "HILM",
+      "keywords": ["theme", "themes", "luna", "maya", "iris", "visual", "style"]
+    },
+    {
+      "id": "cmd_keyboard",
+      "title": "HILM Keyboard",
+      "subtitle": "Styles, 3D key shapes, and tactile feedback",
+      "badge": "HILM",
+      "keywords": ["keyboard", "ime", "typing", "keys"]
+    },
+    {
+      "id": "cmd_icons",
+      "title": "Icon Packs",
+      "subtitle": "Manage or import .ZIP icon packs",
+      "badge": "HILM",
+      "keywords": ["icons", "icon", "pack", "zip"]
+    },
+    {
+      "id": "cmd_edit",
+      "title": "Reorganize Home Screen",
+      "subtitle": "Enable edit mode for the 19 shortcuts",
+      "badge": "ACTION",
+      "keywords": ["edit", "organize", "shortcuts", "move", "rearrange"]
+    },
+    {
+      "id": "cmd_torch",
+      "title": "Toggle Flashlight",
+      "subtitle": "Turn the rear camera flash on or off",
+      "badge": "HARDWARE",
+      "keywords": ["flashlight", "torch", "flash", "light"]
+    },
+    {
+      "id": "cmd_lock_screen",
+      "title": "Lock Screen",
+      "subtitle": "Safely turn off the screen with HILM",
+      "badge": "SYSTEM",
+      "keywords": ["lock", "sleep", "screen off", "lock screen"]
+    },
+    {
+      "id": "cmd_notifications",
+      "title": "Notification Shade",
+      "subtitle": "Expand the Android notification center",
+      "badge": "SYSTEM",
+      "keywords": ["notifications", "notification", "alerts", "shade"]
+    },
+    {
+      "id": "cmd_hidden_apps",
+      "title": "Hidden Apps",
+      "subtitle": "View or restore apps hidden from the drawer",
+      "badge": "PRIVACY",
+      "keywords": ["hidden", "hide", "private", "concealed"]
+    }
+  ],
+  "builtInAppHints": [
+    { "triggers": ["wa", "whats", "message", "chat", "text"], "tokens": ["whatsapp", "telegram", "messages", "messenger"] },
+    { "triggers": ["bank", "money", "pay", "wallet", "card"], "tokens": ["bank", "wallet", "paypal", "venmo", "cash", "nubank", "revolut", "chase"] },
+    { "triggers": ["cam", "photo", "selfie", "video"], "tokens": ["camera", "cam"] },
+    { "triggers": ["gallery", "photos", "pictures", "images"], "tokens": ["gallery", "photos"] },
+    { "triggers": ["web", "browser", "internet", "site"], "tokens": ["chrome", "firefox", "brave", "opera", "edge", "browser"] },
+    { "triggers": ["music", "song", "audio", "play"], "tokens": ["spotify", "music", "youtube.music", "deezer", "tidal"] },
+    { "triggers": ["map", "gps", "route", "directions", "ride"], "tokens": ["maps", "waze", "uber", "lyft"] },
+    { "triggers": ["note", "notes", "memo", "write"], "tokens": ["keep", "notes", "notion", "obsidian"] },
+    { "triggers": ["clock", "alarm", "timer", "stopwatch"], "tokens": ["deskclock", "clock"] },
+    { "triggers": ["phone", "call", "dial", "dialer"], "tokens": ["dialer", "phone", "contacts"] },
+    { "triggers": ["email", "mail", "inbox"], "tokens": ["gmail", "outlook", "mail"] },
+    { "triggers": ["store", "shop", "download", "apps"], "tokens": ["vending", "play", "store", "fdroid", "aurora"] },
+    { "triggers": ["calc", "math"], "tokens": ["calculator"] },
+    { "triggers": ["files", "folder", "storage", "docs"], "tokens": ["files", "documentsui"] }
+  ],
+  "labels": {
+    "learnedHint": "Learned",
+    "shortcutHint": "Shortcut",
+    "approxHint": "Approx.",
+    "idleSettingsChip": "⚡ Settings",
+    "mathOfKeyword": "of",
+    "decimalSeparator": "."
+  },
+  "dynamic": {
+    "timerKeywords": ["timer", "countdown", "stopwatch"],
+    "alarmKeywords": ["alarm", "wakeup", "wake"],
+    "dialKeywords": ["call", "dial", "phone", "ring"],
+    "webKeywords": ["web", "google", "search", "find"],
+    "timerBadge": "TIMER",
+    "timerTitleTemplate": "Start timer · %s",
+    "timerSubtitle": "Create a countdown in the system Clock app",
+    "alarmBadge": "ALARM",
+    "alarmTitleTemplate": "Set alarm · %s",
+    "alarmSubtitle": "Schedule an alarm in the system Clock app",
+    "dialBadge": "DIALER",
+    "dialTitleTemplate": "Dial %s",
+    "dialSubtitle": "Open the dialer ready to call",
+    "webBadge": "WEB",
+    "webTitleTemplate": "Search \"%s\"",
+    "webSubtitle": "Search the web using your browser"
+  }
+}

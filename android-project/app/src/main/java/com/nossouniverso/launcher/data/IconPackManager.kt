@@ -29,6 +29,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
 import android.util.LruCache
+import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.i18n.withHilmLocale
 import com.nossouniverso.launcher.model.IconPackInfo
 import com.nossouniverso.launcher.model.IconPackKind
 import com.nossouniverso.launcher.model.IconPackPreviewItem
@@ -93,22 +95,69 @@ class IconPackManager(
         }
     }
 
+    private fun localizedCtx(): Context = context.withHilmLocale(storage)
+
+    private fun localizeManagedPackInfo(pack: ParsedPack, resCtx: Context): IconPackInfo {
+        val info = pack.info
+        return when (info.id) {
+            "asset_pack:cyberpunk_holo" -> info.copy(
+                title = resCtx.getString(R.string.icon_pack_asset_cyberpunk_title),
+                subtitle = resCtx.getString(R.string.icon_pack_asset_cyberpunk_subtitle),
+                author = resCtx.getString(R.string.icon_pack_author_studio)
+            )
+            "asset_pack:hilm_artifacts" -> info.copy(
+                title = resCtx.getString(R.string.icon_pack_asset_hilm_artifacts_title),
+                subtitle = resCtx.getString(R.string.icon_pack_asset_hilm_artifacts_subtitle),
+                author = resCtx.getString(R.string.icon_pack_author_studio)
+            )
+            "asset_pack:liquid_gold_obsidian" -> info.copy(
+                title = resCtx.getString(R.string.icon_pack_asset_liquid_gold_title),
+                subtitle = resCtx.getString(R.string.icon_pack_asset_liquid_gold_subtitle),
+                author = resCtx.getString(R.string.icon_pack_author_studio)
+            )
+            "asset_pack:obsidian_core" -> info.copy(
+                title = resCtx.getString(R.string.icon_pack_asset_obsidian_core_title),
+                subtitle = resCtx.getString(R.string.icon_pack_asset_obsidian_core_subtitle),
+                author = resCtx.getString(R.string.icon_pack_author_studio)
+            )
+            "asset_pack:titanium_liquid" -> info.copy(
+                title = resCtx.getString(R.string.icon_pack_asset_titanium_liquid_title),
+                subtitle = resCtx.getString(R.string.icon_pack_asset_titanium_liquid_subtitle),
+                author = resCtx.getString(R.string.icon_pack_author_studio)
+            )
+            "asset_pack:tron_neon" -> info.copy(
+                title = resCtx.getString(R.string.icon_pack_asset_tron_neon_title),
+                subtitle = resCtx.getString(R.string.icon_pack_asset_tron_neon_subtitle),
+                author = resCtx.getString(R.string.icon_pack_author_studio)
+            )
+            else -> {
+                if (info.kind == IconPackKind.IMPORTED_PACK && info.author == "Importado localmente") {
+                    info.copy(author = resCtx.getString(R.string.icon_pack_author_imported_local))
+                } else {
+                    info
+                }
+            }
+        }
+    }
+
     fun getAvailableIconPacks(): List<IconPackInfo> {
+        val resCtx = localizedCtx()
         val packs = mutableListOf<IconPackInfo>()
 
         loadAllManagedPacks().values
+            .map { localizeManagedPackInfo(it, resCtx) }
             .sortedWith(
-                compareBy<ParsedPack> { it.info.kind != IconPackKind.IMPORTED_PACK }
-                    .thenBy { it.info.id != IconPackInfo.STYLE_HILM_ARTIFACTS }
-                    .thenBy { it.info.title.lowercase() }
+                compareBy<IconPackInfo> { it.kind != IconPackKind.IMPORTED_PACK }
+                    .thenBy { it.id != IconPackInfo.STYLE_HILM_ARTIFACTS }
+                    .thenBy { it.title.lowercase() }
             )
-            .forEach { packs.add(it.info) }
+            .forEach { packs.add(it) }
 
         packs.add(
             IconPackInfo(
                 id = IconPackInfo.STYLE_NOSSO_UNIVERSO,
-                title = "Nosso Universo Padrão (HUD Ciano & Âmbar)",
-                subtitle = "Tonalização técnica ciano integrada às molduras HUD.",
+                title = resCtx.getString(R.string.icon_pack_builtin_default_title),
+                subtitle = resCtx.getString(R.string.icon_pack_builtin_default_subtitle),
                 kind = IconPackKind.BUILT_IN_STYLE,
                 isBuiltIn = true
             )
@@ -116,8 +165,8 @@ class IconPackManager(
         packs.add(
             IconPackInfo(
                 id = IconPackInfo.STYLE_MONOCHROME_HUD,
-                title = "HUD Monocromático Prata",
-                subtitle = "Escala metálica fria com contraste uniforme.",
+                title = resCtx.getString(R.string.icon_pack_builtin_mono_title),
+                subtitle = resCtx.getString(R.string.icon_pack_builtin_mono_subtitle),
                 kind = IconPackKind.BUILT_IN_STYLE,
                 isBuiltIn = true
             )
@@ -125,8 +174,8 @@ class IconPackManager(
         packs.add(
             IconPackInfo(
                 id = IconPackInfo.STYLE_SYSTEM_DEFAULT,
-                title = "Ícones Originais do Android",
-                subtitle = "Restaura a aparência nativa original de todos os aplicativos.",
+                title = resCtx.getString(R.string.icon_pack_builtin_system_title),
+                subtitle = resCtx.getString(R.string.icon_pack_builtin_system_subtitle),
                 kind = IconPackKind.SYSTEM_DEFAULT,
                 isBuiltIn = true
             )
@@ -158,8 +207,8 @@ class IconPackManager(
                         IconPackInfo(
                             id = pkg,
                             title = label,
-                            subtitle = "Pacote externo instalado ($pkg)",
-                            author = "Pacote Externo",
+                            subtitle = resCtx.getString(R.string.icon_pack_external_subtitle_format, pkg),
+                            author = resCtx.getString(R.string.icon_pack_external_author),
                             packageName = pkg,
                             isBuiltIn = false,
                             kind = IconPackKind.EXTERNAL_APK
@@ -178,7 +227,7 @@ class IconPackManager(
             ?: getAvailableIconPacks().firstOrNull { it.id == IconPackInfo.STYLE_NOSSO_UNIVERSO }
             ?: IconPackInfo(
                 id = IconPackInfo.STYLE_SYSTEM_DEFAULT,
-                title = "Ícones Originais do Android",
+                title = localizedCtx().getString(R.string.icon_pack_builtin_system_title),
                 kind = IconPackKind.SYSTEM_DEFAULT
             )
     }
@@ -231,10 +280,11 @@ class IconPackManager(
     }
 
     fun importIconPackZip(uri: Uri): Result<IconPackInfo> {
+        val resCtx = localizedCtx()
         val tempDir = File(context.cacheDir, "icon_pack_import_${System.currentTimeMillis()}")
         return try {
             if (!tempDir.mkdirs()) {
-                return Result.failure(IllegalStateException("Não foi possível preparar pasta temporária."))
+                return Result.failure(IllegalStateException(resCtx.getString(R.string.icon_pack_error_temp_dir)))
             }
 
             val displayName = resolveZipDisplayName(uri)
@@ -246,7 +296,7 @@ class IconPackManager(
             val maxEntries = 600
 
             val inputStream = context.contentResolver.openInputStream(uri)
-                ?: return Result.failure(IllegalArgumentException("Não foi possível abrir o arquivo .zip selecionado."))
+                ?: return Result.failure(IllegalArgumentException(resCtx.getString(R.string.icon_pack_error_open_zip)))
 
             inputStream.use { rawStream ->
                 ZipInputStream(BufferedInputStream(rawStream)).use { zip ->
@@ -255,7 +305,7 @@ class IconPackManager(
                     while (entry != null) {
                         entryCount++
                         if (entryCount > maxEntries) {
-                            return Result.failure(IllegalArgumentException("O pacote .zip possui arquivos demais."))
+                            return Result.failure(IllegalArgumentException(resCtx.getString(R.string.icon_pack_error_too_many_files)))
                         }
 
                         val entryName = entry.name.replace('\\', '/').trimStart('/')
@@ -264,7 +314,7 @@ class IconPackManager(
                             val canonicalTemp = tempDir.canonicalPath
                             val canonicalOut = outFile.canonicalPath
                             if (!canonicalOut.startsWith("$canonicalTemp${File.separator}")) {
-                                return Result.failure(SecurityException("Entrada inválida no arquivo .zip."))
+                                return Result.failure(SecurityException(resCtx.getString(R.string.icon_pack_error_invalid_entry)))
                             }
 
                             val lower = outFile.name.lowercase()
@@ -278,7 +328,7 @@ class IconPackManager(
                                     while (read != -1) {
                                         totalBytes += read
                                         if (totalBytes > maxBytes) {
-                                            return Result.failure(IllegalArgumentException("O arquivo .zip excede o limite de 60 MB."))
+                                            return Result.failure(IllegalArgumentException(resCtx.getString(R.string.icon_pack_error_max_size)))
                                         }
                                         fos.write(buffer, 0, read)
                                         read = zip.read(buffer)
@@ -300,7 +350,7 @@ class IconPackManager(
             }
 
             if (extractedImages.isEmpty()) {
-                return Result.failure(IllegalArgumentException("Nenhuma imagem PNG/WEBP encontrada dentro do .zip."))
+                return Result.failure(IllegalArgumentException(resCtx.getString(R.string.icon_pack_error_no_images)))
             }
 
             val parsedManifestJson = manifestFile?.let { file ->
@@ -360,8 +410,9 @@ class IconPackManager(
             File(packDir, "manifest.json").writeText(finalManifest.toString(2))
             clearCache()
 
-            val loaded = loadAllManagedPacks()["${IconPackInfo.IMPORTED_PACK_PREFIX}$cleanId"]?.info
-                ?: return Result.failure(IllegalStateException("Falha ao ler manifesto do pacote importado."))
+            val loaded = loadAllManagedPacks()["${IconPackInfo.IMPORTED_PACK_PREFIX}$cleanId"]?.let {
+                localizeManagedPackInfo(it, resCtx)
+            } ?: return Result.failure(IllegalStateException(resCtx.getString(R.string.icon_pack_error_read_manifest)))
             Result.success(loaded)
         } catch (e: Exception) {
             Result.failure(e)
@@ -3038,8 +3089,10 @@ class IconPackManager(
                 json.optString("name").ifBlank { rawId }
             }
             val subtitle = json.optString("subtitle")
+            val resCtx = localizedCtx()
             val author = json.optString("author").ifBlank {
-                if (isAsset) "HILM Studio" else "Importado (.zip)"
+                if (isAsset) resCtx.getString(R.string.icon_pack_author_studio)
+                else resCtx.getString(R.string.icon_pack_author_imported)
             }
             val version = json.optString("version").ifBlank { "1.0.0" }
             val fallbackStyle = json.optString("fallbackStyle").ifBlank { "titanium_liquid" }
@@ -3155,11 +3208,14 @@ class IconPackManager(
         val iconsArray = JSONArray()
         val previewFiles = JSONArray()
 
+        val resCtx = localizedCtx()
         fileNames.forEachIndexed { idx, fileName ->
             val key = fileName.substringBeforeLast('.').lowercase()
             val mappedPackages = DEFAULT_KEY_PACKAGES[key].orEmpty()
             val mappedKeywords = DEFAULT_KEY_KEYWORDS[key] ?: listOf(key)
-            val label = DEFAULT_KEY_LABELS[key] ?: key.replaceFirstChar { it.uppercase() }
+            val label = DEFAULT_KEY_LABELS[key]
+                ?: DEFAULT_KEY_LABEL_RES[key]?.let { resCtx.getString(it) }
+                ?: key.replaceFirstChar { it.uppercase() }
 
             val obj = JSONObject().apply {
                 put("key", key)
@@ -3175,8 +3231,8 @@ class IconPackManager(
         return JSONObject().apply {
             put("id", packId)
             put("title", title)
-            put("subtitle", "Pacote importado via arquivo .zip (${fileNames.size} ícones).")
-            put("author", "Importado localmente")
+            put("subtitle", resCtx.getString(R.string.icon_pack_imported_subtitle_format, fileNames.size))
+            put("author", resCtx.getString(R.string.icon_pack_author_imported_local))
             put("version", "1.0.0")
             put("fallbackStyle", "titanium_liquid")
             put("previewFiles", previewFiles)
@@ -3185,7 +3241,7 @@ class IconPackManager(
     }
 
     private fun resolveZipDisplayName(uri: Uri): String {
-        var name = "Pacote Importado"
+        var name = localizedCtx().getString(R.string.icon_pack_imported_default_name)
         try {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) {
@@ -7304,39 +7360,42 @@ class IconPackManager(
     }
 
     companion object {
+        private val DEFAULT_KEY_LABEL_RES = mapOf(
+            "phone" to R.string.icon_pack_key_phone,
+            "telefone" to R.string.icon_pack_key_phone,
+            "messages" to R.string.icon_pack_key_messages,
+            "mensagens" to R.string.icon_pack_key_messages,
+            "camera" to R.string.icon_pack_key_camera,
+            "browser" to R.string.icon_pack_key_browser,
+            "navegador" to R.string.icon_pack_key_browser,
+            "chrome" to R.string.icon_pack_key_browser,
+            "gallery" to R.string.icon_pack_key_gallery,
+            "galeria" to R.string.icon_pack_key_gallery,
+            "maps" to R.string.icon_pack_key_maps,
+            "mapas" to R.string.icon_pack_key_maps,
+            "calendar" to R.string.icon_pack_key_calendar,
+            "calendario" to R.string.icon_pack_key_calendar,
+            "notes" to R.string.icon_pack_key_notes,
+            "notas" to R.string.icon_pack_key_notes,
+            "files" to R.string.icon_pack_key_files,
+            "arquivos" to R.string.icon_pack_key_files,
+            "settings" to R.string.icon_pack_key_settings,
+            "configuracoes" to R.string.icon_pack_key_settings,
+            "contacts" to R.string.icon_pack_key_contacts,
+            "contatos" to R.string.icon_pack_key_contacts,
+            "calculator" to R.string.icon_pack_key_calculator,
+            "calculadora" to R.string.icon_pack_key_calculator
+        )
+
         private val DEFAULT_KEY_LABELS = mapOf(
-            "phone" to "Telefone",
-            "telefone" to "Telefone",
-            "messages" to "Mensagens",
-            "mensagens" to "Mensagens",
-            "camera" to "Câmera",
-            "browser" to "Navegador",
-            "navegador" to "Navegador",
-            "chrome" to "Navegador",
             "whatsapp" to "WhatsApp",
             "instagram" to "Instagram",
             "youtube" to "YouTube",
             "spotify" to "Spotify",
-            "gallery" to "Galeria",
-            "galeria" to "Galeria",
-            "maps" to "Mapas",
-            "mapas" to "Mapas",
-            "calendar" to "Calendário",
-            "calendario" to "Calendário",
-            "notes" to "Notas",
-            "notas" to "Notas",
-            "files" to "Arquivos",
-            "arquivos" to "Arquivos",
             "github" to "GitHub",
             "androidide" to "AndroidIDE",
-            "settings" to "Configurações",
-            "configuracoes" to "Configurações",
-            "contacts" to "Contatos",
-            "contatos" to "Contatos",
             "gmail" to "Gmail",
-            "playstore" to "Play Store",
-            "calculator" to "Calculadora",
-            "calculadora" to "Calculadora"
+            "playstore" to "Play Store"
         )
 
         private val DEFAULT_KEY_PACKAGES = mapOf(

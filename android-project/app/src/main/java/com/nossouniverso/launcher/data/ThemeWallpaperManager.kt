@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.net.Uri
+import androidx.annotation.StringRes
+import com.nossouniverso.launcher.R
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.max
@@ -37,13 +39,18 @@ object ThemeWallpaperManager {
         }
     }
 
-    fun getThemeDisplayName(themeId: String): String {
+    @StringRes
+    fun getThemeDisplayNameRes(themeId: String): Int {
         return when (normalizeThemeId(themeId)) {
-            ShortcutStorage.THEME_LUNA -> "Tema Luna — Entre Luz e Sombra"
-            ShortcutStorage.THEME_MAYA -> "Tema Maya — Holographic Presence"
-            ShortcutStorage.THEME_IRIS -> "Tema Íris Lumen — Holographic Presence"
-            else -> "Nosso Universo Padrão"
+            ShortcutStorage.THEME_LUNA -> R.string.theme_display_luna
+            ShortcutStorage.THEME_MAYA -> R.string.theme_display_maya
+            ShortcutStorage.THEME_IRIS -> R.string.theme_display_iris
+            else -> R.string.theme_display_default
         }
+    }
+
+    fun getThemeDisplayName(context: Context, themeId: String): String {
+        return context.getString(getThemeDisplayNameRes(themeId))
     }
 
     private fun wallpapersDir(context: Context): File {

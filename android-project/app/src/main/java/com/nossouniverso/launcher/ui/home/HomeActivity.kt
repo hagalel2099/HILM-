@@ -70,6 +70,9 @@ import com.nossouniverso.launcher.data.HilmCommandActionId
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.data.ThemeWallpaperConfig
 import com.nossouniverso.launcher.data.ThemeWallpaperManager
+import com.nossouniverso.launcher.i18n.HilmLanguageId
+import com.nossouniverso.launcher.i18n.HilmLocaleManager
+import com.nossouniverso.launcher.i18n.withHilmLocale
 import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.ShortcutSlot
@@ -217,6 +220,7 @@ class HomeActivity : AppCompatActivity() {
     private var downloadedApkFile: File? = null
     @Volatile
     private var isResumedForInstallConfirm: Boolean = false
+    private var appliedLanguage: HilmLanguageId? = null
 
     private enum class UpdateUiState {
         IDLE,
@@ -240,7 +244,7 @@ class HomeActivity : AppCompatActivity() {
             } else {
                 updateState = UpdateUiState.PERMISSION_REQUIRED
                 renderUpdatePopover(
-                    message = "Permissão de instalação ainda não autorizada no Android.",
+                    message = getString(R.string.update_permission_denied_toast),
                     actionLabel = getString(R.string.update_action_authorize),
                     actionEnabled = true
                 )
@@ -255,24 +259,24 @@ class HomeActivity : AppCompatActivity() {
             Activity.RESULT_OK -> {
                 updateState = UpdateUiState.INSTALLED_SUCCESS
                 renderUpdatePopover(
-                    message = "Atualização instalada com sucesso.",
-                    actionLabel = "Fechar",
+                    message = getString(R.string.update_installed_success),
+                    actionLabel = getString(R.string.update_action_close),
                     actionEnabled = true
                 )
             }
             Activity.RESULT_CANCELED -> {
                 updateState = UpdateUiState.READY_TO_INSTALL
                 renderUpdatePopover(
-                    message = "Instalação cancelada pelo usuário. Você pode tentar novamente.",
-                    actionLabel = "Instalar agora",
+                    message = getString(R.string.update_install_canceled),
+                    actionLabel = getString(R.string.update_action_install_now),
                     actionEnabled = true
                 )
             }
             else -> {
                 updateState = UpdateUiState.READY_TO_INSTALL
                 renderUpdatePopover(
-                    message = "Não foi possível concluir a instalação no Android.",
-                    actionLabel = "Tentar instalar novamente",
+                    message = getString(R.string.update_install_failed),
+                    actionLabel = getString(R.string.update_action_retry_install),
                     actionEnabled = true
                 )
             }
@@ -307,6 +311,10 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withHilmLocale(ShortcutStorage(newBase)))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -339,6 +347,7 @@ class HomeActivity : AppCompatActivity() {
         touchSlopPx = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
 
         app = application as NossoUniversoApp
+        appliedLanguage = HilmLocaleManager.resolveEffectiveLanguage(app.shortcutStorage)
         telemetryCollector = HudTelemetryCollector(this)
         updateManager = LauncherUpdateManager(this)
         bindViews()
@@ -365,6 +374,11 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        val currentLanguage = HilmLocaleManager.resolveEffectiveLanguage(app.shortcutStorage)
+        if (appliedLanguage != null && appliedLanguage != currentLanguage) {
+            recreate()
+            return
+        }
         isResumedForInstallConfirm = true
         activeForegroundRef = WeakReference(this)
         isPortalLaunching = false
@@ -692,7 +706,7 @@ class HomeActivity : AppCompatActivity() {
             dockViews[pos] = slotView
         }
 
-        dockCenterDrawer.bindCenterButton("Abrir gaveta de aplicativos")
+        dockCenterDrawer.bindCenterButton(getString(R.string.center_drawer_open_desc))
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -943,6 +957,14 @@ class HomeActivity : AppCompatActivity() {
         hilmCoreView.customPrimaryColor = primaryAccentColor
         hilmCoreView.customSecondaryColor = secondaryAccentColor
         hilmCoreView.glowIntensityPercent = glowIntensity
+        val resolvedCoreSkin = app.coreSkinManager.resolveActiveCoreSkinSpec(
+            launcherTheme = activeTheme,
+            primaryAccentColor = primaryAccentColor,
+            secondaryAccentColor = secondaryAccentColor,
+            glowIntensityPercent = glowIntensity,
+            customAccentEnabled = customAccentEnabled
+        )
+        hilmCoreView.applyCoreSkin(resolvedCoreSkin)
 
         if (isIris) {
             positionHilmCoreOverIrisPalm()
@@ -1385,7 +1407,7 @@ class HomeActivity : AppCompatActivity() {
                 // Ignore & try next intent
             }
         }
-        Toast.makeText(this, "Nenhum aplicativo de câmera disponível.", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, R.string.camera_unavailable_toast, Toast.LENGTH_SHORT).show()
     }
 
     private fun setTopDrawerOpen(open: Boolean, animate: Boolean = true) {
@@ -1497,7 +1519,7 @@ class HomeActivity : AppCompatActivity() {
                 pendingSwapSource = position
                 Toast.makeText(
                     this,
-                    "Toque em outro espaço para trocar de posição ou segure para arrastar.",
+                    R.string.edit_mode_tap_another_slot,
                     Toast.LENGTH_SHORT
                 ).show()
             } else if (pending == position) {
@@ -1564,7 +1586,7 @@ class HomeActivity : AppCompatActivity() {
                     app.shortcutStorage.recordTimeLaunch(packageName)
                 } else {
                     isPortalLaunching = false
-                    Toast.makeText(this, "Aplicativo não encontrado.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.app_not_found_toast, Toast.LENGTH_SHORT).show()
                 }
             },
             onFinished = {
@@ -1640,7 +1662,7 @@ class HomeActivity : AppCompatActivity() {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val countTv = TextView(this).apply {
-            text = "${resolvedApps.size} apps"
+            text = getString(R.string.folder_count_format, resolvedApps.size)
             textSize = 11.5f
             setTextColor(Color.parseColor("#94A3B8"))
         }
@@ -1728,7 +1750,7 @@ class HomeActivity : AppCompatActivity() {
                     app.shortcutStorage.recordRecentPackage(folderApp.packageName)
                     app.shortcutStorage.recordTimeLaunch(folderApp.packageName)
                 } else {
-                    Toast.makeText(this, "Aplicativo não encontrado.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, R.string.app_not_found_toast, Toast.LENGTH_SHORT).show()
                 }
             }
             cell.setOnLongClickListener {
@@ -1739,7 +1761,11 @@ class HomeActivity : AppCompatActivity() {
                     activityName = folderApp.activityName
                 )
                 renderAllSlots()
-                Toast.makeText(this, "${folderApp.label} removido da pasta.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    getString(R.string.folder_app_removed_format, folderApp.label),
+                    Toast.LENGTH_SHORT
+                ).show()
                 true
             }
             grid.addView(cell)
@@ -1778,15 +1804,15 @@ class HomeActivity : AppCompatActivity() {
             }
             footerRow.addView(btn)
         }
-        addFooterBtn("+ App", primaryAccent) {
+        addFooterBtn(getString(R.string.folder_add_app_btn), primaryAccent) {
             dialog.dismiss()
             openAppDrawer(targetSlot = null, folderAddTarget = position)
         }
-        addFooterBtn("Renomear", Color.parseColor("#F1F5F9")) {
+        addFooterBtn(getString(R.string.rename_btn), Color.parseColor("#F1F5F9")) {
             dialog.dismiss()
             showRenameSlotDialog(position, folderTitle)
         }
-        addFooterBtn("Opções", Color.parseColor("#F59E0B")) {
+        addFooterBtn(getString(R.string.options_btn), Color.parseColor("#F59E0B")) {
             dialog.dismiss()
             showSlotOptionsDialog(position)
         }
@@ -1808,18 +1834,18 @@ class HomeActivity : AppCompatActivity() {
         val actions = mutableListOf<() -> Unit>()
 
         if (isFolder && slot != null) {
-            labels.add("Abrir pasta (${slot.folderItems.size} apps)")
+            labels.add(getString(R.string.folder_open_count_format, slot.folderItems.size))
             actions.add { openFolderModal(position, slot) }
-            labels.add("Adicionar aplicativo à pasta")
+            labels.add(getString(R.string.folder_add_app_action))
             actions.add { openAppDrawer(targetSlot = null, folderAddTarget = position) }
-            labels.add("Renomear pasta")
+            labels.add(getString(R.string.folder_rename_action))
             actions.add { showRenameSlotDialog(position, slot.customLabel.orEmpty()) }
-            labels.add("Desfazer pasta (manter 1º app)")
+            labels.add(getString(R.string.folder_dissolve_action))
             actions.add {
                 slots = app.shortcutStorage.dissolveFolder(position)
                 renderAllSlots()
             }
-            labels.add("Remover pasta da tela inicial")
+            labels.add(getString(R.string.folder_remove_home_action))
             actions.add {
                 slots = app.shortcutStorage.clearSlot(position)
                 renderAllSlots()
@@ -1835,7 +1861,7 @@ class HomeActivity : AppCompatActivity() {
                                 if (isNotEmpty()) append(": ")
                                 append(notif.text)
                             }
-                        }.ifBlank { "Notificação ativa" }.let {
+                        }.ifBlank { getString(R.string.notification_active_fallback) }.let {
                             if (it.length > 42) "${it.take(42)}…" else it
                         }
                         labels.add("🔔 $preview")
@@ -1852,7 +1878,7 @@ class HomeActivity : AppCompatActivity() {
                         }
                     }
                     if (activeNotifs.isNotEmpty()) {
-                        labels.add("Limpar notificações deste app")
+                        labels.add(getString(R.string.slot_clear_notifications_action))
                         actions.add {
                             HilmNotificationHub.dismissPackageNotifications(slot.packageName)
                         }
@@ -1864,26 +1890,26 @@ class HomeActivity : AppCompatActivity() {
                     labels.add("⚡ ${sc.shortLabel}")
                     actions.add {
                         if (!app.appRepository.launchAppShortcut(sc)) {
-                            Toast.makeText(this, "Atalho indisponível.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, R.string.shortcut_unavailable_toast, Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
             }
 
-            labels.add("Selecionar aplicativo")
+            labels.add(getString(R.string.slot_select_app_action))
             actions.add { openAppDrawer(targetSlot = position) }
 
             if (hasSingleApp) {
                 labels.add(getString(R.string.folder_convert_action))
                 actions.add { openAppDrawer(targetSlot = null, folderAddTarget = position) }
-                labels.add("Renomear atalho")
+                labels.add(getString(R.string.slot_rename_action))
                 actions.add { showRenameSlotDialog(position, slot?.customLabel.orEmpty()) }
-                labels.add("Escolher imagem própria para ícone")
+                labels.add(getString(R.string.slot_custom_icon_action))
                 actions.add {
                     pendingCustomIconTarget = position
                     pickCustomIconLauncher.launch(arrayOf("image/*"))
                 }
-                labels.add("Remover atalho da tela inicial")
+                labels.add(getString(R.string.slot_remove_home_action))
                 actions.add {
                     slots = app.shortcutStorage.clearSlot(position)
                     renderAllSlots()
@@ -1894,9 +1920,13 @@ class HomeActivity : AppCompatActivity() {
             }
         }
 
-        labels.add(if (isEditMode) "Sair do modo de edição" else "Reorganizar posições")
+        labels.add(
+            getString(
+                if (isEditMode) R.string.edit_mode_exit_action else R.string.edit_mode_reorganize_action
+            )
+        )
         actions.add { toggleEditMode(!isEditMode) }
-        labels.add("Gerenciar pacotes de ícones")
+        labels.add(getString(R.string.manage_icon_packs_action))
         actions.add {
             startActivity(Intent(this, IconPackManagerActivity::class.java))
             HilmTransitionAnimator.applyActivityEnterTransition(
@@ -1906,7 +1936,13 @@ class HomeActivity : AppCompatActivity() {
         }
 
         AlertDialog.Builder(this)
-            .setTitle(if (isFolder) (slot?.customLabel ?: getString(R.string.folder_default_name)) else "Gerenciar atalho")
+            .setTitle(
+                if (isFolder) {
+                    slot?.customLabel ?: getString(R.string.folder_default_name)
+                } else {
+                    getString(R.string.slot_manage_title)
+                }
+            )
             .setItems(labels.toTypedArray()) { _, which ->
                 actions.getOrNull(which)?.invoke()
             }
@@ -1916,7 +1952,7 @@ class HomeActivity : AppCompatActivity() {
     private fun showRenameSlotDialog(position: SlotPosition, currentLabel: String) {
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            hint = "Nome personalizado (deixe vazio para padrão)"
+            hint = getString(R.string.rename_slot_hint)
             setText(currentLabel)
             setSelection(text.length)
             val pad = (18 * resources.displayMetrics.density).toInt()
@@ -1924,13 +1960,13 @@ class HomeActivity : AppCompatActivity() {
         }
 
         AlertDialog.Builder(this)
-            .setTitle("Renomear atalho")
+            .setTitle(R.string.rename_slot_title)
             .setView(input)
-            .setPositiveButton("Salvar") { _, _ ->
+            .setPositiveButton(R.string.save_btn) { _, _ ->
                 slots = app.shortcutStorage.renameSlot(position, input.text.toString())
                 renderAllSlots()
             }
-            .setNegativeButton("Cancelar", null)
+            .setNegativeButton(R.string.cancel_btn, null)
             .show()
     }
 
@@ -1942,8 +1978,8 @@ class HomeActivity : AppCompatActivity() {
     ) {
         hideCoreDashboard()
         val title = when {
-            folderAddTarget != null -> "Adicionar aplicativo à pasta"
-            targetSlot != null -> "Escolher aplicativo para o atalho"
+            folderAddTarget != null -> getString(R.string.drawer_title_add_to_folder)
+            targetSlot != null -> getString(R.string.drawer_title_choose_for_slot)
             else -> getString(R.string.command_hud_title)
         }
 
@@ -1991,7 +2027,7 @@ class HomeActivity : AppCompatActivity() {
                         ) {
                             app.shortcutStorage.recordRecentPackage(selectedApp.packageName)
                         } else {
-                            Toast.makeText(this, "Aplicativo não encontrado.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this, R.string.app_not_found_toast, Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -2013,7 +2049,7 @@ class HomeActivity : AppCompatActivity() {
                 } else {
                     Toast.makeText(
                         this,
-                        "Todos os 19 atalhos estão ocupados. Segure um espaço para substituir.",
+                        R.string.all_slots_occupied_toast,
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -2088,7 +2124,7 @@ class HomeActivity : AppCompatActivity() {
     private fun toggleTorch() {
         val cm = getSystemService(Context.CAMERA_SERVICE) as? CameraManager
         if (cm == null) {
-            Toast.makeText(this, "Lanterna indisponível neste aparelho.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.torch_unavailable_toast, Toast.LENGTH_SHORT).show()
             return
         }
         try {
@@ -2101,7 +2137,7 @@ class HomeActivity : AppCompatActivity() {
                 cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
             }
             if (cameraId == null) {
-                Toast.makeText(this, "Nenhum flash encontrado.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.torch_no_flash_toast, Toast.LENGTH_SHORT).show()
                 return
             }
             val nextState = !isTorchEnabled
@@ -2109,11 +2145,11 @@ class HomeActivity : AppCompatActivity() {
             isTorchEnabled = nextState
             Toast.makeText(
                 this,
-                if (nextState) "Lanterna ligada." else "Lanterna desligada.",
+                if (nextState) R.string.torch_on_toast else R.string.torch_off_toast,
                 Toast.LENGTH_SHORT
             ).show()
         } catch (_: Exception) {
-            Toast.makeText(this, "Não foi possível alternar a lanterna.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.torch_toggle_error_toast, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -2121,7 +2157,7 @@ class HomeActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             Toast.makeText(
                 this,
-                "O bloqueio de tela sem root exige Android 9 ou superior.",
+                R.string.lock_android9_required_toast,
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -2130,18 +2166,18 @@ class HomeActivity : AppCompatActivity() {
             HilmAccessibilityService.LockResult.LOCKED -> Unit
             HilmAccessibilityService.LockResult.NEEDS_PERMISSION -> {
                 AlertDialog.Builder(this)
-                    .setTitle("Ativar bloqueio rápido de tela")
-                    .setMessage("Para bloquear a tela pelo terminal ou por gestos, ative \"HILM · Bloqueio Rápido de Tela\" em Acessibilidade.")
-                    .setPositiveButton("Abrir Acessibilidade") { _, _ ->
+                    .setTitle(R.string.lock_enable_dialog_title)
+                    .setMessage(R.string.lock_enable_dialog_message)
+                    .setPositiveButton(R.string.lock_open_accessibility_btn) { _, _ ->
                         HilmAccessibilityService.openAccessibilitySettings(this)
                     }
-                    .setNegativeButton("Cancelar", null)
+                    .setNegativeButton(R.string.cancel_btn, null)
                     .show()
             }
             HilmAccessibilityService.LockResult.UNSUPPORTED -> {
                 Toast.makeText(
                     this,
-                    "Não foi possível bloquear a tela agora. Verifique a acessibilidade do HILM.",
+                    R.string.lock_error_toast,
                     Toast.LENGTH_SHORT
                 ).show()
             }
@@ -2155,7 +2191,7 @@ class HomeActivity : AppCompatActivity() {
             try {
                 startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Exception) {
-                Toast.makeText(this, "Não foi possível abrir esta configuração.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.system_settings_error_toast, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -2219,7 +2255,10 @@ class HomeActivity : AppCompatActivity() {
                 val folderTitle = slot.customLabel?.takeIf { it.isNotBlank() }
                     ?: getString(R.string.folder_default_name)
                 if (icons.isNotEmpty()) {
-                    view.bindFolder(icons, "$folderTitle (${slot.folderItems.size})")
+                    view.bindFolder(
+                        icons,
+                        getString(R.string.folder_title_count_format, folderTitle, slot.folderItems.size)
+                    )
                     TooltipCompat.setTooltipText(view, folderTitle)
                 } else {
                     val emptyText = getString(R.string.slot_empty)
@@ -2323,6 +2362,9 @@ class HomeActivity : AppCompatActivity() {
             }
         }
 
+        if (showClock) {
+            hudClockWidget.refreshLocale()
+        }
         hudClockWidget.setActive(showClock)
         if (showBattery) {
             refreshBatteryWidgetFromSticky()
@@ -2552,7 +2594,7 @@ class HomeActivity : AppCompatActivity() {
             try {
                 startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Exception) {
-                Toast.makeText(this, "Não foi possível abrir o player.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, R.string.media_open_error_toast, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -2577,7 +2619,7 @@ class HomeActivity : AppCompatActivity() {
             UpdateUiState.IDLE -> {
                 val (installedVersion, _) = updateManager.getInstalledVersionInfo()
                 renderUpdatePopover(
-                    message = "Versão instalada: v$installedVersion",
+                    message = getString(R.string.update_installed_version_format, installedVersion),
                     actionLabel = getString(R.string.update_action_check),
                     actionEnabled = true
                 )
@@ -2586,7 +2628,11 @@ class HomeActivity : AppCompatActivity() {
                 val update = availableUpdate
                 if (update != null) {
                     renderUpdatePopover(
-                        message = "Instalada: v${update.installedVersion} · Disponível: v${update.latestVersion}",
+                        message = getString(
+                            R.string.update_available_pair_format,
+                            update.installedVersion,
+                            update.latestVersion
+                        ),
                         actionLabel = getString(R.string.update_action_install_now),
                         actionEnabled = true
                     )
@@ -2594,7 +2640,7 @@ class HomeActivity : AppCompatActivity() {
                     updateState = UpdateUiState.IDLE
                     val (installedVersion, _) = updateManager.getInstalledVersionInfo()
                     renderUpdatePopover(
-                        message = "Versão instalada: v$installedVersion",
+                        message = getString(R.string.update_installed_version_format, installedVersion),
                         actionLabel = getString(R.string.update_action_check),
                         actionEnabled = true
                     )
@@ -2724,18 +2770,27 @@ class HomeActivity : AppCompatActivity() {
     private fun renderDashboardSnapshot(s: HudTelemetrySnapshot) {
         val ramUsedGb = HudTelemetryCollector.formatGigabytes(s.ramUsedBytes)
         val ramTotalGb = HudTelemetryCollector.formatGigabytes(s.ramTotalBytes)
-        txtDashRamValue.text = "$ramUsedGb / $ramTotalGb (${s.ramPercent}%)" +
-            if (s.lowMemory) " · BAIXA" else ""
+        val ramBase = getString(R.string.dashboard_ram_value_format, ramUsedGb, ramTotalGb, s.ramPercent)
+        txtDashRamValue.text = if (s.lowMemory) {
+            ramBase + getString(R.string.dashboard_ram_low_suffix)
+        } else {
+            ramBase
+        }
         progressDashRam.progress = s.ramPercent
 
         val stUsedGb = HudTelemetryCollector.formatGigabytes(s.storageUsedBytes)
         val stTotalGb = HudTelemetryCollector.formatGigabytes(s.storageTotalBytes)
-        txtDashStorageValue.text = "$stUsedGb / $stTotalGb (${s.storagePercent}%)"
+        txtDashStorageValue.text = getString(R.string.dashboard_ram_value_format, stUsedGb, stTotalGb, s.storagePercent)
         progressDashStorage.progress = s.storagePercent
 
         if (s.cpuAvgFreqMhz != null) {
             val maxSuffix = if (s.cpuMaxFreqMhz != null) "/${s.cpuMaxFreqMhz}" else ""
-            txtDashCpuClockValue.text = "${s.cpuCores} núcleos · ${s.cpuAvgFreqMhz}${maxSuffix} MHz"
+            txtDashCpuClockValue.text = getString(
+                R.string.dashboard_cpu_cores_freq_format,
+                s.cpuCores,
+                s.cpuAvgFreqMhz,
+                maxSuffix
+            )
             if (s.cpuClockPercent != null) {
                 progressDashCpuClock.visibility = View.VISIBLE
                 progressDashCpuClock.progress = s.cpuClockPercent
@@ -2743,10 +2798,11 @@ class HomeActivity : AppCompatActivity() {
                 progressDashCpuClock.visibility = View.GONE
             }
         } else {
-            txtDashCpuClockValue.text = "${s.cpuCores} núcleos · Clock restrito"
+            txtDashCpuClockValue.text = getString(R.string.dashboard_cpu_cores_restricted_format, s.cpuCores)
             progressDashCpuClock.visibility = View.GONE
         }
-        txtDashThermalValue.text = "Térmica: ${s.thermalStatusLabel}"
+        val thermalLabel = getString(s.thermalState.labelRes)
+        txtDashThermalValue.text = getString(R.string.dashboard_thermal_format, thermalLabel)
         txtDashThermalValue.setTextColor(
             ContextCompat.getColor(
                 this,
@@ -2754,40 +2810,55 @@ class HomeActivity : AppCompatActivity() {
             )
         )
 
-        val batState = if (s.batteryCharging) {
-            "⚡ ${s.batteryPercent}% · ${s.batteryPlugLabel}"
+        val plugLabel = getString(s.batteryPlugSource.labelRes)
+        txtDashBatteryValue.text = if (s.batteryCharging) {
+            getString(R.string.dashboard_battery_charging_format, s.batteryPercent, plugLabel)
         } else {
-            "${s.batteryPercent}% · ${s.batteryPlugLabel}"
+            getString(R.string.dashboard_battery_discharging_format, s.batteryPercent, plugLabel)
         }
-        txtDashBatteryValue.text = batState
         val batDetails = buildList {
             if (s.batteryTempC != null) {
-                add(String.format(Locale.US, "%.1f°C", s.batteryTempC))
+                add(getString(R.string.dashboard_battery_temp_format, s.batteryTempC))
             }
             if (s.batteryVoltageMv != null) {
-                add("${s.batteryVoltageMv} mV")
+                add(getString(R.string.dashboard_battery_voltage_format, s.batteryVoltageMv))
             }
             if (s.batteryCurrentMa != null) {
-                add("${s.batteryCurrentMa} mA")
+                add(getString(R.string.dashboard_battery_current_format, s.batteryCurrentMa))
             }
-        }.joinToString(" · ").ifEmpty { "Sem leitura extra" }
+        }.joinToString(" · ").ifEmpty { getString(R.string.dashboard_battery_no_extra) }
         txtDashBatteryDetail.text = batDetails
 
+        val networkLabel = getString(s.networkType.labelRes)
         txtDashNetworkValue.text = if (s.downstreamMbps != null) {
-            "${s.networkLabel} · ~${s.downstreamMbps} Mbps"
+            getString(R.string.dashboard_network_down_format, networkLabel, s.downstreamMbps)
         } else {
-            s.networkLabel
+            networkLabel
         }
         txtDashTrafficValue.text = when {
-            s.rxBytesPerSec != null && s.txBytesPerSec != null ->
-                "↓ ${HudTelemetryCollector.formatRate(s.rxBytesPerSec)} · ↑ ${HudTelemetryCollector.formatRate(s.txBytesPerSec)}"
-            s.totalRxBytes != null && s.totalTxBytes != null ->
-                "↓ ${HudTelemetryCollector.formatBytes(s.totalRxBytes)} · ↑ ${HudTelemetryCollector.formatBytes(s.totalTxBytes)}"
-            else -> "Tráfego indisponível"
+            s.rxBytesPerSec != null && s.txBytesPerSec != null -> getString(
+                R.string.dashboard_traffic_rate_format,
+                HudTelemetryCollector.formatRate(s.rxBytesPerSec),
+                HudTelemetryCollector.formatRate(s.txBytesPerSec)
+            )
+            s.totalRxBytes != null && s.totalTxBytes != null -> getString(
+                R.string.dashboard_traffic_rate_format,
+                HudTelemetryCollector.formatBytes(s.totalRxBytes),
+                HudTelemetryCollector.formatBytes(s.totalTxBytes)
+            )
+            else -> getString(R.string.dashboard_traffic_unavailable)
         }
 
-        txtDashSystemValue.text = "${s.refreshRateHz} Hz · Ligado ${HudTelemetryCollector.formatUptime(s.uptimeMs)}"
-        txtDashDeviceModel.text = s.androidVersionLabel
+        txtDashSystemValue.text = getString(
+            R.string.dashboard_system_uptime_format,
+            s.refreshRateHz,
+            HudTelemetryCollector.formatUptime(s.uptimeMs)
+        )
+        txtDashDeviceModel.text = getString(
+            R.string.dashboard_android_version_format,
+            s.deviceModel,
+            s.androidRelease
+        )
     }
 
     private fun applyDashboardTheme(
@@ -2849,8 +2920,8 @@ class HomeActivity : AppCompatActivity() {
                 } catch (_: Exception) {
                     updateState = UpdateUiState.ERROR
                     renderUpdatePopover(
-                        message = "Não foi possível abrir as permissões de instalação do Android.",
-                        actionLabel = "Tentar novamente",
+                        message = getString(R.string.update_permission_open_failed),
+                        actionLabel = getString(R.string.update_action_retry),
                         actionEnabled = true
                     )
                 }
@@ -2876,7 +2947,7 @@ class HomeActivity : AppCompatActivity() {
         downloadedApkFile = null
         renderUpdatePopover(
             message = getString(R.string.update_checking),
-            actionLabel = "Verificando…",
+            actionLabel = getString(R.string.update_status_checking_btn),
             actionEnabled = false
         )
 
@@ -2885,8 +2956,8 @@ class HomeActivity : AppCompatActivity() {
                 is UpdateCheckResult.UpToDate -> {
                     updateState = UpdateUiState.UP_TO_DATE
                     renderUpdatePopover(
-                        message = "O aplicativo já está atualizado (v${result.installedVersion}).",
-                        actionLabel = "Verificar novamente",
+                        message = getString(R.string.update_up_to_date_format, result.installedVersion),
+                        actionLabel = getString(R.string.update_action_check_again),
                         actionEnabled = true
                     )
                 }
@@ -2894,7 +2965,11 @@ class HomeActivity : AppCompatActivity() {
                     updateState = UpdateUiState.UPDATE_AVAILABLE
                     availableUpdate = result
                     renderUpdatePopover(
-                        message = "Versão instalada: v${result.installedVersion}\nVersão disponível: v${result.latestVersion}",
+                        message = getString(
+                            R.string.update_available_multiline_format,
+                            result.installedVersion,
+                            result.latestVersion
+                        ),
                         actionLabel = getString(R.string.update_action_install_now),
                         actionEnabled = true
                     )
@@ -2902,8 +2977,8 @@ class HomeActivity : AppCompatActivity() {
                 is UpdateCheckResult.NoApkAsset -> {
                     updateState = UpdateUiState.ERROR
                     renderUpdatePopover(
-                        message = "Nova versão v${result.latestVersion} encontrada, mas sem pacote .apk anexado.",
-                        actionLabel = "Tentar novamente",
+                        message = getString(R.string.update_no_apk_format, result.latestVersion),
+                        actionLabel = getString(R.string.update_action_retry),
                         actionEnabled = true
                     )
                 }
@@ -2911,7 +2986,7 @@ class HomeActivity : AppCompatActivity() {
                     updateState = UpdateUiState.ERROR
                     renderUpdatePopover(
                         message = result.message,
-                        actionLabel = "Tentar novamente",
+                        actionLabel = getString(R.string.update_action_retry),
                         actionEnabled = true
                     )
                 }
@@ -2923,8 +2998,8 @@ class HomeActivity : AppCompatActivity() {
         val update = availableUpdate ?: return
         updateState = UpdateUiState.DOWNLOADING
         renderUpdatePopover(
-            message = "Baixando atualização v${update.latestVersion}…",
-            actionLabel = "Baixando…",
+            message = getString(R.string.update_downloading_format, update.latestVersion),
+            actionLabel = getString(R.string.update_downloading_btn),
             actionEnabled = false,
             showProgress = true,
             progressPercent = 0
@@ -2934,15 +3009,15 @@ class HomeActivity : AppCompatActivity() {
             update = update,
             onProgress = { downloaded, total ->
                 val percent = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else 0
-                val mbDone = String.format(java.util.Locale.US, "%.1f", downloaded / (1024f * 1024f))
+                val mbDone = String.format(Locale.US, "%.1f", downloaded / (1024f * 1024f))
                 val msg = if (total > 0L) {
-                    "Baixando pacote v${update.latestVersion}… $percent% ($mbDone MB)"
+                    getString(R.string.update_downloading_percent_format, update.latestVersion, percent, mbDone)
                 } else {
-                    "Baixando pacote v${update.latestVersion}… ($mbDone MB)"
+                    getString(R.string.update_downloading_bytes_format, update.latestVersion, mbDone)
                 }
                 renderUpdatePopover(
                     message = msg,
-                    actionLabel = "Baixando…",
+                    actionLabel = getString(R.string.update_downloading_btn),
                     actionEnabled = false,
                     showProgress = true,
                     progressPercent = percent
@@ -2958,7 +3033,7 @@ class HomeActivity : AppCompatActivity() {
                         updateState = UpdateUiState.ERROR
                         renderUpdatePopover(
                             message = downloadResult.message,
-                            actionLabel = "Tentar novamente",
+                            actionLabel = getString(R.string.update_action_retry),
                             actionEnabled = true
                         )
                     }
@@ -2971,14 +3046,14 @@ class HomeActivity : AppCompatActivity() {
         if (!updateManager.canInstallPackages()) {
             updateState = UpdateUiState.PERMISSION_REQUIRED
             renderUpdatePopover(
-                message = "Autorize este aplicativo a instalar pacotes de atualização no Android.",
+                message = getString(R.string.update_authorize_prompt),
                 actionLabel = getString(R.string.update_action_authorize),
                 actionEnabled = true
             )
             try {
                 requestInstallPermissionLauncher.launch(updateManager.createInstallPermissionIntent())
             } catch (_: Exception) {
-                // Usuário pode acionar pelo botão do popover
+                // User can trigger from popover button
             }
             return
         }
@@ -2988,8 +3063,8 @@ class HomeActivity : AppCompatActivity() {
     private fun launchApkInstaller(apkFile: File) {
         updateState = UpdateUiState.READY_TO_INSTALL
         renderUpdatePopover(
-            message = "Abrindo confirmação de instalação do Android…",
-            actionLabel = "Instalar agora",
+            message = getString(R.string.update_opening_installer),
+            actionLabel = getString(R.string.update_action_install_now),
             actionEnabled = true
         )
         updateManager.installApkWithPackageInstaller(
@@ -3001,8 +3076,11 @@ class HomeActivity : AppCompatActivity() {
                     UpdateInstallReceiver.markPendingUpdateRelaunch(this, false)
                     updateState = UpdateUiState.ERROR
                     renderUpdatePopover(
-                        message = "Falha ao abrir o instalador do Android: ${e.localizedMessage ?: "erro desconhecido"}",
-                        actionLabel = "Tentar novamente",
+                        message = getString(
+                            R.string.update_open_installer_error_format,
+                            e.localizedMessage ?: getString(R.string.update_unknown_error)
+                        ),
+                        actionLabel = getString(R.string.update_action_retry),
                         actionEnabled = true
                     )
                 }
@@ -3012,7 +3090,7 @@ class HomeActivity : AppCompatActivity() {
                 updateState = UpdateUiState.ERROR
                 renderUpdatePopover(
                     message = errorMsg,
-                    actionLabel = "Tentar novamente",
+                    actionLabel = getString(R.string.update_action_retry),
                     actionEnabled = true
                 )
             }
@@ -3034,24 +3112,24 @@ class HomeActivity : AppCompatActivity() {
                     PackageInstaller.STATUS_SUCCESS -> {
                         updateState = UpdateUiState.INSTALLED_SUCCESS
                         renderUpdatePopover(
-                            message = message.ifBlank { "Atualização instalada com sucesso." },
-                            actionLabel = "Fechar",
+                            message = message.ifBlank { getString(R.string.update_installed_success) },
+                            actionLabel = getString(R.string.update_action_close),
                             actionEnabled = true
                         )
                     }
                     PackageInstaller.STATUS_FAILURE_ABORTED -> {
                         updateState = UpdateUiState.READY_TO_INSTALL
                         renderUpdatePopover(
-                            message = message.ifBlank { "Instalação cancelada pelo usuário. Você pode tentar novamente." },
-                            actionLabel = "Instalar agora",
+                            message = message.ifBlank { getString(R.string.update_install_canceled) },
+                            actionLabel = getString(R.string.update_action_install_now),
                             actionEnabled = true
                         )
                     }
                     else -> {
                         updateState = UpdateUiState.READY_TO_INSTALL
                         renderUpdatePopover(
-                            message = message.ifBlank { "Não foi possível concluir a instalação no Android." },
-                            actionLabel = "Tentar instalar novamente",
+                            message = message.ifBlank { getString(R.string.update_install_failed) },
+                            actionLabel = getString(R.string.update_action_retry_install),
                             actionEnabled = true
                         )
                     }
@@ -3076,8 +3154,8 @@ class HomeActivity : AppCompatActivity() {
             availableUpdate = null
             downloadedApkFile = null
             renderUpdatePopover(
-                message = "Atualização concluída com sucesso (v$installedVersion).",
-                actionLabel = "Fechar",
+                message = getString(R.string.update_relaunch_success_format, installedVersion),
+                actionLabel = getString(R.string.update_action_close),
                 actionEnabled = true
             )
             if (coreUpdatePopover.visibility != View.VISIBLE) {

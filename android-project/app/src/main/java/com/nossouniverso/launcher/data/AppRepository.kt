@@ -67,7 +67,7 @@ class AppRepository(
                     category = category
                 )
             }
-            .sortedBy { it.label.lowercase() }
+            .sortedBy { it.label.lowercase(java.util.Locale.getDefault()) }
     }
 
     private fun classifyApp(
@@ -75,10 +75,10 @@ class AppRepository(
         packageName: String,
         label: String
     ): AppCategory {
-        val pkgLower = packageName.lowercase()
-        val labelLower = label.lowercase()
+        val pkgLower = packageName.lowercase(java.util.Locale.US)
+        val labelLower = label.lowercase(java.util.Locale.getDefault())
 
-        // Explicit package/domain heuristics first for Brazilian banks, messaging, browsers & tools
+        // Explicit package/domain/title heuristics for banks, messaging, media & tools (PT/EN/ES)
         if (pkgLower.contains("whatsapp") || pkgLower.contains("telegram") ||
             pkgLower.contains("discord") || pkgLower.contains("instagram") ||
             pkgLower.contains("facebook") || pkgLower.contains("messenger") ||
@@ -88,7 +88,12 @@ class AppRepository(
             pkgLower.contains("slack") || pkgLower.contains("teams") ||
             pkgLower.contains("gmail") || pkgLower.contains("outlook") ||
             pkgLower.contains("dialer") || pkgLower.contains("messaging") ||
-            pkgLower.contains("contacts") || labelLower.contains("mensag")
+            pkgLower.contains("contacts") ||
+            labelLower.contains("mensag") || labelLower.contains("message") ||
+            labelLower.contains("chat") || labelLower.contains("correo") ||
+            labelLower.contains("telefono") || labelLower.contains("teléfono") ||
+            labelLower.contains("phone") || labelLower.contains("contactos") ||
+            labelLower.contains("contatos")
         ) {
             return AppCategory.COMMUNICATION
         }
@@ -99,12 +104,16 @@ class AppRepository(
             pkgLower.contains("caixa") || pkgLower.contains("picpay") ||
             pkgLower.contains("mercadopago") || pkgLower.contains("c6bank") ||
             pkgLower.contains("bb.com") || pkgLower.contains("bank") ||
+            pkgLower.contains("wallet") || pkgLower.contains("paypal") ||
             pkgLower.contains("docs") || pkgLower.contains("sheets") ||
             pkgLower.contains("drive") || pkgLower.contains("office") ||
             pkgLower.contains("notion") || pkgLower.contains("keep") ||
             pkgLower.contains("notes") || pkgLower.contains("calendar") ||
             pkgLower.contains("trello") || pkgLower.contains("pdf") ||
-            labelLower.contains("banco") || labelLower.contains("pix")
+            labelLower.contains("banco") || labelLower.contains("bank") ||
+            labelLower.contains("pix") || labelLower.contains("wallet") ||
+            labelLower.contains("carteira") || labelLower.contains("notas") ||
+            labelLower.contains("calendario") || labelLower.contains("calendário")
         ) {
             return AppCategory.PRODUCTIVITY
         }
@@ -116,7 +125,11 @@ class AppRepository(
             pkgLower.contains("camera") || pkgLower.contains("gallery") ||
             pkgLower.contains("photos") || pkgLower.contains("game") ||
             pkgLower.contains("supercell") || pkgLower.contains("roblox") ||
-            pkgLower.contains("minecraft")
+            pkgLower.contains("minecraft") ||
+            labelLower.contains("música") || labelLower.contains("musica") ||
+            labelLower.contains("music") || labelLower.contains("cámara") ||
+            labelLower.contains("câmera") || labelLower.contains("galería") ||
+            labelLower.contains("galeria") || labelLower.contains("fotos")
         ) {
             return AppCategory.MEDIA
         }
@@ -127,7 +140,8 @@ class AppRepository(
             pkgLower.contains("fdroid") || pkgLower.contains("aurora") ||
             pkgLower.contains("simtoolkit") ||
             labelLower == "configurações" || labelLower == "configuracoes" ||
-            labelLower == "ajustes"
+            labelLower == "ajustes" || labelLower == "settings" ||
+            labelLower == "configuración" || labelLower == "configuracion"
         ) {
             return AppCategory.SYSTEM
         }

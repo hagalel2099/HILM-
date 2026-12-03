@@ -1,6 +1,6 @@
 {
-  "name": "Nosso Universo Launcher",
-  "description": "Launcher Android futurista com Núcleo HILM (Hagalel, Íris, Luna, Maya), interface HUD interativa e projeto nativo completo para AndroidIDE.",
+  "name": "Nosso Universo Launcher Studio",
+  "description": "Simulador interativo HUD Núcleo HILM, explorador do projeto Kotlin AndroidIDE e painel de atualização OTA para o Nosso Universo Launcher.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

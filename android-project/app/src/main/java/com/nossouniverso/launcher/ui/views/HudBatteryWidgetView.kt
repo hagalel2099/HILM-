@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
+import com.nossouniverso.launcher.R
 import kotlin.math.max
 import kotlin.math.min
 
@@ -265,9 +266,9 @@ class HudBatteryWidgetView @JvmOverloads constructor(
         subPaint.textSize = 9.2f * density
         subPaint.color = if (isCharging) sec else Color.parseColor("#94A3B8")
         val statusTag = when {
-            isCharging -> "⚡ CARGA"
+            isCharging -> context.getString(R.string.widget_battery_charging)
             tempC != null -> "${tempC!!.toInt()}°C"
-            else -> "ENERGIA"
+            else -> context.getString(R.string.widget_battery_power)
         }
         val tagW = subPaint.measureText(statusTag)
         canvas.drawText(statusTag, innerRight - tagW, topBaseline - 2f * density, subPaint)

@@ -10,6 +10,9 @@ import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.data.ShortcutStorage
+import com.nossouniverso.launcher.i18n.withHilmLocale
 import com.nossouniverso.launcher.ui.home.HomeActivity
 
 class UpdateInstallReceiver : BroadcastReceiver() {
@@ -22,6 +25,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 }
             }
             ACTION_PACKAGE_INSTALL_STATUS -> {
+                val resCtx = context.withHilmLocale(ShortcutStorage(context))
                 val status = intent.getIntExtra(
                     PackageInstaller.EXTRA_STATUS,
                     PackageInstaller.STATUS_FAILURE
@@ -51,7 +55,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                                     notifyUiResult(
                                         context,
                                         status,
-                                        "Não foi possível abrir a confirmação de instalação do Android."
+                                        resCtx.getString(R.string.updater_install_confirm_open_failed)
                                     )
                                 }
                             }
@@ -61,22 +65,22 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                         if (consumeSessionSuccessRelaunch(context)) {
                             relaunchHomeActivity(context)
                         }
-                        notifyUiResult(context, status, "Atualização instalada com sucesso.")
+                        notifyUiResult(context, status, resCtx.getString(R.string.update_installed_success))
                     }
                     PackageInstaller.STATUS_FAILURE_ABORTED -> {
                         markPendingUpdateRelaunch(context, false)
                         notifyUiResult(
                             context,
                             status,
-                            "Instalação cancelada pelo usuário. Você pode tentar novamente."
+                            resCtx.getString(R.string.update_install_canceled)
                         )
                     }
                     else -> {
                         markPendingUpdateRelaunch(context, false)
                         val cleanMsg = if (message.isNotBlank()) {
-                            "Não foi possível concluir a instalação ($message)."
+                            resCtx.getString(R.string.updater_install_failed_reason_format, message)
                         } else {
-                            "Não foi possível concluir a instalação no Android."
+                            resCtx.getString(R.string.update_install_failed)
                         }
                         notifyUiResult(context, status, cleanMsg)
                     }
@@ -87,34 +91,39 @@ class UpdateInstallReceiver : BroadcastReceiver() {
 
     private fun relaunchHomeActivity(context: Context) {
         val isDefaultHome = isDefaultHomeLauncher(context)
+        val launchFlags = Intent.FLAG_ACTIVITY_NEW_TASK or
+            Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
+            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+            Intent.FLAG_ACTIVITY_NO_ANIMATION
         val relaunchIntent = if (isDefaultHome) {
             Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
                 setClass(context, HomeActivity::class.java)
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
+                addFlags(launchFlags)
                 putExtra(EXTRA_RELAUNCHED_AFTER_UPDATE, true)
             }
         } else {
             Intent(context, HomeActivity::class.java).apply {
                 action = Intent.ACTION_MAIN
                 addCategory(Intent.CATEGORY_LAUNCHER)
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
+                addFlags(launchFlags)
                 putExtra(EXTRA_RELAUNCHED_AFTER_UPDATE, true)
             }
         }
 
+        val noAnimOptions = try {
+            ActivityOptions.makeCustomAnimation(context, 0, 0).toBundle()
+        } catch (_: Exception) {
+            null
+        }
+
         try {
-            context.startActivity(relaunchIntent)
+            if (noAnimOptions != null) {
+                context.startActivity(relaunchIntent, noAnimOptions)
+            } else {
+                context.startActivity(relaunchIntent)
+            }
             return
         } catch (_: Exception) {
             // Fall through to PendingIntent fallback
@@ -129,7 +138,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 relaunchIntent,
                 flags
             )
-            val balOptions = buildBackgroundActivityLaunchOptionsBundle()
+            val balOptions = buildBackgroundActivityLaunchOptionsBundle(context)
             if (balOptions != null) {
                 pendingIntent.send(context, 0, null, null, null, null, balOptions)
             } else {
@@ -170,20 +179,25 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun buildBackgroundActivityLaunchOptionsBundle(): Bundle? {
-        if (Build.VERSION.SDK_INT < 34) return null
-        return try {
-            val options = ActivityOptions.makeBasic()
-            val method = ActivityOptions::class.java.getMethod(
-                "setPendingIntentBackgroundActivityStartMode",
-                Int::class.javaPrimitiveType
-            )
-            // ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED == 1
-            method.invoke(options, 1)
-            options.toBundle()
+    private fun buildBackgroundActivityLaunchOptionsBundle(context: Context): Bundle? {
+        val options = try {
+            ActivityOptions.makeCustomAnimation(context, 0, 0)
         } catch (_: Exception) {
-            null
+            ActivityOptions.makeBasic()
         }
+        if (Build.VERSION.SDK_INT >= 34) {
+            try {
+                val method = ActivityOptions::class.java.getMethod(
+                    "setPendingIntentBackgroundActivityStartMode",
+                    Int::class.javaPrimitiveType
+                )
+                // ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED == 1
+                method.invoke(options, 1)
+            } catch (_: Exception) {
+                // Keep basic/no-anim options if reflection fails
+            }
+        }
+        return options.toBundle()
     }
 
     private fun notifyUiResult(context: Context, status: Int, message: String) {

@@ -1,0 +1,144 @@
+{
+  "actions": [
+    {
+      "id": "cmd_wifi",
+      "title": "Configurar Wi-Fi",
+      "subtitle": "Abrir redes inalámbricas e internet",
+      "badge": "SISTEMA",
+      "keywords": ["wifi", "wi-fi", "internet", "red", "wlan", "inalambrico"]
+    },
+    {
+      "id": "cmd_bluetooth",
+      "title": "Bluetooth",
+      "subtitle": "Vincular auriculares, altavoces y dispositivos",
+      "badge": "SISTEMA",
+      "keywords": ["bluetooth", "bt", "auriculares", "vincular", "audio"]
+    },
+    {
+      "id": "cmd_display",
+      "title": "Pantalla y Brillo",
+      "subtitle": "Ajustar brillo y tiempo de pantalla",
+      "badge": "SISTEMA",
+      "keywords": ["brillo", "pantalla", "luz", "oscuro"]
+    },
+    {
+      "id": "cmd_sound",
+      "title": "Sonido y Vibración",
+      "subtitle": "Volúmenes de multimedia, tono y alertas",
+      "badge": "SISTEMA",
+      "keywords": ["sonido", "volumen", "silencio", "vibracion", "tono"]
+    },
+    {
+      "id": "cmd_battery",
+      "title": "Energía y Batería",
+      "subtitle": "Consumo y ahorro de batería",
+      "badge": "SISTEMA",
+      "keywords": ["bateria", "energia", "carga", "ahorro"]
+    },
+    {
+      "id": "cmd_settings",
+      "title": "Ajustes de HILM",
+      "subtitle": "Panel completo de Nosso Universo",
+      "badge": "HILM",
+      "keywords": ["ajustes", "configuracion", "config", "idioma", "hilm"]
+    },
+    {
+      "id": "cmd_themes",
+      "title": "Temas y Estilo",
+      "subtitle": "HUD Predeterminado, Luna, Maya o Iris",
+      "badge": "HILM",
+      "keywords": ["tema", "temas", "luna", "maya", "iris", "visual", "estilo"]
+    },
+    {
+      "id": "cmd_keyboard",
+      "title": "Teclado HILM",
+      "subtitle": "Estilos, formas 3D y respuesta háptica",
+      "badge": "HILM",
+      "keywords": ["teclado", "ime", "escribir", "teclas"]
+    },
+    {
+      "id": "cmd_icons",
+      "title": "Paquetes de Iconos",
+      "subtitle": "Gestionar o importar paquetes .ZIP",
+      "badge": "HILM",
+      "keywords": ["iconos", "icono", "paquete", "pack", "zip"]
+    },
+    {
+      "id": "cmd_edit",
+      "title": "Reorganizar Pantalla de Inicio",
+      "subtitle": "Activar modo de edición de los 19 accesos",
+      "badge": "ACCIÓN",
+      "keywords": ["editar", "organizar", "accesos", "mover", "reorganizar"]
+    },
+    {
+      "id": "cmd_torch",
+      "title": "Alternar Linterna",
+      "subtitle": "Encender o apagar el flash trasero",
+      "badge": "HARDWARE",
+      "keywords": ["linterna", "flash", "luz", "antorcha"]
+    },
+    {
+      "id": "cmd_lock_screen",
+      "title": "Bloquear Pantalla",
+      "subtitle": "Apagar la pantalla con seguridad desde HILM",
+      "badge": "SISTEMA",
+      "keywords": ["bloquear", "apagar pantalla", "suspender"]
+    },
+    {
+      "id": "cmd_notifications",
+      "title": "Panel de Notificaciones",
+      "subtitle": "Expandir el centro de notificaciones de Android",
+      "badge": "SISTEMA",
+      "keywords": ["notificaciones", "notificacion", "avisos", "barra"]
+    },
+    {
+      "id": "cmd_hidden_apps",
+      "title": "Aplicaciones Ocultas",
+      "subtitle": "Ver o restaurar apps ocultas del cajón",
+      "badge": "PRIVACIDAD",
+      "keywords": ["ocultas", "ocultos", "escondidas", "privado", "ocultar"]
+    }
+  ],
+  "builtInAppHints": [
+    { "triggers": ["wa", "whats", "mensaje", "chat"], "tokens": ["whatsapp", "telegram", "messages", "mensajes"] },
+    { "triggers": ["banco", "dinero", "cuenta", "tarjeta", "pago"], "tokens": ["bbva", "santander", "banamex", "mercadopago", "nubank", "bank", "banco"] },
+    { "triggers": ["cam", "foto", "selfie", "video"], "tokens": ["camera", "cam", "camara"] },
+    { "triggers": ["galeria", "fotos", "imagenes"], "tokens": ["gallery", "photos", "fotos", "galeria"] },
+    { "triggers": ["nav", "web", "navegador", "sitio"], "tokens": ["chrome", "firefox", "brave", "opera", "edge", "browser"] },
+    { "triggers": ["musica", "sonido", "reproducir"], "tokens": ["spotify", "music", "youtube.music", "deezer", "tidal"] },
+    { "triggers": ["mapa", "gps", "ruta", "viaje"], "tokens": ["maps", "waze", "uber", "cabify"] },
+    { "triggers": ["nota", "notas", "apunte", "texto"], "tokens": ["keep", "notes", "notas", "notion", "obsidian"] },
+    { "triggers": ["reloj", "alarma", "despertador", "temporizador"], "tokens": ["deskclock", "clock", "reloj"] },
+    { "triggers": ["tel", "llamar", "llamada", "marcador"], "tokens": ["dialer", "phone", "telefono"] },
+    { "triggers": ["correo", "email", "mail"], "tokens": ["gmail", "outlook", "mail"] },
+    { "triggers": ["tienda", "descargar", "play"], "tokens": ["vending", "play", "store", "fdroid", "aurora"] },
+    { "triggers": ["calc", "calculadora"], "tokens": ["calculator", "calculadora"] },
+    { "triggers": ["archivos", "carpeta", "documentos"], "tokens": ["files", "documentsui", "archivos"] }
+  ],
+  "labels": {
+    "learnedHint": "Aprendido",
+    "shortcutHint": "Acceso",
+    "approxHint": "Aprox.",
+    "idleSettingsChip": "⚡ Ajustes",
+    "mathOfKeyword": "de",
+    "decimalSeparator": ","
+  },
+  "dynamic": {
+    "timerKeywords": ["timer", "temporizador", "cronometro"],
+    "alarmKeywords": ["alarma", "despertador", "despertar"],
+    "dialKeywords": ["llamar", "marcar", "tel", "telefono"],
+    "webKeywords": ["web", "google", "buscar", "investigar"],
+    "timerBadge": "TIMER",
+    "timerTitleTemplate": "Iniciar temporizador · %s",
+    "timerSubtitle": "Crear cuenta regresiva en el Reloj del sistema",
+    "alarmBadge": "ALARMA",
+    "alarmTitleTemplate": "Configurar alarma · %s",
+    "alarmSubtitle": "Programar alarma en el Reloj del sistema",
+    "dialBadge": "MARCADOR",
+    "dialTitleTemplate": "Marcar %s",
+    "dialSubtitle": "Abrir el marcador listo para llamar",
+    "webBadge": "WEB",
+    "webTitleTemplate": "Buscar \"%s\"",
+    "webSubtitle": "Buscar en internet con tu navegador"
+  }
+}

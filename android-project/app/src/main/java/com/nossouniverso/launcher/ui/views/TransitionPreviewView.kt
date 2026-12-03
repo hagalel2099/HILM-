@@ -16,6 +16,7 @@ import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.PathInterpolator
+import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.HilmTransitionEffect
 import kotlin.math.cos
@@ -235,9 +236,13 @@ class TransitionPreviewView @JvmOverloads constructor(
         // Header label inside preview card
         textPaint.alpha = (245 * alpha).toInt().coerceIn(0, 255)
         val label = if (!activeConfig.enabled) {
-            "Efeitos desativados (instantâneo)"
+            context.getString(R.string.transition_preview_disabled)
         } else {
-            "${activeConfig.effect.title} · ${activeConfig.durationMs} ms"
+            context.getString(
+                R.string.transition_preview_label_format,
+                context.getString(activeConfig.effect.titleRes),
+                activeConfig.durationMs
+            )
         }
         canvas.drawText(label, cardRect.left + 14f * density, cardRect.top + 19f * density, textPaint)
 
