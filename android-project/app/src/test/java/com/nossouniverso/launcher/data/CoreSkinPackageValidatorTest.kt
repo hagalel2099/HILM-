@@ -1,7 +1,11 @@
 package com.nossouniverso.launcher.data
 
+import com.nossouniverso.launcher.model.CoreBodyConfig
 import com.nossouniverso.launcher.model.CoreBodyMode
+import com.nossouniverso.launcher.model.CoreMaterialFinish
+import com.nossouniverso.launcher.model.CoreRendererIds
 import com.nossouniverso.launcher.model.CoreSkinCompatibility
+import com.nossouniverso.launcher.model.SphereBodyConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -139,6 +143,12 @@ class CoreSkinPackageValidatorTest {
         assertTrue(loaded.isSuccess)
         val spec = loaded.getOrThrow()
         assertEquals(CoreBodyMode.SKIN_PACKAGE, spec.bodyMode)
+        assertEquals(CoreSkinCompatibility.GEOMETRY_SPHERE_V1, spec.geometryType)
+        assertEquals(CoreRendererIds.SPHERE_PACKAGE, spec.resolveRendererId())
+        assertTrue(spec.usesOrbitalSystem)
+        assertTrue(spec.bodyConfig is SphereBodyConfig)
+        val sphereBody = spec.sphereBodyOrDefault()
+        assertEquals(CoreMaterialFinish.METALLIC_TITANIUM, sphereBody.materialFinish)
         assertEquals(3, spec.orbs.size)
         assertEquals(0xFFF59E0B.toInt(), spec.primaryColor)
     }
@@ -246,5 +256,73 @@ class CoreSkinPackageValidatorTest {
             lockedSpec,
             CoreSkinColorHarmonizer.harmonizeWithHud(lockedSpec, customPri, customSec, 80)
         )
+    }
+
+    @Test
+    fun unsupportedGeometryIsSafelyClassifiedAndBlockedFromLoading() {
+        val cover = fakePngBytes()
+        val body = fakePngBytes()
+        val coverSha = CoreSkinPackageValidator.computeSha256Hex(cover)
+        val bodySha = CoreSkinPackageValidator.computeSha256Hex(body)
+        val mascotManifestRaw = sampleManifestJson(coverSha, bodySha, geometryType = "mascot_v1")
+
+        assertFalse(CoreSkinPackageValidator.isSupportedGeometryType("mascot_v1"))
+        assertTrue(CoreSkinPackageValidator.isSupportedGeometryType(CoreSkinCompatibility.GEOMETRY_SPHERE_V1))
+
+        assertTrue(
+            CoreSkinPackageValidator.validateAndParseManifest(
+                mascotManifestRaw,
+                appVersionCode = 3,
+                sdkInt = 33,
+                enforceCompatibility = true
+            ).isFailure
+        )
+
+        val catalogScanResult = CoreSkinPackageValidator.validateAndParseManifest(
+            mascotManifestRaw,
+            appVersionCode = 3,
+            sdkInt = 33,
+            enforceCompatibility = false
+        )
+        assertTrue(catalogScanResult.isSuccess)
+        val manifest = catalogScanResult.getOrThrow()
+        assertFalse(CoreSkinPackageValidator.checkCompatibility(manifest.compatibility, appVersionCode = 3, sdkInt = 33))
+        assertEquals("mascot_v1", CoreRendererIds.defaultFor(CoreBodyMode.SKIN_PACKAGE, manifest.compatibility.geometryType))
+
+        val loadResult = CoreSkinSpecLoader.loadFromDirectory(
+            packageDir = tempFolder.root,
+            manifest = manifest,
+            localizedTitle = "Future Mascot",
+            decodeBitmaps = false
+        )
+        assertTrue(loadResult.isFailure)
+    }
+
+    @Test
+    fun nonOrbitalBodyConfigIsPreservedDuringHudHarmonization() {
+        val mascotBody = object : CoreBodyConfig {
+            override val geometryType: String = "mascot_v1"
+            override val usesOrbitalSystem: Boolean = false
+        }
+        val mascotSpec = CoreSkinDefaults.classicDefaultSpec().copy(
+            skinId = "future_mascot",
+            bodyMode = CoreBodyMode.SKIN_PACKAGE,
+            geometryType = "mascot_v1",
+            rendererId = "mascot_v1",
+            orbs = emptyList(),
+            allowsHudHarmonize = true,
+            bodyConfig = mascotBody
+        )
+
+        assertFalse(mascotSpec.usesOrbitalSystem)
+        val harmonized = CoreSkinColorHarmonizer.harmonizeWithHud(
+            spec = mascotSpec,
+            hudPrimaryColor = 0xFF00E5FF.toInt(),
+            hudSecondaryColor = 0xFF8B5CF6.toInt(),
+            glowIntensityPercent = 80
+        )
+        assertFalse(harmonized.usesOrbitalSystem)
+        assertTrue(harmonized.orbs.isEmpty())
+        assertTrue(harmonized.bodyConfig === mascotBody)
     }
 }

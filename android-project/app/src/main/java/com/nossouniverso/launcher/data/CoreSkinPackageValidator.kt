@@ -81,12 +81,16 @@ object CoreSkinPackageValidator {
         return inAllowedFolder && hasAllowedExt
     }
 
+    fun isSupportedGeometryType(geometryType: String): Boolean {
+        return geometryType in CoreSkinCompatibility.SUPPORTED_GEOMETRY_TYPES
+    }
+
     fun checkCompatibility(
         compatibility: CoreSkinCompatibility,
         appVersionCode: Int,
         sdkInt: Int = Build.VERSION.SDK_INT
     ): Boolean {
-        if (compatibility.geometryType != CoreSkinCompatibility.GEOMETRY_SPHERE_V1) return false
+        if (!isSupportedGeometryType(compatibility.geometryType)) return false
         if (compatibility.minApiLevel > sdkInt) return false
         if (compatibility.minHilmVersionCode > appVersionCode) return false
         val maxVer = compatibility.maxHilmVersionCode
@@ -196,7 +200,12 @@ object CoreSkinPackageValidator {
 
             val visualObj = root.optJSONObject("visual")
                 ?: return Result.failure(IllegalArgumentException("Missing visual configuration section."))
-            validateVisualSchema(visualObj, checksums)?.let { visualErr ->
+            validateVisualSchemaForGeometry(
+                geometryType = compatibility.geometryType,
+                visual = visualObj,
+                checksums = checksums,
+                enforceCompatibility = enforceCompatibility
+            )?.let { visualErr ->
                 return Result.failure(IllegalArgumentException(visualErr))
             }
 
@@ -224,7 +233,23 @@ object CoreSkinPackageValidator {
         }
     }
 
-    private fun validateVisualSchema(
+    private fun validateVisualSchemaForGeometry(
+        geometryType: String,
+        visual: JSONObject,
+        checksums: Map<String, String>,
+        enforceCompatibility: Boolean
+    ): String? {
+        return when (geometryType) {
+            CoreSkinCompatibility.GEOMETRY_SPHERE_V1 -> validateSphereVisualSchema(visual, checksums)
+            else -> if (enforceCompatibility) {
+                "Unsupported core geometryType: $geometryType"
+            } else {
+                null
+            }
+        }
+    }
+
+    private fun validateSphereVisualSchema(
         visual: JSONObject,
         checksums: Map<String, String>
     ): String? {

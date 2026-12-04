@@ -49,6 +49,7 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
 
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val coverCache = LruCache<String, Bitmap>(16)
+    private var applyingSkinId: String? = null
 
     private val pickExternalPackageLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -144,15 +145,30 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
         val selectedId = app.shortcutStorage.getSelectedCoreSkinId()
         val activeTheme = app.shortcutStorage.getLauncherTheme()
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
-        txtLunaCoreSkinNotice.visibility = if (isLuna) View.VISIBLE else View.GONE
+        val isMainCoreVisible = app.shortcutStorage.isMainCoreVisible()
+        when {
+            isLuna -> {
+                txtLunaCoreSkinNotice.visibility = View.VISIBLE
+                txtLunaCoreSkinNotice.text = getString(R.string.core_skin_luna_preserved_notice)
+                txtLunaCoreSkinNotice.setTextColor(ContextCompat.getColor(this, R.color.luna_white_blue))
+            }
+            !isMainCoreVisible -> {
+                txtLunaCoreSkinNotice.visibility = View.VISIBLE
+                txtLunaCoreSkinNotice.text = getString(R.string.core_skin_hidden_core_notice)
+                txtLunaCoreSkinNotice.setTextColor(ContextCompat.getColor(this, R.color.hud_amber))
+            }
+            else -> {
+                txtLunaCoreSkinNotice.visibility = View.GONE
+            }
+        }
 
         val externalEntries = app.coreSkinManager.getCatalogEntries()
         val activeExternal = externalEntries.firstOrNull { it.isApplied }
         txtActiveCoreSkinSummary.text = if (activeExternal != null) {
-            if (isLuna) {
-                getString(R.string.core_skin_summary_selected_luna_paused, activeExternal.name)
-            } else {
-                getString(R.string.core_skin_summary_selected_format, activeExternal.name)
+            when {
+                isLuna -> getString(R.string.core_skin_summary_selected_luna_paused, activeExternal.name)
+                !isMainCoreVisible -> getString(R.string.core_skin_summary_selected_core_hidden, activeExternal.name)
+                else -> getString(R.string.core_skin_summary_selected_format, activeExternal.name)
             }
         } else {
             getString(R.string.core_skin_summary_auto)
@@ -180,6 +196,7 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
     }
 
     private fun confirmAcquire(entry: CoreSkinCatalogEntry) {
+        if (entry.skinId == REATOR_SOLAR_SKIN_ID) return
         val priceLabel = entry.commerce.priceLabel.ifBlank { getString(R.string.core_skin_tier_commercial) }
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.core_skin_acquire_dialog_title, entry.name))
@@ -273,16 +290,46 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
             applyAutoMode()
             return
         }
+        if (entry.skinId == REATOR_SOLAR_SKIN_ID && !entry.isInstalled) {
+            if (applyingSkinId == entry.skinId) return
+            applyingSkinId = entry.skinId
+            adapter.notifyDataSetChanged()
+            ioExecutor.execute {
+                val installResult = app.coreSkinManager.installCatalogSkin(entry.skinId)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    applyingSkinId = null
+                    installResult.onSuccess {
+                        coverCache.evictAll()
+                        applyInstalledSkinNow(entry)
+                    }.onFailure { err ->
+                        refreshCatalog()
+                        Toast.makeText(
+                            this,
+                            err.message ?: getString(R.string.core_skin_operation_error),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+            return
+        }
+        applyInstalledSkinNow(entry)
+    }
+
+    private fun applyInstalledSkinNow(entry: CoreSkinCatalogEntry) {
         if (app.coreSkinManager.applySkin(entry.skinId)) {
             refreshCatalog()
             val isLuna = app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_LUNA
-            val msg = if (isLuna) {
-                getString(R.string.core_skin_applied_luna_note, entry.name)
-            } else {
-                getString(R.string.core_skin_applied_toast, entry.name)
+            val msg = when {
+                isLuna -> getString(R.string.core_skin_applied_luna_note, entry.name)
+                !app.shortcutStorage.isMainCoreVisible() ->
+                    getString(R.string.core_skin_applied_hidden_note, entry.name)
+                else -> getString(R.string.core_skin_applied_toast, entry.name)
             }
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
         } else {
+            refreshCatalog()
             Toast.makeText(this, R.string.core_skin_operation_error, Toast.LENGTH_SHORT).show()
         }
     }
@@ -346,6 +393,7 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
             fun bind(entry: CoreSkinCatalogEntry) {
                 val state = entry.availabilityState
                 val isAuto = entry.source == CoreSkinInstallSource.AUTO_THEME
+                val isReatorSolar = entry.skinId == REATOR_SOLAR_SKIN_ID
 
                 root.setBackgroundResource(
                     if (state == CoreSkinAvailabilityState.ACTIVE) {
@@ -385,7 +433,7 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
                     }
                     txtMeta.text = getString(R.string.core_skin_card_meta_format, entry.author, entry.version, sourceTag)
 
-                    if (entry.commerce.tier == CoreSkinTier.COMMERCIAL) {
+                    if (!isReatorSolar && entry.commerce.tier == CoreSkinTier.COMMERCIAL) {
                         val price = entry.commerce.priceLabel.ifBlank { getString(R.string.core_skin_tier_commercial) }
                         txtCommercial.text = if (entry.isOwned) {
                             getString(R.string.core_skin_commercial_owned_format, price)
@@ -397,6 +445,43 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
                         txtCommercial.text = getString(R.string.core_skin_tier_free)
                         txtCommercial.setTextColor(ContextCompat.getColor(itemView.context, R.color.hud_cyan))
                     }
+                }
+
+                if (isReatorSolar) {
+                    txtBadge.text = when {
+                        !entry.isCompatible -> getString(R.string.core_skin_status_incompatible)
+                        state == CoreSkinAvailabilityState.ACTIVE -> getString(R.string.core_skin_status_applied)
+                        entry.isInstalled -> getString(R.string.core_skin_status_installed)
+                        else -> getString(R.string.core_skin_status_available)
+                    }
+                    txtBadge.setTextColor(
+                        ContextCompat.getColor(
+                            itemView.context,
+                            when {
+                                !entry.isCompatible -> R.color.iris_copper_light
+                                state == CoreSkinAvailabilityState.ACTIVE -> R.color.hud_cyan
+                                else -> R.color.hud_text_secondary
+                            }
+                        )
+                    )
+
+                    btnPreview.visibility = View.VISIBLE
+                    btnPreview.isEnabled = entry.isCompatible
+                    btnPreview.setOnClickListener { onPreview(entry) }
+
+                    btnAcquire.visibility = View.GONE
+                    btnInstall.visibility = View.GONE
+                    btnRemove.visibility = View.GONE
+
+                    btnApply.visibility = if (entry.isCompatible) View.VISIBLE else View.GONE
+                    btnApply.isEnabled = state != CoreSkinAvailabilityState.ACTIVE && applyingSkinId != entry.skinId
+                    btnApply.text = if (state == CoreSkinAvailabilityState.ACTIVE) {
+                        getString(R.string.core_skin_status_applied)
+                    } else {
+                        getString(R.string.core_skin_action_apply)
+                    }
+                    btnApply.setOnClickListener { onApply(entry) }
+                    return
                 }
 
                 txtBadge.text = when (state) {
@@ -458,5 +543,9 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
                 btnRemove.setOnClickListener { onRemove(entry) }
             }
         }
+    }
+
+    companion object {
+        private const val REATOR_SOLAR_SKIN_ID = "reator_solar"
     }
 }

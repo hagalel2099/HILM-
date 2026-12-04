@@ -6,9 +6,12 @@ import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.CoreMaterialFinish
 import com.nossouniverso.launcher.model.CoreOrbVisualSpec
 import com.nossouniverso.launcher.model.CoreParticleSpec
+import com.nossouniverso.launcher.model.CoreRendererIds
+import com.nossouniverso.launcher.model.CoreSkinCompatibility
 import com.nossouniverso.launcher.model.CoreSkinPackageManifest
 import com.nossouniverso.launcher.model.CoreSkinSpec
 import com.nossouniverso.launcher.model.CoreTelemetryStyle
+import com.nossouniverso.launcher.model.SphereBodyConfig
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.max
@@ -22,6 +25,27 @@ object CoreSkinSpecLoader {
         manifest: CoreSkinPackageManifest,
         localizedTitle: String = manifest.name,
         decodeBitmaps: Boolean = true
+    ): Result<CoreSkinSpec> {
+        return when (manifest.compatibility.geometryType) {
+            CoreSkinCompatibility.GEOMETRY_SPHERE_V1 -> loadSphereV1Spec(
+                packageDir = packageDir,
+                manifest = manifest,
+                localizedTitle = localizedTitle,
+                decodeBitmaps = decodeBitmaps
+            )
+            else -> Result.failure(
+                IllegalStateException(
+                    "Unsupported core geometryType '${manifest.compatibility.geometryType}'."
+                )
+            )
+        }
+    }
+
+    private fun loadSphereV1Spec(
+        packageDir: File,
+        manifest: CoreSkinPackageManifest,
+        localizedTitle: String,
+        decodeBitmaps: Boolean
     ): Result<CoreSkinSpec> {
         return try {
             val visual = JSONObject(manifest.rawVisualJson)
@@ -196,33 +220,39 @@ object CoreSkinSpecLoader {
                     skinId = manifest.skinId,
                     displayName = localizedTitle,
                     bodyMode = CoreBodyMode.SKIN_PACKAGE,
-                    materialFinish = CoreMaterialFinish.fromId(material.optString("finish")),
+                    geometryType = manifest.compatibility.geometryType,
+                    rendererId = CoreRendererIds.SPHERE_PACKAGE,
                     primaryColor = primaryColor,
                     secondaryColor = secondaryColor,
-                    coreTintColor = coreTintColor,
                     auraColor = auraColor,
-                    specularColor = specularColor,
-                    metalBaseDarkColor = metalBaseDark,
-                    metalBaseLightColor = metalBaseLight,
-                    rimHighlightColor = rimHighlight,
-                    rimWidthRatio = material.optDouble("rimWidthRatio", 0.048).toFloat().coerceIn(0.015f, 0.10f),
-                    bodyTextureAlpha = material.optDouble("bodyTextureAlpha", 0.50).toFloat().coerceIn(0f, 1f),
                     glowIntensity = lighting.optDouble("glowIntensity", 1.0).toFloat().coerceIn(0.2f, 1.6f),
                     auraRadiusRatio = lighting.optDouble("auraRadiusRatio", 1.24).toFloat().coerceIn(1.02f, 1.48f),
                     breathPeriodMs = lighting.optDouble("breathPeriodMs", 4000.0).toFloat().coerceIn(1500f, 9000f),
                     breathScaleAmp = lighting.optDouble("breathScaleAmp", 0.040).toFloat().coerceIn(0f, 0.08f),
-                    specularSweepSpeed = lighting.optDouble("specularSweepSpeed", 0.45).toFloat().coerceIn(0f, 2.0f),
-                    specularIntensity = lighting.optDouble("specularIntensity", 0.65).toFloat().coerceIn(0f, 1.0f),
-                    innerEnergyIntensity = lighting.optDouble("innerEnergyIntensity", 0.80).toFloat().coerceIn(0f, 1.2f),
-                    innerRingCount = lighting.optInt("innerRingCount", 2).coerceIn(0, 3),
-                    innerRingRotationSpeed = lighting.optDouble("innerRingRotationSpeed", 0.45).toFloat().coerceIn(0f, 2.0f),
-                    bodyTextureBitmap = bodyTexBmp,
-                    emissiveBitmap = emissiveBmp,
-                    specularMaskBitmap = specMaskBmp,
                     orbs = orbSpecs,
                     particles = particleSpec,
                     telemetry = telemetryStyle,
-                    allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true)
+                    allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    bodyConfig = SphereBodyConfig(
+                        geometryType = manifest.compatibility.geometryType,
+                        usesOrbitalSystem = true,
+                        materialFinish = CoreMaterialFinish.fromId(material.optString("finish")),
+                        coreTintColor = coreTintColor,
+                        specularColor = specularColor,
+                        metalBaseDarkColor = metalBaseDark,
+                        metalBaseLightColor = metalBaseLight,
+                        rimHighlightColor = rimHighlight,
+                        rimWidthRatio = material.optDouble("rimWidthRatio", 0.048).toFloat().coerceIn(0.015f, 0.10f),
+                        bodyTextureAlpha = material.optDouble("bodyTextureAlpha", 0.50).toFloat().coerceIn(0f, 1f),
+                        specularSweepSpeed = lighting.optDouble("specularSweepSpeed", 0.45).toFloat().coerceIn(0f, 2.0f),
+                        specularIntensity = lighting.optDouble("specularIntensity", 0.65).toFloat().coerceIn(0f, 1.0f),
+                        innerEnergyIntensity = lighting.optDouble("innerEnergyIntensity", 0.80).toFloat().coerceIn(0f, 1.2f),
+                        innerRingCount = lighting.optInt("innerRingCount", 2).coerceIn(0, 3),
+                        innerRingRotationSpeed = lighting.optDouble("innerRingRotationSpeed", 0.45).toFloat().coerceIn(0f, 2.0f),
+                        bodyTextureBitmap = bodyTexBmp,
+                        emissiveBitmap = emissiveBmp,
+                        specularMaskBitmap = specMaskBmp
+                    )
                 )
             )
         } catch (e: Exception) {

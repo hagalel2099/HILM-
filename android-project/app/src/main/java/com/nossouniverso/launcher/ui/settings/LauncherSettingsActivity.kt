@@ -76,6 +76,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var txtThemeWallpaperStatus: TextView
     private lateinit var btnChangeThemeWallpaper: Button
     private lateinit var btnRestoreThemeWallpaper: Button
+    private lateinit var switchShowMainCore: SwitchCompat
+    private lateinit var txtShowMainCoreNote: TextView
     private lateinit var txtCoreSkinActiveStatus: TextView
     private lateinit var txtCoreSkinActiveNote: TextView
     private lateinit var radioCoreSkinHudMode: RadioGroup
@@ -180,6 +182,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 app.coreSkinManager.clearSpecCache()
                 setupLanguageSelector()
                 setupThemeSelector()
+                setupMainCoreVisibilitySection()
                 setupCoreSkinSection()
                 setupKeyboardStyleSelector()
                 setupKeyboardKeyShapeSelector()
@@ -293,6 +296,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
         txtThemeWallpaperStatus = findViewById(R.id.txtThemeWallpaperStatus)
         btnChangeThemeWallpaper = findViewById(R.id.btnChangeThemeWallpaper)
         btnRestoreThemeWallpaper = findViewById(R.id.btnRestoreThemeWallpaper)
+        switchShowMainCore = findViewById(R.id.switchShowMainCore)
+        txtShowMainCoreNote = findViewById(R.id.txtShowMainCoreNote)
         txtCoreSkinActiveStatus = findViewById(R.id.txtCoreSkinActiveStatus)
         txtCoreSkinActiveNote = findViewById(R.id.txtCoreSkinActiveNote)
         radioCoreSkinHudMode = findViewById(R.id.radioCoreSkinHudMode)
@@ -461,6 +466,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         setupLanguageSelector()
         setupThemeSelector()
+        setupMainCoreVisibilitySection()
+        setupCoreSkinSection()
         setupKeyboardStyleSelector()
         setupKeyboardKeyShapeSelector()
         setupAdaptiveKeyboardSection()
@@ -708,6 +715,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         refreshKeyboardStatus()
         setupLanguageSelector()
         setupThemeSelector()
+        setupMainCoreVisibilitySection()
         setupCoreSkinSection()
         setupKeyboardStyleSelector()
         setupKeyboardKeyShapeSelector()
@@ -884,10 +892,41 @@ class LauncherSettingsActivity : AppCompatActivity() {
             app.iconPackManager.clearCache()
             setupIconPacks()
             refreshThemeWallpaperSection()
+            refreshMainCoreVisibilitySection()
             refreshCoreSkinSection()
             refreshFolderSummaries()
         }
         refreshThemeWallpaperSection()
+        refreshMainCoreVisibilitySection()
+    }
+
+    private fun setupMainCoreVisibilitySection() {
+        switchShowMainCore.setOnCheckedChangeListener(null)
+        switchShowMainCore.isChecked = app.shortcutStorage.isMainCoreVisible()
+        switchShowMainCore.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setMainCoreVisible(isChecked)
+            refreshMainCoreVisibilitySection()
+            refreshCoreSkinSection()
+        }
+        refreshMainCoreVisibilitySection()
+    }
+
+    private fun refreshMainCoreVisibilitySection() {
+        if (!::switchShowMainCore.isInitialized || !::txtShowMainCoreNote.isInitialized) return
+        val isLuna = app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_LUNA
+        if (switchShowMainCore.isChecked != app.shortcutStorage.isMainCoreVisible()) {
+            switchShowMainCore.isChecked = app.shortcutStorage.isMainCoreVisible()
+        }
+        txtShowMainCoreNote.text = getString(
+            if (isLuna) R.string.core_visibility_luna_note
+            else R.string.core_visibility_switch_desc
+        )
+        txtShowMainCoreNote.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (isLuna) R.color.luna_white_blue else R.color.hud_text_secondary
+            )
+        )
     }
 
     private fun setupCoreSkinSection() {
@@ -929,8 +968,10 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         val hudEnabled = app.shortcutStorage.isHudCustomAccentEnabled()
         val hudMode = app.shortcutStorage.getCoreSkinHudColorMode()
+        val isMainCoreVisible = app.shortcutStorage.isMainCoreVisible()
         txtCoreSkinActiveNote.text = when {
             isLuna && !isAuto -> getString(R.string.core_skin_luna_preserved_notice)
+            !isLuna && !isMainCoreVisible -> getString(R.string.core_skin_hidden_core_notice)
             hudMode == CoreSkinHudColorMode.HARMONIZE_HUD && !hudEnabled ->
                 getString(R.string.core_skin_hud_harmonize_needs_accent)
             isAuto -> getString(R.string.core_skin_auto_description)
@@ -939,7 +980,11 @@ class LauncherSettingsActivity : AppCompatActivity() {
         txtCoreSkinActiveNote.setTextColor(
             ContextCompat.getColor(
                 this,
-                if (isLuna && !isAuto) R.color.luna_white_blue else R.color.hud_text_secondary
+                when {
+                    isLuna && !isAuto -> R.color.luna_white_blue
+                    !isLuna && !isMainCoreVisible -> R.color.hud_amber
+                    else -> R.color.hud_text_secondary
+                }
             )
         )
     }

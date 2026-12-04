@@ -752,4 +752,12 @@
     <string name="core_skin_remove_dialog_msg">¿Eliminar los archivos locales de \"%1$s\"? El launcher volverá al modo Automático si está en uso.</string>
     <string name="core_skin_removed_toast">Skin eliminada.</string>
     <string name="core_skin_operation_error">No se pudo completar la operación en este paquete.</string>
+
+    <!-- Main Core Optional Visibility -->
+    <string name="core_visibility_switch_label">Mostrar núcleo principal</string>
+    <string name="core_visibility_switch_desc">Cuando está desactivado, el núcleo central se oculta en la pantalla inicial y aparece una esfera compacta en la esquina superior derecha.</string>
+    <string name="core_visibility_luna_note">Tema Luna activo: este tema ya utiliza la esfera orbital compacta en la esquina superior derecha por defecto.</string>
+    <string name="core_skin_hidden_core_notice">Núcleo principal oculto: la esfera compacta en la esquina superior derecha está activa en la pantalla inicial. La skin seleccionada se aplicará cuando reactives el núcleo principal.</string>
+    <string name="core_skin_summary_selected_core_hidden">Seleccionada: %1$s (núcleo principal oculto)</string>
+    <string name="core_skin_applied_hidden_note">¡%1$s guardada! Como el núcleo principal está oculto, reactívalo en Apariencia para mostrarla en el centro.</string>
 </resources>

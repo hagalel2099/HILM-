@@ -752,4 +752,12 @@
     <string name="core_skin_remove_dialog_msg">Remove local files for \"%1$s\"? The launcher will revert to Automatic mode if active.</string>
     <string name="core_skin_removed_toast">Skin removed.</string>
     <string name="core_skin_operation_error">Could not complete the operation for this package.</string>
+
+    <!-- Main Core Optional Visibility -->
+    <string name="core_visibility_switch_label">Show main core</string>
+    <string name="core_visibility_switch_desc">When disabled, the central core is hidden on the home screen and a compact sphere appears in the top-right corner.</string>
+    <string name="core_visibility_luna_note">Luna theme active: this theme already uses the compact orbital sphere in the top-right corner by default.</string>
+    <string name="core_skin_hidden_core_notice">Main core hidden: the compact sphere in the top-right corner is active on the home screen. The selected skin will be applied when the main core is turned back on.</string>
+    <string name="core_skin_summary_selected_core_hidden">Selected: %1$s (main core hidden)</string>
+    <string name="core_skin_applied_hidden_note">%1$s saved! Since the main core is hidden, turn it back on in Appearance to display it in the center.</string>
 </resources>

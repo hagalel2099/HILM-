@@ -1,0 +1,365 @@
+HILM — DIAGNÓSTICO ARQUITETURAL DE EXPANSÃO DO NÚCLEO
+Avaliação de suporte futuro a geometrias diversas e representação em formato de mascote
+Data: 2026-12-04
+Escopo: Análise estática exclusivamente arquitetural (nenhum arquivo de código foi modificado)
+
+================================================================================
+RESUMO EXECUTIVO
+================================================================================
+
+Veredito:
+A arquitetura atual NÃO está pronta para substituir o núcleo por um mascote ou por
+geometrias estruturalmente muito diferentes apenas por configuração/pacote. Hoje o
+desacoplamento existente foi desenhado especificamente para variar cores, materiais,
+texturas, iluminação, partículas e parâmetros orbitais SOBRE A MESMA ESFERA ("sphere_v1").
+
+Por outro lado, a separação funcional entre o núcleo visual (HilmCoreView) e as
+interações/gestos/painéis do launcher (HomeActivity) já está bem encaminhada. Com
+ajustes pontuais de contrato interno AGORA — sem criar nenhuma geometria nova e sem
+criar o mascote — é perfeitamente possível evitar retrabalho pesado no futuro.
+
+================================================================================
+1. A ARQUITETURA ATUAL PERMITE SUBSTITUIR A REPRESENTAÇÃO VISUAL DO NÚCLEO POR UM
+   MASCOTE SEM ALTERAR SUA LÓGICA FUNCIONAL?
+================================================================================
+
+Resposta: Parcialmente do lado do launcher (HomeActivity), mas NÃO do lado do
+motor visual do núcleo (HilmCoreView / CoreSkinSpec / Validador).
+
+Evidências concretas no código existente:
+
+A) O que JÁ funciona de forma independente da aparência (lógica preservada):
+- Gestos e ações do núcleo ficam em HomeActivity.kt, e não dentro de HilmCoreView:
+  * HomeActivity.attachCoreTouchDetector(targetView: View) (linhas 781 e 2671-2713)
+    trata toque simples (sair do modo edição / toggleCoreUpdatePopover), toque duplo
+    (toggleCoreDashboard) e toque longo (GESTURE_CORE_LONG_PRESS -> executeGestureAction).
+- Telemetria e estado de tela já são injetados por API pública em HilmCoreView:
+  * updateBatteryTelemetry(levelPercent, charging) (HilmCoreView.kt:1008-1015,
+    chamado em HomeActivity.kt:2340).
+  * updateNotificationTelemetry(count) (HilmCoreView.kt:1017-1023, chamado em
+    HomeActivity.kt:2290 e 2305).
+  * setHostResumed(resumed) (HilmCoreView.kt:1025-1028, HomeActivity.kt:403 e 433).
+- Âncoras do HUD e popovers dependem do ID de View R.id.hilmCoreView em
+  activity_home.xml (linhas 77-193, 742-821) e HomeActivity.kt (linhas 1084, 1091),
+  não da forma geométrica desenhada internamente.
+
+B) O que IMPEDE substituir por um mascote hoje sem ajustes arquiteturais:
+1. Interface CoreBodyDrawer restrita e privada:
+   - HilmCoreView.CoreBodyDrawer (HilmCoreView.kt:84-100) é uma interface `private`
+     interna e só possui 3 implementações fixas (`classicDrawer`, `mayaDrawer`,
+     `packagedDrawer`) selecionadas via `when (spec.bodyMode)` (linhas 1199-1205).
+2. Enum fechado de modos do corpo:
+   - CoreBodyMode (CoreSkinSpec.kt:5-9) só admite CLASSIC_BITMAP, MAYA_HOLOGRAM e
+     SKIN_PACKAGE. E `packagedDrawer` (HilmCoreView.kt:546-857) é inteiramente
+     dedicado a desenhar uma esfera (`sphereClipPath.addCircle`, `bodySphereShader`,
+     `rimBevelShader`, `specularSweepShader`, `innerArcPaint`).
+3. Trava rígida para geometria esférica no validador e catálogo:
+   - CoreSkinCompatibility.GEOMETRY_SPHERE_V1 = "sphere_v1" (CoreSkinSpec.kt:125).
+   - CoreSkinPackageValidator.checkCompatibility (linha 89) rejeita qualquer pacote
+     cujo `geometryType` seja diferente de `"sphere_v1"`.
+4. Assunção de simetria circular em torno de `coreR`:
+   - `HilmCoreView.onSizeChanged` (linhas 1090-1103) fixa um quadrado central
+     `coreDrawSize = minDim * 0.505f` e define `coreRect` assumindo raio
+     `coreR = coreRect.width() * 0.50f`.
+   - `CoreBodyDrawer.getTelemetryAnchor` (linhas 96-99) posiciona a pílula de
+     notificações em `(cx + coreR * 0.72f, cy + coreR * 0.72f)`, ponto na diagonal
+     inferior direita de um círculo.
+   - `drawSkinParticles` (linhas 1289-1305) emite partículas radialmente a partir
+     de `coreR`.
+5. Órbitas obrigatórias de 3 corpos calibradas para esfera:
+   - `CoreSkinPackageValidator.validateVisualSchema` (linhas 258-261) exige que
+     `visual.orbs` tenha exatamente 3 itens.
+   - `HilmCoreView.applyEffectiveSpec` (linhas 173-177) força fallback para 3 orbes.
+   - `onDraw` (linhas 1222-1270) divide o desenho em Pass 1 (órbita z < 0), Pass 2
+     (corpo) e Pass 3 (órbita z >= 0). Para um mascote, órbitas fixas podem cruzar o
+     rosto/corpo ou poluir a leitura se não puderem ser desativadas, reposicionadas
+     ou reescaladas por representação.
+6. Ausência de canais de estado interativo para o renderer:
+   - `HomeActivity.attachCoreTouchDetector` altera `v.isPressed`, mas `HilmCoreView`
+     não repassa pressionamento, toques ou estados de ação do HUD ao `CoreBodyDrawer`.
+     Um mascote não conseguiria reagir visualmente a toque, abertura de painel ou
+     eventos sem expor esses estados ao contrato de renderização.
+
+================================================================================
+2. O SISTEMA ATUAL ESTÁ SUFICIENTEMENTE DESACOPLADO PARA SUPORTAR GEOMETRIAS E
+   REPRESENTAÇÕES VISUAIS MUITO DIFERENTES?
+================================================================================
+
+Resposta: Ainda não.
+
+Evidências concretas:
+1. `CoreSkinSpec` mistura contrato universal e parâmetros exclusivos da esfera:
+   Em `CoreSkinSpec.kt:85-116`, campos gerais (`skinId`, `displayName`, `primaryColor`,
+   `telemetry`, `allowsHudHarmonize`) convivem no mesmo nível com campos específicos
+   de shader esférico (`metalBaseDarkColor`, `metalBaseLightColor`, `rimHighlightColor`,
+   `rimWidthRatio`, `innerRingCount`, `innerRingRotationSpeed`, `specularSweepSpeed`,
+   `materialFinish`).
+   Se geometrias novas (prisma, hexágono) e mascotes entrarem nesse modelo plano, a
+   classe acumulará dezenas de campos opcionais incompatíveis entre si.
+
+2. Pipeline de assets acoplado a 3 texturas únicas de 512px:
+   `CoreSkinSpecLoader.kt:18, 69-87` decodifica exclusivamente 3 bitmaps
+   (`bodyTextureBitmap`, `emissiveBitmap`, `specularMaskBitmap`) com teto de
+   `MAX_RUNTIME_TEXTURE_EDGE_PX = 512`. Não há abstração de camadas arbitrárias,
+   atlas/sprite sheets, poses, partes articuladas ou vetores.
+
+3. Harmonização automática de cores (`CoreSkinColorHarmonizer`) acoplada à estrutura
+   esférica:
+   `CoreSkinDefaults.kt:217-262` assume que qualquer `CoreBodyMode.SKIN_PACKAGE`
+   com `allowsHudHarmonize = true` pode ter `primaryColor`, `secondaryColor`,
+   `coreTintColor`, `rimHighlightColor`, `orbs[0..2]` e `particles` recoloridos
+   uniformemente pelas cores do HUD Builder. Em um mascote, recolorir a estrutura
+   inteira sem distinção entre "cores base do personagem" e "detalhes/acentos
+   recoloríveis" pode descaracterizar o visual.
+
+4. Posicionamento especial no tema Íris Lumen e exceção do tema Luna:
+   - Em `HomeActivity.positionHilmCoreOverIrisPalm` (linhas 1115-1157), o núcleo é
+     redimensionado para um quadrado entre `120dp` e `188dp` e transladado para
+     flutuar sobre a palma da mão de Íris (`0.3099f`, `0.2987f`). Uma representação
+     muito alta/larga ou sem controle de enquadramento interno pode parecer cortada
+     ou desalinhada da palma.
+   - Em `HomeActivity.kt:951-954` e `CoreSkinManager.kt:486-488`, o tema Luna
+     (`luna_entre_luz_e_sombra`) deixa `hilmCoreView` invisível/não clicável e usa
+     o botão orbital de `42dp` no canto superior direito (`btnLunaOrbitalCore`),
+     não aplicando skins externas.
+
+================================================================================
+3. QUAIS PARTES DA ARQUITETURA PRECISARIAM SER MODIFICADAS AGORA PARA PERMITIR
+   ESSA EXPANSÃO FUTURA?
+================================================================================
+
+É fundamental separar o ajuste ESTRUTURAL mínimo (para fazer agora e evitar
+retrabalho) da implementação de RECURSOS futuros (que NÃO devem ser feitos agora).
+
+--- A) Ajustes estruturais recomendados AGORA (baixo risco, sem impacto visual) ---
+
+1. Separar o contrato de `CoreSkinSpec` em "núcleo comum + especificação do corpo":
+   - Manter no topo de `CoreSkinSpec`: identidade (`skinId`, `displayName`),
+     `geometryType` (ex.: `"sphere_v1"`), política de órbitas (`orbs`, se ativas ou
+     quantas são permitidas), `particles`, `telemetry`, `allowsHudHarmonize` e
+     parâmetros de tempo base (`breathPeriodMs`).
+   - Isolar os parâmetros visuais da esfera atual em um sub-objeto ou subtipo de
+     configuração do corpo (ex.: `CoreBodyVisualConfig` -> `SphereBodyConfig`,
+     permitindo no futuro `PolygonBodyConfig` ou `MascotBodyConfig` sem quebrar o
+     restante da API).
+
+2. Extrair `CoreBodyDrawer` de interface `private` dentro de `HilmCoreView` para um
+   contrato de renderizador desacoplado (ex.: `CoreRepresentationRenderer`):
+   - Mover o contrato de desenho para fora do acoplamento estrito aos campos privados
+     de `HilmCoreView`.
+   - Passar um contexto de estado explícito (`CoreRenderState`) em vez de o drawer
+     ler variáveis privadas do `HilmCoreView` (`isCharging`, `batteryLevelPercent`,
+     `coreRect`, `customAccentEnabled`, etc.).
+   - Incluir no contrato:
+     * `onSizeChanged(w, h, viewBounds)` e `onSpecChanged(spec, viewBounds)`
+     * `getTelemetryAnchor(cx, cy, viewBounds, outPoint)` (já existente no esboço
+       atual, devendo se tornar parte oficial do contrato)
+     * `getSafeContentBounds(...)` / `getOrbitExclusionRadius(...)` (para que
+       partículas, pílula de notificações e futuras órbitas saibam onde fica o
+       corpo real da representação)
+     * `drawBody(canvas, renderState, spec)`
+
+3. Substituir o `when (spec.bodyMode)` fechado de `HilmCoreView` por resolução via
+   fábrica/registro de renderizadores por tipo de corpo/geometria:
+   - Hoje existiriam apenas os mesmos 3 renderizadores atuais (Classic, Maya,
+     SpherePackage), mas `HilmCoreView` deixaria de conhecer detalhes internos de
+     shader da esfera no seu núcleo de ciclo de vida.
+
+4. Desacoplar o pipeline de `CoreSkinPackageValidator` e `CoreSkinSpecLoader` pelo
+   `geometryType`:
+   - Hoje `validateVisualSchema` e `CoreSkinSpecLoader.loadFromDirectory` assumem
+     diretamente schema único esférico (`material`, `colors`, `orbs` com tamanho 3).
+   - O ajuste mínimo agora é fazer o despacho de validação e loading por
+     `geometryType` (hoje aceitando apenas `"sphere_v1"` e tratando qualquer outro
+     valor como `INCOMPATIBLE` de forma limpa).
+
+5. Expor canal opcional de feedback de interação em `HilmCoreView`:
+   - Adicionar um método leve (ex.: `onCoreInteraction(type)` / atualização de
+     `isPressed` com `invalidate()` quando aplicável) para que `HomeActivity` possa
+     notificar toque simples, duplo ou longo no futuro sem acoplar regras de
+     negócio dentro da `View`.
+
+--- B) O que NÃO deve ser feito agora (fica para etapa futura) ---
+
+- Não implementar renderizadores de prisma, hexágono ou mascote.
+- Não criar máquina de estados de humor, falas, diálogos ou animações de personagem.
+- Não alterar o arquivo `reator_solar.hskin` nem quebrar o schema v1 atual.
+- Não alterar `CoreSkinManager`, `CoreSkinEntitlementProvider`, `CatalogActivity`
+  ou `PreviewActivity`.
+- Não alterar dimensões de `R.id.hilmCoreView` no XML nem a lógica do tema Luna.
+
+================================================================================
+4. É POSSÍVEL MANTER ANIMAÇÕES ESPECÍFICAS PARA CADA REPRESENTAÇÃO SEM COMPROMETER
+   AS FUNCIONALIDADES COMPARTILHADAS?
+================================================================================
+
+Resposta: Sim, perfeitamente — desde que o relógio de simulação e os eventos do HUD
+permaneçam centralizados em `HilmCoreView`, e cada renderizador execute apenas a sua
+coreografia visual sobre esse relógio.
+
+Como isso se encaixa no código atual:
+- `HilmCoreView` já centraliza um único `Choreographer.FrameCallback`
+  (`HilmCoreView.kt:303-315`) que controla `simulationTimeMs`, pausa automaticamente
+  quando a View/Activity sai de foco (`setHostResumed`, `onAttachedToWindow`,
+  `onVisibilityChanged`) e respeita acessibilidade (`isReducedMotionEnabled()` em
+  `HilmCoreView.kt:990-1006`).
+- Mantendo esse loop único em `HilmCoreView`:
+  * Funcionalidades compartilhadas (detecção de gestos em `HomeActivity`, abertura
+    do popover/dashboard, coleta e envio de telemetria de bateria/notificações,
+    posicionamento sobre a palma de Íris, troca de tema e persistência em
+    `ShortcutStorage`) permanecem 100% compartilhadas e idênticas.
+  * Animações específicas de cada representação rodam dentro do respectivo
+    renderizador usando `elapsedMs` e o `CoreRenderState`:
+    - Esfera: respiração senoidal, anéis internos e sweep especular.
+    - Outras geometrias (prisma/hexágono): rotação de facetas, pulso de arestas.
+    - Mascote: ciclo idle (piscar, flutuação/respiração), reação ao carregar a
+      bateria, reação a novas notificações e micro-animação ao toque.
+- Ponto técnico a observar:
+  * Em `HomeActivity.kt:2705-2712`, `attachCoreTouchDetector` altera `v.isPressed`,
+    mas não dispara `invalidate()` nem notifica o instante do toque/duplo-toque.
+    Para animações reativas no futuro, bastará um callback/evento unidirecional de
+    estado visual em `HilmCoreView`, sem mover nenhuma ação do launcher para a View.
+
+================================================================================
+5. ESSA POSSIBILIDADE EXIGE ALTERAR O FORMATO ".hskin" OU CRIAR OUTRO MECANISMO
+   DE DEFINIÇÃO VISUAL?
+================================================================================
+
+Resposta: NÃO exige criar outro formato de pacote paralelo, nem exige mudar o
+`.hskin` v1 agora. O container `.hskin` (ZIP + `manifest.json` + `compatibility` +
+`integrity` + `preview/` + `assets/`) já serve como envelope único de distribuição.
+Porém, quando novas geometrias ou mascotes forem introduzidos no futuro, será
+necessário evoluir o schema do `manifest.json` (novo `geometryType` e, para
+mascotes/sprites complexos, `schemaVersion: 2`) de forma retrocompatível.
+
+Análise concreta baseada em `CoreSkinPackageValidator.kt` e `CORE_SKIN_PACKAGE_SPEC.md`:
+1. O que já é reaproveitável tal como está no `.hskin`:
+   - Formato ZIP, proteção Zip-Slip, checagem SHA-256 (`integrity.files`),
+     metadados localizados, `preview/cover.png`, `compatibility` (`minHilmVersionCode`,
+     `minApiLevel`, `geometryType`), cache e instalação em `filesDir/installed_core_skins`.
+2. O que limitaria um mascote no `.hskin` v1 atual (mudanças só na etapa futura):
+   - `CoreSkinPackageValidator.isSafeArchiveRelativePath` (linhas 70-82): hoje só
+     permite `.png` e `.webp` dentro de `preview/` e `assets/`. Se um mascote
+     futuro usar apenas PNG/WebP (camadas ou sprite sheet), já passa na whitelist.
+     Se usar definição vetorial/keyframes/JSON de partes (ex.: `assets/rig.json` ou
+     Lottie/Rive), será preciso ampliar a whitelist e validar o formato com SHA-256.
+   - `MAX_ENTRY_COUNT = 32` (linha 21): suficiente para poucas camadas/sprite sheets,
+     mas pequeno caso se tente empacotar dezenas de frames soltos em PNGs separados.
+   - `CoreSkinSpecLoader.MAX_RUNTIME_TEXTURE_EDGE_PX = 512` (linha 18): excelente
+     para textura esférica única, mas reduzirá a resolução de um sprite sheet grande
+     (ex.: grade 4x4 de quadros). Na etapa do mascote, seria preciso decodificar
+     quadros recortados ou usar estratégia de atlas otimizada.
+   - `validateVisualSchema` (linhas 227-281): hoje obriga `material`, `colors` e
+     `orbs` com exatamente 3 itens. No futuro, outros `geometryType` poderão tornar
+     `orbs` opcional (`0..3`) e trocar `material` por um bloco apropriado àquela
+     representação (ex.: `geometry` ou `mascot`).
+
+Resumo sobre `.hskin`:
+Manter o mesmo container `.hskin` com `schemaVersion` e `geometryType` versionados
+é muito melhor do que inventar outro formato de arquivo e duplicar catálogo,
+instalador, validador e UI.
+
+================================================================================
+6. É POSSÍVEL PREPARAR ESSA FLEXIBILIDADE SEM DESENVOLVER AGORA NENHUMA NOVA
+   GEOMETRIA OU MASCOTE?
+================================================================================
+
+Resposta: Sim.
+
+O que torna isso possível:
+- Os 3 renderizadores atuais (Classic, Maya e SpherePackage) continuam sendo os
+  únicos implementados, testados e ativos em produção.
+- A preparação agora consiste estritamente em limpar as fronteiras de código:
+  1. Evitar que `CoreSkinSpec` continue sendo um objeto monolítico acoplado a
+     campos de esfera.
+  2. Desacoplar `HilmCoreView` do conhecimento direto dos shaders/desenhos de
+     cada corpo (recebendo um renderizador via contrato `CoreRepresentationRenderer`
+     com estado imutável/reutilizável e âncoras de layout/telemetria).
+  3. Rotear validação/carregamento por `geometryType` mantendo apenas `"sphere_v1"`
+     ativo hoje.
+- Assim, o lançamento atual mantém 100% da estabilidade e do escopo planejado, e
+  quando chegar a hora de criar um prisma, hexágono ou mascote, bastará registrar
+  o novo renderizador + seu sub-schema de validação sem refazer `HomeActivity`,
+  `CoreSkinManager`, catálogo ou infraestrutura de pacotes.
+
+================================================================================
+7. QUAIS SERIAM OS RISCOS TÉCNICOS, DE DESEMPENHO E DE COMPATIBILIDADE?
+================================================================================
+
+A) Riscos Técnicos:
+1. Acoplamento progressivo de `CoreSkinSpec` ("God Object"):
+   Se não houver separação de payload por tipo de geometria/representação antes de
+   adicionar novas formas, cada forma futura forçará mudanças em `CoreSkinSpec`,
+   `CoreSkinSpecLoader`, `CoreSkinColorHarmonizer` e testes unitários.
+2. Conflito visual com as 3 órbitas keplerianas:
+   As órbitas (`HilmCoreView.kt:1222-1270`) são calculadas assumindo um corpo
+   esférico centrado de raio `~0.2525 * minDim`. Sem controle por representação
+   (desativar órbitas, ajustar raio orbital ou profundidade), os orbes e rastros
+   podem cortar a cabeça/olhos de um mascote ou as pontas de um polígono.
+3. Sobreposição e corte no layout do HUD:
+   Em `activity_home.xml`, `coreUpdatePopover` e `coreDashboardPanel` ancoram logo
+   abaixo de `hilmCoreView` (`4dp`), e no tema Íris o view size encolhe para
+   `120dp..188dp` (`HomeActivity.kt:1142-1143`). Representações com proporções
+   fora de área segura ou que desenhem fora de `coreRect` sofrerão clipping na
+   borda da View ou invadirão os painéis/trilhos laterais.
+4. Efeito indesejado do `CoreSkinColorHarmonizer`:
+   A harmonização atual (`CoreSkinDefaults.kt:217-262`) assume que toda skin
+   externa pode receber blend de cores em corpo/brilho/orbes/partículas. Para um
+   mascote, isso deve ser opcional (`allowsHudHarmonize = false` ou aplicação
+   restrita à aura/telemetria/acentos) para não deformar a paleta do personagem.
+
+B) Riscos de Desempenho (Home Launcher rodando continuamente em 60/120 Hz):
+1. Consumo de RAM com animações baseadas em bitmaps:
+   `HomeActivity` permanece em memória durante toda a sessão do launcher. Enquanto
+   skins esféricas usam até 3 texturas limitadas a 512px (`CoreSkinSpecLoader`),
+   um mascote com múltiplos frames pesados em `ARGB_8888` pode elevar
+   significativamente o footprint de memória e causar OOM em aparelhos modestos se
+   não houver atlas compacto, `inSampleSize`, cache limitado e descarte adequado.
+2. Alocações por frame dentro de `onDraw`:
+   `HilmCoreView` atual evita alocações em `onDraw`. Novos renderizadores (ex.:
+   animações vetoriais complexas, recriação de `Path`/`Paint`/`Shader`/`Matrix` a
+   cada frame) causariam engasgos de GC (frame drops) durante animações da Home.
+3. Redimensionamento repetido em `onSizeChanged`:
+   Em Íris Lumen, se o tamanho de `hilmCoreView` recalcular (`positionHilmCoreOverIrisPalm`),
+   `onSizeChanged` reescala os bitmaps. Representações com muitos bitmaps precisam
+   evitar reconstruções redundantes quando dimensões não mudam.
+
+C) Riscos de Compatibilidade:
+1. Pacotes novos abertos em versões antigas do HILM:
+   Já bem protegido por `compatibility.geometryType` e `minHilmVersionCode`
+   (`CoreSkinPackageValidator.checkCompatibility`, linhas 84-95), desde que toda
+   nova geometria ou mascote use um novo `geometryType` (nunca reutilizando
+   `"sphere_v1"`).
+2. Regra do tema Luna e redução de escala em Íris Lumen:
+   No tema Luna (`HomeActivity.kt:951-954`), `hilmCoreView` fica invisível e o
+   orbe de `42dp` prevalece; qualquer representação de mascote continuará sujeita a
+   essa regra de tema, e precisará continuar legível quando reduzida para
+   `120dp..188dp` sobre a palma no tema Íris.
+3. Acessibilidade (Animações reduzidas):
+   `HilmCoreView.isReducedMotionEnabled()` (linhas 990-1006) fixa `elapsedF = 0f`
+   e `pulse = 0f`. Qualquer mascote ou geometria animada precisa garantir que o
+   estado `t = 0` corresponda à sua pose principal nítida e centralizada.
+4. Backup e fallback (`ShortcutStorage` / `CoreSkinManager`):
+   Em `CoreSkinManager.resolveActiveCoreSkinSpec` (linhas 496-520), se um pacote
+   estiver ausente ou incompatível após restauração de backup, o sistema já volta
+   com segurança para `CORE_SKIN_AUTO` sem travar o launcher — comportamento que
+   deve ser preservado para quaisquer novos tipos de representação.
+
+================================================================================
+CONCLUSÃO OBJETIVA
+================================================================================
+
+1. Não crie outra arquitetura paralela nem outro formato além do `.hskin`.
+2. Para o lançamento atual, NÃO implemente novas geometrias nem mascote.
+3. Antes de congelar a arquitetura do núcleo, o único investimento estrutural
+   realmente recomendado é:
+   - Extrair o contrato de renderização do corpo (`CoreRepresentationRenderer`)
+     para fora dos detalhes privados de `HilmCoreView`, recebendo estado explícito
+     de HUD/telemetria/interação e fornecendo âncoras e bounds seguros;
+   - Separar em `CoreSkinSpec` o contrato comum do núcleo do sub-payload visual
+     específico de cada geometria (`sphere_v1` hoje);
+   - Rotear validação/loading pelo `compatibility.geometryType`.
+
+Esse ajuste mínimo preserva 100% do comportamento visual e funcional atual e
+garante que geometrias futuras (prisma, hexágono) ou um mascote entrem como
+novos módulos plugáveis sobre a mesma base do Núcleo HILM.

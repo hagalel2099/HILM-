@@ -89,6 +89,7 @@ class ShortcutStorageBackupTest {
         source.setCommandPtFallbackEnabled(true)
         source.setSelectedCoreSkinId("reator_solar")
         source.setCoreSkinHudColorMode(CoreSkinHudColorMode.HARMONIZE_HUD)
+        source.setMainCoreVisible(false)
         source.assignSlot(SlotPosition.DOCK_1, "com.example.dialer", "com.example.DialerActivity")
         source.createFolder(
             position = SlotPosition.DOCK_2,
@@ -105,13 +106,16 @@ class ShortcutStorageBackupTest {
         assertTrue(parsed.getBoolean("commandPtFallback"))
         assertEquals("reator_solar", parsed.getString("coreSkinId"))
         assertEquals("harmonize_hud", parsed.getString("coreSkinHudColorMode"))
+        assertFalse(parsed.getBoolean("showMainCore"))
 
         val target = ShortcutStorage(InMemorySharedPreferences())
+        assertTrue(target.isMainCoreVisible())
         assertTrue(target.importBackupJson(jsonStr))
         assertEquals(HilmLanguageId.ES, target.getAppLanguage())
         assertTrue(target.isCommandPtFallbackEnabled())
         assertEquals("reator_solar", target.getSelectedCoreSkinId())
         assertEquals(CoreSkinHudColorMode.HARMONIZE_HUD, target.getCoreSkinHudColorMode())
+        assertFalse(target.isMainCoreVisible())
 
         val slots = target.loadSlots()
         assertEquals("com.example.dialer", slots[SlotPosition.DOCK_1]?.packageName)
@@ -141,6 +145,7 @@ class ShortcutStorageBackupTest {
         assertFalse(storage.isCommandPtFallbackEnabled())
         assertEquals(ShortcutStorage.CORE_SKIN_AUTO, storage.getSelectedCoreSkinId())
         assertEquals(CoreSkinHudColorMode.ORIGINAL, storage.getCoreSkinHudColorMode())
+        assertTrue(storage.isMainCoreVisible())
         assertEquals(ShortcutStorage.THEME_LUNA, storage.getLauncherTheme())
         assertEquals(82, storage.getPanelOpacityPercent())
         assertEquals("com.whatsapp", storage.loadSlots()[SlotPosition.DOCK_1]?.packageName)

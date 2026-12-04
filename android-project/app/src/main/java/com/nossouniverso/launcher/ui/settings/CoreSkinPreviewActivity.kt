@@ -160,7 +160,8 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
 
     private fun bindEntryMetadata(entry: CoreSkinCatalogEntry) {
         txtPreviewSkinName.text = entry.name
-        val tierLabel = if (entry.commerce.tier == CoreSkinTier.COMMERCIAL) {
+        val isReatorSolar = entry.skinId == REATOR_SOLAR_SKIN_ID
+        val tierLabel = if (!isReatorSolar && entry.commerce.tier == CoreSkinTier.COMMERCIAL) {
             entry.commerce.priceLabel.ifBlank { getString(R.string.core_skin_tier_commercial) }
         } else {
             getString(R.string.core_skin_tier_free)
@@ -215,6 +216,25 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         }
 
         val state = refreshed.availabilityState
+        if (refreshed.skinId == REATOR_SOLAR_SKIN_ID) {
+            btnPreviewAcquire.visibility = View.GONE
+            btnPreviewInstall.visibility = View.GONE
+            btnPreviewRemove.visibility = View.GONE
+            if (refreshed.isCompatible) {
+                btnPreviewApply.visibility = View.VISIBLE
+                val isActive = state == CoreSkinAvailabilityState.ACTIVE
+                btnPreviewApply.isEnabled = !isActive
+                btnPreviewApply.text = if (isActive) {
+                    getString(R.string.core_skin_status_applied)
+                } else {
+                    getString(R.string.core_skin_action_apply)
+                }
+            } else {
+                btnPreviewApply.visibility = View.GONE
+            }
+            return
+        }
+
         btnPreviewAcquire.visibility = if (state == CoreSkinAvailabilityState.AVAILABLE_COMMERCIAL) View.VISIBLE else View.GONE
         btnPreviewInstall.visibility = if (
             state == CoreSkinAvailabilityState.ACQUIRED_NOT_INSTALLED ||
@@ -242,6 +262,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
 
     private fun handleAcquireClick() {
         val entry = currentEntry ?: return
+        if (entry.skinId == REATOR_SOLAR_SKIN_ID) return
         val priceInfo = entry.commerce.priceLabel.ifBlank { getString(R.string.core_skin_tier_commercial) }
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.core_skin_acquire_dialog_title, entry.name))
@@ -296,15 +317,42 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
 
     private fun handleApplyClick() {
         val entry = currentEntry ?: return
+        if (entry.skinId == REATOR_SOLAR_SKIN_ID && !entry.isInstalled) {
+            btnPreviewApply.isEnabled = false
+            ioExecutor.execute {
+                val installRes = app.coreSkinManager.installCatalogSkin(entry.skinId)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    installRes.onSuccess {
+                        applyInstalledSkinNow(entry)
+                    }.onFailure { err ->
+                        refreshActionButtons()
+                        Toast.makeText(
+                            this,
+                            err.message ?: getString(R.string.core_skin_operation_error),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            }
+            return
+        }
+        applyInstalledSkinNow(entry)
+    }
+
+    private fun applyInstalledSkinNow(entry: CoreSkinCatalogEntry) {
         if (app.coreSkinManager.applySkin(entry.skinId)) {
             refreshActionButtons()
             val isLuna = app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_LUNA
-            val msg = if (isLuna) {
-                getString(R.string.core_skin_applied_luna_note, entry.name)
-            } else {
-                getString(R.string.core_skin_applied_toast, entry.name)
+            val msg = when {
+                isLuna -> getString(R.string.core_skin_applied_luna_note, entry.name)
+                !app.shortcutStorage.isMainCoreVisible() ->
+                    getString(R.string.core_skin_applied_hidden_note, entry.name)
+                else -> getString(R.string.core_skin_applied_toast, entry.name)
             }
             Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+        } else {
+            refreshActionButtons()
         }
     }
 
@@ -324,5 +372,6 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_SKIN_ID = "extra_core_skin_id"
+        private const val REATOR_SOLAR_SKIN_ID = "reator_solar"
     }
 }

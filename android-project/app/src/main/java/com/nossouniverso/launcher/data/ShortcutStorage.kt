@@ -415,6 +415,7 @@ class ShortcutStorage internal constructor(
                 }
             )
             put("launcherTheme", theme)
+            put("showMainCore", isMainCoreVisible())
             put("coreSkinId", getSelectedCoreSkinId())
             put("coreSkinHudColorMode", getCoreSkinHudColorMode().prefValue)
             put("appLanguage", getAppLanguage().prefValue)
@@ -544,6 +545,11 @@ class ShortcutStorage internal constructor(
                     else -> THEME_DEFAULT
                 }
                 setLauncherTheme(mappedTheme)
+            }
+            if (root.has("showMainCore")) {
+                setMainCoreVisible(root.optBoolean("showMainCore", true))
+            } else {
+                setMainCoreVisible(true)
             }
             if (root.has("coreSkinId")) {
                 setSelectedCoreSkinId(root.optString("coreSkinId", CORE_SKIN_AUTO))
@@ -685,6 +691,14 @@ class ShortcutStorage internal constructor(
             else -> THEME_DEFAULT
         }
         prefs.edit().putString(KEY_LAUNCHER_THEME, clean).apply()
+    }
+
+    fun isMainCoreVisible(): Boolean {
+        return prefs.getBoolean(KEY_SHOW_MAIN_CORE, true)
+    }
+
+    fun setMainCoreVisible(visible: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_MAIN_CORE, visible).apply()
     }
 
     fun getThemeWallpaperConfig(themeId: String): ThemeWallpaperConfig? {
@@ -1409,6 +1423,7 @@ class ShortcutStorage internal constructor(
         private const val KEY_CORE_SKIN_HUD_COLOR_MODE = "hilm_core_skin_hud_color_mode_v1"
         private const val KEY_SLOTS = "shortcut_slots_v1"
         private const val KEY_LAUNCHER_THEME = "launcher_theme_v1"
+        private const val KEY_SHOW_MAIN_CORE = "hilm_show_main_core_v1"
         private const val KEY_ICON_PACK = "selected_icon_pack_v1"
         private const val KEY_PANEL_OPACITY = "hud_panel_opacity_v1"
         private const val KEY_RECENT_PACKAGES = "recent_packages_v1"

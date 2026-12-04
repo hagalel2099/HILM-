@@ -604,7 +604,10 @@ class HomeActivity : AppCompatActivity() {
             if (activeCustomWallpaperConfig != null) {
                 applyCustomWallpaperMatrix()
             }
-            if (::app.isInitialized && app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_IRIS) {
+            if (::app.isInitialized &&
+                app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_IRIS &&
+                app.shortcutStorage.isMainCoreVisible()
+            ) {
                 positionHilmCoreOverIrisPalm()
             }
         }
@@ -844,8 +847,10 @@ class HomeActivity : AppCompatActivity() {
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
         val isMaya = activeTheme == ShortcutStorage.THEME_MAYA
         val isIris = activeTheme == ShortcutStorage.THEME_IRIS
-        val usesCornerOrbitalButton = isLuna
-        val usesBottomAnchoredPopovers = isLuna || isIris
+        val showMainCore = app.shortcutStorage.isMainCoreVisible()
+        val showCentralCore = !isLuna && showMainCore
+        val usesCornerOrbitalButton = isLuna || !showMainCore
+        val usesBottomAnchoredPopovers = !showCentralCore || isIris
 
         homeOuterRoot.setBackgroundColor(
             when {
@@ -948,28 +953,34 @@ class HomeActivity : AppCompatActivity() {
         )
         val glowIntensity = app.shortcutStorage.getHudGlowIntensity()
 
-        // Keep hilmCoreView INVISIBLE only in Luna mode; in Íris Lumen, show the live original HILM core floating over her right palm
-        hilmCoreView.visibility = if (isLuna) View.INVISIBLE else View.VISIBLE
-        hilmCoreView.isClickable = !isLuna
-        hilmCoreView.isFocusable = !isLuna
+        // Keep hilmCoreView INVISIBLE in Luna mode or when the user hides the main core
+        hilmCoreView.visibility = if (showCentralCore) View.VISIBLE else View.INVISIBLE
+        hilmCoreView.isClickable = showCentralCore
+        hilmCoreView.isFocusable = showCentralCore
         hilmCoreView.mayaThemeMode = isMaya
         hilmCoreView.customAccentEnabled = customAccentEnabled
         hilmCoreView.customPrimaryColor = primaryAccentColor
         hilmCoreView.customSecondaryColor = secondaryAccentColor
         hilmCoreView.glowIntensityPercent = glowIntensity
-        val resolvedCoreSkin = app.coreSkinManager.resolveActiveCoreSkinSpec(
-            launcherTheme = activeTheme,
-            primaryAccentColor = primaryAccentColor,
-            secondaryAccentColor = secondaryAccentColor,
-            glowIntensityPercent = glowIntensity,
-            customAccentEnabled = customAccentEnabled
-        )
+        val resolvedCoreSkin = if (showCentralCore) {
+            app.coreSkinManager.resolveActiveCoreSkinSpec(
+                launcherTheme = activeTheme,
+                primaryAccentColor = primaryAccentColor,
+                secondaryAccentColor = secondaryAccentColor,
+                glowIntensityPercent = glowIntensity,
+                customAccentEnabled = customAccentEnabled
+            )
+        } else {
+            null
+        }
         hilmCoreView.applyCoreSkin(resolvedCoreSkin)
 
-        if (isIris) {
+        if (showCentralCore && isIris) {
             positionHilmCoreOverIrisPalm()
             hilmCoreView.post {
-                if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_IRIS) {
+                if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_IRIS &&
+                    app.shortcutStorage.isMainCoreVisible()
+                ) {
                     positionHilmCoreOverIrisPalm()
                 }
             }
@@ -1038,12 +1049,40 @@ class HomeActivity : AppCompatActivity() {
         }
 
         if (usesCornerOrbitalButton) {
-            lunaOrbitalDrawable?.setColor(Color.parseColor("#990A1424"))
-            btnLunaOrbitalCore.setColorFilter(
-                if (customAccentEnabled) primaryAccentColor else Color.parseColor("#00E5FF")
+            val orbFillColor = when {
+                isLuna -> Color.parseColor("#990A1424")
+                isMaya -> Color.parseColor("#99141923")
+                isIris -> Color.parseColor("#99071022")
+                else -> Color.parseColor("#9909101A")
+            }
+            val orbTintColor = when {
+                customAccentEnabled -> primaryAccentColor
+                isLuna -> Color.parseColor("#00E5FF")
+                isMaya -> Color.parseColor("#F5B942")
+                else -> Color.parseColor("#22D3EE")
+            }
+            val strokePx = (1.2f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+            lunaOrbitalDrawable?.setColor(orbFillColor)
+            lunaOrbitalDrawable?.setStroke(
+                strokePx,
+                Color.argb(
+                    136,
+                    Color.red(orbTintColor),
+                    Color.green(orbTintColor),
+                    Color.blue(orbTintColor)
+                )
             )
+            btnLunaOrbitalCore.setColorFilter(orbTintColor)
         }
-        updateThemeButtonPulse(isLuna = isLuna, isIris = isIris)
+        updateThemeButtonPulse(
+            isLuna = isLuna,
+            isIris = isIris,
+            isMaya = isMaya,
+            usesCornerOrbitalButton = usesCornerOrbitalButton,
+            customAccentEnabled = customAccentEnabled,
+            primaryAccentColor = primaryAccentColor,
+            secondaryAccentColor = secondaryAccentColor
+        )
         applyLunaSideDrawerBackdrop(isLuna = isLuna, isIris = isIris)
 
         val rootLayout = homeRoot as? ConstraintLayout ?: return
@@ -1302,7 +1341,15 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateThemeButtonPulse(isLuna: Boolean, isIris: Boolean = false) {
+    private fun updateThemeButtonPulse(
+        isLuna: Boolean,
+        isIris: Boolean = false,
+        isMaya: Boolean = false,
+        usesCornerOrbitalButton: Boolean = isLuna,
+        customAccentEnabled: Boolean = false,
+        primaryAccentColor: Int = Color.parseColor("#22D3EE"),
+        secondaryAccentColor: Int = Color.parseColor("#F59E0B")
+    ) {
         val animScale = try {
             Settings.Global.getFloat(
                 contentResolver,
@@ -1326,7 +1373,7 @@ class HomeActivity : AppCompatActivity() {
         btnLunaOrbitalCore.scaleY = 1f
         btnLunaOrbitalCore.alpha = 1f
 
-        if ((!isLuna && !isIris) || reducedMotion) {
+        if ((!usesCornerOrbitalButton && !isIris) || reducedMotion) {
             return
         }
 
@@ -1334,6 +1381,20 @@ class HomeActivity : AppCompatActivity() {
         val strokePx = (1.2f * density).toInt().coerceAtLeast(1)
         val haloStrokePx = (2.4f * density).toInt().coerceAtLeast(1)
         val periodMs = 5400L
+
+        val orbBaseColor = when {
+            customAccentEnabled -> primaryAccentColor
+            isLuna -> Color.parseColor("#00E5FF")
+            isMaya -> Color.parseColor("#F5B942")
+            else -> Color.parseColor("#22D3EE")
+        }
+        val orbSweepColor = when {
+            customAccentEnabled -> secondaryAccentColor
+            isLuna -> Color.parseColor("#8B5CF6")
+            isMaya -> Color.parseColor("#38BDF8")
+            isIris -> Color.parseColor("#8B5CF6")
+            else -> Color.parseColor("#F59E0B")
+        }
 
         hudButtonPulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = periodMs
@@ -1350,12 +1411,15 @@ class HomeActivity : AppCompatActivity() {
                 val g = (baseG + ((92 - baseG) * wave * 0.65f)).toInt()
                 val b = (255 + ((246 - 255) * wave * 0.65f)).toInt()
 
-                if (isLuna) {
+                if (usesCornerOrbitalButton) {
                     val orbScale = 0.985f + 0.039f * wave
                     btnLunaOrbitalCore.scaleX = orbScale
                     btnLunaOrbitalCore.scaleY = orbScale
                     btnLunaOrbitalCore.alpha = 0.80f + 0.20f * wave
-                    lunaOrbitalDrawable?.setStroke(strokePx, Color.argb(strokeAlpha, r, g, b))
+                    val orbR = (Color.red(orbBaseColor) + ((Color.red(orbSweepColor) - Color.red(orbBaseColor)) * wave * 0.65f)).toInt()
+                    val orbG = (Color.green(orbBaseColor) + ((Color.green(orbSweepColor) - Color.green(orbBaseColor)) * wave * 0.65f)).toInt()
+                    val orbB = (Color.blue(orbBaseColor) + ((Color.blue(orbSweepColor) - Color.blue(orbBaseColor)) * wave * 0.65f)).toInt()
+                    lunaOrbitalDrawable?.setStroke(strokePx, Color.argb(strokeAlpha, orbR, orbG, orbB))
                 }
 
                 if (isTopDrawerOpen) {

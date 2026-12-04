@@ -82,25 +82,41 @@ data class CoreTelemetryStyle(
     val pillTextColor: Int = 0xFFFFFFFF.toInt()
 )
 
-data class CoreSkinSpec(
-    val skinId: String,
-    val displayName: String,
-    val bodyMode: CoreBodyMode,
+object CoreRendererIds {
+    const val CLASSIC_SPHERE = "classic_sphere_v1"
+    const val MAYA_HOLOGRAM = "maya_hologram_v1"
+    const val SPHERE_PACKAGE = "sphere_package_v1"
+
+    fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
+        if (bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+            geometryType != CoreSkinCompatibility.GEOMETRY_SPHERE_V1
+        ) {
+            return geometryType
+        }
+        return when (bodyMode) {
+            CoreBodyMode.CLASSIC_BITMAP -> CLASSIC_SPHERE
+            CoreBodyMode.MAYA_HOLOGRAM -> MAYA_HOLOGRAM
+            CoreBodyMode.SKIN_PACKAGE -> SPHERE_PACKAGE
+        }
+    }
+}
+
+interface CoreBodyConfig {
+    val geometryType: String
+    val usesOrbitalSystem: Boolean
+}
+
+data class SphereBodyConfig(
+    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_SPHERE_V1,
+    override val usesOrbitalSystem: Boolean = true,
     val materialFinish: CoreMaterialFinish = CoreMaterialFinish.CLASSIC,
-    val primaryColor: Int = 0xFF22D3EE.toInt(),
-    val secondaryColor: Int = 0xFFF59E0B.toInt(),
     val coreTintColor: Int = 0xFFFFFFFF.toInt(),
-    val auraColor: Int = 0xFF22D3EE.toInt(),
     val specularColor: Int = 0xFFE2E8F0.toInt(),
     val metalBaseDarkColor: Int = 0xFF111622.toInt(),
     val metalBaseLightColor: Int = 0xFF334155.toInt(),
     val rimHighlightColor: Int = 0xFF94A3B8.toInt(),
     val rimWidthRatio: Float = 0.048f,
     val bodyTextureAlpha: Float = 0.45f,
-    val glowIntensity: Float = 1f,
-    val auraRadiusRatio: Float = 1.24f,
-    val breathPeriodMs: Float = 4000f,
-    val breathScaleAmp: Float = 0.042f,
     val specularSweepSpeed: Float = 0.35f,
     val specularIntensity: Float = 0.55f,
     val innerEnergyIntensity: Float = 0.78f,
@@ -108,12 +124,39 @@ data class CoreSkinSpec(
     val innerRingRotationSpeed: Float = 0.40f,
     val bodyTextureBitmap: Bitmap? = null,
     val emissiveBitmap: Bitmap? = null,
-    val specularMaskBitmap: Bitmap? = null,
+    val specularMaskBitmap: Bitmap? = null
+) : CoreBodyConfig
+
+data class CoreSkinSpec(
+    val skinId: String,
+    val displayName: String,
+    val bodyMode: CoreBodyMode,
+    val geometryType: String = CoreSkinCompatibility.GEOMETRY_SPHERE_V1,
+    val rendererId: String = "",
+    val primaryColor: Int = 0xFF22D3EE.toInt(),
+    val secondaryColor: Int = 0xFFF59E0B.toInt(),
+    val auraColor: Int = 0xFF22D3EE.toInt(),
+    val glowIntensity: Float = 1f,
+    val auraRadiusRatio: Float = 1.24f,
+    val breathPeriodMs: Float = 4000f,
+    val breathScaleAmp: Float = 0.042f,
     val orbs: List<CoreOrbVisualSpec> = emptyList(),
     val particles: CoreParticleSpec = CoreParticleSpec(),
     val telemetry: CoreTelemetryStyle = CoreTelemetryStyle(),
-    val allowsHudHarmonize: Boolean = true
-)
+    val allowsHudHarmonize: Boolean = true,
+    val bodyConfig: CoreBodyConfig = SphereBodyConfig()
+) {
+    val usesOrbitalSystem: Boolean
+        get() = bodyConfig.usesOrbitalSystem
+
+    fun resolveRendererId(): String {
+        return rendererId.ifBlank { CoreRendererIds.defaultFor(bodyMode, geometryType) }
+    }
+
+    fun sphereBodyOrDefault(): SphereBodyConfig {
+        return (bodyConfig as? SphereBodyConfig) ?: SphereBodyConfig()
+    }
+}
 
 data class CoreSkinCompatibility(
     val minHilmVersionCode: Int = 1,
@@ -123,6 +166,7 @@ data class CoreSkinCompatibility(
 ) {
     companion object {
         const val GEOMETRY_SPHERE_V1 = "sphere_v1"
+        val SUPPORTED_GEOMETRY_TYPES = setOf(GEOMETRY_SPHERE_V1)
     }
 }
 

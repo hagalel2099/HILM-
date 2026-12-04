@@ -25,9 +25,9 @@
         "geometryType": "sphere_v1"
       },
       "commerce": {
-        "tier": "commercial",
-        "sku": "hilm_core_skin_reator_solar",
-        "priceLabel": "R$ 9,90",
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
         "distributionChannel": "catalog"
       },
       "packageAssetPath": "core_skin_catalog/reator_solar.hskin",

@@ -6,6 +6,7 @@ import com.nossouniverso.launcher.model.CoreOrbVisualSpec
 import com.nossouniverso.launcher.model.CoreParticleSpec
 import com.nossouniverso.launcher.model.CoreSkinSpec
 import com.nossouniverso.launcher.model.CoreTelemetryStyle
+import com.nossouniverso.launcher.model.SphereBodyConfig
 
 object CoreSkinDefaults {
 
@@ -145,7 +146,6 @@ object CoreSkinDefaults {
         skinId = ShortcutStorage.CORE_SKIN_AUTO,
         displayName = "HILM Core",
         bodyMode = CoreBodyMode.CLASSIC_BITMAP,
-        materialFinish = CoreMaterialFinish.CLASSIC,
         primaryColor = 0xFF22D3EE.toInt(),
         secondaryColor = 0xFFF59E0B.toInt(),
         auraColor = 0xFF22D3EE.toInt(),
@@ -161,14 +161,16 @@ object CoreSkinDefaults {
             pillDotColor = 0xFFF59E0B.toInt(),
             pillTextColor = 0xFFFFFFFF.toInt()
         ),
-        allowsHudHarmonize = true
+        allowsHudHarmonize = true,
+        bodyConfig = SphereBodyConfig(
+            materialFinish = CoreMaterialFinish.CLASSIC
+        )
     )
 
     fun mayaNativeSpec(): CoreSkinSpec = CoreSkinSpec(
         skinId = "native_maya",
         displayName = "Maya Holographic Presence",
         bodyMode = CoreBodyMode.MAYA_HOLOGRAM,
-        materialFinish = CoreMaterialFinish.METALLIC_TITANIUM,
         primaryColor = 0xFFF5B942.toInt(),
         secondaryColor = 0xFF38BDF8.toInt(),
         auraColor = 0xFF38BDF8.toInt(),
@@ -184,7 +186,10 @@ object CoreSkinDefaults {
             pillDotColor = 0xFF38BDF8.toInt(),
             pillTextColor = 0xFFFFFFFF.toInt()
         ),
-        allowsHudHarmonize = true
+        allowsHudHarmonize = true,
+        bodyConfig = SphereBodyConfig(
+            materialFinish = CoreMaterialFinish.METALLIC_TITANIUM
+        )
     )
 }
 
@@ -231,21 +236,31 @@ object CoreSkinColorHarmonizer {
         val triCore = blend(midMix, COLOR_WHITE, 0.80f)
         val triEdge = blend(midMix, COLOR_BLACK, 0.45f)
 
-        val baseOrbs = if (spec.orbs.size == 3) spec.orbs else CoreSkinDefaults.classicOrbSpecs()
-        val harmonizedOrbs = listOf(
-            recolorOrb(baseOrbs[0], primaryCore, hudPrimaryColor, primaryEdge),
-            recolorOrb(baseOrbs[1], secondaryCore, hudSecondaryColor, secondaryEdge),
-            recolorOrb(baseOrbs[2], triCore, midMix, triEdge)
-        )
+        val harmonizedOrbs = if (spec.usesOrbitalSystem) {
+            val baseOrbs = if (spec.orbs.size == 3) spec.orbs else CoreSkinDefaults.classicOrbSpecs()
+            listOf(
+                recolorOrb(baseOrbs[0], primaryCore, hudPrimaryColor, primaryEdge),
+                recolorOrb(baseOrbs[1], secondaryCore, hudSecondaryColor, secondaryEdge),
+                recolorOrb(baseOrbs[2], triCore, midMix, triEdge)
+            )
+        } else {
+            spec.orbs
+        }
+
+        val updatedBodyConfig = when (val body = spec.bodyConfig) {
+            is SphereBodyConfig -> body.copy(
+                coreTintColor = blend(hudPrimaryColor, COLOR_WHITE, 0.65f),
+                specularColor = blend(hudSecondaryColor, COLOR_WHITE, 0.55f),
+                rimHighlightColor = blend(hudPrimaryColor, COLOR_WHITE, 0.35f)
+            )
+            else -> body
+        }
 
         val glowScale = (glowIntensityPercent / 68f).coerceIn(0.15f, 1.45f)
         return spec.copy(
             primaryColor = hudPrimaryColor,
             secondaryColor = hudSecondaryColor,
-            coreTintColor = blend(hudPrimaryColor, COLOR_WHITE, 0.65f),
             auraColor = hudPrimaryColor,
-            specularColor = blend(hudSecondaryColor, COLOR_WHITE, 0.55f),
-            rimHighlightColor = blend(hudPrimaryColor, COLOR_WHITE, 0.35f),
             glowIntensity = (spec.glowIntensity * glowScale).coerceIn(0.15f, 1.55f),
             orbs = harmonizedOrbs,
             particles = spec.particles.copy(
@@ -257,7 +272,8 @@ object CoreSkinColorHarmonizer {
                 batteryLowColor = hudSecondaryColor,
                 pillStrokeColor = hudPrimaryColor,
                 pillDotColor = hudSecondaryColor
-            )
+            ),
+            bodyConfig = updatedBodyConfig
         )
     }
 
