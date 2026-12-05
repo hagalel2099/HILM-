@@ -64,6 +64,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.HilmCommandActionId
@@ -220,6 +221,8 @@ class HomeActivity : AppCompatActivity() {
     private var downloadedApkFile: File? = null
     @Volatile
     private var isResumedForInstallConfirm: Boolean = false
+    @Volatile
+    private var pendingInstallConfirmIntent: Intent? = null
     private var appliedLanguage: HilmLanguageId? = null
 
     private enum class UpdateUiState {
@@ -355,7 +358,7 @@ class HomeActivity : AppCompatActivity() {
         preventHomeBackExit()
         registerInstallUiReceiver()
         registerBatteryReceiver()
-        handlePostUpdateRelaunchIntent(intent)
+        handleIncomingUpdateIntent(intent)
 
         packageReceiver = app.appRepository.registerPackageReceiver {
             runOnUiThread {
@@ -369,7 +372,7 @@ class HomeActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handlePostUpdateRelaunchIntent(intent)
+        handleIncomingUpdateIntent(intent)
     }
 
     override fun onResume() {
@@ -421,6 +424,7 @@ class HomeActivity : AppCompatActivity() {
         if (::coreDashboardPanel.isInitialized && coreDashboardPanel.visibility == View.VISIBLE) {
             startDashboardPolling()
         }
+        dispatchPendingInstallConfirmIfReady()
     }
 
     override fun onPause() {
@@ -3209,27 +3213,140 @@ class HomeActivity : AppCompatActivity() {
         )
     }
 
-    private fun handlePostUpdateRelaunchIntent(incomingIntent: Intent?) {
-        if (incomingIntent?.getBooleanExtra(UpdateInstallReceiver.EXTRA_RELAUNCHED_AFTER_UPDATE, false) == true) {
+    private fun handleIncomingUpdateIntent(incomingIntent: Intent?) {
+        if (incomingIntent == null) return
+
+        if (incomingIntent.getBooleanExtra(UpdateInstallReceiver.EXTRA_PACKAGE_INSTALL_CALLBACK, false)) {
+            incomingIntent.removeExtra(UpdateInstallReceiver.EXTRA_PACKAGE_INSTALL_CALLBACK)
+            val status = incomingIntent.getIntExtra(
+                PackageInstaller.EXTRA_STATUS,
+                PackageInstaller.STATUS_FAILURE
+            )
+            val message = incomingIntent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()
+
+            when (status) {
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                    val confirmIntent: Intent? =
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            incomingIntent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            incomingIntent.getParcelableExtra(Intent.EXTRA_INTENT)
+                        }
+                    incomingIntent.removeExtra(Intent.EXTRA_INTENT)
+                    if (confirmIntent != null) {
+                        enqueueOrLaunchInstallConfirm(confirmIntent)
+                    } else {
+                        UpdateInstallReceiver.markPendingUpdateRelaunch(this, false)
+                        updateState = UpdateUiState.READY_TO_INSTALL
+                        renderUpdatePopover(
+                            message = getString(R.string.updater_install_confirm_open_failed),
+                            actionLabel = getString(R.string.update_action_retry_install),
+                            actionEnabled = true
+                        )
+                        ensureUpdatePopoverVisible()
+                    }
+                }
+                PackageInstaller.STATUS_SUCCESS -> {
+                    incomingIntent.removeExtra(UpdateInstallReceiver.EXTRA_RELAUNCHED_AFTER_UPDATE)
+                    showPostUpdateSuccessUi()
+                }
+                PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                    UpdateInstallReceiver.markPendingUpdateRelaunch(this, false)
+                    updateState = UpdateUiState.READY_TO_INSTALL
+                    renderUpdatePopover(
+                        message = getString(R.string.update_install_canceled),
+                        actionLabel = getString(R.string.update_action_install_now),
+                        actionEnabled = true
+                    )
+                    ensureUpdatePopoverVisible()
+                }
+                else -> {
+                    UpdateInstallReceiver.markPendingUpdateRelaunch(this, false)
+                    val cleanMsg = if (message.isNotBlank()) {
+                        getString(R.string.updater_install_failed_reason_format, message)
+                    } else {
+                        getString(R.string.update_install_failed)
+                    }
+                    updateState = UpdateUiState.READY_TO_INSTALL
+                    renderUpdatePopover(
+                        message = cleanMsg,
+                        actionLabel = getString(R.string.update_action_retry_install),
+                        actionEnabled = true
+                    )
+                    ensureUpdatePopoverVisible()
+                }
+            }
+            return
+        }
+
+        if (incomingIntent.getBooleanExtra(UpdateInstallReceiver.EXTRA_RELAUNCHED_AFTER_UPDATE, false)) {
             incomingIntent.removeExtra(UpdateInstallReceiver.EXTRA_RELAUNCHED_AFTER_UPDATE)
-            UpdateInstallReceiver.markUpdateRelaunchDelivered(this)
-            val (installedVersion, _) = updateManager.getInstalledVersionInfo()
-            updateState = UpdateUiState.INSTALLED_SUCCESS
-            availableUpdate = null
-            downloadedApkFile = null
+            showPostUpdateSuccessUi()
+        }
+    }
+
+    private fun showPostUpdateSuccessUi() {
+        UpdateInstallReceiver.markUpdateRelaunchDelivered(this)
+        val (installedVersion, _) = updateManager.getInstalledVersionInfo()
+        updateState = UpdateUiState.INSTALLED_SUCCESS
+        availableUpdate = null
+        downloadedApkFile = null
+        renderUpdatePopover(
+            message = getString(R.string.update_relaunch_success_format, installedVersion),
+            actionLabel = getString(R.string.update_action_close),
+            actionEnabled = true
+        )
+        ensureUpdatePopoverVisible()
+    }
+
+    private fun ensureUpdatePopoverVisible() {
+        if (::coreUpdatePopover.isInitialized && coreUpdatePopover.visibility != View.VISIBLE) {
+            HilmTransitionAnimator.animatePanelVisibility(
+                panel = coreUpdatePopover,
+                show = true,
+                config = app.shortcutStorage.getTransitionConfig(),
+                fromTop = true
+            )
+        }
+    }
+
+    private fun enqueueOrLaunchInstallConfirm(confirmIntent: Intent) {
+        pendingInstallConfirmIntent = Intent(confirmIntent)
+        if (isResumedForInstallConfirm && !isFinishing && !isDestroyed) {
+            dispatchPendingInstallConfirmIfReady()
+        }
+    }
+
+    private fun dispatchPendingInstallConfirmIfReady() {
+        if (!isResumedForInstallConfirm || isFinishing || isDestroyed) return
+        val confirmIntent = pendingInstallConfirmIntent ?: return
+        pendingInstallConfirmIntent = null
+
+        try {
+            val sameTaskIntent = Intent(confirmIntent).apply {
+                flags = flags and (
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                        Intent.FLAG_ACTIVITY_NEW_DOCUMENT
+                    ).inv()
+            }
+            startActivity(sameTaskIntent)
+            return
+        } catch (_: Exception) {
+            // Fall back to standard launch below only if same-task dispatch fails
+        }
+        try {
+            startActivity(Intent(confirmIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            UpdateInstallReceiver.markPendingUpdateRelaunch(this, false)
+            updateState = UpdateUiState.READY_TO_INSTALL
             renderUpdatePopover(
-                message = getString(R.string.update_relaunch_success_format, installedVersion),
-                actionLabel = getString(R.string.update_action_close),
+                message = getString(R.string.updater_install_confirm_open_failed),
+                actionLabel = getString(R.string.update_action_retry_install),
                 actionEnabled = true
             )
-            if (coreUpdatePopover.visibility != View.VISIBLE) {
-                HilmTransitionAnimator.animatePanelVisibility(
-                    panel = coreUpdatePopover,
-                    show = true,
-                    config = app.shortcutStorage.getTransitionConfig(),
-                    fromTop = true
-                )
-            }
+            ensureUpdatePopoverVisible()
         }
     }
 
@@ -3278,29 +3395,15 @@ class HomeActivity : AppCompatActivity() {
 
         fun tryLaunchInstallConfirmFromForeground(confirmIntent: Intent): Boolean {
             val activity = activeForegroundRef?.get() ?: return false
-            if (activity.isFinishing || activity.isDestroyed || !activity.isResumedForInstallConfirm) {
+            if (activity.isFinishing ||
+                activity.isDestroyed ||
+                !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            ) {
                 return false
             }
             activity.runOnUiThread {
                 if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
-                if (activity.isResumedForInstallConfirm) {
-                    try {
-                        val sameTaskIntent = Intent(confirmIntent).apply {
-                            flags = flags and Intent.FLAG_ACTIVITY_NEW_TASK.inv()
-                        }
-                        activity.startActivity(sameTaskIntent)
-                        return@runOnUiThread
-                    } catch (_: Exception) {
-                        // Fall back to standard NEW_TASK launch below
-                    }
-                }
-                try {
-                    activity.startActivity(
-                        Intent(confirmIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                } catch (_: Exception) {
-                    // Ignored; user can retry from the update popover
-                }
+                activity.enqueueOrLaunchInstallConfirm(confirmIntent)
             }
             return true
         }

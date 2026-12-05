@@ -90,13 +90,12 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     }
 
     private fun relaunchHomeActivity(context: Context) {
-        val isDefaultHome = isDefaultHomeLauncher(context)
         val launchFlags = Intent.FLAG_ACTIVITY_NEW_TASK or
             Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
             Intent.FLAG_ACTIVITY_CLEAR_TOP or
             Intent.FLAG_ACTIVITY_SINGLE_TOP or
             Intent.FLAG_ACTIVITY_NO_ANIMATION
-        val relaunchIntent = if (isDefaultHome) {
+        val relaunchIntent = if (isDefaultHomeLauncher(context)) {
             Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
                 setClass(context, HomeActivity::class.java)
@@ -118,18 +117,38 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             null
         }
 
-        try {
-            if (noAnimOptions != null) {
-                context.startActivity(relaunchIntent, noAnimOptions)
-            } else {
-                context.startActivity(relaunchIntent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // On Android 10+, BroadcastReceiver.startActivity() can be silently aborted by BAL
+            // without throwing an exception; attempt PendingIntent with BAL options first.
+            if (trySendRelaunchPendingIntent(context, relaunchIntent)) {
+                return
             }
-            return
-        } catch (_: Exception) {
-            // Fall through to PendingIntent fallback
+            try {
+                if (noAnimOptions != null) {
+                    context.startActivity(relaunchIntent, noAnimOptions)
+                } else {
+                    context.startActivity(relaunchIntent)
+                }
+            } catch (_: Exception) {
+                // System blocked background activity start
+            }
+        } else {
+            try {
+                if (noAnimOptions != null) {
+                    context.startActivity(relaunchIntent, noAnimOptions)
+                } else {
+                    context.startActivity(relaunchIntent)
+                }
+                return
+            } catch (_: Exception) {
+                // Fall through to PendingIntent fallback
+            }
+            trySendRelaunchPendingIntent(context, relaunchIntent)
         }
+    }
 
-        try {
+    private fun trySendRelaunchPendingIntent(context: Context, relaunchIntent: Intent): Boolean {
+        return try {
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
             val pendingIntent = PendingIntent.getActivity(
@@ -144,36 +163,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             } else {
                 pendingIntent.send()
             }
-        } catch (_: Exception) {
-            // System blocked background activity start
-        }
-    }
-
-    private fun isDefaultHomeLauncher(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                val roleManager = context.getSystemService(RoleManager::class.java)
-                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
-                    return roleManager.isRoleHeld(RoleManager.ROLE_HOME)
-                }
-            } catch (_: Exception) {
-                // Fall back to PackageManager resolution
-            }
-        }
-        return try {
-            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_HOME)
-            }
-            val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.resolveActivity(
-                    homeIntent,
-                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
-            }
-            resolveInfo?.activityInfo?.packageName == context.packageName
+            true
         } catch (_: Exception) {
             false
         }
@@ -217,6 +207,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         const val EXTRA_INSTALL_STATUS = "extra_install_status"
         const val EXTRA_INSTALL_MESSAGE = "extra_install_message"
         const val EXTRA_RELAUNCHED_AFTER_UPDATE = "extra_relaunched_after_update"
+        const val EXTRA_PACKAGE_INSTALL_CALLBACK = "extra_package_install_callback"
 
         private const val PREFS_NAME = "nosso_universo_updater_prefs"
         private const val KEY_PENDING_RELAUNCH = "pending_update_relaunch"
@@ -225,6 +216,36 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         private const val KEY_RELAUNCH_DELIVERED = "pending_relaunch_delivered"
         private const val PENDING_RELAUNCH_TTL_MS = 5 * 60 * 1000L
         private const val REQUEST_CODE_RELAUNCH = 4201
+
+        fun isDefaultHomeLauncher(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    val roleManager = context.getSystemService(RoleManager::class.java)
+                    if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                        return roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+                    }
+                } catch (_: Exception) {
+                    // Fall back to PackageManager resolution
+                }
+            }
+            return try {
+                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                }
+                val resolveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.packageManager.resolveActivity(
+                        homeIntent,
+                        PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+                }
+                resolveInfo?.activityInfo?.packageName == context.packageName
+            } catch (_: Exception) {
+                false
+            }
+        }
 
         fun markPendingUpdateRelaunch(
             context: Context,

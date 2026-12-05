@@ -15,6 +15,7 @@ import com.nossouniverso.launcher.BuildConfig
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.i18n.withHilmLocale
+import com.nossouniverso.launcher.ui.home.HomeActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -479,15 +480,33 @@ class LauncherUpdateManager(private val context: Context) {
                     }
                 }
 
-                val commitIntent = Intent(appContext, UpdateInstallReceiver::class.java).apply {
-                    action = UpdateInstallReceiver.ACTION_PACKAGE_INSTALL_STATUS
+                val isDefaultHome = UpdateInstallReceiver.isDefaultHomeLauncher(appContext)
+                val callbackFlags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_NO_ANIMATION
+                val callbackActivityIntent = if (isDefaultHome) {
+                    Intent(Intent.ACTION_MAIN).apply {
+                        addCategory(Intent.CATEGORY_HOME)
+                        setClass(appContext, HomeActivity::class.java)
+                        addFlags(callbackFlags)
+                        putExtra(UpdateInstallReceiver.EXTRA_PACKAGE_INSTALL_CALLBACK, true)
+                    }
+                } else {
+                    Intent(appContext, HomeActivity::class.java).apply {
+                        action = Intent.ACTION_MAIN
+                        addCategory(Intent.CATEGORY_LAUNCHER)
+                        addFlags(callbackFlags)
+                        putExtra(UpdateInstallReceiver.EXTRA_PACKAGE_INSTALL_CALLBACK, true)
+                    }
                 }
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-                val callbackIntent = PendingIntent.getBroadcast(
+                val callbackIntent = PendingIntent.getActivity(
                     appContext,
                     sessionId,
-                    commitIntent,
+                    callbackActivityIntent,
                     flags
                 )
 
