@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Nosso Universo</string>
-    <string name="settings_title">Configurações do Nosso Universo</string>
+    <string name="app_name">IRIUNAYA</string>
+    <string name="settings_title">Configurações do IRIUNAYA</string>
     <string name="slot_empty">Adicionar</string>
     <string name="drawer_search_hint">Buscar aplicativo instalado…</string>
     <string name="edit_mode_banner">Modo de Edição · Toque para escolher ou arraste para reorganizar</string>
     <string name="set_default_launcher">Definir como Launcher Padrão</string>
-    <string name="default_launcher_active">Nosso Universo já é o launcher padrão</string>
+    <string name="default_launcher_active">IRIUNAYA já é o launcher padrão</string>
     <string name="icon_pack_section">Conjunto de Ícones</string>
     <string name="hud_transparency_section">Transparência dos Painéis HUD</string>
     <string name="reset_shortcuts">Restaurar Atalhos</string>
-    <string name="update_title">Central Nosso Universo</string>
+    <string name="update_title">UNIVERSO HAGIRIUNAYA</string>
     <string name="update_action_check">Buscar atualizações</string>
     <string name="update_action_install_now">Atualizar agora</string>
     <string name="update_action_authorize">Autorizar instalação</string>
     <string name="update_checking">Consultando atualizações…</string>
     <string name="update_up_to_date">O aplicativo já está atualizado.</string>
-    <string name="icon_pack_manager_title">Pacotes de Ícones — HILM</string>
+    <string name="icon_pack_manager_title">Pacotes de Ícones — IRIUNAYA</string>
     <string name="manage_icon_packs">Gerenciar Pacotes de Ícones</string>
     <string name="preview_icon_pack">Visualizar</string>
     <string name="apply_icon_pack">Aplicar</string>
@@ -36,35 +36,35 @@
     <string name="top_drawer_toggle_desc">Gaveta superior</string>
     <string name="left_drawer_toggle_desc">Gaveta lateral esquerda</string>
     <string name="right_drawer_toggle_desc">Gaveta lateral direita</string>
-    <string name="transitions_section">Transições Visuais HILM</string>
+    <string name="transitions_section">Transições Visuais IRIUNAYA</string>
     <string name="transitions_enable_label">Ativar transições visuais</string>
     <string name="transitions_duration_format">Duração da animação: %1$d ms</string>
     <string name="transitions_preview_test">Testar Prévia</string>
     <string name="transitions_apply">Aplicar Transição</string>
     <string name="transitions_applied_toast">Transição visual aplicada.</string>
     <string name="transitions_accessibility_note">Redução de animações ativa nas configurações de acessibilidade do Android. Os efeitos ficam suspensos enquanto essa opção do sistema estiver ligada.</string>
-    <string name="transitions_android_scope_note">Aplicadas nas gavetas, painéis, telas internas e abertura de apps do HILM. Animações internas de outros aplicativos seguem o próprio app e o Android.</string>
+    <string name="transitions_android_scope_note">Aplicadas nas gavetas, painéis, telas internas e abertura de apps do IRIUNAYA. Animações internas de outros aplicativos seguem o próprio app e o Android.</string>
     <string name="theme_section">Tema Exclusivo do Launcher</string>
-    <string name="theme_default_title">Nosso Universo Padrão (HUD Clássico)</string>
-    <string name="theme_luna_title">Tema Luna — Entre Luz e Sombra | HILM</string>
-    <string name="theme_maya_title">Tema Maya — Holographic Presence | HILM</string>
-    <string name="theme_iris_title">Tema Íris Lumen — Holographic Presence | HILM</string>
-    <string name="luna_orbital_core_desc">Central HILM e configurações do tema</string>
-    <string name="keyboard_service_name">Teclado HILM — Nosso Universo</string>
-    <string name="keyboard_subtype_pt_br">Português (Brasil) · HILM</string>
-    <string name="keyboard_subtype_adaptive">Teclado HILM (Adaptativo)</string>
-    <string name="keyboard_section">Teclado Personalizado HILM</string>
+    <string name="theme_default_title">IRIUNAYA Padrão (HUD Clássico)</string>
+    <string name="theme_luna_title">Tema Luna — Entre Luz e Sombra | IRIUNAYA</string>
+    <string name="theme_maya_title">Tema Maya — Holographic Presence | IRIUNAYA</string>
+    <string name="theme_iris_title">Tema Íris Lumen — Holographic Presence | IRIUNAYA</string>
+    <string name="luna_orbital_core_desc">Central IRIUNAYA e configurações do tema</string>
+    <string name="keyboard_service_name">Teclado IRIUNAYA</string>
+    <string name="keyboard_subtype_pt_br">Português (Brasil) · IRIUNAYA</string>
+    <string name="keyboard_subtype_adaptive">Teclado IRIUNAYA (Adaptativo)</string>
+    <string name="keyboard_section">Teclado Personalizado IRIUNAYA</string>
     <string name="keyboard_enable_system">Ativar Teclado no Sistema</string>
     <string name="keyboard_select_active">Selecionar Teclado Ativo</string>
-    <string name="keyboard_status_active">Teclado HILM ativo e selecionado como padrão. Ele acompanha automaticamente os temas HILM, Luna, Maya e Íris Lumen.</string>
-    <string name="keyboard_status_enabled_not_selected">Teclado HILM habilitado no sistema, mas outro teclado está em uso. Toque em Selecionar Teclado Ativo para usar o HILM.</string>
-    <string name="keyboard_status_disabled">Teclado HILM ainda não está habilitado no Android. Toque em Ativar Teclado no Sistema e ligue o Teclado HILM.</string>
+    <string name="keyboard_status_active">Teclado IRIUNAYA ativo e selecionado como padrão. Ele acompanha automaticamente os temas IRIUNAYA, Luna, Maya e Íris Lumen.</string>
+    <string name="keyboard_status_enabled_not_selected">Teclado IRIUNAYA habilitado no sistema, mas outro teclado está em uso. Toque em Selecionar Teclado Ativo para usar o IRIUNAYA.</string>
+    <string name="keyboard_status_disabled">Teclado IRIUNAYA ainda não está habilitado no Android. Toque em Ativar Teclado no Sistema e ligue o Teclado IRIUNAYA.</string>
     <string name="keyboard_note_privacy">Leve e 100% local: sem coleta ou envio de texto digitado.</string>
     <string name="keyboard_autocorrect_label">Autocorreção automática ao apertar Espaço</string>
     <string name="keyboard_press_effect_label">Efeito dinâmico e afundamento ao pressionar teclas</string>
     <string name="keyboard_style_label">Estilo Visual do Teclado</string>
     <string name="keyboard_style_auto">Automático (Seguir tema do launcher)</string>
-    <string name="keyboard_style_default">Teclado HILM Clássico (Ciano &amp; Grafite)</string>
+    <string name="keyboard_style_default">Teclado IRIUNAYA Clássico (Ciano &amp; Grafite)</string>
     <string name="keyboard_style_luna">Teclado Luna Holográfico (Ciano &amp; Violeta)</string>
     <string name="keyboard_style_maya">Teclado Maya Cerâmica &amp; Ouro Mel</string>
     <string name="keyboard_style_iris_lumen">Teclado Íris Lumen (Vidro Azul, Ciano &amp; Cobre)</string>
@@ -84,7 +84,7 @@
     <string name="keyboard_shape_underline">Flutuante Minimalista (Barra Inferior)</string>
     <string name="keyboard_shape_hexagon">Hexagonal (Colmeia)</string>
     <string name="keyboard_shape_pixel">Pixel 8-Bits (Cantos em Degrau)</string>
-    <string name="command_hud_title">HILM · Comando &amp; Busca</string>
+    <string name="command_hud_title">IRIUNAYA · Comando &amp; Busca</string>
     <string name="command_hud_hint">app, apelido, cálculo (15% de 240) ou comando…</string>
     <string name="command_hud_execute">EXECUTAR</string>
     <string name="command_hud_empty">Nenhum alvo encontrado. Experimente um cálculo (12*8), comando (wifi, tema, editar) ou nome de app.</string>
@@ -113,7 +113,7 @@
     <string name="folder_privacy_summary">100% local e offline · Backup e limpeza de dados</string>
     <string name="settings_app_style_rules_title">Estilo por aplicativo</string>
     <string name="settings_offline_snippets_title">Snippets Offline (/atalho)</string>
-    <string name="language_section_title">Idioma do HILM (Interface, Comandos &amp; Teclado)</string>
+    <string name="language_section_title">Idioma do IRIUNAYA (Interface, Comandos &amp; Teclado)</string>
     <string name="language_system">Automático (Seguir idioma do sistema)</string>
     <string name="language_pt_br">Português (Brasil)</string>
     <string name="language_en_us">English (US)</string>
@@ -123,12 +123,12 @@
     <string name="language_applied_toast">Idioma atualizado.</string>
 
     <string name="privacy_guarantee_title">Processamento 100% Local e Offline</string>
-    <string name="privacy_guarantee_detail">O Teclado HILM e o launcher operam sem telemetria, sem rastreamento e sem envio de texto digitado para servidores externos. Suas configurações, regras por app, snippets e histórico da área de transferência permanecem apenas no armazenamento privado do aparelho.</string>
+    <string name="privacy_guarantee_detail">O Teclado IRIUNAYA e o launcher operam sem telemetria, sem rastreamento e sem envio de texto digitado para servidores externos. Suas configurações, regras por app, snippets e histórico da área de transferência permanecem apenas no armazenamento privado do aparelho.</string>
     <string name="privacy_clear_clipboard">Limpar histórico local da área de transferência</string>
     <string name="privacy_open_system_permissions">Permissões e dados do app no Android</string>
-    <string name="notification_listener_label">HILM · Notificações HUD</string>
-    <string name="accessibility_service_label">HILM · Bloqueio Rápido de Tela</string>
-    <string name="accessibility_lock_description">Permite ao Nosso Universo Launcher bloquear a tela pelo comando do terminal ou gesto sem precisar pressionar o botão físico.</string>
+    <string name="notification_listener_label">IRIUNAYA · Notificações HUD</string>
+    <string name="accessibility_service_label">IRIUNAYA · Bloqueio Rápido de Tela</string>
+    <string name="accessibility_lock_description">Permite ao IRIUNAYA Launcher bloquear a tela pelo comando do terminal ou gesto sem precisar pressionar o botão físico.</string>
     <string name="hud_notification_badges_section">Notificações Vivas no HUD</string>
     <string name="hud_notification_badges_enable">Exibir contadores e avisos de notificação nos atalhos e no núcleo</string>
     <string name="hud_notification_access_active">Acesso às notificações: Ativo no sistema</string>
@@ -140,7 +140,7 @@
     <string name="folder_create_action">Criar pasta neste espaço</string>
     <string name="folder_manage_action">Gerenciar pasta</string>
     <string name="folder_convert_action">Transformar em pasta</string>
-    <string name="dashboard_hud_title">HILM · TELEMETRIA DO SISTEMA</string>
+    <string name="dashboard_hud_title">IRIUNAYA · TELEMETRIA DO SISTEMA</string>
     <string name="dashboard_hud_live_badge">AO VIVO</string>
     <string name="dashboard_hud_footer_note">Coleta 100% local e sem root (APIs do Android)</string>
     <string name="hud_optional_widgets_section">Módulos Opcionais na Tela Inicial (HUD)</string>
@@ -189,11 +189,11 @@
     <string name="transition_preview_label_format">%1$s · %2$d ms</string>
 
     <!-- Theme short names & Wallpaper guides -->
-    <string name="theme_display_default">Nosso Universo Padrão</string>
+    <string name="theme_display_default">IRIUNAYA Padrão</string>
     <string name="theme_display_luna">Tema Luna — Entre Luz e Sombra</string>
     <string name="theme_display_maya">Tema Maya — Holographic Presence</string>
     <string name="theme_display_iris">Tema Íris Lumen — Holographic Presence</string>
-    <string name="wallpaper_hud_core_guide">Núcleo HILM</string>
+    <string name="wallpaper_hud_core_guide">Núcleo IRIUNAYA</string>
     <string name="wallpaper_dock_guide">Área da Dock Inferior</string>
 
     <!-- Starter Snippets -->
@@ -203,7 +203,7 @@
     <string name="snippet_default_ok_text">Combinado! Qualquer novidade te aviso por aqui.</string>
 
     <!-- Icon Packs -->
-    <string name="icon_pack_builtin_default_title">Nosso Universo Padrão (HUD Ciano &amp; Âmbar)</string>
+    <string name="icon_pack_builtin_default_title">IRIUNAYA Padrão (HUD Ciano &amp; Âmbar)</string>
     <string name="icon_pack_builtin_default_subtitle">Tonalização técnica ciano integrada às molduras HUD.</string>
     <string name="icon_pack_builtin_mono_title">HUD Monocromático Prata</string>
     <string name="icon_pack_builtin_mono_subtitle">Escala metálica fria com contraste uniforme.</string>
@@ -215,17 +215,17 @@
     <string name="icon_pack_author_imported_local">Importado localmente</string>
     <string name="icon_pack_imported_default_name">Pacote Importado</string>
     <string name="icon_pack_imported_subtitle_format">Pacote importado via arquivo .zip (%1$d ícones).</string>
-    <string name="icon_pack_asset_cyberpunk_title">Cyberpunk Holo · HILM</string>
+    <string name="icon_pack_asset_cyberpunk_title">Cyberpunk Holo · IRIUNAYA</string>
     <string name="icon_pack_asset_cyberpunk_subtitle">Cubos de vidro holográfico 3D com microcircuitos internos e neon ciano/magenta para todos os apps nativos e de terceiros.</string>
-    <string name="icon_pack_asset_hilm_artifacts_title">HILM Artefatos 3D (Universal)</string>
+    <string name="icon_pack_asset_hilm_artifacts_title">IRIUNAYA Artefatos 3D (Universal)</string>
     <string name="icon_pack_asset_hilm_artifacts_subtitle">Esculturas 3D em vidro óptico, titânio escuro e luz volumétrica preservando os símbolos originais de apps nativos e de terceiros.</string>
     <string name="icon_pack_asset_liquid_gold_title">Liquid Gold &amp; Obsidian</string>
     <string name="icon_pack_asset_liquid_gold_subtitle">Construção 3D e refração de vidro líquido do Titânio Líquido recriadas fielmente em ouro metálico polido (#FFF3B0 / #D4AF37 / #785513) sobre obsidiana (#06070A).</string>
     <string name="icon_pack_asset_obsidian_core_title">Obsidian Core · Power Within Darkness</string>
     <string name="icon_pack_asset_obsidian_core_subtitle">Artefatos tridimensionais de obsidiana negra vulcânica com núcleos internos de energia âmbar incandescente, fissuras luminosas e reflexos quentes.</string>
-    <string name="icon_pack_asset_titanium_liquid_title">Titanium Liquid · HILM</string>
+    <string name="icon_pack_asset_titanium_liquid_title">Titanium Liquid · IRIUNAYA</string>
     <string name="icon_pack_asset_titanium_liquid_subtitle">Coleção ilustrada em titânio líquido 3D com reflexos ciano e violeta para todos os apps.</string>
-    <string name="icon_pack_asset_tron_neon_title">TRON Neon · HILM</string>
+    <string name="icon_pack_asset_tron_neon_title">TRON Neon · IRIUNAYA</string>
     <string name="icon_pack_asset_tron_neon_subtitle">Ícones 3D em vidro escuro obsidiana com bordas neon ciano elétrico e acentos âmbar para todos os apps nativos e de terceiros.</string>
     <string name="icon_pack_error_temp_dir">Não foi possível preparar pasta temporária.</string>
     <string name="icon_pack_error_open_zip">Não foi possível abrir o arquivo .zip selecionado.</string>
@@ -358,9 +358,9 @@
     <string name="torch_toggle_error_toast">Não foi possível alternar a lanterna.</string>
     <string name="lock_android9_required_toast">O bloqueio de tela sem root exige Android 9 ou superior.</string>
     <string name="lock_enable_dialog_title">Ativar bloqueio rápido de tela</string>
-    <string name="lock_enable_dialog_message">Para bloquear a tela pelo terminal ou por gestos, ative \"HILM · Bloqueio Rápido de Tela\" em Acessibilidade.</string>
+    <string name="lock_enable_dialog_message">Para bloquear a tela pelo terminal ou por gestos, ative \"IRIUNAYA · Bloqueio Rápido de Tela\" em Acessibilidade.</string>
     <string name="lock_open_accessibility_btn">Abrir Acessibilidade</string>
-    <string name="lock_error_toast">Não foi possível bloquear a tela agora. Verifique a acessibilidade do HILM.</string>
+    <string name="lock_error_toast">Não foi possível bloquear a tela agora. Verifique a acessibilidade do IRIUNAYA.</string>
     <string name="system_settings_error_toast">Não foi possível abrir esta configuração.</string>
     <string name="media_open_error_toast">Não foi possível abrir o player.</string>
 
@@ -412,7 +412,7 @@
     <string name="updater_install_failed_reason_format">Não foi possível concluir a instalação (%1$s).</string>
 
     <!-- Settings Screen -->
-    <string name="settings_default_launcher_enabled">Nosso Universo já é o launcher padrão.</string>
+    <string name="settings_default_launcher_enabled">IRIUNAYA já é o launcher padrão.</string>
     <string name="settings_panel_opacity_format">Opacidade: %1$d%%</string>
     <string name="settings_reset_shortcuts_title">Restaurar Atalhos</string>
     <string name="settings_reset_shortcuts_message">Remover todos os aplicativos fixados na tela inicial e nas gavetas laterais?</string>
@@ -424,19 +424,19 @@
     <string name="settings_backup_import_error">Não foi possível importar o backup.</string>
     <string name="settings_clipboard_cleared">Histórico local da área de transferência limpo.</string>
     <string name="settings_accessibility_active_toast">Bloqueio de tela já está ativo na acessibilidade.</string>
-    <string name="settings_enable_ime_hint">Ative \"Teclado HILM — Nosso Universo\" na tela do Android e volte para selecioná-lo.</string>
+    <string name="settings_enable_ime_hint">Ative \"Teclado IRIUNAYA\" na tela do Android e volte para selecioná-lo.</string>
     <string name="settings_gesture_swipe_up">Deslizar para cima na tela</string>
     <string name="settings_gesture_swipe_down">Deslizar para baixo na tela</string>
     <string name="settings_gesture_double_tap">Toque duplo no espaço vazio</string>
-    <string name="settings_gesture_core_long">Segurar no núcleo HILM</string>
-    <string name="gesture_action_command_hud">Abrir HILM · Comando &amp; Busca</string>
+    <string name="settings_gesture_core_long">Segurar no núcleo IRIUNAYA</string>
+    <string name="gesture_action_command_hud">Abrir IRIUNAYA · Comando &amp; Busca</string>
     <string name="gesture_action_app_drawer">Abrir Gaveta de Aplicativos</string>
     <string name="gesture_action_notifications">Expandir Notificações do Android</string>
     <string name="gesture_action_edit_mode">Ativar/Sair do Modo de Edição</string>
-    <string name="gesture_action_settings">Abrir Configurações HILM</string>
+    <string name="gesture_action_settings">Abrir Configurações IRIUNAYA</string>
     <string name="gesture_action_top_drawer">Alternar Gaveta Superior</string>
     <string name="gesture_action_camera">Abrir Câmera</string>
-    <string name="gesture_action_lock_screen">Bloquear Tela (Acessibilidade HILM)</string>
+    <string name="gesture_action_lock_screen">Bloquear Tela (Acessibilidade IRIUNAYA)</string>
     <string name="gesture_action_none">Desativado (Nenhuma ação)</string>
     <string name="settings_choose_gesture_action_format">Ação para: %1$s</string>
     <string name="settings_night_adaptive_hint">Troca o visual do teclado automaticamente entre 20h e 06h.</string>
@@ -514,7 +514,7 @@
     <string name="ime_enter_next">PRÓX</string>
     <string name="ime_enter_go">IR</string>
     <string name="ime_enter_ok">OK</string>
-    <string name="ime_badge_default">HILM · HUD</string>
+    <string name="ime_badge_default">IRIUNAYA · HUD</string>
     <string name="ime_badge_luna">LUNA · HOLO</string>
     <string name="ime_badge_maya">MAYA · CERÂMICA</string>
     <string name="ime_badge_iris_lumen">ÍRIS LUMEN · VIDRO HOLO</string>
@@ -541,15 +541,15 @@
     <string name="ime_clipboard_title">ÁREA DE TRANSFERÊNCIA</string>
 
     <!-- Additional Settings, Drawer & Icon Pack Strings -->
-    <string name="settings_default_launcher_inactive">O Nosso Universo ainda não está definido como launcher padrão do sistema.</string>
+    <string name="settings_default_launcher_inactive">O IRIUNAYA ainda não está definido como launcher padrão do sistema.</string>
     <string name="settings_enable_kb_fallback">Abra Configurações &gt; Idioma e entrada &gt; Teclado na tela.</string>
     <string name="settings_kb_picker_unavailable">Seletor de teclado indisponível.</string>
-    <string name="settings_enable_kb_first">Primeiro ative o Teclado HILM nas configurações do sistema.</string>
+    <string name="settings_enable_kb_first">Primeiro ative o Teclado IRIUNAYA nas configurações do sistema.</string>
     <string name="settings_backup_exported_toast">Backup exportado com sucesso.</string>
     <string name="settings_backup_invalid_short">Arquivo de backup inválido.</string>
     <string name="settings_reset_shortcuts_short">Atalhos restaurados.</string>
     <string name="settings_clear_clipboard_title">Limpar área de transferência local</string>
-    <string name="settings_clear_clipboard_message">Deseja remover todo o histórico salvo localmente pelo Teclado HILM?</string>
+    <string name="settings_clear_clipboard_message">Deseja remover todo o histórico salvo localmente pelo Teclado IRIUNAYA?</string>
     <string name="clear_btn">Limpar</string>
     <string name="settings_app_details_error">Não foi possível abrir os detalhes do aplicativo.</string>
     <string name="settings_night_style_dialog_title">Estilo noturno automático (20h às 06h)</string>
@@ -572,7 +572,7 @@
     <string name="settings_hex_invalid_length">Use formato HEX de 6 dígitos (ex: #22D3EE).</string>
     <string name="apply_label">Aplicar</string>
     <string name="settings_gesture_btn_format">%1$s  ·  %2$s</string>
-    <string name="settings_lock_enable_toast">Ative o serviço de acessibilidade do HILM abaixo para usar o bloqueio de tela.</string>
+    <string name="settings_lock_enable_toast">Ative o serviço de acessibilidade do IRIUNAYA abaixo para usar o bloqueio de tela.</string>
     <string name="settings_accessibility_open_fallback">Abra Configurações &gt; Acessibilidade.</string>
     <string name="settings_notif_enable_toast">Toque no botão abaixo para autorizar a leitura de notificações.</string>
     <string name="settings_notif_open_fallback">Abra Configurações &gt; Notificações &gt; Acesso às notificações.</string>
@@ -585,7 +585,7 @@
     <string name="settings_transition_applied_disabled">Aplicado: efeitos de transição desativados.</string>
     <string name="settings_transition_applied_format">Aplicado: %1$s (%2$d ms).</string>
 
-    <string name="keyboard_style_short_default">HILM Clássico</string>
+    <string name="keyboard_style_short_default">IRIUNAYA Clássico</string>
     <string name="keyboard_style_short_luna">Luna Holográfico</string>
     <string name="keyboard_style_short_maya">Maya Cerâmica</string>
     <string name="keyboard_style_short_iris_lumen">Íris Lumen (Vidro &amp; Cobre)</string>
@@ -600,7 +600,7 @@
     <string name="gesture_short_swipe_up">Deslizar para cima</string>
     <string name="gesture_short_swipe_down">Deslizar para baixo</string>
     <string name="gesture_short_double_tap">Toque duplo na tela</string>
-    <string name="gesture_short_core_long">Segurar Núcleo HILM</string>
+    <string name="gesture_short_core_long">Segurar Núcleo IRIUNAYA</string>
     <string name="gesture_label_command_hud">Comando HUD &amp; Busca</string>
     <string name="gesture_label_app_drawer">Gaveta de Aplicativos</string>
     <string name="gesture_label_notifications">Painel de Notificações</string>
@@ -651,7 +651,7 @@
     <string name="drawer_cmd_dial_unavailable_short">Discador indisponível.</string>
     <string name="drawer_cmd_web_unavailable_short">Nenhum navegador disponível.</string>
     <string name="drawer_cmd_action_unavailable">Ação indisponível neste dispositivo.</string>
-    <string name="drawer_cmd_calc_clip_label">HILM Cálculo</string>
+    <string name="drawer_cmd_calc_clip_label">IRIUNAYA Cálculo</string>
     <string name="drawer_ctx_clear_notifs_format">Limpar notificações de %1$s</string>
     <string name="drawer_ctx_define_alias">Definir apelido HUD (busca)</string>
     <string name="drawer_ctx_app_info">Informações do aplicativo</string>
@@ -664,9 +664,9 @@
     <string name="drawer_app_returned_short">%1$s voltou para a gaveta.</string>
     <string name="drawer_app_hidden_short">%1$s ocultado da gaveta.</string>
 
-    <string name="icon_pack_fallback_3d_title">HILM Artefatos 3D (Universal)</string>
-    <string name="icon_pack_fallback_3d_short">HILM Artefatos 3D</string>
-    <string name="icon_pack_author_studio">HILM Studio</string>
+    <string name="icon_pack_fallback_3d_title">IRIUNAYA Artefatos 3D (Universal)</string>
+    <string name="icon_pack_fallback_3d_short">IRIUNAYA Artefatos 3D</string>
+    <string name="icon_pack_author_studio">IRIUNAYA Studio</string>
     <string name="icon_pack_import_dialog_title">Pacote importado</string>
     <string name="icon_pack_import_dialog_msg">%1$s (%2$d ícones) foi adicionado. Deseja aplicar agora?</string>
     <string name="icon_pack_import_error_generic">Não foi possível importar o pacote .zip.</string>
@@ -700,7 +700,7 @@
     <string name="core_skin_hud_harmonize_needs_accent">Ative \"Acento personalizado do HUD\" abaixo para harmonizar a skin com suas cores.</string>
     <string name="core_skin_settings_compatible_note">Aplicada aos temas Padrão, Íris Lumen e Maya. No tema Luna, o orbe orbital permanece original.</string>
     <string name="core_skin_luna_preserved_notice">Tema Luna ativo: a esfera orbital de 42dp no canto superior direito permanece inalterada. A skin será usada nos temas compatíveis.</string>
-    <string name="core_skin_catalog_title">Skins do Núcleo HILM</string>
+    <string name="core_skin_catalog_title">Skins do Núcleo IRIUNAYA</string>
     <string name="core_skin_preview_title">Prévia Interativa do Núcleo</string>
     <string name="core_skin_preview_notice">Pré-visualização em tempo real — sair sem aplicar mantém sua skin atual intacta.</string>
     <string name="core_skin_preview_harmonize_toggle">Harmonizar com acento do HUD Builder</string>
@@ -712,7 +712,7 @@
     <string name="core_skin_cover_content_desc">Imagem de apresentação da skin</string>
     <string name="core_skin_auto_title">Automática (Seguir Tema)</string>
     <string name="core_skin_auto_description">Usa a aparência nativa de cada tema: Padrão clássico, Íris na palma holográfica, Maya procedural e esfera orbital do Luna.</string>
-    <string name="core_skin_auto_meta">Nativo HILM · Todos os temas</string>
+    <string name="core_skin_auto_meta">Nativo IRIUNAYA · Todos os temas</string>
     <string name="core_skin_tier_native">Modo Nativo</string>
     <string name="core_skin_tier_free">Gratuita</string>
     <string name="core_skin_tier_commercial">Comercial</string>
@@ -736,7 +736,7 @@
     <string name="core_skin_summary_auto">Ativo: Automática (acompanha o tema)</string>
     <string name="core_skin_summary_selected_format">Ativo: %1$s</string>
     <string name="core_skin_summary_selected_luna_paused">Selecionada: %1$s (pausada no tema Luna)</string>
-    <string name="core_skin_incompatible_toast">Esta skin não é compatível com esta versão do HILM.</string>
+    <string name="core_skin_incompatible_toast">Esta skin não é compatível com esta versão do IRIUNAYA.</string>
     <string name="core_skin_acquire_dialog_title">Adquirir %1$s</string>
     <string name="core_skin_acquire_dialog_msg">Confirmar aquisição da skin comercial %1$s (%2$s · SKU %3$s)? Após adquirir, você poderá instalá-la e aplicá-la quando quiser.</string>
     <string name="core_skin_acquired_toast">%1$s adquirida! Toque em Instalar para adicioná-la localmente.</string>
@@ -746,7 +746,7 @@
     <string name="core_skin_import_dialog_msg">%1$s (v%2$s) foi validado e instalado no catálogo local. Deseja aplicar agora?</string>
     <string name="core_skin_import_error">Pacote .hskin/.zip inválido ou incompatível.</string>
     <string name="core_skin_auto_applied_toast">Modo Automático restaurado.</string>
-    <string name="core_skin_applied_toast">Skin %1$s aplicada ao Núcleo HILM.</string>
+    <string name="core_skin_applied_toast">Skin %1$s aplicada ao Núcleo IRIUNAYA.</string>
     <string name="core_skin_applied_luna_note">%1$s salva! No tema Luna, o orbe orbital de 42dp permanece preservado.</string>
     <string name="core_skin_remove_dialog_title">Remover skin</string>
     <string name="core_skin_remove_dialog_msg">Remover os arquivos locais da skin \"%1$s\"? O launcher voltará ao modo Automático se ela estiver em uso.</string>

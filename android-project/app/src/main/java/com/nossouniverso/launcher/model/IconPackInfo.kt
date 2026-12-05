@@ -19,7 +19,7 @@ data class IconPackInfo(
     val id: String,
     val title: String,
     val subtitle: String = "",
-    val author: String = "HILM",
+    val author: String = "IRIUNAYA",
     val version: String = "1.0.0",
     val packageName: String? = null,
     val isBuiltIn: Boolean = true,

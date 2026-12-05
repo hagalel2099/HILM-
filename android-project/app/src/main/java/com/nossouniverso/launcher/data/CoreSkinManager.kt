@@ -138,7 +138,7 @@ class CoreSkinManager(
                         defaultDescription = obj.optString("description", "").trim(),
                         localizedNames = parseLocalizedMap(obj.optJSONObject("localizedNames")),
                         localizedDescriptions = parseLocalizedMap(obj.optJSONObject("localizedDescriptions")),
-                        author = obj.optString("author", "HILM").trim(),
+                        author = obj.optString("author", "IRIUNAYA").trim(),
                         version = obj.optString("version", "1.0.0").trim(),
                         versionCode = obj.optInt("versionCode", 1).coerceAtLeast(1),
                         compatibility = compat,
@@ -298,7 +298,7 @@ class CoreSkinManager(
         val entry = findEntry(skinId)
             ?: return Result.failure(IllegalArgumentException("Skin '$skinId' not found in catalog."))
         if (!entry.isCompatible) {
-            return Result.failure(IllegalStateException("Skin '${entry.name}' is incompatible with this HILM version."))
+            return Result.failure(IllegalStateException("Skin '${entry.name}' is incompatible with this IRIUNAYA version."))
         }
         val appVer = getAppVersionCode()
 

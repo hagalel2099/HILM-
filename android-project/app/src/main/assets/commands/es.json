@@ -37,30 +37,30 @@
     },
     {
       "id": "cmd_settings",
-      "title": "Ajustes de HILM",
-      "subtitle": "Panel completo de Nosso Universo",
-      "badge": "HILM",
-      "keywords": ["ajustes", "configuracion", "config", "idioma", "hilm"]
+      "title": "Ajustes de IRIUNAYA",
+      "subtitle": "Panel completo de IRIUNAYA",
+      "badge": "IRIUNAYA",
+      "keywords": ["ajustes", "configuracion", "config", "idioma", "iriunaya", "hilm"]
     },
     {
       "id": "cmd_themes",
       "title": "Temas y Estilo",
       "subtitle": "HUD Predeterminado, Luna, Maya o Iris",
-      "badge": "HILM",
+      "badge": "IRIUNAYA",
       "keywords": ["tema", "temas", "luna", "maya", "iris", "visual", "estilo"]
     },
     {
       "id": "cmd_keyboard",
-      "title": "Teclado HILM",
+      "title": "Teclado IRIUNAYA",
       "subtitle": "Estilos, formas 3D y respuesta háptica",
-      "badge": "HILM",
+      "badge": "IRIUNAYA",
       "keywords": ["teclado", "ime", "escribir", "teclas"]
     },
     {
       "id": "cmd_icons",
       "title": "Paquetes de Iconos",
       "subtitle": "Gestionar o importar paquetes .ZIP",
-      "badge": "HILM",
+      "badge": "IRIUNAYA",
       "keywords": ["iconos", "icono", "paquete", "pack", "zip"]
     },
     {
@@ -80,7 +80,7 @@
     {
       "id": "cmd_lock_screen",
       "title": "Bloquear Pantalla",
-      "subtitle": "Apagar la pantalla con seguridad desde HILM",
+      "subtitle": "Apagar la pantalla con seguridad desde IRIUNAYA",
       "badge": "SISTEMA",
       "keywords": ["bloquear", "apagar pantalla", "suspender"]
     },

@@ -1519,7 +1519,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         }
 
         val presets = listOf(
-            Triple("HILM", "#22D3EE", "#F59E0B"),
+            Triple("IRIUNAYA", "#22D3EE", "#F59E0B"),
             Triple("Luna", "#00E5FF", "#8B5CF6"),
             Triple("Maya", "#F5B942", "#38BDF8"),
             Triple("Tron", "#34D399", "#0EA5E9"),

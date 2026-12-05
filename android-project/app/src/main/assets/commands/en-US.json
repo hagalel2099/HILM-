@@ -37,30 +37,30 @@
     },
     {
       "id": "cmd_settings",
-      "title": "HILM Settings",
-      "subtitle": "Full Nosso Universo control panel",
-      "badge": "HILM",
-      "keywords": ["settings", "config", "preferences", "language", "hilm"]
+      "title": "IRIUNAYA Settings",
+      "subtitle": "Full IRIUNAYA control panel",
+      "badge": "IRIUNAYA",
+      "keywords": ["settings", "config", "preferences", "language", "iriunaya", "hilm"]
     },
     {
       "id": "cmd_themes",
       "title": "Themes & Visuals",
       "subtitle": "HUD Default, Luna, Maya, or Iris",
-      "badge": "HILM",
+      "badge": "IRIUNAYA",
       "keywords": ["theme", "themes", "luna", "maya", "iris", "visual", "style"]
     },
     {
       "id": "cmd_keyboard",
-      "title": "HILM Keyboard",
+      "title": "IRIUNAYA Keyboard",
       "subtitle": "Styles, 3D key shapes, and tactile feedback",
-      "badge": "HILM",
+      "badge": "IRIUNAYA",
       "keywords": ["keyboard", "ime", "typing", "keys"]
     },
     {
       "id": "cmd_icons",
       "title": "Icon Packs",
       "subtitle": "Manage or import .ZIP icon packs",
-      "badge": "HILM",
+      "badge": "IRIUNAYA",
       "keywords": ["icons", "icon", "pack", "zip"]
     },
     {
@@ -80,7 +80,7 @@
     {
       "id": "cmd_lock_screen",
       "title": "Lock Screen",
-      "subtitle": "Safely turn off the screen with HILM",
+      "subtitle": "Safely turn off the screen with IRIUNAYA",
       "badge": "SYSTEM",
       "keywords": ["lock", "sleep", "screen off", "lock screen"]
     },

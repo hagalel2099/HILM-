@@ -144,7 +144,7 @@ object CoreSkinDefaults {
 
     fun classicDefaultSpec(): CoreSkinSpec = CoreSkinSpec(
         skinId = ShortcutStorage.CORE_SKIN_AUTO,
-        displayName = "HILM Core",
+        displayName = "IRIUNAYA Core",
         bodyMode = CoreBodyMode.CLASSIC_BITMAP,
         primaryColor = 0xFF22D3EE.toInt(),
         secondaryColor = 0xFFF59E0B.toInt(),
