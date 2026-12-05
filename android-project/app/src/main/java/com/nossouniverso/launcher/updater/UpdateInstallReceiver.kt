@@ -106,9 +106,8 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // On Android 10+, neither PendingIntent.send() nor startActivity() throws on BAL abort;
-            // attempt both without short-circuiting so whichever path is permitted can bring Home forward.
-            trySendRelaunchPendingIntent(context, relaunchIntent)
+            // On Android 10+, neither startActivity() nor PendingIntent.send() throws on BAL abort;
+            // attempt immediate startActivity first and also PendingIntent without short-circuiting.
             try {
                 if (noAnimOptions != null) {
                     context.startActivity(relaunchIntent, noAnimOptions)
@@ -118,6 +117,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             } catch (_: Exception) {
                 // System blocked background activity start
             }
+            trySendRelaunchPendingIntent(context, relaunchIntent)
         } else {
             try {
                 if (noAnimOptions != null) {
@@ -378,7 +378,6 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val shouldRelaunch = isPendingWindowValid(prefs)
             prefs.edit()
-                .putBoolean(KEY_PENDING_RELAUNCH, false)
                 .putBoolean(KEY_EXPECTS_SESSION_CALLBACK, false)
                 .apply()
             return shouldRelaunch

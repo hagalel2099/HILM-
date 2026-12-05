@@ -547,6 +547,10 @@ class LauncherUpdateManager(private val context: Context) {
         executor.shutdownNow()
     }
 
+    fun shutdownGracefully() {
+        executor.shutdown()
+    }
+
     private fun resolveWorkerOrigin(rawUrl: String): String? {
         var trimmed = rawUrl.trim().trimEnd('/')
         if (trimmed.isBlank() || trimmed.contains("SEU-WORKER", ignoreCase = true)) {

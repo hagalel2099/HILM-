@@ -3136,11 +3136,19 @@ class HomeActivity : AppCompatActivity() {
             actionLabel = getString(R.string.update_action_install_now),
             actionEnabled = true
         )
+        try {
+            startActivity(UpdateInstallHostActivity.createInstallFlowIntent(this, apkFile))
+            disableUpdateTransitions()
+            return
+        } catch (_: Exception) {
+            // Fall back to direct session commit if host activity could not launch
+        }
         updateManager.installApkWithPackageInstaller(
             apkFile = apkFile,
             onFallbackLegacyIntent = { legacyIntent ->
                 try {
                     installApkLauncher.launch(legacyIntent)
+                    disableUpdateTransitions()
                 } catch (e: Exception) {
                     UpdateInstallReceiver.markPendingUpdateRelaunch(this, false)
                     updateState = UpdateUiState.ERROR
@@ -3217,8 +3225,57 @@ class HomeActivity : AppCompatActivity() {
     private fun handleIncomingUpdateIntent(incomingIntent: Intent?) {
         if (incomingIntent == null) return
 
+        val forwardedLegacyIntent: Intent? =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                incomingIntent.getParcelableExtra(
+                    UpdateInstallHostActivity.EXTRA_LEGACY_INSTALL_INTENT,
+                    Intent::class.java
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                incomingIntent.getParcelableExtra(UpdateInstallHostActivity.EXTRA_LEGACY_INSTALL_INTENT)
+            }
+        if (forwardedLegacyIntent != null) {
+            incomingIntent.removeExtra(UpdateInstallHostActivity.EXTRA_LEGACY_INSTALL_INTENT)
+            disableUpdateTransitions()
+            try {
+                installApkLauncher.launch(forwardedLegacyIntent)
+                disableUpdateTransitions()
+            } catch (e: Exception) {
+                UpdateInstallReceiver.markPendingUpdateRelaunch(this, false)
+                updateState = UpdateUiState.ERROR
+                renderUpdatePopover(
+                    message = getString(
+                        R.string.update_open_installer_error_format,
+                        e.localizedMessage ?: getString(R.string.update_unknown_error)
+                    ),
+                    actionLabel = getString(R.string.update_action_retry),
+                    actionEnabled = true
+                )
+                ensureUpdatePopoverVisible()
+            }
+            return
+        }
+
+        val forwardedSessionError =
+            incomingIntent.getStringExtra(UpdateInstallHostActivity.EXTRA_INSTALL_SESSION_ERROR)
+        if (!forwardedSessionError.isNullOrBlank()) {
+            incomingIntent.removeExtra(UpdateInstallHostActivity.EXTRA_INSTALL_SESSION_ERROR)
+            disableUpdateTransitions()
+            UpdateInstallReceiver.markPendingUpdateRelaunch(this, false)
+            updateState = UpdateUiState.ERROR
+            renderUpdatePopover(
+                message = forwardedSessionError,
+                actionLabel = getString(R.string.update_action_retry),
+                actionEnabled = true
+            )
+            ensureUpdatePopoverVisible()
+            return
+        }
+
         if (incomingIntent.getBooleanExtra(UpdateInstallReceiver.EXTRA_PACKAGE_INSTALL_CALLBACK, false)) {
             incomingIntent.removeExtra(UpdateInstallReceiver.EXTRA_PACKAGE_INSTALL_CALLBACK)
+            disableUpdateTransitions()
             val status = incomingIntent.getIntExtra(
                 PackageInstaller.EXTRA_STATUS,
                 PackageInstaller.STATUS_FAILURE
@@ -3286,6 +3343,7 @@ class HomeActivity : AppCompatActivity() {
 
         if (incomingIntent.getBooleanExtra(UpdateInstallReceiver.EXTRA_RELAUNCHED_AFTER_UPDATE, false)) {
             incomingIntent.removeExtra(UpdateInstallReceiver.EXTRA_RELAUNCHED_AFTER_UPDATE)
+            disableUpdateTransitions()
             showPostUpdateSuccessUi()
         }
     }
@@ -3329,28 +3387,27 @@ class HomeActivity : AppCompatActivity() {
         pendingInstallConfirmIntent = null
 
         try {
-            startActivity(UpdateInstallHostActivity.createLaunchIntent(this, confirmIntent))
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
-            return
-        } catch (_: Exception) {
-            // Fall back to direct same-task launch if host activity could not be started
-        }
-        try {
             val sameTaskIntent = Intent(confirmIntent).apply {
                 flags = flags and (
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
                         Intent.FLAG_ACTIVITY_NEW_DOCUMENT
                     ).inv()
+                addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
             }
             startActivity(sameTaskIntent)
+            disableUpdateTransitions()
             return
         } catch (_: Exception) {
             // Fall back to standard launch below only if same-task dispatch fails
         }
         try {
-            startActivity(Intent(confirmIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(
+                Intent(confirmIntent).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+                )
+            )
+            disableUpdateTransitions()
         } catch (_: Exception) {
             UpdateInstallReceiver.markPendingUpdateRelaunch(this, false)
             updateState = UpdateUiState.READY_TO_INSTALL
@@ -3361,6 +3418,27 @@ class HomeActivity : AppCompatActivity() {
             )
             ensureUpdatePopoverVisible()
         }
+    }
+
+    private fun disableUpdateTransitions() {
+        if (Build.VERSION.SDK_INT >= 34) {
+            try {
+                val method = Activity::class.java.getMethod(
+                    "overrideActivityTransition",
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType,
+                    Int::class.javaPrimitiveType
+                )
+                // OVERRIDE_TRANSITION_OPEN == 0, OVERRIDE_TRANSITION_CLOSE == 1
+                method.invoke(this, 0, 0, 0)
+                method.invoke(this, 1, 0, 0)
+                return
+            } catch (_: Exception) {
+                // Fall back to overridePendingTransition
+            }
+        }
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     private fun renderUpdatePopover(

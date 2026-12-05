@@ -46,6 +46,7 @@
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
             android:stateNotNeeded="true"
+            android:theme="@style/Theme.NossoUniverso.Wallpaper"
             android:windowSoftInputMode="adjustPan">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -94,9 +95,11 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:label="@string/update_title"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
             android:screenOrientation="portrait"
             android:taskAffinity="com.nossouniverso.launcher.updater"
-            android:theme="@style/Theme.NossoUniverso.Settings" />
+            android:theme="@style/Theme.NossoUniverso.Wallpaper" />
 
         <receiver
             android:name=".updater.UpdateInstallReceiver"
