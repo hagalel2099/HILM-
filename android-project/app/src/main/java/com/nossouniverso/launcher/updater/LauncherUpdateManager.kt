@@ -503,12 +503,23 @@ class LauncherUpdateManager(private val context: Context) {
                 }
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-                val callbackIntent = PendingIntent.getActivity(
-                    appContext,
-                    sessionId,
-                    callbackActivityIntent,
-                    flags
-                )
+                val balOptions = UpdateInstallReceiver.buildBackgroundActivityLaunchOptionsBundle(appContext)
+                val callbackIntent = if (Build.VERSION.SDK_INT >= 34 && balOptions != null) {
+                    PendingIntent.getActivity(
+                        appContext,
+                        sessionId,
+                        callbackActivityIntent,
+                        flags,
+                        balOptions
+                    )
+                } else {
+                    PendingIntent.getActivity(
+                        appContext,
+                        sessionId,
+                        callbackActivityIntent,
+                        flags
+                    )
+                }
 
                 activeSession.commit(callbackIntent.intentSender)
                 activeSession.close()

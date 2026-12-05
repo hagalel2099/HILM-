@@ -88,6 +88,16 @@
             android:screenOrientation="portrait"
             android:theme="@style/Theme.NossoUniverso.Settings" />
 
+        <activity
+            android:name=".updater.UpdateInstallHostActivity"
+            android:autoRemoveFromRecents="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/update_title"
+            android:screenOrientation="portrait"
+            android:taskAffinity="com.nossouniverso.launcher.updater"
+            android:theme="@style/Theme.NossoUniverso.Settings" />
+
         <receiver
             android:name=".updater.UpdateInstallReceiver"
             android:enabled="true"

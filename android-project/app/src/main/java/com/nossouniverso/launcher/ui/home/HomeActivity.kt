@@ -98,6 +98,7 @@ import com.nossouniverso.launcher.ui.views.IrisHologramAmbientView
 import com.nossouniverso.launcher.updater.ApkDownloadResult
 import com.nossouniverso.launcher.updater.LauncherUpdateManager
 import com.nossouniverso.launcher.updater.UpdateCheckResult
+import com.nossouniverso.launcher.updater.UpdateInstallHostActivity
 import com.nossouniverso.launcher.updater.UpdateInstallReceiver
 import java.io.File
 import java.lang.ref.WeakReference
@@ -3249,9 +3250,11 @@ class HomeActivity : AppCompatActivity() {
                 }
                 PackageInstaller.STATUS_SUCCESS -> {
                     incomingIntent.removeExtra(UpdateInstallReceiver.EXTRA_RELAUNCHED_AFTER_UPDATE)
+                    UpdateInstallHostActivity.dismissIfActive()
                     showPostUpdateSuccessUi()
                 }
                 PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                    UpdateInstallHostActivity.dismissIfActive()
                     UpdateInstallReceiver.markPendingUpdateRelaunch(this, false)
                     updateState = UpdateUiState.READY_TO_INSTALL
                     renderUpdatePopover(
@@ -3262,6 +3265,7 @@ class HomeActivity : AppCompatActivity() {
                     ensureUpdatePopoverVisible()
                 }
                 else -> {
+                    UpdateInstallHostActivity.dismissIfActive()
                     UpdateInstallReceiver.markPendingUpdateRelaunch(this, false)
                     val cleanMsg = if (message.isNotBlank()) {
                         getString(R.string.updater_install_failed_reason_format, message)
@@ -3287,6 +3291,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun showPostUpdateSuccessUi() {
+        UpdateInstallHostActivity.dismissIfActive()
         UpdateInstallReceiver.markUpdateRelaunchDelivered(this)
         val (installedVersion, _) = updateManager.getInstalledVersionInfo()
         updateState = UpdateUiState.INSTALLED_SUCCESS
@@ -3323,6 +3328,14 @@ class HomeActivity : AppCompatActivity() {
         val confirmIntent = pendingInstallConfirmIntent ?: return
         pendingInstallConfirmIntent = null
 
+        try {
+            startActivity(UpdateInstallHostActivity.createLaunchIntent(this, confirmIntent))
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+            return
+        } catch (_: Exception) {
+            // Fall back to direct same-task launch if host activity could not be started
+        }
         try {
             val sameTaskIntent = Intent(confirmIntent).apply {
                 flags = flags and (

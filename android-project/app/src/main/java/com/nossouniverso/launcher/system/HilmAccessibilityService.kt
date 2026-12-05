@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import com.nossouniverso.launcher.updater.UpdateInstallReceiver
 import java.lang.ref.WeakReference
 
 class HilmAccessibilityService : AccessibilityService() {
@@ -20,6 +21,13 @@ class HilmAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         activeInstance = WeakReference(this)
+        if (UpdateInstallReceiver.consumePendingAccessibilityRelaunch(this)) {
+            val relaunchIntent = UpdateInstallReceiver.buildRelaunchHomeIntent(
+                this,
+                includeRelaunchExtra = true
+            )
+            performHomeAndLaunch(relaunchIntent)
+        }
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -30,10 +38,25 @@ class HilmAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // No window event tracking needed; service exists solely for global lock action.
+        // No window event tracking needed; service exists solely for global actions.
     }
 
     override fun onInterrupt() = Unit
+
+    private fun performHomeAndLaunch(relaunchIntent: Intent): Boolean {
+        val homeTriggered = try {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        } catch (_: Exception) {
+            false
+        }
+        val launched = try {
+            startActivity(relaunchIntent)
+            true
+        } catch (_: Exception) {
+            false
+        }
+        return homeTriggered || launched
+    }
 
     companion object {
         @Volatile
@@ -69,6 +92,11 @@ class HilmAccessibilityService : AccessibilityService() {
             } else {
                 LockResult.UNSUPPORTED
             }
+        }
+
+        fun requestReturnToHomeAndRelaunch(context: Context, relaunchIntent: Intent): Boolean {
+            val service = activeInstance?.get() ?: return false
+            return service.performHomeAndLaunch(relaunchIntent)
         }
 
         fun openAccessibilitySettings(context: Context): Boolean {

@@ -13,6 +13,7 @@ import android.os.Bundle
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.i18n.withHilmLocale
+import com.nossouniverso.launcher.system.HilmAccessibilityService
 import com.nossouniverso.launcher.ui.home.HomeActivity
 
 class UpdateInstallReceiver : BroadcastReceiver() {
@@ -90,25 +91,12 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     }
 
     private fun relaunchHomeActivity(context: Context) {
-        val launchFlags = Intent.FLAG_ACTIVITY_NEW_TASK or
-            Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
-            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-            Intent.FLAG_ACTIVITY_NO_ANIMATION
-        val relaunchIntent = if (isDefaultHomeLauncher(context)) {
-            Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_HOME)
-                setClass(context, HomeActivity::class.java)
-                addFlags(launchFlags)
-                putExtra(EXTRA_RELAUNCHED_AFTER_UPDATE, true)
-            }
-        } else {
-            Intent(context, HomeActivity::class.java).apply {
-                action = Intent.ACTION_MAIN
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                addFlags(launchFlags)
-                putExtra(EXTRA_RELAUNCHED_AFTER_UPDATE, true)
-            }
+        val relaunchIntent = buildRelaunchHomeIntent(context, includeRelaunchExtra = true)
+        markPendingAccessibilityRelaunchIfEligible(context)
+
+        if (HilmAccessibilityService.requestReturnToHomeAndRelaunch(context, relaunchIntent)) {
+            clearPendingAccessibilityRelaunch(context)
+            return
         }
 
         val noAnimOptions = try {
@@ -118,11 +106,9 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            // On Android 10+, BroadcastReceiver.startActivity() can be silently aborted by BAL
-            // without throwing an exception; attempt PendingIntent with BAL options first.
-            if (trySendRelaunchPendingIntent(context, relaunchIntent)) {
-                return
-            }
+            // On Android 10+, neither PendingIntent.send() nor startActivity() throws on BAL abort;
+            // attempt both without short-circuiting so whichever path is permitted can bring Home forward.
+            trySendRelaunchPendingIntent(context, relaunchIntent)
             try {
                 if (noAnimOptions != null) {
                     context.startActivity(relaunchIntent, noAnimOptions)
@@ -169,27 +155,6 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun buildBackgroundActivityLaunchOptionsBundle(context: Context): Bundle? {
-        val options = try {
-            ActivityOptions.makeCustomAnimation(context, 0, 0)
-        } catch (_: Exception) {
-            ActivityOptions.makeBasic()
-        }
-        if (Build.VERSION.SDK_INT >= 34) {
-            try {
-                val method = ActivityOptions::class.java.getMethod(
-                    "setPendingIntentBackgroundActivityStartMode",
-                    Int::class.javaPrimitiveType
-                )
-                // ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED == 1
-                method.invoke(options, 1)
-            } catch (_: Exception) {
-                // Keep basic/no-anim options if reflection fails
-            }
-        }
-        return options.toBundle()
-    }
-
     private fun notifyUiResult(context: Context, status: Int, message: String) {
         val uiIntent = Intent(ACTION_INSTALL_UI_RESULT).apply {
             setPackage(context.packageName)
@@ -214,8 +179,70 @@ class UpdateInstallReceiver : BroadcastReceiver() {
         private const val KEY_PENDING_RELAUNCH_AT_MS = "pending_update_relaunch_at_ms"
         private const val KEY_EXPECTS_SESSION_CALLBACK = "pending_expects_session_callback"
         private const val KEY_RELAUNCH_DELIVERED = "pending_relaunch_delivered"
+        private const val KEY_PENDING_ACCESSIBILITY_RELAUNCH = "pending_accessibility_relaunch"
+        private const val KEY_PENDING_ACCESSIBILITY_RELAUNCH_AT_MS = "pending_accessibility_relaunch_at_ms"
         private const val PENDING_RELAUNCH_TTL_MS = 5 * 60 * 1000L
         private const val REQUEST_CODE_RELAUNCH = 4201
+
+        fun buildRelaunchHomeIntent(
+            context: Context,
+            includeRelaunchExtra: Boolean = true
+        ): Intent {
+            val launchFlags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_NO_ANIMATION
+            return if (isDefaultHomeLauncher(context)) {
+                Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    setClass(context, HomeActivity::class.java)
+                    addFlags(launchFlags)
+                    if (includeRelaunchExtra) {
+                        putExtra(EXTRA_RELAUNCHED_AFTER_UPDATE, true)
+                    }
+                }
+            } else {
+                Intent(context, HomeActivity::class.java).apply {
+                    action = Intent.ACTION_MAIN
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                    addFlags(launchFlags)
+                    if (includeRelaunchExtra) {
+                        putExtra(EXTRA_RELAUNCHED_AFTER_UPDATE, true)
+                    }
+                }
+            }
+        }
+
+        fun buildBackgroundActivityLaunchOptionsBundle(context: Context): Bundle? {
+            val options = try {
+                ActivityOptions.makeCustomAnimation(context, 0, 0)
+            } catch (_: Exception) {
+                ActivityOptions.makeBasic()
+            }
+            if (Build.VERSION.SDK_INT >= 34) {
+                try {
+                    val senderMethod = ActivityOptions::class.java.getMethod(
+                        "setPendingIntentBackgroundActivityStartMode",
+                        Int::class.javaPrimitiveType
+                    )
+                    // ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED == 1
+                    senderMethod.invoke(options, 1)
+                } catch (_: Exception) {
+                    // Keep basic/no-anim options if reflection fails
+                }
+                try {
+                    val creatorMethod = ActivityOptions::class.java.getMethod(
+                        "setPendingIntentCreatorBackgroundActivityStartMode",
+                        Int::class.javaPrimitiveType
+                    )
+                    creatorMethod.invoke(options, 1)
+                } catch (_: Exception) {
+                    // Not all API levels expose creator BAL mode
+                }
+            }
+            return options.toBundle()
+        }
 
         fun isDefaultHomeLauncher(context: Context): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -255,17 +282,21 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             val prefs = context.applicationContext
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (pending) {
+                val now = System.currentTimeMillis()
                 prefs.edit()
                     .putBoolean(KEY_PENDING_RELAUNCH, true)
-                    .putLong(KEY_PENDING_RELAUNCH_AT_MS, System.currentTimeMillis())
+                    .putLong(KEY_PENDING_RELAUNCH_AT_MS, now)
                     .putBoolean(KEY_EXPECTS_SESSION_CALLBACK, expectsSessionCallback)
                     .putBoolean(KEY_RELAUNCH_DELIVERED, false)
+                    .putBoolean(KEY_PENDING_ACCESSIBILITY_RELAUNCH, true)
+                    .putLong(KEY_PENDING_ACCESSIBILITY_RELAUNCH_AT_MS, now)
                     .apply()
             } else {
                 prefs.edit()
                     .putBoolean(KEY_PENDING_RELAUNCH, false)
                     .putBoolean(KEY_EXPECTS_SESSION_CALLBACK, false)
                     .putBoolean(KEY_RELAUNCH_DELIVERED, false)
+                    .putBoolean(KEY_PENDING_ACCESSIBILITY_RELAUNCH, false)
                     .apply()
             }
         }
@@ -277,6 +308,43 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 .putBoolean(KEY_PENDING_RELAUNCH, false)
                 .putBoolean(KEY_EXPECTS_SESSION_CALLBACK, false)
                 .putBoolean(KEY_RELAUNCH_DELIVERED, true)
+                .putBoolean(KEY_PENDING_ACCESSIBILITY_RELAUNCH, false)
+                .apply()
+        }
+
+        fun consumePendingAccessibilityRelaunch(context: Context): Boolean {
+            val prefs = context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val delivered = prefs.getBoolean(KEY_RELAUNCH_DELIVERED, false)
+            val pendingA11y = prefs.getBoolean(KEY_PENDING_ACCESSIBILITY_RELAUNCH, false)
+            if (delivered || !pendingA11y) {
+                if (pendingA11y) {
+                    prefs.edit().putBoolean(KEY_PENDING_ACCESSIBILITY_RELAUNCH, false).apply()
+                }
+                return false
+            }
+            val startedAt = prefs.getLong(KEY_PENDING_ACCESSIBILITY_RELAUNCH_AT_MS, 0L)
+            val withinWindow = startedAt <= 0L || (System.currentTimeMillis() - startedAt) <= PENDING_RELAUNCH_TTL_MS
+            prefs.edit().putBoolean(KEY_PENDING_ACCESSIBILITY_RELAUNCH, false).apply()
+            return withinWindow
+        }
+
+        private fun markPendingAccessibilityRelaunchIfEligible(context: Context) {
+            val prefs = context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            if (!prefs.getBoolean(KEY_RELAUNCH_DELIVERED, false)) {
+                prefs.edit()
+                    .putBoolean(KEY_PENDING_ACCESSIBILITY_RELAUNCH, true)
+                    .putLong(KEY_PENDING_ACCESSIBILITY_RELAUNCH_AT_MS, System.currentTimeMillis())
+                    .apply()
+            }
+        }
+
+        private fun clearPendingAccessibilityRelaunch(context: Context) {
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_PENDING_ACCESSIBILITY_RELAUNCH, false)
                 .apply()
         }
 
