@@ -95,11 +95,9 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:label="@string/update_title"
-            android:launchMode="singleInstance"
-            android:noHistory="true"
+            android:launchMode="singleTop"
             android:screenOrientation="portrait"
-            android:taskAffinity="com.nossouniverso.launcher.updater"
-            android:theme="@style/Theme.NossoUniverso.Wallpaper" />
+            android:theme="@style/Theme.NossoUniverso.UpdateHost" />
 
         <receiver
             android:name=".updater.UpdateInstallReceiver"

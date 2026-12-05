@@ -24,6 +24,7 @@ import androidx.core.view.WindowInsetsCompat
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.i18n.withHilmLocale
+import com.nossouniverso.launcher.ui.home.HomeActivity
 import java.io.File
 import java.lang.ref.WeakReference
 
@@ -31,7 +32,7 @@ class UpdateInstallHostActivity : AppCompatActivity() {
 
     private var apkPath: String? = null
     private var confirmIntent: Intent? = null
-    private var hasStartedInstallFlow = false
+    private var hasDispatchedCurrentPayload = false
     private var updateManager: LauncherUpdateManager? = null
 
     override fun attachBaseContext(newBase: Context) {
@@ -54,13 +55,7 @@ class UpdateInstallHostActivity : AppCompatActivity() {
         }
         disableTransitions()
 
-        apkPath = intent?.getStringExtra(EXTRA_APK_PATH)
-        confirmIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent?.getParcelableExtra(EXTRA_CONFIRM_INTENT, Intent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent?.getParcelableExtra(EXTRA_CONFIRM_INTENT)
-        }
+        readPayloadFromIntent(intent)
 
         val density = resources.displayMetrics.density
         val padH = (24f * density).toInt()
@@ -84,7 +79,7 @@ class UpdateInstallHostActivity : AppCompatActivity() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 16f * density
-                setColor(Color.argb(224, 7, 12, 21))
+                setColor(Color.argb(232, 7, 12, 21))
                 setStroke(
                     (1.2f * density).toInt().coerceAtLeast(1),
                     ContextCompat.getColor(this@UpdateInstallHostActivity, R.color.hud_cyan)
@@ -158,23 +153,47 @@ class UpdateInstallHostActivity : AppCompatActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        disableTransitions()
+        readPayloadFromIntent(intent)
+    }
+
+    private fun readPayloadFromIntent(sourceIntent: Intent?) {
+        val nextApkPath = sourceIntent?.getStringExtra(EXTRA_APK_PATH)
+        val nextConfirm: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            sourceIntent?.getParcelableExtra(EXTRA_CONFIRM_INTENT, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            sourceIntent?.getParcelableExtra(EXTRA_CONFIRM_INTENT)
+        }
+        if (!nextApkPath.isNullOrBlank() || nextConfirm != null) {
+            apkPath = nextApkPath
+            confirmIntent = nextConfirm
+            hasDispatchedCurrentPayload = false
+        }
+    }
+
     override fun onResume() {
         super.onResume()
-        if (hasStartedInstallFlow) return
+        if (hasDispatchedCurrentPayload) return
         val targetApkPath = apkPath
         val targetConfirm = confirmIntent
-        if (!targetApkPath.isNullOrBlank()) {
-            hasStartedInstallFlow = true
+        if (targetConfirm != null) {
+            hasDispatchedCurrentPayload = true
+            confirmIntent = null
+            window.decorView.post {
+                if (!isFinishing && !isDestroyed) {
+                    launchConfirmInsideShieldTask(targetConfirm)
+                }
+            }
+        } else if (!targetApkPath.isNullOrBlank()) {
+            hasDispatchedCurrentPayload = true
+            apkPath = null
             window.decorView.post {
                 if (!isFinishing && !isDestroyed) {
                     commitPackageInstallerSession(File(targetApkPath))
-                }
-            }
-        } else if (targetConfirm != null) {
-            hasStartedInstallFlow = true
-            window.decorView.post {
-                if (!isFinishing && !isDestroyed) {
-                    launchConfirmDirectly(targetConfirm)
                 }
             }
         }
@@ -199,9 +218,28 @@ class UpdateInstallHostActivity : AppCompatActivity() {
         )
     }
 
-    private fun launchConfirmDirectly(targetConfirm: Intent) {
+    private fun launchConfirmInsideShieldTask(targetConfirm: Intent) {
         try {
-            startActivity(Intent(targetConfirm).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            val sameTaskIntent = Intent(targetConfirm).apply {
+                flags = flags and (
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_MULTIPLE_TASK or
+                        Intent.FLAG_ACTIVITY_NEW_DOCUMENT
+                    ).inv()
+                addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            }
+            startActivity(sameTaskIntent)
+            disableTransitions()
+            return
+        } catch (_: Exception) {
+            // Fall back to standard launch if OEM installer requires NEW_TASK
+        }
+        try {
+            startActivity(
+                Intent(targetConfirm).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION
+                )
+            )
             disableTransitions()
         } catch (_: Exception) {
             returnToHomeAndFinish()
@@ -300,13 +338,40 @@ class UpdateInstallHostActivity : AppCompatActivity() {
         @Volatile
         private var activeInstance: WeakReference<UpdateInstallHostActivity>? = null
 
+        fun createHomeBaseIntent(context: Context): Intent {
+            return if (UpdateInstallReceiver.isDefaultHomeLauncher(context)) {
+                Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    setClass(context, HomeActivity::class.java)
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    )
+                }
+            } else {
+                Intent(context, HomeActivity::class.java).apply {
+                    action = Intent.ACTION_MAIN
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_NO_ANIMATION
+                    )
+                }
+            }
+        }
+
         fun createInstallFlowIntent(context: Context, apkFile: File): Intent {
             return Intent(context, UpdateInstallHostActivity::class.java).apply {
                 addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
                         Intent.FLAG_ACTIVITY_NO_ANIMATION or
                         Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
                 )
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 putExtra(EXTRA_APK_PATH, apkFile.absolutePath)
             }
         }
@@ -314,10 +379,13 @@ class UpdateInstallHostActivity : AppCompatActivity() {
         fun createLaunchIntent(context: Context, confirmIntent: Intent): Intent {
             return Intent(context, UpdateInstallHostActivity::class.java).apply {
                 addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
                         Intent.FLAG_ACTIVITY_NO_ANIMATION or
                         Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
                 )
+                if (context !is Activity) {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
                 putExtra(EXTRA_CONFIRM_INTENT, confirmIntent)
             }
         }

@@ -189,9 +189,9 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             includeRelaunchExtra: Boolean = true
         ): Intent {
             val launchFlags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
                 Intent.FLAG_ACTIVITY_CLEAR_TOP or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
                 Intent.FLAG_ACTIVITY_NO_ANIMATION
             return if (isDefaultHomeLauncher(context)) {
                 Intent(Intent.ACTION_MAIN).apply {

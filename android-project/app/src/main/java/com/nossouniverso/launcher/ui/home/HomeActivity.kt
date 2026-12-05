@@ -3137,6 +3137,18 @@ class HomeActivity : AppCompatActivity() {
             actionEnabled = true
         )
         try {
+            startActivities(
+                arrayOf(
+                    UpdateInstallHostActivity.createHomeBaseIntent(this),
+                    UpdateInstallHostActivity.createInstallFlowIntent(this, apkFile)
+                )
+            )
+            disableUpdateTransitions()
+            return
+        } catch (_: Exception) {
+            // Fall back to single launch or direct session commit if startActivities fails
+        }
+        try {
             startActivity(UpdateInstallHostActivity.createInstallFlowIntent(this, apkFile))
             disableUpdateTransitions()
             return
@@ -3386,6 +3398,13 @@ class HomeActivity : AppCompatActivity() {
         val confirmIntent = pendingInstallConfirmIntent ?: return
         pendingInstallConfirmIntent = null
 
+        try {
+            startActivity(UpdateInstallHostActivity.createLaunchIntent(this, confirmIntent))
+            disableUpdateTransitions()
+            return
+        } catch (_: Exception) {
+            // Fall back to direct same-task launch if host activity could not be started
+        }
         try {
             val sameTaskIntent = Intent(confirmIntent).apply {
                 flags = flags and (
