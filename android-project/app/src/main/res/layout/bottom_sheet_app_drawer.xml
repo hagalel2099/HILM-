@@ -21,15 +21,34 @@
 
         <TextView
             android:id="@+id/txtDrawerTitle"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/command_hud_title"
             android:textColor="@color/hud_cyan"
             android:textSize="15sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/txtStealthEcoBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_hud_panel"
+            android:fontFamily="monospace"
+            android:maxLines="1"
+            android:paddingHorizontal="7dp"
+            android:paddingVertical="2dp"
+            android:textColor="#4B9CB8"
+            android:textSize="10.5sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/txtTargetLockedBadge"
@@ -63,6 +82,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:nestedScrollingEnabled="false"
         android:visibility="gone" />
 
@@ -77,6 +98,7 @@
             android:id="@+id/recyclerApps"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            android:clipChildren="false"
             android:clipToPadding="false"
             android:fadeScrollbars="false"
             android:nestedScrollingEnabled="true"
@@ -120,12 +142,13 @@
             android:orientation="horizontal" />
     </HorizontalScrollView>
 
-    <LinearLayout
+    <com.nossouniverso.launcher.ui.views.LaserSearchBarContainer
         android:id="@+id/commandBarContainer"
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:layout_marginTop="8dp"
-        android:background="@drawable/bg_hud_panel"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="10dp">
@@ -180,5 +203,5 @@
             android:textSize="11sp"
             android:textStyle="bold"
             android:visibility="gone" />
-    </LinearLayout>
+    </com.nossouniverso.launcher.ui.views.LaserSearchBarContainer>
 </LinearLayout>

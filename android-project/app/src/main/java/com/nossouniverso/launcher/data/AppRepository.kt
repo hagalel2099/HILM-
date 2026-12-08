@@ -236,7 +236,8 @@ class AppRepository(
     fun launchApp(
         packageName: String,
         activityName: String? = null,
-        launchOptions: Bundle? = null
+        launchOptions: Bundle? = null,
+        callerContext: Context? = null
     ): Boolean {
         return try {
             val intent = if (!activityName.isNullOrBlank()) {
@@ -251,14 +252,15 @@ class AppRepository(
                 }
             } ?: return false
 
+            val launchCtx = callerContext ?: context
             if (launchOptions != null) {
                 try {
-                    context.startActivity(intent, launchOptions)
+                    launchCtx.startActivity(intent, launchOptions)
                 } catch (_: Exception) {
-                    context.startActivity(intent)
+                    launchCtx.startActivity(intent)
                 }
             } else {
-                context.startActivity(intent)
+                launchCtx.startActivity(intent)
             }
             true
         } catch (_: Exception) {

@@ -25,10 +25,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
+import android.view.animation.PathInterpolator
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -57,8 +61,12 @@ import com.nossouniverso.launcher.model.AppCategory
 import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.notifications.HilmNotificationHub
+import com.nossouniverso.launcher.system.StealthPowerState
+import com.nossouniverso.launcher.ui.views.ElectricIconTouchFrame
 import com.nossouniverso.launcher.ui.views.HilmPortalOverlayView
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
+import com.nossouniverso.launcher.ui.views.LaserSearchBarContainer
+import com.nossouniverso.launcher.ui.views.StealthVisualPalette
 
 class AppDrawerBottomSheet(
     private val title: String,
@@ -95,6 +103,20 @@ class AppDrawerBottomSheet(
     private var recentAppsAdapter: AppAdapter? = null
     private var notificationObserver: (() -> Unit)? = null
     private var refreshFilterCallback: (() -> Unit)? = null
+    private var drawerAppsRecycler: RecyclerView? = null
+    private var drawerRecentRecycler: RecyclerView? = null
+    private var drawerCategoryChipsScroll: HorizontalScrollView? = null
+    private var drawerCommandBarContainer: LaserSearchBarContainer? = null
+    private var drawerSearchEdit: HilmCommandEditText? = null
+    private var drawerEcoBadgeView: TextView? = null
+    private var isStealthMode: Boolean = false
+    private var stealthObserver: ((StealthPowerState) -> Unit)? = null
+    private var wasImeVisible: Boolean = false
+    private var powerUpPreDrawListener: ViewTreeObserver.OnPreDrawListener? = null
+    private var powerUpPreDrawTarget: View? = null
+    private val powerUpOvershoot = OvershootInterpolator(1.05f)
+    private val fastOutSlowIn = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+    private val fastStealthDecelerate = DecelerateInterpolator()
 
     override fun getTheme(): Int = R.style.Theme_NossoUniverso_BottomSheetDialog
 
@@ -171,11 +193,17 @@ class AppDrawerBottomSheet(
             val decorGroup = decor as? ViewGroup
             if (decorGroup != null) {
                 val activeTheme = ShortcutStorage(requireContext()).getLauncherTheme()
+                val appStealth = (activity?.application as? NossoUniversoApp)
+                    ?.stealthPowerManager
+                    ?.currentState
+                    ?.isStealthActive ?: isStealthMode
+                isStealthMode = appStealth
                 val overlay = HilmPortalOverlayView(requireContext()).apply {
                     elevation = 32f * resources.displayMetrics.density
                     lunaThemeMode = activeTheme == ShortcutStorage.THEME_LUNA
                     mayaThemeMode = activeTheme == ShortcutStorage.THEME_MAYA
                     irisThemeMode = activeTheme == ShortcutStorage.THEME_IRIS
+                    stealthLowPowerMode = appStealth
                 }
                 decorGroup.addView(
                     overlay,
@@ -214,6 +242,11 @@ class AppDrawerBottomSheet(
             (rootInsets?.isVisible(WindowInsetsCompat.Type.ime()) == true) ||
                 imeBottom > (80f * density) ||
                 visibleHeight < (resources.displayMetrics.heightPixels * 0.78f)
+        if (wasImeVisible && !isImeVisible) {
+            drawerSearchEdit?.clearFocus()
+            drawerCommandBarContainer?.retractToRest()
+        }
+        wasImeVisible = isImeVisible
 
         val parentLoc = IntArray(2)
         parentView.getLocationOnScreen(parentLoc)
@@ -264,18 +297,9 @@ class AppDrawerBottomSheet(
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        if (focusCommandBar) {
-            HilmTransitionAnimator.cancelRunning(view)
-            view.alpha = 0f
-            view.animate().alpha(1f).setDuration(140L).start()
-        } else {
-            HilmTransitionAnimator.animatePanelVisibility(
-                panel = view,
-                show = true,
-                config = transitionConfig,
-                fromTop = false
-            )
-        }
+        HilmTransitionAnimator.cancelRunning(view)
+        view.alpha = 0f
+        view.animate().alpha(1f).setDuration(110L).start()
 
         storage = ShortcutStorage(requireContext())
         userAliases = storage.getAppAliases()
@@ -286,12 +310,14 @@ class AppDrawerBottomSheet(
 
         val rootLayout = view.findViewById<LinearLayout>(R.id.drawerRootLayout)
         val titleView = view.findViewById<TextView>(R.id.txtDrawerTitle)
+        val stealthEcoBadge = view.findViewById<TextView>(R.id.txtStealthEcoBadge)
         val lockedBadge = view.findViewById<TextView>(R.id.txtTargetLockedBadge)
         val searchEdit = view.findViewById<HilmCommandEditText>(R.id.editSearchApps)
         val commandPrompt = view.findViewById<TextView>(R.id.txtCommandPrompt)
         val btnClear = view.findViewById<TextView>(R.id.btnClearCommand)
         val btnExecute = view.findViewById<TextView>(R.id.btnExecuteCommand)
-        val commandBarContainer = view.findViewById<LinearLayout>(R.id.commandBarContainer)
+        val commandBarContainer = view.findViewById<LaserSearchBarContainer>(R.id.commandBarContainer)
+        val categoryChipsScroll = view.findViewById<HorizontalScrollView>(R.id.categoryChipsScroll)
         val categoryChipsContainer = view.findViewById<LinearLayout>(R.id.categoryChipsContainer)
         val commandCardsContainer = view.findViewById<LinearLayout>(R.id.commandCardsContainer)
         val emptyResultsView = view.findViewById<TextView>(R.id.txtEmptyResults)
@@ -299,70 +325,135 @@ class AppDrawerBottomSheet(
         val recentRecycler = view.findViewById<RecyclerView>(R.id.recyclerRecentApps)
         val recycler = view.findViewById<RecyclerView>(R.id.recyclerApps)
 
+        drawerAppsRecycler = recycler
+        drawerRecentRecycler = recentRecycler
+        drawerCategoryChipsScroll = categoryChipsScroll
+        drawerCommandBarContainer = commandBarContainer
+        drawerSearchEdit = searchEdit
+        drawerEcoBadgeView = stealthEcoBadge
+
         val density = resources.displayMetrics.density
         val activeTheme = storage.getLauncherTheme()
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
         val isMaya = activeTheme == ShortcutStorage.THEME_MAYA
         val isIris = activeTheme == ShortcutStorage.THEME_IRIS
 
-        val primaryAccent = when {
+        val themePrimaryAccent = when {
             isLuna -> ContextCompat.getColor(requireContext(), R.color.luna_cyan)
             isMaya -> ContextCompat.getColor(requireContext(), R.color.maya_gold_honey)
             isIris -> ContextCompat.getColor(requireContext(), R.color.iris_cyan)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_cyan)
         }
-        val secondaryAccent = when {
+        val themeSecondaryAccent = when {
             isLuna -> Color.parseColor("#8B5CF6")
             isMaya -> ContextCompat.getColor(requireContext(), R.color.maya_copper)
             isIris -> ContextCompat.getColor(requireContext(), R.color.iris_copper)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_amber)
         }
-        val primaryTextColor = when {
+        val themePrimaryTextColor = when {
             isLuna -> ContextCompat.getColor(requireContext(), R.color.luna_white_blue)
             isMaya -> ContextCompat.getColor(requireContext(), R.color.maya_gold_light)
             isIris -> ContextCompat.getColor(requireContext(), R.color.iris_text_light)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_text_primary)
         }
-        val cardSurfaceColor = when {
+        val themeCardSurfaceColor = when {
             isLuna -> Color.parseColor("#CC0A1424")
             isMaya -> Color.parseColor("#E6141923")
             isIris -> Color.parseColor("#CC071226")
             else -> Color.parseColor("#E60B121F")
         }
-
-        when {
-            isLuna -> view.setBackgroundColor(Color.parseColor("#F205070B"))
-            isMaya -> view.setBackgroundColor(Color.parseColor("#F20B0E14"))
-            isIris -> view.setBackgroundColor(Color.parseColor("#EE040814"))
-            else -> view.setBackgroundColor(Color.parseColor("#F0070B12"))
+        val themeSheetBgColor = when {
+            isLuna -> Color.parseColor("#F205070B")
+            isMaya -> Color.parseColor("#F20B0E14")
+            isIris -> Color.parseColor("#EE040814")
+            else -> Color.parseColor("#F0070B12")
         }
 
-        titleView.text = title
-        titleView.setTextColor(primaryAccent)
-        recentHeader.setTextColor(secondaryAccent)
-        commandPrompt.setTextColor(primaryAccent)
-        btnExecute.setTextColor(primaryAccent)
-        lockedBadge.setTextColor(secondaryAccent)
+        val initialStealthState = (activity?.application as? NossoUniversoApp)
+            ?.stealthPowerManager
+            ?.currentState
+            ?: StealthPowerState()
+        isStealthMode = initialStealthState.isStealthActive
+
+        var primaryAccent = if (isStealthMode) StealthVisualPalette.COLOR_STEALTH_CYAN else themePrimaryAccent
+        var secondaryAccent = if (isStealthMode) StealthVisualPalette.COLOR_STEALTH_AMBER else themeSecondaryAccent
+        var primaryTextColor = if (isStealthMode) Color.parseColor("#CBD5E1") else themePrimaryTextColor
+        var cardSurfaceColor = if (isStealthMode) StealthVisualPalette.COLOR_OLED_BLACK else themeCardSurfaceColor
 
         val strokePx = density.toInt().coerceAtLeast(1)
-        commandBarContainer.background = GradientDrawable().apply {
-            setColor(cardSurfaceColor)
-            cornerRadius = 11f * density
-            setStroke(strokePx, withAlpha(primaryAccent, 128))
-        }
-        searchEdit.setTextColor(primaryTextColor)
-        searchEdit.setHintTextColor(withAlpha(primaryTextColor, 136))
 
-        btnExecute.background = GradientDrawable().apply {
-            setColor(withAlpha(primaryAccent, 38))
-            cornerRadius = 8f * density
-            setStroke(strokePx, withAlpha(primaryAccent, 160))
+        fun applyDrawerStealthVisuals(state: StealthPowerState, refreshDynamicViews: Boolean) {
+            val stealth = state.isStealthActive
+            isStealthMode = stealth
+            primaryAccent = if (stealth) StealthVisualPalette.COLOR_STEALTH_CYAN else themePrimaryAccent
+            secondaryAccent = if (stealth) StealthVisualPalette.COLOR_STEALTH_AMBER else themeSecondaryAccent
+            primaryTextColor = if (stealth) Color.parseColor("#CBD5E1") else themePrimaryTextColor
+            cardSurfaceColor = if (stealth) StealthVisualPalette.COLOR_OLED_BLACK else themeCardSurfaceColor
+
+            view.setBackgroundColor(if (stealth) StealthVisualPalette.COLOR_OLED_BLACK else themeSheetBgColor)
+
+            if (stealth) {
+                stealthEcoBadge.text = getString(R.string.stealth_eco_badge_format, state.batteryPercent)
+                stealthEcoBadge.setTextColor(StealthVisualPalette.COLOR_STEALTH_CYAN)
+                stealthEcoBadge.background = GradientDrawable().apply {
+                    setColor(StealthVisualPalette.COLOR_OLED_BLACK)
+                    cornerRadius = 6f * density
+                    setStroke(strokePx, StealthVisualPalette.COLOR_STEALTH_CYAN_DIM)
+                }
+                stealthEcoBadge.visibility = View.VISIBLE
+            } else {
+                stealthEcoBadge.visibility = View.GONE
+            }
+
+            titleView.text = title
+            titleView.setTextColor(primaryAccent)
+            recentHeader.setTextColor(secondaryAccent)
+            commandPrompt.setTextColor(primaryAccent)
+            btnExecute.setTextColor(primaryAccent)
+            lockedBadge.setTextColor(secondaryAccent)
+
+            commandBarContainer.stealthLowPowerMode = stealth
+            commandBarContainer.configureStyle(
+                surfaceColor = cardSurfaceColor,
+                restingStrokeColor = if (stealth) {
+                    StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
+                } else {
+                    withAlpha(primaryAccent, 128)
+                },
+                cornerRadiusDp = 11f,
+                promptView = commandPrompt,
+                restingPromptColor = primaryAccent
+            )
+            searchEdit.stealthLowPowerMode = stealth
+            searchEdit.setTextColor(primaryTextColor)
+            searchEdit.setHintTextColor(withAlpha(primaryTextColor, if (stealth) 110 else 136))
+            portalOverlay?.stealthLowPowerMode = stealth
+
+            val btnAlpha = if (stealth) 24 else 38
+            val btnStrokeAlpha = StealthVisualPalette.scaleAlpha(160, stealth)
+            btnExecute.background = GradientDrawable().apply {
+                setColor(if (stealth) StealthVisualPalette.COLOR_OLED_BLACK else withAlpha(primaryAccent, btnAlpha))
+                cornerRadius = 8f * density
+                setStroke(strokePx, withAlpha(primaryAccent, btnStrokeAlpha))
+            }
+            val badgeStrokeAlpha = StealthVisualPalette.scaleAlpha(140, stealth)
+            lockedBadge.background = GradientDrawable().apply {
+                setColor(if (stealth) StealthVisualPalette.COLOR_OLED_BLACK else withAlpha(secondaryAccent, 32))
+                cornerRadius = 7f * density
+                setStroke(strokePx, withAlpha(secondaryAccent, badgeStrokeAlpha))
+            }
+
+            recentAppsAdapter?.setAccentColor(primaryAccent)
+            recentAppsAdapter?.setStealthLowPowerMode(stealth)
+            mainAdapter?.setAccentColor(primaryAccent)
+            mainAdapter?.setStealthLowPowerMode(stealth)
+
+            if (refreshDynamicViews) {
+                refreshFilterCallback?.invoke()
+            }
         }
-        lockedBadge.background = GradientDrawable().apply {
-            setColor(withAlpha(secondaryAccent, 32))
-            cornerRadius = 7f * density
-            setStroke(strokePx, withAlpha(secondaryAccent, 140))
-        }
+
+        applyDrawerStealthVisuals(initialStealthState, refreshDynamicViews = false)
 
         if (!isLaunchMode) {
             commandPrompt.visibility = View.GONE
@@ -389,6 +480,7 @@ class AppDrawerBottomSheet(
                 transitionConfig = transitionConfig
             )
             recentAdapter.setAccentColor(primaryAccent)
+            recentAdapter.setStealthLowPowerMode(isStealthMode)
             recentAppsAdapter = recentAdapter
             recentRecycler.layoutManager =
                 LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
@@ -402,6 +494,7 @@ class AppDrawerBottomSheet(
             transitionConfig = transitionConfig
         )
         adapter.setAccentColor(primaryAccent)
+        adapter.setStealthLowPowerMode(isStealthMode)
         mainAdapter = adapter
         recycler.layoutManager = GridLayoutManager(requireContext(), 4)
         recycler.adapter = adapter
@@ -439,6 +532,60 @@ class AppDrawerBottomSheet(
         val basePadTop = (14f * density).toInt()
         val basePadBottom = (10f * density).toInt()
         rootLayout.setPadding(basePadH, basePadTop, basePadH, basePadBottom)
+
+        val scrollSnapListener = object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                    snapPowerUpGridImmediately()
+                }
+            }
+        }
+        recycler.addOnScrollListener(scrollSnapListener)
+        recentRecycler.addOnScrollListener(scrollSnapListener)
+
+        categoryChipsScroll.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                snapPowerUpBottomControlsImmediately()
+            }
+            false
+        }
+        commandBarContainer.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                snapPowerUpBottomControlsImmediately()
+            }
+            false
+        }
+        commandBarContainer.setOnClickListener {
+            snapPowerUpBottomControlsImmediately()
+            if (!searchEdit.hasFocus()) {
+                searchEdit.requestFocus()
+            }
+            val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(searchEdit, InputMethodManager.SHOW_IMPLICIT)
+        }
+        searchEdit.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                snapPowerUpBottomControlsImmediately()
+            }
+            false
+        }
+        searchEdit.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                snapPowerUpBottomControlsImmediately()
+            }
+            commandBarContainer.setSearchFocused(hasFocus)
+        }
+        searchEdit.onCharacterTypedListener = {
+            commandBarContainer.onTypingActivity()
+        }
+        searchEdit.onTextStartedListener = {
+            if (searchEdit.hasFocus()) {
+                commandBarContainer.ensureFocusedLaserActive()
+            }
+        }
+        searchEdit.onClearedToEmptyListener = {
+            commandBarContainer.retractToRest()
+        }
 
         var touchDownY = 0f
         recycler.setOnTouchListener { v, event ->
@@ -678,7 +825,10 @@ class AppDrawerBottomSheet(
                     ).apply {
                         marginEnd = chipMarginEnd
                     }
-                    setOnClickListener { onClick() }
+                    setOnClickListener {
+                        snapPowerUpBottomControlsImmediately()
+                        onClick()
+                    }
                 }
                 categoryChipsContainer.addView(tv)
             }
@@ -794,6 +944,17 @@ class AppDrawerBottomSheet(
         refreshFilterCallback = rebuildChipsAndEvaluate
         rebuildChipsAndEvaluate()
 
+        val stealthManager = (activity?.application as? NossoUniversoApp)?.stealthPowerManager
+        if (stealthManager != null) {
+            val listener: (StealthPowerState) -> Unit = { state ->
+                if (isAdded) {
+                    applyDrawerStealthVisuals(state, refreshDynamicViews = true)
+                }
+            }
+            stealthObserver = listener
+            stealthManager.addListener(notifyImmediately = false, listener = listener)
+        }
+
         fun executeLockedTarget(): Boolean {
             val eval = latestEval
             val locked = eval?.lockedTarget
@@ -807,6 +968,7 @@ class AppDrawerBottomSheet(
 
         btnClear.setOnClickListener {
             searchEdit.setText("")
+            commandBarContainer.retractToRest()
         }
 
         btnExecute.setOnClickListener {
@@ -842,6 +1004,9 @@ class AppDrawerBottomSheet(
         searchEdit.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (!s.isNullOrEmpty()) {
+                    snapPowerUpBottomControlsImmediately()
+                }
                 evaluateAndRender(s?.toString().orEmpty())
             }
             override fun afterTextChanged(s: Editable?) = Unit
@@ -1011,6 +1176,7 @@ class AppDrawerBottomSheet(
             }
         }
         if (!isLaunchMode) {
+            (anchorView as? ElectricIconTouchFrame)?.resetImmediate()
             onSelectApp(app, anchorView)
             dismiss()
             return
@@ -1018,18 +1184,46 @@ class AppDrawerBottomSheet(
         if (isLaunching) return
         isLaunching = true
 
-        val overlay = portalOverlay
         val ctx = context
+        if (anchorView is ElectricIconTouchFrame) {
+            if (ctx == null || HilmTransitionAnimator.isSystemReducedMotionEnabled(ctx)) {
+                anchorView.resetImmediate()
+                onSelectApp(app, anchorView)
+                isLaunching = false
+                dismissAllowingStateLoss()
+                return
+            }
+            val delayMs = if (isStealthMode) 70L else 120L
+            anchorView.triggerOverloadLaunch(launchDelayMs = delayMs) {
+                if (isAdded) {
+                    onSelectApp(app, anchorView)
+                }
+                anchorView.postDelayed({
+                    isLaunching = false
+                    if (isAdded) {
+                        dismissAllowingStateLoss()
+                    }
+                }, 45L)
+            }
+            return
+        }
+
+        val overlay = portalOverlay
         if (overlay == null || ctx == null || !HilmTransitionAnimator.shouldAnimate(ctx, transitionConfig)) {
             onSelectApp(app, anchorView)
+            isLaunching = false
             dismissAllowingStateLoss()
             return
         }
 
+        overlay.stealthLowPowerMode = isStealthMode
+        val cappedConfig = transitionConfig.copy(
+            durationMs = if (isStealthMode) 90 else transitionConfig.durationMs.coerceAtMost(175)
+        )
         overlay.playLaunchTransition(
             originView = anchorView,
             iconDrawable = app.icon,
-            config = transitionConfig,
+            config = cappedConfig,
             onLaunch = {
                 if (isAdded) {
                     onSelectApp(app, anchorView)
@@ -1044,12 +1238,283 @@ class AppDrawerBottomSheet(
         )
     }
 
+    override fun onResume() {
+        super.onResume()
+        (activity?.application as? NossoUniversoApp)?.stealthPowerManager?.refreshState()
+        schedulePowerUpCascade()
+    }
+
+    override fun onPause() {
+        clearPendingPowerUpPreDraw()
+        snapAllPowerUpImmediately()
+        super.onPause()
+    }
+
+    private fun schedulePowerUpCascade() {
+        clearPendingPowerUpPreDraw()
+        val root = view ?: return
+        val ctx = context ?: return
+        if (HilmTransitionAnimator.isSystemReducedMotionEnabled(ctx)) {
+            snapAllPowerUpImmediately()
+            return
+        }
+
+        val density = resources.displayMetrics.density
+        val slideOffsetPx = if (isStealthMode) 0f else 24f * density
+        drawerCategoryChipsScroll?.apply {
+            animate().cancel()
+            translationY = slideOffsetPx
+            alpha = 0f
+        }
+        drawerCommandBarContainer?.apply {
+            animate().cancel()
+            translationY = slideOffsetPx
+            alpha = 0f
+        }
+
+        val vto = root.viewTreeObserver
+        if (!vto.isAlive) {
+            snapAllPowerUpImmediately()
+            return
+        }
+
+        var layoutAttempts = 0
+        val listener = object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!isAdded || view == null) {
+                    clearPendingPowerUpPreDraw()
+                    return true
+                }
+                val appsRecycler = drawerAppsRecycler
+                val recentRecycler = drawerRecentRecycler
+                val waitingForApps =
+                    (mainAdapter?.itemCount ?: 0) > 0 &&
+                        appsRecycler?.visibility == View.VISIBLE &&
+                        (appsRecycler.childCount == 0)
+                val waitingForRecent =
+                    (recentAppsAdapter?.itemCount ?: 0) > 0 &&
+                        recentRecycler?.visibility == View.VISIBLE &&
+                        (recentRecycler.childCount == 0)
+
+                if ((waitingForApps || waitingForRecent) && layoutAttempts < 2) {
+                    layoutAttempts++
+                    return true
+                }
+
+                clearPendingPowerUpPreDraw()
+                runPowerUpCascadeOnVisibleChildren()
+                return true
+            }
+        }
+        powerUpPreDrawTarget = root
+        powerUpPreDrawListener = listener
+        vto.addOnPreDrawListener(listener)
+    }
+
+    private fun runPowerUpCascadeOnVisibleChildren() {
+        val density = resources.displayMetrics.density
+        val initialShiftPx = 20f * density
+        val rowTolerancePx = (12f * density).toInt().coerceAtLeast(4)
+        val location = IntArray(2)
+
+        data class GridEntry(val view: View, val topY: Int, val leftX: Int)
+
+        val entries = mutableListOf<GridEntry>()
+        drawerRecentRecycler?.takeIf { it.visibility == View.VISIBLE }?.let { rv ->
+            for (i in 0 until rv.childCount) {
+                val child = rv.getChildAt(i)
+                if (child.visibility == View.VISIBLE) {
+                    child.getLocationOnScreen(location)
+                    entries.add(GridEntry(child, location[1], location[0]))
+                }
+            }
+        }
+        drawerAppsRecycler?.takeIf { it.visibility == View.VISIBLE }?.let { rv ->
+            for (i in 0 until rv.childCount) {
+                val child = rv.getChildAt(i)
+                if (child.visibility == View.VISIBLE) {
+                    child.getLocationOnScreen(location)
+                    entries.add(GridEntry(child, location[1], location[0]))
+                }
+            }
+        }
+
+        entries.sortWith(compareBy<GridEntry> { it.topY }.thenBy { it.leftX })
+
+        val rows = mutableListOf<MutableList<View>>()
+        var currentRowY = Int.MIN_VALUE
+        for (entry in entries) {
+            if (rows.isEmpty() || kotlin.math.abs(entry.topY - currentRowY) > rowTolerancePx) {
+                rows.add(mutableListOf(entry.view))
+                currentRowY = entry.topY
+            } else {
+                rows.last().add(entry.view)
+            }
+        }
+
+        if (isStealthMode) {
+            rows.forEach { rowViews ->
+                rowViews.forEach { child ->
+                    child.animate().cancel()
+                    child.scaleX = 0.96f
+                    child.scaleY = 0.96f
+                    child.translationY = 0f
+                    child.alpha = 0f
+                    child.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .alpha(1f)
+                        .setStartDelay(0L)
+                        .setDuration(110L)
+                        .setInterpolator(fastStealthDecelerate)
+                        .start()
+                    child.findViewById<ElectricIconTouchFrame?>(R.id.electricIconFrame)?.cancelIgnitionPulse()
+                }
+            }
+
+            drawerCategoryChipsScroll?.let { chipsScroll ->
+                chipsScroll.animate().cancel()
+                chipsScroll.translationY = 0f
+                chipsScroll.alpha = 0f
+                chipsScroll.animate()
+                    .alpha(1f)
+                    .setStartDelay(0L)
+                    .setDuration(110L)
+                    .setInterpolator(fastStealthDecelerate)
+                    .start()
+            }
+            drawerCommandBarContainer?.let { commandBar ->
+                commandBar.animate().cancel()
+                commandBar.translationY = 0f
+                commandBar.alpha = 0f
+                commandBar.animate()
+                    .alpha(1f)
+                    .setStartDelay(0L)
+                    .setDuration(110L)
+                    .setInterpolator(fastStealthDecelerate)
+                    .start()
+            }
+            return
+        }
+
+        rows.forEachIndexed { rowIndex, rowViews ->
+            val rowDelay = rowIndex * 25L
+            rowViews.forEach { child ->
+                child.animate().cancel()
+                child.scaleX = 0.85f
+                child.scaleY = 0.85f
+                child.translationY = initialShiftPx
+                child.alpha = 0f
+                child.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationY(0f)
+                    .alpha(1f)
+                    .setStartDelay(rowDelay)
+                    .setDuration(220L)
+                    .setInterpolator(powerUpOvershoot)
+                    .start()
+
+                val electricFrame = child.findViewById<ElectricIconTouchFrame?>(R.id.electricIconFrame)
+                electricFrame?.triggerIgnitionPulse(startDelayMs = rowDelay + 145L)
+            }
+        }
+
+        val lastRowDelay = if (rows.isEmpty()) 0L else (rows.size - 1) * 25L
+        val bottomBaseDelay = if (rows.isEmpty()) 0L else lastRowDelay + 25L
+        val slideOffsetPx = 24f * density
+
+        drawerCategoryChipsScroll?.let { chipsScroll ->
+            chipsScroll.animate().cancel()
+            chipsScroll.translationY = slideOffsetPx
+            chipsScroll.alpha = 0f
+            chipsScroll.animate()
+                .translationY(0f)
+                .alpha(1f)
+                .setStartDelay(bottomBaseDelay)
+                .setDuration(220L)
+                .setInterpolator(fastOutSlowIn)
+                .start()
+        }
+        drawerCommandBarContainer?.let { commandBar ->
+            commandBar.animate().cancel()
+            commandBar.translationY = slideOffsetPx
+            commandBar.alpha = 0f
+            commandBar.animate()
+                .translationY(0f)
+                .alpha(1f)
+                .setStartDelay(bottomBaseDelay + 20L)
+                .setDuration(220L)
+                .setInterpolator(fastOutSlowIn)
+                .start()
+        }
+    }
+
+    private fun snapPowerUpGridImmediately() {
+        clearPendingPowerUpPreDraw()
+        listOfNotNull(drawerRecentRecycler, drawerAppsRecycler).forEach { rv ->
+            for (i in 0 until rv.childCount) {
+                val child = rv.getChildAt(i)
+                child.animate().cancel()
+                child.scaleX = 1f
+                child.scaleY = 1f
+                child.translationY = 0f
+                child.alpha = 1f
+                child.findViewById<ElectricIconTouchFrame?>(R.id.electricIconFrame)?.cancelIgnitionPulse()
+            }
+        }
+    }
+
+    private fun snapPowerUpBottomControlsImmediately() {
+        drawerCategoryChipsScroll?.let {
+            it.animate().cancel()
+            it.translationY = 0f
+            it.alpha = 1f
+        }
+        drawerCommandBarContainer?.let {
+            it.animate().cancel()
+            it.translationY = 0f
+            it.alpha = 1f
+        }
+    }
+
+    private fun snapAllPowerUpImmediately() {
+        snapPowerUpGridImmediately()
+        snapPowerUpBottomControlsImmediately()
+    }
+
+    private fun clearPendingPowerUpPreDraw() {
+        val listener = powerUpPreDrawListener ?: return
+        val target = powerUpPreDrawTarget
+        if (target != null && target.viewTreeObserver.isAlive) {
+            target.viewTreeObserver.removeOnPreDrawListener(listener)
+        }
+        powerUpPreDrawListener = null
+        powerUpPreDrawTarget = null
+    }
+
     override fun onDismiss(dialog: DialogInterface) {
+        wasImeVisible = false
+        clearPendingPowerUpPreDraw()
         cleanupPortalOverlay()
         super.onDismiss(dialog)
     }
 
     override fun onDestroyView() {
+        wasImeVisible = false
+        clearPendingPowerUpPreDraw()
+        snapAllPowerUpImmediately()
+        drawerCommandBarContainer?.cancelAnimations()
+        drawerAppsRecycler = null
+        drawerRecentRecycler = null
+        drawerCategoryChipsScroll = null
+        drawerCommandBarContainer = null
+        drawerSearchEdit = null
+        drawerEcoBadgeView = null
+        stealthObserver?.let { observer ->
+            (activity?.application as? NossoUniversoApp)?.stealthPowerManager?.removeListener(observer)
+        }
+        stealthObserver = null
         notificationObserver?.let { HilmNotificationHub.removeListener(it) }
         notificationObserver = null
         refreshFilterCallback = null

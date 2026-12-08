@@ -103,6 +103,15 @@ class IrisHologramAmbientView @JvmOverloads constructor(
     private val fieldOvalRect = RectF()
     private val shimmerRect = RectF()
 
+    var stealthLowPowerMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                syncAnimationState()
+                invalidate()
+            }
+        }
+
     private var isHostResumed: Boolean = true
     private var isRunning: Boolean = false
     private var lastFrameMs: Double = -1.0
@@ -156,6 +165,7 @@ class IrisHologramAmbientView @JvmOverloads constructor(
 
     private fun shouldRun(): Boolean {
         return isHostResumed &&
+            !stealthLowPowerMode &&
             isAttachedToWindow &&
             windowVisibility == VISIBLE &&
             visibility == VISIBLE &&
@@ -201,6 +211,7 @@ class IrisHologramAmbientView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (stealthLowPowerMode) return
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return

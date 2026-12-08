@@ -2,14 +2,19 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="74dp"
     android:layout_height="wrap_content"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:gravity="center"
     android:orientation="vertical"
     android:paddingHorizontal="6dp"
     android:paddingVertical="8dp">
 
-    <FrameLayout
+    <com.nossouniverso.launcher.ui.views.ElectricIconTouchFrame
+        android:id="@+id/electricIconFrame"
         android:layout_width="48dp"
-        android:layout_height="46dp">
+        android:layout_height="46dp"
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
         <ImageView
             android:id="@+id/imgAppIcon"
@@ -30,7 +35,7 @@
             android:textSize="9sp"
             android:textStyle="bold"
             android:visibility="gone" />
-    </FrameLayout>
+    </com.nossouniverso.launcher.ui.views.ElectricIconTouchFrame>
 
     <TextView
         android:id="@+id/txtAppLabel"

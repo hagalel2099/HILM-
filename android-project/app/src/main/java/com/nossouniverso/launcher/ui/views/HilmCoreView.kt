@@ -128,6 +128,15 @@ class HilmCoreView @JvmOverloads constructor(
             }
         }
 
+    var stealthLowPowerMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                syncOrbitLoopState()
+                invalidate()
+            }
+        }
+
     /**
      * Applies an external or native CoreSkinSpec. Pass null to revert to native theme mode.
      * Resource/LUT caches are rebuilt outside onDraw() to avoid frame allocations.
@@ -455,6 +464,7 @@ class HilmCoreView @JvmOverloads constructor(
 
     private fun shouldRunOrbitLoop(): Boolean {
         return isHostResumed &&
+            !stealthLowPowerMode &&
             isAttachedToWindow &&
             windowVisibility == VISIBLE &&
             visibility == VISIBLE &&
@@ -467,7 +477,7 @@ class HilmCoreView @JvmOverloads constructor(
             startOrbitLoop()
         } else {
             stopOrbitLoop()
-            if (isAttachedToWindow && isReducedMotionEnabled()) {
+            if (isAttachedToWindow && (isReducedMotionEnabled() || stealthLowPowerMode)) {
                 invalidate()
             }
         }
@@ -622,7 +632,8 @@ class HilmCoreView @JvmOverloads constructor(
         val cy = h / 2f
         val baseOrbRadius = minDim * (6.0f / 214f)
         val reducedMotion = isReducedMotionEnabled()
-        val elapsedF = if (reducedMotion) 0f else simulationTimeMs.toFloat()
+        val staticFrame = reducedMotion || stealthLowPowerMode
+        val elapsedF = if (staticFrame) 0f else simulationTimeMs.toFloat()
         val twoPi = (2.0 * PI).toFloat()
         val orbCount = if (spec.usesOrbitalSystem && renderer.usesOrbitalSystem) {
             min(3, activeCompiledOrbs.size)
@@ -660,7 +671,7 @@ class HilmCoreView @JvmOverloads constructor(
             }
         }
 
-        val pulse = if (reducedMotion) {
+        val pulse = if (staticFrame) {
             0f
         } else {
             val activePeriodMs = if (spec.breathPeriodMs > 100f) spec.breathPeriodMs else breathPeriodMs
@@ -685,13 +696,14 @@ class HilmCoreView @JvmOverloads constructor(
             this.customGlowFactor = customGlowFactor()
             this.isPressed = this@HilmCoreView.isPressed
             this.isReducedMotion = reducedMotion
+            this.isStealthLowPowerMode = this@HilmCoreView.stealthLowPowerMode
         }
 
         // Pass 2: Central HILM nucleus via extensible CoreRepresentationRenderer
         renderer.drawBody(canvas, renderState, spec)
 
-        // Pass 2.5: Subtle skin particles around the nucleus (when enabled by skin)
-        if (spec.particles.enabled && spec.particles.count > 0) {
+        // Pass 2.5: Subtle skin particles around the nucleus (paused in Stealth Mode)
+        if (!stealthLowPowerMode && spec.particles.enabled && spec.particles.count > 0) {
             drawSkinParticles(
                 canvas,
                 cx,
@@ -769,15 +781,21 @@ class HilmCoreView @JvmOverloads constructor(
         val density = resources.displayMetrics.density
         val countLabel = if (activeNotificationCount > 99) "99+" else activeNotificationCount.toString()
         val accent = when {
+            stealthLowPowerMode -> StealthVisualPalette.COLOR_STEALTH_CYAN
             customAccentEnabled && spec.bodyMode != CoreBodyMode.SKIN_PACKAGE -> customSecondaryColor
             else -> spec.telemetry.pillStrokeColor
         }
         val dotAccent = when {
+            stealthLowPowerMode -> StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
             customAccentEnabled && spec.bodyMode != CoreBodyMode.SKIN_PACKAGE -> customPrimaryColor
             else -> spec.telemetry.pillDotColor
         }
 
-        coreNotifTextPaint.color = spec.telemetry.pillTextColor
+        coreNotifTextPaint.color = if (stealthLowPowerMode) {
+            StealthVisualPalette.COLOR_STEALTH_CYAN_SOFT
+        } else {
+            spec.telemetry.pillTextColor
+        }
         coreNotifTextPaint.textSize = (10.5f * density).coerceAtLeast(10f)
         val textW = coreNotifTextPaint.measureText(countLabel)
         val dotR = 3.1f * density
@@ -792,11 +810,11 @@ class HilmCoreView @JvmOverloads constructor(
         coreNotifRect.set(left, top, left + pillW, top + pillH)
         val corner = pillH * 0.5f
 
-        coreNotifBgPaint.color = spec.telemetry.pillBgColor
+        coreNotifBgPaint.color = if (stealthLowPowerMode) Color.BLACK else spec.telemetry.pillBgColor
         canvas.drawRoundRect(coreNotifRect, corner, corner, coreNotifBgPaint)
 
         coreNotifStrokePaint.strokeWidth = 1.2f * density
-        coreNotifStrokePaint.color = withAlpha(accent, 215)
+        coreNotifStrokePaint.color = withAlpha(accent, StealthVisualPalette.scaleAlpha(215, stealthLowPowerMode))
         canvas.drawRoundRect(coreNotifRect, corner, corner, coreNotifStrokePaint)
 
         val dotX = left + padH + dotR
@@ -818,7 +836,8 @@ class HilmCoreView @JvmOverloads constructor(
     ) {
         val orbVisual = activeCompiledOrbs[index].visual
         val thicknessScale = orbVisual.trailThicknessScale.coerceIn(0.35f, 1.5f)
-        val alphaScale = orbVisual.trailAlphaScale.coerceIn(0.35f, 1.45f)
+        val stealthAlphaMul = if (stealthLowPowerMode) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
+        val alphaScale = orbVisual.trailAlphaScale.coerceIn(0.35f, 1.45f) * stealthAlphaMul
         val plasmaFactor = if (orbVisual.plasmaStyle) 0.72f else 1f
 
         val buffer = trailBuffers[index]
@@ -829,10 +848,14 @@ class HilmCoreView @JvmOverloads constructor(
         val headDepthDim = 0.38f + 0.62f * headDepthMix
         val comaSpan = 26f * scaleUnit
 
-        bitmapPaint.colorFilter = null
+        bitmapPaint.colorFilter = if (stealthLowPowerMode) {
+            StealthVisualPalette.STEALTH_ICON_COLOR_FILTER
+        } else {
+            null
+        }
 
-        // Layer 1: Luminous mist along the elliptical trail
-        val puffBmp = trailPuffBitmaps[index]
+        // Layer 1: Luminous mist along the elliptical trail (skipped in Stealth Mode)
+        val puffBmp = if (stealthLowPowerMode) null else trailPuffBitmaps[index]
         if (puffBmp != null) {
             val mistScale = (if (orbVisual.plasmaStyle) 0.76f else 1f) * alphaScale
             val puffRadiusScale = thicknessScale * (if (orbVisual.plasmaStyle) 0.78f else 1f)
@@ -880,7 +903,7 @@ class HilmCoreView @JvmOverloads constructor(
             if (segAlpha <= 0.004f) continue
 
             val avgScale = (p0.scale + p1.scale) * 0.5f
-            trailPaint.color = plasmaColors[i]
+            trailPaint.color = if (stealthLowPowerMode) StealthVisualPalette.COLOR_STEALTH_CYAN_DIM else plasmaColors[i]
             trailPaint.strokeWidth = max(
                 0.40f * scaleUnit,
                 baseOrbRadius * 0.833f * avgScale * taper * thicknessScale * plasmaFactor
@@ -906,7 +929,7 @@ class HilmCoreView @JvmOverloads constructor(
 
             val avgScale = (p0.scale + p1.scale) * 0.5f
             val innerTaper = (1f - innerFrac).pow(1.25f)
-            trailPaint.color = filamentColors[i]
+            trailPaint.color = if (stealthLowPowerMode) StealthVisualPalette.COLOR_STEALTH_CYAN else filamentColors[i]
             trailPaint.strokeWidth = max(
                 0.32f * scaleUnit,
                 baseOrbRadius * 0.367f * avgScale * innerTaper * thicknessScale
@@ -926,7 +949,7 @@ class HilmCoreView @JvmOverloads constructor(
             head.x + halfDrawSize,
             head.y + halfDrawSize
         )
-        bitmapPaint.alpha = ((0.56f + 0.44f * headDepthMix) * 255f).toInt().coerceIn(0, 255)
+        bitmapPaint.alpha = ((0.56f + 0.44f * headDepthMix) * 255f * stealthAlphaMul).toInt().coerceIn(0, 255)
         canvas.drawBitmap(bmp, null, orbDestRect, bitmapPaint)
     }
 

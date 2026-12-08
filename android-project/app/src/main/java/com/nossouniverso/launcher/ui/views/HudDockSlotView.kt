@@ -4,9 +4,13 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -25,6 +29,8 @@ import com.nossouniverso.launcher.model.HilmTransitionConfig
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
 
 /**
  * Circular segmented HUD dock slot for the 4 side dock shortcuts and central App Drawer ring.
@@ -137,12 +143,33 @@ class HudDockSlotView @JvmOverloads constructor(
             }
         }
 
+    var stealthLowPowerMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (value) {
+                    cancelIgnitionPulse()
+                }
+                updatePulseAnimatorState()
+                applyStealthIconFilter()
+                invalidate()
+            }
+        }
+
     private var folderIcons: List<Drawable> = emptyList()
     private val folderClipPath = Path()
 
+    private fun applyStealthIconFilter() {
+        iconView.colorFilter = if (stealthLowPowerMode) {
+            StealthVisualPalette.STEALTH_ICON_COLOR_FILTER
+        } else {
+            null
+        }
+    }
+
     private fun glowScaleFactor(): Float {
-        if (!customAccentEnabled) return 1f
-        return (glowIntensityPercent / 68f).coerceIn(0f, 1.55f)
+        val base = if (!customAccentEnabled) 1f else (glowIntensityPercent / 68f).coerceIn(0f, 1.55f)
+        return if (stealthLowPowerMode) base * StealthVisualPalette.GLOW_INTENSITY_FACTOR else base
     }
 
     private fun scaledGlowAlpha(baseAlpha: Int): Int {
@@ -151,6 +178,17 @@ class HudDockSlotView @JvmOverloads constructor(
 
     private var pulsePhase: Float = 0f
     private var pulseAnimator: ValueAnimator? = null
+    private var ignitionStrength: Float = 0f
+    private var ignitionAnimator: ValueAnimator? = null
+    private val ignitionMatrix = Matrix()
+    private var ignitionHaloShader: RadialGradient? = null
+    private var ignitionFloorShader: LinearGradient? = null
+    private val ignitionFloorRect = RectF()
+    private val ignitionGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ignitionArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
 
     private fun updateIconPadding() {
         val padDp = when {
@@ -251,7 +289,8 @@ class HudDockSlotView @JvmOverloads constructor(
     }
 
     private fun updatePulseAnimatorState() {
-        val shouldAnimate = (lunaThemeMode || mayaThemeMode || irisThemeMode) &&
+        val shouldAnimate = !stealthLowPowerMode &&
+            (lunaThemeMode || mayaThemeMode || irisThemeMode) &&
             isAttachedToWindow &&
             windowVisibility == VISIBLE &&
             visibility == VISIBLE &&
@@ -293,6 +332,8 @@ class HudDockSlotView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         pulseAnimator?.cancel()
         pulseAnimator = null
+        ignitionAnimator?.cancel()
+        ignitionAnimator = null
         super.onDetachedFromWindow()
     }
 
@@ -330,6 +371,71 @@ class HudDockSlotView @JvmOverloads constructor(
         HilmTransitionAnimator.animateIconTapReaction(iconView, config)
     }
 
+    fun triggerIgnitionPulse(startDelayMs: Long = 0L) {
+        if (stealthLowPowerMode || isReducedMotionEnabled()) return
+        ignitionAnimator?.cancel()
+        ignitionStrength = 0f
+        if (ignitionHaloShader == null) {
+            ignitionHaloShader = RadialGradient(
+                0f, 0f, 1f,
+                intArrayOf(
+                    Color.argb(230, 102, 204, 255),
+                    Color.argb(170, 0, 136, 255),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        if (ignitionFloorShader == null) {
+            ignitionFloorShader = LinearGradient(
+                -1f, 0f, 1f, 0f,
+                intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.parseColor("#0088FF"),
+                    Color.parseColor("#66CCFF"),
+                    Color.WHITE,
+                    Color.parseColor("#66CCFF"),
+                    Color.parseColor("#0088FF"),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.18f, 0.38f, 0.5f, 0.62f, 0.82f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        ignitionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            this.startDelay = startDelayMs.coerceAtLeast(0L)
+            duration = 195L
+            interpolator = LinearInterpolator()
+            addUpdateListener { anim ->
+                val raw = anim.animatedValue as Float
+                ignitionStrength = sin(raw * PI.toFloat()).pow(0.85f).coerceIn(0f, 1f)
+                invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    ignitionStrength = 0f
+                    invalidate()
+                }
+
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    ignitionStrength = 0f
+                    invalidate()
+                }
+            })
+            start()
+        }
+    }
+
+    fun cancelIgnitionPulse() {
+        ignitionAnimator?.cancel()
+        ignitionAnimator = null
+        if (ignitionStrength != 0f) {
+            ignitionStrength = 0f
+            invalidate()
+        }
+    }
+
     fun bindIcon(drawable: Drawable?, contentDescriptionText: String) {
         isCenterDrawerButton = false
         folderIcons = emptyList()
@@ -342,6 +448,7 @@ class HudDockSlotView @JvmOverloads constructor(
             iconView.setImageResource(android.R.drawable.ic_input_add)
             iconView.alpha = if (transparentHudMode) 0.40f else 0.55f
         }
+        applyStealthIconFilter()
         invalidate()
     }
 
@@ -351,6 +458,7 @@ class HudDockSlotView @JvmOverloads constructor(
         contentDescription = contentDescriptionText
         iconView.setImageDrawable(folderIcons.firstOrNull())
         iconView.visibility = View.INVISIBLE
+        applyStealthIconFilter()
         invalidate()
     }
 
@@ -361,6 +469,7 @@ class HudDockSlotView @JvmOverloads constructor(
         contentDescription = contentDescriptionText
         iconView.setImageResource(R.drawable.ic_launcher_foreground)
         iconView.alpha = 1f
+        applyStealthIconFilter()
         invalidate()
     }
 
@@ -369,20 +478,42 @@ class HudDockSlotView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 animate().cancel()
-                animate()
-                    .scaleX(0.88f)
-                    .scaleY(0.88f)
-                    .setDuration(90L)
-                    .start()
+                translationY = 0f
+                if (stealthLowPowerMode) {
+                    animate()
+                        .scaleX(0.94f)
+                        .scaleY(0.94f)
+                        .alpha(0.84f)
+                        .setDuration(70L)
+                        .start()
+                } else {
+                    alpha = 1f
+                    animate()
+                        .scaleX(0.88f)
+                        .scaleY(0.88f)
+                        .setDuration(90L)
+                        .start()
+                }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 animate().cancel()
-                animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(230L)
-                    .setInterpolator(OvershootInterpolator(1.7f))
-                    .start()
+                translationY = 0f
+                if (stealthLowPowerMode) {
+                    animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .alpha(1f)
+                        .setDuration(95L)
+                        .start()
+                } else {
+                    alpha = 1f
+                    animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .setDuration(230L)
+                        .setInterpolator(OvershootInterpolator(1.7f))
+                        .start()
+                }
             }
         }
         return super.onTouchEvent(event)
@@ -395,6 +526,37 @@ class HudDockSlotView @JvmOverloads constructor(
         if (r <= 0f) return
 
         val outerRect = RectF(cx - r, cy - r, cx + r, cy + r)
+
+        if (stealthLowPowerMode) {
+            if (!transparentHudMode || isCenterDrawerButton) {
+                bgPaint.color = Color.BLACK
+                bgPaint.alpha = 242
+                canvas.drawCircle(cx, cy, r, bgPaint)
+            }
+            cyanPaint.strokeWidth = (if (isEditModeActive) 1.5f else 1.2f) * density
+            cyanPaint.color = if (isEditModeActive && !isCenterDrawerButton) {
+                StealthVisualPalette.COLOR_STEALTH_AMBER
+            } else {
+                StealthVisualPalette.COLOR_STEALTH_CYAN
+            }
+            cyanPaint.alpha = StealthVisualPalette.scaleAlpha(if (isCenterDrawerButton) 210 else 175, true)
+            canvas.drawArc(outerRect, 20f, 140f, false, cyanPaint)
+            canvas.drawArc(outerRect, 200f, 140f, false, cyanPaint)
+
+            if (isCenterDrawerButton) {
+                val innerR = r * 0.84f
+                val innerRect = RectF(cx - innerR, cy - innerR, cx + innerR, cy + innerR)
+                amberPaint.color = StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
+                amberPaint.alpha = StealthVisualPalette.scaleAlpha(180, true)
+                amberPaint.strokeWidth = 1.25f * density
+                canvas.drawArc(innerRect, 145f, 40f, false, amberPaint)
+                canvas.drawArc(innerRect, 325f, 40f, false, amberPaint)
+            }
+            super.onDraw(canvas)
+            drawFolderMiniGrid(canvas, cx, cy, r)
+            drawNotificationBadge(canvas, cx, cy, r)
+            return
+        }
 
         if (transparentHudMode) {
             if (mayaThemeMode || lunaThemeMode || irisThemeMode) {
@@ -666,6 +828,62 @@ class HudDockSlotView @JvmOverloads constructor(
         drawNotificationBadge(canvas, cx, cy, r)
     }
 
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        if (ignitionStrength <= 0.02f) return
+        val cx = width / 2f
+        val cy = height / 2f
+        val r = min(width, height) / 2f - 3f * density
+        if (r > 0f) {
+            drawIgnitionOverlay(canvas, cx, cy, r)
+        }
+    }
+
+    private fun drawIgnitionOverlay(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val ig = ignitionStrength
+        if (ig <= 0.02f) return
+
+        ignitionGlowPaint.shader = ignitionHaloShader
+        ignitionHaloShader?.let { shader ->
+            val haloR = r * (1.06f + 0.14f * ig)
+            ignitionMatrix.reset()
+            ignitionMatrix.setScale(haloR, haloR)
+            ignitionMatrix.postTranslate(cx, cy)
+            shader.setLocalMatrix(ignitionMatrix)
+            ignitionGlowPaint.alpha = (115f * ig).toInt().coerceIn(0, 145)
+            canvas.drawCircle(cx, cy, haloR, ignitionGlowPaint)
+        }
+
+        val outerR = r * 0.99f
+        ignitionFloorRect.set(cx - outerR, cy - outerR, cx + outerR, cy + outerR)
+        ignitionArcPaint.color = Color.parseColor("#0088FF")
+        ignitionArcPaint.strokeWidth = 3.2f * density
+        ignitionArcPaint.alpha = (185f * ig).toInt().coerceIn(0, 235)
+        canvas.drawArc(ignitionFloorRect, 20f, 140f, false, ignitionArcPaint)
+        canvas.drawArc(ignitionFloorRect, 200f, 140f, false, ignitionArcPaint)
+
+        ignitionArcPaint.color = Color.parseColor("#66CCFF")
+        ignitionArcPaint.strokeWidth = 1.4f * density
+        ignitionArcPaint.alpha = (235f * ig).toInt().coerceIn(0, 255)
+        canvas.drawArc(ignitionFloorRect, 20f, 140f, false, ignitionArcPaint)
+        canvas.drawArc(ignitionFloorRect, 200f, 140f, false, ignitionArcPaint)
+
+        // Bottom electric reflection ignition bar
+        val floorY = cy + r * 0.96f
+        val floorHalfW = r * (0.78f + 0.14f * ig)
+        ignitionFloorShader?.let { shader ->
+            ignitionMatrix.reset()
+            ignitionMatrix.setScale(floorHalfW, 1f)
+            ignitionMatrix.postTranslate(cx, floorY)
+            shader.setLocalMatrix(ignitionMatrix)
+            ignitionArcPaint.shader = shader
+            ignitionArcPaint.strokeWidth = 2.0f * density
+            ignitionArcPaint.alpha = (220f * ig).toInt().coerceIn(0, 255)
+            canvas.drawLine(cx - floorHalfW, floorY, cx + floorHalfW, floorY, ignitionArcPaint)
+            ignitionArcPaint.shader = null
+        }
+    }
+
     private fun drawFolderMiniGrid(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         if (folderIcons.isEmpty() || isCenterDrawerButton) return
         val innerR = r * 0.66f
@@ -701,6 +919,7 @@ class HudDockSlotView @JvmOverloads constructor(
         if (notificationCount <= 0 || isCenterDrawerButton) return
         val label = if (notificationCount > 99) "99+" else notificationCount.toString()
         val accent = when {
+            stealthLowPowerMode -> StealthVisualPalette.COLOR_STEALTH_CYAN
             customAccentEnabled -> customSecondaryColor
             mayaThemeMode -> Color.parseColor("#F5B942")
             irisThemeMode -> Color.parseColor("#FB923C")
@@ -719,13 +938,14 @@ class HudDockSlotView @JvmOverloads constructor(
             bx + badgeWidth * 0.5f,
             by + badgeHeight * 0.5f
         )
-        notifBgPaint.color = Color.argb(240, 10, 18, 32)
+        notifBgPaint.color = if (stealthLowPowerMode) Color.BLACK else Color.argb(240, 10, 18, 32)
         canvas.drawRoundRect(rect, badgeRadius, badgeRadius, notifBgPaint)
 
         notifStrokePaint.color = accent
+        notifStrokePaint.alpha = StealthVisualPalette.scaleAlpha(255, stealthLowPowerMode)
         canvas.drawRoundRect(rect, badgeRadius, badgeRadius, notifStrokePaint)
 
-        notifTextPaint.color = Color.WHITE
+        notifTextPaint.color = if (stealthLowPowerMode) StealthVisualPalette.COLOR_STEALTH_CYAN_SOFT else Color.WHITE
         val fm = notifTextPaint.fontMetrics
         val textY = by - (fm.ascent + fm.descent) * 0.5f
         canvas.drawText(label, bx, textY, notifTextPaint)

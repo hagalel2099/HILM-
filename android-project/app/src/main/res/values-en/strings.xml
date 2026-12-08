@@ -762,4 +762,7 @@
     <string name="core_skin_hidden_core_notice">Main core hidden: the compact sphere in the top-right corner is active on the home screen. The selected skin will be applied when the main core is turned back on.</string>
     <string name="core_skin_summary_selected_core_hidden">Selected: %1$s (main core hidden)</string>
     <string name="core_skin_applied_hidden_note">%1$s saved! Since the main core is hidden, turn it back on in Appearance to display it in the center.</string>
+
+    <!-- Low-Power Stealth Mode -->
+    <string name="stealth_eco_badge_format">[ECO · %1$d%%]</string>
 </resources>

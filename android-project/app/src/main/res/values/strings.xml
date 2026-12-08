@@ -762,4 +762,7 @@
     <string name="core_skin_hidden_core_notice">Núcleo principal oculto: a esfera compacta no canto superior direito está ativa na tela inicial. A skin selecionada será aplicada quando o núcleo principal for reativado.</string>
     <string name="core_skin_summary_selected_core_hidden">Selecionada: %1$s (núcleo principal oculto)</string>
     <string name="core_skin_applied_hidden_note">%1$s salva! Como o núcleo principal está oculto, reative-o em Aparência para exibi-la no centro.</string>
+
+    <!-- Low-Power Stealth Mode -->
+    <string name="stealth_eco_badge_format">[ECO · %1$d%%]</string>
 </resources>

@@ -93,13 +93,26 @@ class HudFrameView @JvmOverloads constructor(
             }
         }
 
+    var stealthLowPowerMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
     private fun glowScaleFactor(): Float {
-        if (!customAccentEnabled) return 1f
-        return (glowIntensityPercent / 68f).coerceIn(0f, 1.55f)
+        val base = if (!customAccentEnabled) 1f else (glowIntensityPercent / 68f).coerceIn(0f, 1.55f)
+        return if (stealthLowPowerMode) base * StealthVisualPalette.GLOW_INTENSITY_FACTOR else base
     }
 
     private fun scaledGlowAlpha(baseAlpha: Int): Int {
         return (baseAlpha * glowScaleFactor()).toInt().coerceIn(0, 255)
+    }
+
+    private fun stealthStrokeAlpha(baseAlpha: Int): Int {
+        return StealthVisualPalette.scaleAlpha(baseAlpha, stealthLowPowerMode)
     }
 
     private var pulsePhase: Float = 0f
@@ -175,7 +188,8 @@ class HudFrameView @JvmOverloads constructor(
     }
 
     private fun updatePulseAnimatorState() {
-        val shouldAnimate = (lunaThemeMode || mayaThemeMode || irisThemeMode) &&
+        val shouldAnimate = !stealthLowPowerMode &&
+            (lunaThemeMode || mayaThemeMode || irisThemeMode) &&
             isAttachedToWindow &&
             windowVisibility == VISIBLE &&
             visibility == VISIBLE &&
@@ -232,6 +246,7 @@ class HudFrameView @JvmOverloads constructor(
 
     private fun wave(offsetFraction: Float = 0f): Float {
         if (!lunaThemeMode && !mayaThemeMode && !irisThemeMode) return 0f
+        if (stealthLowPowerMode) return 0f
         if (isReducedMotionEnabled()) return 0.5f
         val angle = ((pulsePhase + offsetFraction) % 1f) * (2f * PI.toFloat())
         return 0.5f - 0.5f * cos(angle)
@@ -252,6 +267,10 @@ class HudFrameView @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
+        if (stealthLowPowerMode) {
+            drawStealthFrame(canvas, w, h)
+            return
+        }
         if (lunaThemeMode) {
             drawLunaHoloFrame(canvas, w, h)
             return
@@ -268,6 +287,58 @@ class HudFrameView @JvmOverloads constructor(
         drawTopOrnamentalHeader(canvas, w)
         drawSideRails(canvas, w, h)
         drawBottomSpectrumMatrix(canvas, w, h)
+    }
+
+    private fun drawStealthFrame(canvas: Canvas, w: Float, h: Float) {
+        val margin = 14f * density
+        val topY = paddingTop + 6f * density
+        val bottomY = h - paddingBottom - 8f * density
+        val cx = w / 2f
+
+        val topPath = Path().apply {
+            moveTo(margin, topY + 6f * density)
+            lineTo(margin + 18f * density, topY)
+            lineTo(w - margin - 18f * density, topY)
+            lineTo(w - margin, topY + 6f * density)
+        }
+        val chevron = Path().apply {
+            moveTo(cx - 14f * density, topY + 6f * density)
+            lineTo(cx, topY + 14f * density)
+            lineTo(cx + 14f * density, topY + 6f * density)
+        }
+
+        cyanPaint.color = StealthVisualPalette.COLOR_STEALTH_CYAN
+        cyanPaint.strokeWidth = 1.25f * density
+        cyanPaint.alpha = stealthStrokeAlpha(190)
+        canvas.drawPath(topPath, cyanPaint)
+        canvas.drawPath(chevron, cyanPaint)
+
+        amberPaint.color = StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
+        amberPaint.strokeWidth = 1.25f * density
+        amberPaint.alpha = stealthStrokeAlpha(175)
+        canvas.drawLine(margin + 30f * density, topY + 4f * density, margin + 52f * density, topY + 4f * density, amberPaint)
+        canvas.drawLine(w - margin - 52f * density, topY + 4f * density, w - margin - 30f * density, topY + 4f * density, amberPaint)
+
+        cyanFillPaint.color = StealthVisualPalette.COLOR_STEALTH_CYAN
+        cyanFillPaint.alpha = stealthStrokeAlpha(185)
+        val dotR = 1.7f * density
+        val dotGap = 6.8f * density
+        val dotY = topY + 21f * density
+        canvas.drawCircle(cx - dotGap, dotY, dotR, cyanFillPaint)
+        canvas.drawCircle(cx, dotY, dotR, cyanFillPaint)
+        canvas.drawCircle(cx + dotGap, dotY, dotR, cyanFillPaint)
+
+        val midY = h * 0.40f
+        val railSpan = 36f * density
+        electricBluePaint.color = StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
+        electricBluePaint.strokeWidth = 1.35f * density
+        electricBluePaint.alpha = stealthStrokeAlpha(185)
+        canvas.drawLine(5.5f * density, midY - railSpan, 5.5f * density, midY + railSpan, electricBluePaint)
+        canvas.drawLine(w - 5.5f * density, midY - railSpan, w - 5.5f * density, midY + railSpan, electricBluePaint)
+
+        cyanPaint.alpha = stealthStrokeAlpha(120)
+        cyanPaint.strokeWidth = 1.0f * density
+        canvas.drawLine(margin + 20f * density, bottomY, w - margin - 20f * density, bottomY, cyanPaint)
     }
 
     private fun drawIrisLumenFrame(canvas: Canvas, w: Float, h: Float) {

@@ -87,6 +87,14 @@ class HudClockWidgetView @JvmOverloads constructor(
             invalidate()
         }
 
+    var stealthLowPowerMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     private val density = resources.displayMetrics.density
     private val framePath = Path()
 
@@ -246,7 +254,9 @@ class HudClockWidgetView @JvmOverloads constructor(
         setMeasuredDimension(w, h)
     }
 
-    private fun primaryAccent(): Int = when {
+    private fun primaryAccent(): Int = if (stealthLowPowerMode) {
+        StealthVisualPalette.COLOR_STEALTH_CYAN
+    } else when {
         customAccentEnabled -> customPrimaryColor
         lunaThemeMode -> Color.parseColor("#00E5FF")
         mayaThemeMode -> Color.parseColor("#F5B942")
@@ -254,7 +264,9 @@ class HudClockWidgetView @JvmOverloads constructor(
         else -> Color.parseColor("#22D3EE")
     }
 
-    private fun secondaryAccent(): Int = when {
+    private fun secondaryAccent(): Int = if (stealthLowPowerMode) {
+        StealthVisualPalette.COLOR_STEALTH_AMBER
+    } else when {
         customAccentEnabled -> customSecondaryColor
         lunaThemeMode -> Color.parseColor("#8B5CF6")
         mayaThemeMode -> Color.parseColor("#38BDF8")
@@ -292,9 +304,15 @@ class HudClockWidgetView @JvmOverloads constructor(
 
         val pri = primaryAccent()
         val sec = secondaryAccent()
-        val glowScale = if (customAccentEnabled) (glowIntensityPercent / 68f).coerceIn(0f, 1.55f) else 1f
+        val baseGlowScale = if (customAccentEnabled) (glowIntensityPercent / 68f).coerceIn(0f, 1.55f) else 1f
+        val glowScale = if (stealthLowPowerMode) {
+            baseGlowScale * StealthVisualPalette.GLOW_INTENSITY_FACTOR
+        } else {
+            baseGlowScale
+        }
         val fillAlpha = ((panelOpacityPercent / 100f) * 195f).toInt().coerceIn(72, 225)
         fillPaint.color = when {
+            stealthLowPowerMode -> StealthVisualPalette.COLOR_OLED_BLACK
             mayaThemeMode -> Color.argb(fillAlpha, 14, 18, 28)
             irisThemeMode -> Color.argb(fillAlpha, 7, 16, 34)
             lunaThemeMode -> Color.argb(fillAlpha, 8, 14, 26)
@@ -308,7 +326,7 @@ class HudClockWidgetView @JvmOverloads constructor(
         canvas.drawPath(framePath, glowPaint)
 
         // Crisp tactical polygon stroke
-        strokePaint.color = withAlpha(pri, 195)
+        strokePaint.color = withAlpha(pri, StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode))
         strokePaint.strokeWidth = max(1f, 1.15f * density)
         canvas.drawPath(framePath, strokePaint)
 

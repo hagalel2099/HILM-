@@ -85,6 +85,15 @@ class HudBatteryWidgetView @JvmOverloads constructor(
             invalidate()
         }
 
+    var stealthLowPowerMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                syncChargeAnimator()
+                invalidate()
+            }
+        }
+
     private var batteryPercent: Int = 100
     private var isCharging: Boolean = false
     private var tempC: Float? = null
@@ -140,7 +149,11 @@ class HudBatteryWidgetView @JvmOverloads constructor(
     }
 
     private fun syncChargeAnimator() {
-        val shouldRun = isAttachedToWindow && visibility == VISIBLE && isCharging && !isReducedMotionEnabled()
+        val shouldRun = !stealthLowPowerMode &&
+            isAttachedToWindow &&
+            visibility == VISIBLE &&
+            isCharging &&
+            !isReducedMotionEnabled()
         if (shouldRun) {
             if (chargeAnimator == null) {
                 chargeAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -230,17 +243,21 @@ class HudBatteryWidgetView @JvmOverloads constructor(
         framePath.lineTo(left, top + cham * 0.45f)
         framePath.close()
 
-        val pri = primaryAccent()
-        val sec = secondaryAccent()
+        val pri = if (stealthLowPowerMode) StealthVisualPalette.COLOR_STEALTH_CYAN else primaryAccent()
+        val sec = if (stealthLowPowerMode) StealthVisualPalette.COLOR_STEALTH_AMBER else secondaryAccent()
         val stateColor = when {
+            stealthLowPowerMode && batteryPercent < 20 -> StealthVisualPalette.COLOR_STEALTH_AMBER
+            stealthLowPowerMode -> StealthVisualPalette.COLOR_STEALTH_CYAN
             isCharging -> pri
             batteryPercent <= 20 -> Color.parseColor("#FB923C")
             batteryPercent <= 35 -> sec
             else -> pri
         }
-        val glowScale = if (customAccentEnabled) (glowIntensityPercent / 68f).coerceIn(0f, 1.55f) else 1f
+        val glowScale = (if (customAccentEnabled) (glowIntensityPercent / 68f).coerceIn(0f, 1.55f) else 1f) *
+            if (stealthLowPowerMode) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
         val fillAlpha = ((panelOpacityPercent / 100f) * 195f).toInt().coerceIn(72, 225)
         fillPaint.color = when {
+            stealthLowPowerMode -> Color.argb(242, 0, 0, 0)
             mayaThemeMode -> Color.argb(fillAlpha, 14, 18, 28)
             irisThemeMode -> Color.argb(fillAlpha, 7, 16, 34)
             lunaThemeMode -> Color.argb(fillAlpha, 8, 14, 26)
@@ -252,20 +269,33 @@ class HudBatteryWidgetView @JvmOverloads constructor(
         glowPaint.strokeWidth = 3f * density
         canvas.drawPath(framePath, glowPaint)
 
-        strokePaint.color = withAlpha(stateColor, 195)
+        strokePaint.color = withAlpha(
+            stateColor,
+            StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode)
+        )
         strokePaint.strokeWidth = max(1f, 1.15f * density)
         canvas.drawPath(framePath, strokePaint)
 
         // Percentage + status tag at top
         val innerLeft = left + 10f * density
         val innerRight = right - 10f * density
+        pctPaint.color = if (stealthLowPowerMode) {
+            StealthVisualPalette.COLOR_STEALTH_CYAN_SOFT
+        } else {
+            Color.parseColor("#F8FAFC")
+        }
         pctPaint.textSize = 15.5f * density
         val topBaseline = top + 21f * density
         canvas.drawText("$batteryPercent%", innerLeft, topBaseline, pctPaint)
 
         subPaint.textSize = 9.2f * density
-        subPaint.color = if (isCharging) sec else Color.parseColor("#94A3B8")
+        subPaint.color = when {
+            stealthLowPowerMode -> StealthVisualPalette.COLOR_STEALTH_AMBER
+            isCharging -> sec
+            else -> Color.parseColor("#94A3B8")
+        }
         val statusTag = when {
+            stealthLowPowerMode -> "ECO"
             isCharging -> context.getString(R.string.widget_battery_charging)
             tempC != null -> "${tempC!!.toInt()}°C"
             else -> context.getString(R.string.widget_battery_power)
@@ -282,7 +312,7 @@ class HudBatteryWidgetView @JvmOverloads constructor(
         val totalSpan = (innerRight - innerLeft) - skew
         val cellW = (totalSpan - gap * (cellCount - 1)) / cellCount
         val litCount = ((batteryPercent / 100f) * cellCount).toInt().coerceIn(0, cellCount)
-        val surgeIdx = if (isCharging) (chargePhase * cellCount).toInt() % cellCount else -1
+        val surgeIdx = if (isCharging && !stealthLowPowerMode) (chargePhase * cellCount).toInt() % cellCount else -1
 
         if (cellW > 1f && cellBottom > cellTop) {
             for (i in 0 until cellCount) {

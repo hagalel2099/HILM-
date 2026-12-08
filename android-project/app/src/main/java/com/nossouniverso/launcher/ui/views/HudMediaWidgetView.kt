@@ -106,6 +106,16 @@ class HudMediaWidgetView @JvmOverloads constructor(
             invalidate()
         }
 
+    var stealthLowPowerMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                applyAccentColors()
+                syncSpectrumAnimator()
+                invalidate()
+            }
+        }
+
     var onOpenPlayer: (() -> Unit)? = null
     var onPrevious: (() -> Unit)? = null
     var onPlayPause: (() -> Unit)? = null
@@ -286,7 +296,11 @@ class HudMediaWidgetView @JvmOverloads constructor(
     }
 
     private fun syncSpectrumAnimator() {
-        val shouldRun = isAttachedToWindow && visibility == VISIBLE && isPlaying && !isReducedMotionEnabled()
+        val shouldRun = isAttachedToWindow &&
+            visibility == VISIBLE &&
+            isPlaying &&
+            !stealthLowPowerMode &&
+            !isReducedMotionEnabled()
         if (shouldRun) {
             if (spectrumAnimator == null) {
                 spectrumAnimator = ValueAnimator.ofFloat(0f, (2.0 * PI).toFloat()).apply {
@@ -322,7 +336,9 @@ class HudMediaWidgetView @JvmOverloads constructor(
         syncSpectrumAnimator()
     }
 
-    private fun primaryAccent(): Int = when {
+    private fun primaryAccent(): Int = if (stealthLowPowerMode) {
+        StealthVisualPalette.COLOR_STEALTH_CYAN
+    } else when {
         customAccentEnabled -> customPrimaryColor
         lunaThemeMode -> Color.parseColor("#00E5FF")
         mayaThemeMode -> Color.parseColor("#F5B942")
@@ -330,7 +346,9 @@ class HudMediaWidgetView @JvmOverloads constructor(
         else -> Color.parseColor("#22D3EE")
     }
 
-    private fun secondaryAccent(): Int = when {
+    private fun secondaryAccent(): Int = if (stealthLowPowerMode) {
+        StealthVisualPalette.COLOR_STEALTH_AMBER
+    } else when {
         customAccentEnabled -> customSecondaryColor
         lunaThemeMode -> Color.parseColor("#8B5CF6")
         mayaThemeMode -> Color.parseColor("#38BDF8")
@@ -377,9 +395,15 @@ class HudMediaWidgetView @JvmOverloads constructor(
 
         val pri = primaryAccent()
         val sec = secondaryAccent()
-        val glowScale = if (customAccentEnabled) (glowIntensityPercent / 68f).coerceIn(0f, 1.55f) else 1f
+        val baseGlowScale = if (customAccentEnabled) (glowIntensityPercent / 68f).coerceIn(0f, 1.55f) else 1f
+        val glowScale = if (stealthLowPowerMode) {
+            baseGlowScale * StealthVisualPalette.GLOW_INTENSITY_FACTOR
+        } else {
+            baseGlowScale
+        }
         val fillAlpha = ((panelOpacityPercent / 100f) * 208f).toInt().coerceIn(82, 232)
         fillPaint.color = when {
+            stealthLowPowerMode -> StealthVisualPalette.COLOR_OLED_BLACK
             mayaThemeMode -> Color.argb(fillAlpha, 14, 18, 28)
             irisThemeMode -> Color.argb(fillAlpha, 7, 16, 34)
             lunaThemeMode -> Color.argb(fillAlpha, 8, 14, 26)
@@ -391,11 +415,11 @@ class HudMediaWidgetView @JvmOverloads constructor(
         glowPaint.strokeWidth = 3f * density
         canvas.drawPath(framePath, glowPaint)
 
-        strokePaint.color = withAlpha(pri, 195)
+        strokePaint.color = withAlpha(pri, StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode))
         strokePaint.strokeWidth = max(1f, 1.15f * density)
         canvas.drawPath(framePath, strokePaint)
 
-        bracketPaint.color = withAlpha(sec, 225)
+        bracketPaint.color = withAlpha(sec, StealthVisualPalette.scaleAlpha(225, stealthLowPowerMode))
         bracketPaint.strokeWidth = max(1.4f, 1.6f * density)
         canvas.drawLine(left + cham * 0.9f, top + 0.5f * density, left + cham * 2.4f, top + 0.5f * density, bracketPaint)
         canvas.drawLine(right - cham * 2.4f, bottom - 0.5f * density, right - cham * 0.9f, bottom - 0.5f * density, bracketPaint)
@@ -410,16 +434,16 @@ class HudMediaWidgetView @JvmOverloads constructor(
         if (barW > 1f) {
             for (i in 0 until barCount) {
                 val x = eqLeft + i * (barW + gap)
-                val barH = if (isPlaying) {
+                val barH = if (isPlaying && !stealthLowPowerMode) {
                     val wave = 0.5f + 0.5f * sin(spectrumPhase + i * 0.65f)
                     (1.5f + wave * 3.8f) * density
                 } else {
                     1.5f * density
                 }
-                eqPaint.color = if (isPlaying) {
+                eqPaint.color = if (isPlaying && !stealthLowPowerMode) {
                     if (i % 5 == 0) withAlpha(sec, 210) else withAlpha(pri, 185)
                 } else {
-                    withAlpha(pri, 52)
+                    withAlpha(pri, if (stealthLowPowerMode) 40 else 52)
                 }
                 canvas.drawRect(x, baseY - barH, x + barW, baseY, eqPaint)
             }

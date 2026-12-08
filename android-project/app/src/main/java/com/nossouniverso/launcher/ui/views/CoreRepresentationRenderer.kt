@@ -46,6 +46,7 @@ class CoreRenderState {
     var customGlowFactor: Float = 1f
     var isPressed: Boolean = false
     var isReducedMotion: Boolean = false
+    var isStealthLowPowerMode: Boolean = false
 }
 
 /**
@@ -181,37 +182,53 @@ internal class ClassicCoreRenderer(context: Context) : CoreRepresentationRendere
             auraPaint.shader = null
         }
 
-        bitmapPaint.colorFilter = null
-        bitmapPaint.alpha = 255
-        canvas.drawBitmap(bmp, null, coreRect, bitmapPaint)
-
         val pulseBoost = when {
             state.isCharging -> 0.44f
             state.batteryLevelPercent <= 15 -> 0.24f
             else -> 0.38f
         }
+        val stealthMul = if (state.isStealthLowPowerMode) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
         val baseGlow = if (state.isCharging) 0.06f else 0.03f
-        coreGlowPaint.alpha = ((baseGlow + pulseBoost * pulse) * 255f * glowFactor).toInt().coerceIn(0, 255)
+
+        bitmapPaint.colorFilter = if (state.isStealthLowPowerMode) {
+            StealthVisualPalette.STEALTH_ICON_COLOR_FILTER
+        } else {
+            null
+        }
+        bitmapPaint.alpha = if (state.isStealthLowPowerMode) 220 else 255
+        canvas.drawBitmap(bmp, null, coreRect, bitmapPaint)
+
+        coreGlowPaint.alpha = ((baseGlow + pulseBoost * pulse) * 255f * glowFactor * stealthMul)
+            .toInt()
+            .coerceIn(0, 255)
         if (coreGlowPaint.alpha > 0) {
             canvas.drawBitmap(bmp, null, coreRect, coreGlowPaint)
         }
 
-        coreGlowBitmap?.let { glowBmp ->
-            coreGlowPaint.alpha = ((0.03f + (pulseBoost * 0.58f) * pulse) * 255f * glowFactor).toInt().coerceIn(0, 255)
-            if (coreGlowPaint.alpha > 0) {
-                canvas.drawBitmap(glowBmp, null, coreRect, coreGlowPaint)
+        if (!state.isStealthLowPowerMode) {
+            coreGlowBitmap?.let { glowBmp ->
+                coreGlowPaint.alpha = ((0.03f + (pulseBoost * 0.58f) * pulse) * 255f * glowFactor)
+                    .toInt()
+                    .coerceIn(0, 255)
+                if (coreGlowPaint.alpha > 0) {
+                    canvas.drawBitmap(glowBmp, null, coreRect, coreGlowPaint)
+                }
             }
         }
 
         if (state.isCharging || state.batteryLevelPercent <= 15) {
             batteryAuraPaint.strokeWidth = max(1.2f, minDim * 0.008f)
-            batteryAuraPaint.color = if (state.isCharging) {
-                val c = if (state.customAccentEnabled) state.customPrimaryColor else spec.telemetry.batteryChargingColor
-                withColorAlpha(c, 38 + (35 * pulse).toInt())
-            } else {
-                val c = if (state.customAccentEnabled) state.customSecondaryColor else spec.telemetry.batteryLowColor
-                withColorAlpha(c, 42 + (36 * pulse).toInt())
+            val auraAlphaBase = if (state.isCharging) 38 + (35 * pulse).toInt() else 42 + (36 * pulse).toInt()
+            val ringColor = when {
+                state.isStealthLowPowerMode && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
+                state.isStealthLowPowerMode -> StealthVisualPalette.COLOR_STEALTH_CYAN
+                state.isCharging -> if (state.customAccentEnabled) state.customPrimaryColor else spec.telemetry.batteryChargingColor
+                else -> if (state.customAccentEnabled) state.customSecondaryColor else spec.telemetry.batteryLowColor
             }
+            batteryAuraPaint.color = withColorAlpha(
+                ringColor,
+                StealthVisualPalette.scaleAlpha(auraAlphaBase, state.isStealthLowPowerMode)
+            )
             canvas.drawCircle(cx, cy, coreRect.width() * 0.56f, batteryAuraPaint)
         }
 
@@ -271,9 +288,19 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
         val cy = state.cy
         val minDim = state.minDim
         val pulse = state.pulse
-        val primaryGold = if (state.customAccentEnabled) state.customPrimaryColor else spec.primaryColor
-        val secondaryBlue = if (state.customAccentEnabled) state.customSecondaryColor else spec.secondaryColor
-        val glowFactor = state.customGlowFactor
+        val stealth = state.isStealthLowPowerMode
+        val primaryGold = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_AMBER
+            state.customAccentEnabled -> state.customPrimaryColor
+            else -> spec.primaryColor
+        }
+        val secondaryBlue = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
+            state.customAccentEnabled -> state.customSecondaryColor
+            else -> spec.secondaryColor
+        }
+        val glowFactor = state.customGlowFactor *
+            if (stealth) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
 
         if (!state.customAccentEnabled || state.glowIntensityPercent > 0) {
             mayaRingPaint.shader = RadialGradient(
@@ -292,8 +319,8 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
             mayaRingPaint.shader = null
         }
 
-        mayaRingPaint.color = Color.parseColor("#111622")
-        mayaRingPaint.alpha = 238
+        mayaRingPaint.color = if (stealth) Color.BLACK else Color.parseColor("#111622")
+        mayaRingPaint.alpha = if (stealth) 245 else 238
         canvas.drawCircle(cx, cy, coreR, mayaRingPaint)
 
         if (bevelShader == null || cachedCx != cx || cachedCy != cy || cachedPri != primaryGold || cachedSec != secondaryBlue) {
@@ -337,21 +364,26 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
         canvas.save()
         canvas.clipPath(mayaClipPath)
         mayaPortraitScaledBitmap?.let { bmp ->
-            bitmapPaint.colorFilter = null
-            bitmapPaint.alpha = 244
+            bitmapPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
+            bitmapPaint.alpha = if (stealth) 205 else 244
             canvas.drawBitmap(bmp, null, mayaPortraitRect, bitmapPaint)
         }
-        mayaScanlinePaint.color = withColorAlpha(secondaryBlue, 26)
-        mayaScanlinePaint.strokeWidth = 1f
-        var scanY = mayaPortraitRect.top + 2f
-        val step = max(3f, portraitR * 0.08f)
-        while (scanY < mayaPortraitRect.bottom) {
-            canvas.drawLine(mayaPortraitRect.left, scanY, mayaPortraitRect.right, scanY, mayaScanlinePaint)
-            scanY += step
+        if (!stealth) {
+            mayaScanlinePaint.color = withColorAlpha(secondaryBlue, 26)
+            mayaScanlinePaint.strokeWidth = 1f
+            var scanY = mayaPortraitRect.top + 2f
+            val step = max(3f, portraitR * 0.08f)
+            while (scanY < mayaPortraitRect.bottom) {
+                canvas.drawLine(mayaPortraitRect.left, scanY, mayaPortraitRect.right, scanY, mayaScanlinePaint)
+                scanY += step
+            }
         }
         canvas.restore()
 
-        mayaCircuitPaint.color = withColorAlpha(lerpRgb(primaryGold, Color.WHITE, 0.5f), 185)
+        mayaCircuitPaint.color = withColorAlpha(
+            lerpRgb(primaryGold, Color.WHITE, if (stealth) 0.25f else 0.5f),
+            StealthVisualPalette.scaleAlpha(185, stealth)
+        )
         mayaCircuitPaint.strokeWidth = max(1.1f, minDim * 0.006f)
         canvas.drawCircle(cx, cy, portraitR, mayaCircuitPaint)
 
@@ -588,7 +620,9 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         rebuildScaledAssets(spec, coreRect)
         ensureShaders(cx, cy, coreR, spec)
 
-        val glowMul = spec.glowIntensity * state.customGlowFactor
+        val stealth = state.isStealthLowPowerMode
+        val stealthMul = if (stealth) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
+        val glowMul = spec.glowIntensity * state.customGlowFactor * stealthMul
         val breathScale = 1f + spec.breathScaleAmp * pulse
 
         // 1. Ambient Reactor / Aura Field
@@ -609,12 +643,14 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         canvas.clipPath(sphereClipPath)
 
         bodyFillPaint.shader = bodySphereShader
+        bodyFillPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
         bodyFillPaint.alpha = 255
         canvas.drawCircle(cx, cy, coreR, bodyFillPaint)
         bodyFillPaint.shader = null
+        bodyFillPaint.colorFilter = null
 
         scaledBodyTexture?.let { tex ->
-            bitmapPaint.colorFilter = null
+            bitmapPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
             bitmapPaint.alpha = (body.bodyTextureAlpha * 255f).toInt().coerceIn(0, 255)
             canvas.drawBitmap(tex, null, coreRect, bitmapPaint)
         }
@@ -626,13 +662,19 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         energyPulseMatrix.setScale(pulseScale, pulseScale, cx, cy)
         coreEnergyShader?.setLocalMatrix(energyPulseMatrix)
         energyGlowPaint.shader = coreEnergyShader
+        energyGlowPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
         energyGlowPaint.alpha = innerAlpha
         canvas.drawCircle(cx, cy, coreEnergyR, energyGlowPaint)
         energyGlowPaint.shader = null
+        energyGlowPaint.colorFilter = null
 
         // 4. Optional emissive asset map (additive energy filaments/apertures)
         scaledEmissiveMap?.let { emissive ->
-            coreGlowPaint.colorFilter = if (body.coreTintColor != Color.WHITE) emissiveTintFilter else null
+            coreGlowPaint.colorFilter = when {
+                stealth -> StealthVisualPalette.STEALTH_ICON_COLOR_FILTER
+                body.coreTintColor != Color.WHITE -> emissiveTintFilter
+                else -> null
+            }
             coreGlowPaint.alpha = ((0.55f + 0.45f * pulse) * 255f * body.innerEnergyIntensity * glowMul)
                 .toInt()
                 .coerceIn(0, 255)
@@ -657,9 +699,18 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
                 val dir = if (rIdx % 2 == 0) 1f else -1.35f
                 val rot = (baseAngle * dir + rIdx * 54f) % 360f
                 innerArcPaint.strokeWidth = max(1.1f, coreR * (if (rIdx == 0) 0.032f else 0.022f))
+                val ringBaseColor = when {
+                    stealth && rIdx % 2 == 0 -> StealthVisualPalette.COLOR_STEALTH_CYAN
+                    stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
+                    rIdx % 2 == 0 -> spec.primaryColor
+                    else -> spec.secondaryColor
+                }
                 innerArcPaint.color = withColorAlpha(
-                    if (rIdx % 2 == 0) spec.primaryColor else spec.secondaryColor,
-                    ((130 + 70 * pulse) * body.innerEnergyIntensity).toInt().coerceIn(30, 235)
+                    ringBaseColor,
+                    StealthVisualPalette.scaleAlpha(
+                        ((130 + 70 * pulse) * body.innerEnergyIntensity).toInt().coerceIn(30, 235),
+                        stealth
+                    )
                 )
                 canvas.drawArc(ringArcRect, rot, 108f, false, innerArcPaint)
                 canvas.drawArc(ringArcRect, rot + 180f, 108f, false, innerArcPaint)
@@ -667,17 +718,19 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         }
 
         // 6. Specular glass/liquid-metal gloss dome
-        if (body.materialFinish != CoreMaterialFinish.STEALTH_MATTE) {
+        if (!stealth && body.materialFinish != CoreMaterialFinish.STEALTH_MATTE) {
             domeGlossPaint.shader = domeGlossShader
             domeGlossPaint.alpha = (body.specularIntensity * 255f).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, coreR * 0.94f, domeGlossPaint)
             domeGlossPaint.shader = null
         }
 
-        scaledSpecularMask?.let { specMask ->
-            coreGlowPaint.alpha = (body.specularIntensity * (150f + 70f * pulse)).toInt().coerceIn(0, 220)
-            if (coreGlowPaint.alpha > 0) {
-                canvas.drawBitmap(specMask, null, coreRect, coreGlowPaint)
+        if (!stealth) {
+            scaledSpecularMask?.let { specMask ->
+                coreGlowPaint.alpha = (body.specularIntensity * (150f + 70f * pulse)).toInt().coerceIn(0, 220)
+                if (coreGlowPaint.alpha > 0) {
+                    canvas.drawBitmap(specMask, null, coreRect, coreGlowPaint)
+                }
             }
         }
 
@@ -686,12 +739,17 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         // 7. Liquid-metal rotating specular sweep on outer bevel
         val bevelW = max(1.8f, coreR * body.rimWidthRatio)
         rimStrokePaint.strokeWidth = bevelW
-        rimStrokePaint.shader = rimBevelShader
-        rimStrokePaint.alpha = 232
+        if (stealth) {
+            rimStrokePaint.shader = null
+            rimStrokePaint.color = withColorAlpha(StealthVisualPalette.COLOR_STEALTH_CYAN_DIM, 155)
+        } else {
+            rimStrokePaint.shader = rimBevelShader
+            rimStrokePaint.alpha = 232
+        }
         canvas.drawCircle(cx, cy, coreR - bevelW * 0.5f, rimStrokePaint)
         rimStrokePaint.shader = null
 
-        if (body.specularIntensity > 0.05f && body.specularSweepSpeed > 0.01f) {
+        if (!stealth && body.specularIntensity > 0.05f && body.specularSweepSpeed > 0.01f) {
             val sweepAngle = (elapsedMs * 0.042f * body.specularSweepSpeed) % 360f
             specularMatrix.setRotate(sweepAngle, cx, cy)
             specularSweepShader?.setLocalMatrix(specularMatrix)
@@ -705,11 +763,14 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         // 8. Integrated battery telemetry ring
         if (state.isCharging || state.batteryLevelPercent <= 15) {
             batteryAuraPaint.strokeWidth = max(1.3f, minDim * 0.0085f)
-            batteryAuraPaint.color = if (state.isCharging) {
-                withColorAlpha(spec.telemetry.batteryChargingColor, 54 + (44 * pulse).toInt())
-            } else {
-                withColorAlpha(spec.telemetry.batteryLowColor, 58 + (42 * pulse).toInt())
+            val baseA = if (state.isCharging) 54 + (44 * pulse).toInt() else 58 + (42 * pulse).toInt()
+            val bColor = when {
+                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
+                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
+                state.isCharging -> spec.telemetry.batteryChargingColor
+                else -> spec.telemetry.batteryLowColor
             }
+            batteryAuraPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
             canvas.drawCircle(cx, cy, coreR * 1.09f, batteryAuraPaint)
         }
 

@@ -40,8 +40,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -83,9 +86,11 @@ import com.nossouniverso.launcher.notifications.HilmNotificationListenerService
 import com.nossouniverso.launcher.system.HilmAccessibilityService
 import com.nossouniverso.launcher.system.HudTelemetryCollector
 import com.nossouniverso.launcher.system.HudTelemetrySnapshot
+import com.nossouniverso.launcher.system.StealthPowerState
 import com.nossouniverso.launcher.ui.drawer.AppDrawerBottomSheet
 import com.nossouniverso.launcher.ui.settings.IconPackManagerActivity
 import com.nossouniverso.launcher.ui.settings.LauncherSettingsActivity
+import com.nossouniverso.launcher.ui.views.ElectricIconTouchFrame
 import com.nossouniverso.launcher.ui.views.HilmCoreView
 import com.nossouniverso.launcher.ui.views.HilmPortalOverlayView
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
@@ -95,6 +100,7 @@ import com.nossouniverso.launcher.ui.views.HudDockSlotView
 import com.nossouniverso.launcher.ui.views.HudFrameView
 import com.nossouniverso.launcher.ui.views.HudMediaWidgetView
 import com.nossouniverso.launcher.ui.views.IrisHologramAmbientView
+import com.nossouniverso.launcher.ui.views.StealthVisualPalette
 import com.nossouniverso.launcher.updater.ApkDownloadResult
 import com.nossouniverso.launcher.updater.LauncherUpdateManager
 import com.nossouniverso.launcher.updater.UpdateCheckResult
@@ -119,6 +125,7 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var irisHologramAmbient: IrisHologramAmbientView
     private lateinit var scrimLunaTop: View
     private lateinit var scrimLunaBottom: View
+    private lateinit var txtHomeStealthBadge: TextView
     private lateinit var btnLunaOrbitalCore: ImageButton
     private lateinit var hudFrameView: HudFrameView
     private lateinit var hilmCoreView: HilmCoreView
@@ -192,6 +199,11 @@ class HomeActivity : AppCompatActivity() {
     private var isPortalLaunching = false
     private var lastTransitionConfig: HilmTransitionConfig? = null
     private var pendingIconTransitionReplay = false
+    private var homePowerUpPreDrawListener: ViewTreeObserver.OnPreDrawListener? = null
+    private val homePowerUpOvershoot = OvershootInterpolator(1.05f)
+    private val fastHomeStealthDecelerate = DecelerateInterpolator()
+    private var isStealthLowPowerMode = false
+    private var stealthObserver: ((StealthPowerState) -> Unit)? = null
     private var pendingSwapSource: SlotPosition? = null
     private var pendingCustomIconTarget: SlotPosition? = null
     private var activeCustomWallpaperConfig: ThemeWallpaperConfig? = null
@@ -359,6 +371,13 @@ class HomeActivity : AppCompatActivity() {
         preventHomeBackExit()
         registerInstallUiReceiver()
         registerBatteryReceiver()
+        val powerObserver: (StealthPowerState) -> Unit = { state ->
+            if (!isFinishing && !isDestroyed) {
+                applyStealthPowerState(state)
+            }
+        }
+        stealthObserver = powerObserver
+        app.stealthPowerManager.addListener(notifyImmediately = true, listener = powerObserver)
         handleIncomingUpdateIntent(intent)
 
         packageReceiver = app.appRepository.registerPackageReceiver {
@@ -401,6 +420,7 @@ class HomeActivity : AppCompatActivity() {
         hudClockWidget.panelOpacityPercent = opacityPercent
         hudBatteryWidget.panelOpacityPercent = opacityPercent
         hudMediaWidget.panelOpacityPercent = opacityPercent
+        app.stealthPowerManager.refreshState()
         applyLauncherTheme()
         syncOptionalHudWidgets()
         if (::hilmCoreView.isInitialized) {
@@ -422,6 +442,7 @@ class HomeActivity : AppCompatActivity() {
         }
         renderNotificationTelemetry()
         reloadAppsAndRender()
+        scheduleHomePowerUpCascade()
         if (::coreDashboardPanel.isInitialized && coreDashboardPanel.visibility == View.VISIBLE) {
             startDashboardPolling()
         }
@@ -429,6 +450,8 @@ class HomeActivity : AppCompatActivity() {
     }
 
     override fun onPause() {
+        clearPendingHomePowerUpPreDraw()
+        snapHomePowerUpViewsImmediately()
         isResumedForInstallConfirm = false
         stopDashboardPolling()
         pauseOptionalHudWidgets()
@@ -444,6 +467,8 @@ class HomeActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        clearPendingHomePowerUpPreDraw()
+        snapHomePowerUpViewsImmediately()
         stopDashboardPolling()
         isPortalLaunching = false
         hudButtonPulseAnimator?.cancel()
@@ -470,12 +495,15 @@ class HomeActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        clearPendingHomePowerUpPreDraw()
         stopDashboardPolling()
         pauseOptionalHudWidgets()
         hudButtonPulseAnimator?.cancel()
         hudButtonPulseAnimator = null
         notificationListener?.let { HilmNotificationHub.removeListener(it) }
         notificationListener = null
+        stealthObserver?.let { app.stealthPowerManager.removeListener(it) }
+        stealthObserver = null
         unregisterTorchStateCallback()
         reloadSeq.incrementAndGet()
         bgExecutor.shutdownNow()
@@ -584,6 +612,7 @@ class HomeActivity : AppCompatActivity() {
         irisHologramAmbient = findViewById(R.id.irisHologramAmbient)
         scrimLunaTop = findViewById(R.id.scrimLunaTop)
         scrimLunaBottom = findViewById(R.id.scrimLunaBottom)
+        txtHomeStealthBadge = findViewById(R.id.txtHomeStealthBadge)
         btnLunaOrbitalCore = findViewById(R.id.btnLunaOrbitalCore)
 
         scrimLunaTop.background = GradientDrawable(
@@ -847,7 +876,31 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyStealthPowerState(state: StealthPowerState) {
+        val density = resources.displayMetrics.density
+        if (::txtHomeStealthBadge.isInitialized) {
+            if (state.isStealthActive) {
+                txtHomeStealthBadge.text = getString(R.string.stealth_eco_badge_format, state.batteryPercent)
+                txtHomeStealthBadge.setTextColor(StealthVisualPalette.COLOR_STEALTH_CYAN)
+                txtHomeStealthBadge.background = GradientDrawable().apply {
+                    setColor(StealthVisualPalette.COLOR_OLED_BLACK)
+                    cornerRadius = 6f * density
+                    setStroke(density.toInt().coerceAtLeast(1), StealthVisualPalette.COLOR_STEALTH_CYAN_DIM)
+                }
+                txtHomeStealthBadge.visibility = View.VISIBLE
+            } else {
+                txtHomeStealthBadge.visibility = View.GONE
+            }
+        }
+        val changed = isStealthLowPowerMode != state.isStealthActive
+        isStealthLowPowerMode = state.isStealthActive
+        if (changed && ::hilmCoreView.isInitialized) {
+            applyLauncherTheme()
+        }
+    }
+
     private fun applyLauncherTheme() {
+        val stealth = isStealthLowPowerMode
         val activeTheme = app.shortcutStorage.getLauncherTheme()
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
         val isMaya = activeTheme == ShortcutStorage.THEME_MAYA
@@ -858,93 +911,107 @@ class HomeActivity : AppCompatActivity() {
         val usesBottomAnchoredPopovers = !showCentralCore || isIris
 
         homeOuterRoot.setBackgroundColor(
-            when {
-                isLuna -> Color.parseColor("#05070B")
-                isMaya -> Color.parseColor("#0B0E14")
-                isIris -> Color.parseColor("#040814")
-                else -> Color.parseColor("#080A10")
+            if (stealth) {
+                StealthVisualPalette.COLOR_OLED_BLACK
+            } else {
+                when {
+                    isLuna -> Color.parseColor("#05070B")
+                    isMaya -> Color.parseColor("#0B0E14")
+                    isIris -> Color.parseColor("#040814")
+                    else -> Color.parseColor("#080A10")
+                }
             }
         )
-        val customWp = app.shortcutStorage.getThemeWallpaperConfig(activeTheme)
-        activeCustomWallpaperConfig = customWp
-        if (customWp != null) {
-            val file = File(customWp.filePath)
-            val cacheKey = "${customWp.themeId}|${customWp.filePath}|${file.lastModified()}|${file.length()}"
-            if (loadedWallpaperKey != cacheKey || loadedWallpaperBitmap == null || loadedWallpaperBitmap?.isRecycled == true) {
-                val oldBmp = loadedWallpaperBitmap
-                val decoded = ThemeWallpaperManager.decodeWallpaperBitmap(customWp.filePath, 2560)
-                if (decoded != null) {
-                    loadedWallpaperBitmap = decoded
-                    loadedWallpaperKey = cacheKey
-                    imgThemeWallpaper.scaleType = ImageView.ScaleType.MATRIX
-                    imgThemeWallpaper.setImageBitmap(decoded)
-                    if (oldBmp != null && oldBmp !== decoded && !oldBmp.isRecycled) {
-                        oldBmp.recycle()
+        if (stealth) {
+            activeCustomWallpaperConfig = app.shortcutStorage.getThemeWallpaperConfig(activeTheme)
+            imgThemeWallpaper.visibility = View.GONE
+            irisHologramAmbient.stealthLowPowerMode = true
+            irisHologramAmbient.visibility = View.GONE
+            scrimLunaTop.visibility = View.GONE
+            scrimLunaBottom.visibility = View.GONE
+        } else {
+            irisHologramAmbient.stealthLowPowerMode = false
+            val customWp = app.shortcutStorage.getThemeWallpaperConfig(activeTheme)
+            activeCustomWallpaperConfig = customWp
+            if (customWp != null) {
+                val file = File(customWp.filePath)
+                val cacheKey = "${customWp.themeId}|${customWp.filePath}|${file.lastModified()}|${file.length()}"
+                if (loadedWallpaperKey != cacheKey || loadedWallpaperBitmap == null || loadedWallpaperBitmap?.isRecycled == true) {
+                    val oldBmp = loadedWallpaperBitmap
+                    val decoded = ThemeWallpaperManager.decodeWallpaperBitmap(customWp.filePath, 2560)
+                    if (decoded != null) {
+                        loadedWallpaperBitmap = decoded
+                        loadedWallpaperKey = cacheKey
+                        imgThemeWallpaper.scaleType = ImageView.ScaleType.MATRIX
+                        imgThemeWallpaper.setImageBitmap(decoded)
+                        if (oldBmp != null && oldBmp !== decoded && !oldBmp.isRecycled) {
+                            oldBmp.recycle()
+                        }
+                        applyCustomWallpaperMatrix()
+                    } else {
+                        activeCustomWallpaperConfig = null
+                        loadedWallpaperKey = null
+                        loadedWallpaperBitmap = null
+                        imgThemeWallpaper.scaleType = ImageView.ScaleType.CENTER_CROP
+                        imgThemeWallpaper.imageMatrix = Matrix()
+                        imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
+                        if (oldBmp != null && !oldBmp.isRecycled) {
+                            oldBmp.recycle()
+                        }
                     }
-                    applyCustomWallpaperMatrix()
                 } else {
-                    activeCustomWallpaperConfig = null
-                    loadedWallpaperKey = null
-                    loadedWallpaperBitmap = null
-                    imgThemeWallpaper.scaleType = ImageView.ScaleType.CENTER_CROP
-                    imgThemeWallpaper.imageMatrix = Matrix()
-                    imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
-                    if (oldBmp != null && !oldBmp.isRecycled) {
-                        oldBmp.recycle()
-                    }
+                    imgThemeWallpaper.scaleType = ImageView.ScaleType.MATRIX
+                    imgThemeWallpaper.setImageBitmap(loadedWallpaperBitmap)
+                    applyCustomWallpaperMatrix()
                 }
             } else {
-                imgThemeWallpaper.scaleType = ImageView.ScaleType.MATRIX
-                imgThemeWallpaper.setImageBitmap(loadedWallpaperBitmap)
-                applyCustomWallpaperMatrix()
+                val oldBmp = loadedWallpaperBitmap
+                loadedWallpaperKey = null
+                loadedWallpaperBitmap = null
+                imgThemeWallpaper.scaleType = ImageView.ScaleType.CENTER_CROP
+                imgThemeWallpaper.imageMatrix = Matrix()
+                imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
+                if (oldBmp != null && !oldBmp.isRecycled) {
+                    oldBmp.recycle()
+                }
             }
-        } else {
-            val oldBmp = loadedWallpaperBitmap
-            loadedWallpaperKey = null
-            loadedWallpaperBitmap = null
-            imgThemeWallpaper.scaleType = ImageView.ScaleType.CENTER_CROP
-            imgThemeWallpaper.imageMatrix = Matrix()
-            imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
-            if (oldBmp != null && !oldBmp.isRecycled) {
-                oldBmp.recycle()
-            }
+            imgThemeWallpaper.visibility = View.VISIBLE
+            irisHologramAmbient.visibility = if (isIris) View.VISIBLE else View.GONE
+            scrimLunaTop.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                if (isIris) {
+                    intArrayOf(
+                        Color.parseColor("#A8040814"),
+                        Color.parseColor("#3D071022"),
+                        Color.TRANSPARENT
+                    )
+                } else {
+                    intArrayOf(
+                        Color.parseColor("#9905070B"),
+                        Color.parseColor("#3305070B"),
+                        Color.TRANSPARENT
+                    )
+                }
+            )
+            scrimLunaBottom.background = GradientDrawable(
+                GradientDrawable.Orientation.BOTTOM_TOP,
+                if (isIris) {
+                    intArrayOf(
+                        Color.parseColor("#EC040814"),
+                        Color.parseColor("#9E071022"),
+                        Color.TRANSPARENT
+                    )
+                } else {
+                    intArrayOf(
+                        Color.parseColor("#EB05070B"),
+                        Color.parseColor("#990A1424"),
+                        Color.TRANSPARENT
+                    )
+                }
+            )
+            scrimLunaTop.visibility = View.VISIBLE
+            scrimLunaBottom.visibility = View.VISIBLE
         }
-        imgThemeWallpaper.visibility = View.VISIBLE
-        irisHologramAmbient.visibility = if (isIris) View.VISIBLE else View.GONE
-        scrimLunaTop.background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            if (isIris) {
-                intArrayOf(
-                    Color.parseColor("#A8040814"),
-                    Color.parseColor("#3D071022"),
-                    Color.TRANSPARENT
-                )
-            } else {
-                intArrayOf(
-                    Color.parseColor("#9905070B"),
-                    Color.parseColor("#3305070B"),
-                    Color.TRANSPARENT
-                )
-            }
-        )
-        scrimLunaBottom.background = GradientDrawable(
-            GradientDrawable.Orientation.BOTTOM_TOP,
-            if (isIris) {
-                intArrayOf(
-                    Color.parseColor("#EC040814"),
-                    Color.parseColor("#9E071022"),
-                    Color.TRANSPARENT
-                )
-            } else {
-                intArrayOf(
-                    Color.parseColor("#EB05070B"),
-                    Color.parseColor("#990A1424"),
-                    Color.TRANSPARENT
-                )
-            }
-        )
-        scrimLunaTop.visibility = View.VISIBLE
-        scrimLunaBottom.visibility = View.VISIBLE
         btnLunaOrbitalCore.visibility = if (usesCornerOrbitalButton) View.VISIBLE else View.GONE
 
         val customAccentEnabled = app.shortcutStorage.isHudCustomAccentEnabled()
@@ -967,6 +1034,7 @@ class HomeActivity : AppCompatActivity() {
         hilmCoreView.customPrimaryColor = primaryAccentColor
         hilmCoreView.customSecondaryColor = secondaryAccentColor
         hilmCoreView.glowIntensityPercent = glowIntensity
+        hilmCoreView.stealthLowPowerMode = stealth
         val resolvedCoreSkin = if (showCentralCore) {
             app.coreSkinManager.resolveActiveCoreSkinSpec(
                 launcherTheme = activeTheme,
@@ -1000,10 +1068,12 @@ class HomeActivity : AppCompatActivity() {
         hudFrameView.customPrimaryColor = primaryAccentColor
         hudFrameView.customSecondaryColor = secondaryAccentColor
         hudFrameView.glowIntensityPercent = glowIntensity
+        hudFrameView.stealthLowPowerMode = stealth
 
         hilmPortalOverlay.lunaThemeMode = isLuna
         hilmPortalOverlay.mayaThemeMode = isMaya
         hilmPortalOverlay.irisThemeMode = isIris
+        hilmPortalOverlay.stealthLowPowerMode = stealth
         dockViews.values.forEach {
             it.lunaThemeMode = isLuna
             it.mayaThemeMode = isMaya
@@ -1012,6 +1082,7 @@ class HomeActivity : AppCompatActivity() {
             it.customPrimaryColor = primaryAccentColor
             it.customSecondaryColor = secondaryAccentColor
             it.glowIntensityPercent = glowIntensity
+            it.stealthLowPowerMode = stealth
         }
         dockCenterDrawer.lunaThemeMode = isLuna
         dockCenterDrawer.mayaThemeMode = isMaya
@@ -1020,6 +1091,7 @@ class HomeActivity : AppCompatActivity() {
         dockCenterDrawer.customPrimaryColor = primaryAccentColor
         dockCenterDrawer.customSecondaryColor = secondaryAccentColor
         dockCenterDrawer.glowIntensityPercent = glowIntensity
+        dockCenterDrawer.stealthLowPowerMode = stealth
 
         listOf(hudClockWidget, hudBatteryWidget, hudMediaWidget).forEach { widget ->
             when (widget) {
@@ -1031,6 +1103,7 @@ class HomeActivity : AppCompatActivity() {
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
                     widget.glowIntensityPercent = glowIntensity
+                    widget.stealthLowPowerMode = stealth
                 }
                 is HudBatteryWidgetView -> {
                     widget.lunaThemeMode = isLuna
@@ -1040,6 +1113,7 @@ class HomeActivity : AppCompatActivity() {
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
                     widget.glowIntensityPercent = glowIntensity
+                    widget.stealthLowPowerMode = stealth
                 }
                 is HudMediaWidgetView -> {
                     widget.lunaThemeMode = isLuna
@@ -1049,18 +1123,21 @@ class HomeActivity : AppCompatActivity() {
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
                     widget.glowIntensityPercent = glowIntensity
+                    widget.stealthLowPowerMode = stealth
                 }
             }
         }
 
         if (usesCornerOrbitalButton) {
             val orbFillColor = when {
+                stealth -> StealthVisualPalette.COLOR_OLED_BLACK
                 isLuna -> Color.parseColor("#990A1424")
                 isMaya -> Color.parseColor("#99141923")
                 isIris -> Color.parseColor("#99071022")
                 else -> Color.parseColor("#9909101A")
             }
             val orbTintColor = when {
+                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
                 customAccentEnabled -> primaryAccentColor
                 isLuna -> Color.parseColor("#00E5FF")
                 isMaya -> Color.parseColor("#F5B942")
@@ -1071,7 +1148,7 @@ class HomeActivity : AppCompatActivity() {
             lunaOrbitalDrawable?.setStroke(
                 strokePx,
                 Color.argb(
-                    136,
+                    StealthVisualPalette.scaleAlpha(136, stealth),
                     Color.red(orbTintColor),
                     Color.green(orbTintColor),
                     Color.blue(orbTintColor)
@@ -1241,21 +1318,28 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun buildLunaDrawerBackdropDrawable(density: Float, isIris: Boolean = false): LayerDrawable {
+        val stealth = isStealthLowPowerMode
         val outerHalo = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 23f * density
             setColor(Color.TRANSPARENT)
-            setStroke((2.4f * density).toInt().coerceAtLeast(1), Color.argb(46, 139, 92, 246))
+            setStroke(
+                (2.4f * density).toInt().coerceAtLeast(1),
+                if (stealth) Color.TRANSPARENT else Color.argb(46, 139, 92, 246)
+            )
         }
         val panel = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            if (isIris) {
-                intArrayOf(
+            when {
+                stealth -> intArrayOf(
+                    StealthVisualPalette.COLOR_OLED_BLACK,
+                    StealthVisualPalette.COLOR_OLED_BLACK
+                )
+                isIris -> intArrayOf(
                     Color.argb(150, 7, 20, 43),
                     Color.argb(168, 4, 8, 20)
                 )
-            } else {
-                intArrayOf(
+                else -> intArrayOf(
                     Color.argb(144, 16, 26, 46),
                     Color.argb(164, 10, 17, 31)
                 )
@@ -1265,7 +1349,16 @@ class HomeActivity : AppCompatActivity() {
             cornerRadius = 21.5f * density
             setStroke(
                 (1.15f * density).toInt().coerceAtLeast(1),
-                if (isIris) Color.argb(132, 34, 211, 238) else Color.argb(122, 0, 229, 255)
+                when {
+                    stealth -> Color.argb(
+                        StealthVisualPalette.scaleAlpha(180, true),
+                        Color.red(StealthVisualPalette.COLOR_STEALTH_CYAN_DIM),
+                        Color.green(StealthVisualPalette.COLOR_STEALTH_CYAN_DIM),
+                        Color.blue(StealthVisualPalette.COLOR_STEALTH_CYAN_DIM)
+                    )
+                    isIris -> Color.argb(132, 34, 211, 238)
+                    else -> Color.argb(122, 0, 229, 255)
+                }
             )
         }
         return LayerDrawable(arrayOf(outerHalo, panel)).apply {
@@ -1378,7 +1471,7 @@ class HomeActivity : AppCompatActivity() {
         btnLunaOrbitalCore.scaleY = 1f
         btnLunaOrbitalCore.alpha = 1f
 
-        if ((!usesCornerOrbitalButton && !isIris) || reducedMotion) {
+        if ((!usesCornerOrbitalButton && !isIris) || reducedMotion || isStealthLowPowerMode) {
             return
         }
 
@@ -1648,7 +1741,8 @@ class HomeActivity : AppCompatActivity() {
                 val launched = app.appRepository.launchApp(
                     packageName = packageName,
                     activityName = activityName,
-                    launchOptions = options
+                    launchOptions = options,
+                    callerContext = this
                 )
                 if (launched) {
                     app.shortcutStorage.recordRecentPackage(packageName)
@@ -1680,8 +1774,10 @@ class HomeActivity : AppCompatActivity() {
 
         val folderTitle = slot.customLabel?.takeIf { it.isNotBlank() }
             ?: getString(R.string.folder_default_name)
+        val stealth = isStealthLowPowerMode
         val activeTheme = app.shortcutStorage.getLauncherTheme()
         val primaryAccent = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
             app.shortcutStorage.isHudCustomAccentEnabled() -> app.shortcutStorage.parseColorSafe(
                 app.shortcutStorage.getHudPrimaryAccentHex(),
                 Color.parseColor("#22D3EE")
@@ -1708,14 +1804,17 @@ class HomeActivity : AppCompatActivity() {
             setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply {
                 setColor(
-                    if (activeTheme == ShortcutStorage.THEME_IRIS) {
-                        Color.parseColor("#EB050C1D")
-                    } else {
-                        Color.parseColor("#F00A111D")
+                    when {
+                        stealth -> StealthVisualPalette.COLOR_OLED_BLACK
+                        activeTheme == ShortcutStorage.THEME_IRIS -> Color.parseColor("#EB050C1D")
+                        else -> Color.parseColor("#F00A111D")
                     }
                 )
                 cornerRadius = 18f * density
-                setStroke((1.3f * density).toInt().coerceAtLeast(1), primaryAccent)
+                setStroke(
+                    (1.3f * density).toInt().coerceAtLeast(1),
+                    if (stealth) StealthVisualPalette.COLOR_STEALTH_CYAN_DIM else primaryAccent
+                )
             }
         }
 
@@ -1741,6 +1840,8 @@ class HomeActivity : AppCompatActivity() {
 
         val grid = GridLayout(this).apply {
             columnCount = 3
+            clipChildren = false
+            clipToPadding = false
             val lp = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1749,10 +1850,16 @@ class HomeActivity : AppCompatActivity() {
             layoutParams = lp
         }
 
+        val folderTouchSlop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
+        val folderTransitionConfig = app.shortcutStorage.getTransitionConfig()
+        var folderLaunchTriggered = false
+
         resolvedApps.forEach { folderApp ->
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
+                clipChildren = false
+                clipToPadding = false
                 val pad = (8f * density).toInt()
                 setPadding(pad, pad, pad, pad)
                 layoutParams = GridLayout.LayoutParams().apply {
@@ -1760,9 +1867,10 @@ class HomeActivity : AppCompatActivity() {
                     columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                 }
             }
-            val iconFrame = FrameLayout(this).apply {
+            val iconFrame = ElectricIconTouchFrame(this).apply {
                 val box = (52f * density).toInt()
                 layoutParams = LinearLayout.LayoutParams(box, box)
+                stealthLowPowerMode = stealth
             }
             val iv = ImageView(this).apply {
                 val sz = (46f * density).toInt()
@@ -1770,6 +1878,7 @@ class HomeActivity : AppCompatActivity() {
                 setImageDrawable(folderApp.icon)
             }
             iconFrame.addView(iv)
+            iconFrame.setIconTarget(iv)
             val appBadgeCount = counts[folderApp.packageName] ?: 0
             if (appBadgeCount > 0) {
                 val badgeTv = TextView(this).apply {
@@ -1780,7 +1889,7 @@ class HomeActivity : AppCompatActivity() {
                     gravity = Gravity.CENTER
                     setPadding((4f * density).toInt(), 0, (4f * density).toInt(), 0)
                     background = GradientDrawable().apply {
-                        setColor(Color.rgb(10, 18, 32))
+                        setColor(if (stealth) StealthVisualPalette.COLOR_OLED_BLACK else Color.rgb(10, 18, 32))
                         cornerRadius = 8f * density
                         setStroke(density.toInt().coerceAtLeast(1), primaryAccent)
                     }
@@ -1795,7 +1904,7 @@ class HomeActivity : AppCompatActivity() {
             val lbl = TextView(this).apply {
                 text = folderApp.label
                 textSize = 11.5f
-                setTextColor(Color.parseColor("#F1F5F9"))
+                setTextColor(if (stealth) Color.parseColor("#CBD5E1") else Color.parseColor("#F1F5F9"))
                 gravity = Gravity.CENTER
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
@@ -1809,20 +1918,65 @@ class HomeActivity : AppCompatActivity() {
             cell.addView(iconFrame)
             cell.addView(lbl)
 
+            cell.setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        iconFrame.startPressCharge()
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        if (iconFrame.isPressCharging &&
+                            (event.x < -folderTouchSlop || event.x > v.width + folderTouchSlop ||
+                                event.y < -folderTouchSlop || event.y > v.height + folderTouchSlop)
+                        ) {
+                            iconFrame.cancelPressSmoothly()
+                        }
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        iconFrame.cancelPressSmoothly()
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        v.post {
+                            if (!iconFrame.isOverloading && iconFrame.isPressCharging) {
+                                iconFrame.cancelPressSmoothly()
+                            }
+                        }
+                    }
+                }
+                false
+            }
             cell.setOnClickListener {
-                dialog.dismiss()
-                val ok = app.appRepository.launchApp(
-                    packageName = folderApp.packageName,
-                    activityName = folderApp.activityName
-                )
-                if (ok) {
-                    app.shortcutStorage.recordRecentPackage(folderApp.packageName)
-                    app.shortcutStorage.recordTimeLaunch(folderApp.packageName)
-                } else {
-                    Toast.makeText(this, R.string.app_not_found_toast, Toast.LENGTH_SHORT).show()
+                if (folderLaunchTriggered) return@setOnClickListener
+                folderLaunchTriggered = true
+                val folderDelayMs = if (stealth) 70L else 120L
+                iconFrame.triggerOverloadLaunch(launchDelayMs = folderDelayMs) {
+                    val options = HilmPortalOverlayView.buildGridPortalLaunchOptions(
+                        this,
+                        iconFrame,
+                        folderTransitionConfig,
+                        stealth
+                    )
+                    val ok = app.appRepository.launchApp(
+                        packageName = folderApp.packageName,
+                        activityName = folderApp.activityName,
+                        launchOptions = options,
+                        callerContext = this
+                    )
+                    if (ok) {
+                        app.shortcutStorage.recordRecentPackage(folderApp.packageName)
+                        app.shortcutStorage.recordTimeLaunch(folderApp.packageName)
+                    } else {
+                        Toast.makeText(this, R.string.app_not_found_toast, Toast.LENGTH_SHORT).show()
+                    }
+                    iconFrame.postDelayed({
+                        if (dialog.isShowing) {
+                            dialog.dismiss()
+                        }
+                    }, 45L)
                 }
             }
             cell.setOnLongClickListener {
+                iconFrame.cancelPressSmoothly()
                 dialog.dismiss()
                 slots = app.shortcutStorage.removeAppFromFolder(
                     position = position,
@@ -2083,15 +2237,17 @@ class HomeActivity : AppCompatActivity() {
                         renderAllSlots()
                     }
                     else -> {
-                        val options = HilmPortalOverlayView.buildLaunchActivityOptions(
+                        val options = HilmPortalOverlayView.buildGridPortalLaunchOptions(
                             this,
                             anchorView,
-                            transitionConfig
+                            transitionConfig,
+                            isStealthLowPowerMode
                         )
                         if (app.appRepository.launchApp(
                                 packageName = selectedApp.packageName,
                                 activityName = selectedApp.activityName,
-                                launchOptions = options
+                                launchOptions = options,
+                                callerContext = this
                             )
                         ) {
                             app.shortcutStorage.recordRecentPackage(selectedApp.packageName)
@@ -2287,27 +2443,151 @@ class HomeActivity : AppCompatActivity() {
                 installedApps = loadedApps
                 slots = loadedSlots
                 renderAllSlots()
-                if (pendingIconTransitionReplay) {
-                    pendingIconTransitionReplay = false
-                    animateHomeIcons(app.shortcutStorage.getTransitionConfig())
+                pendingIconTransitionReplay = false
+            }
+        }
+    }
+
+    private fun scheduleHomePowerUpCascade() {
+        clearPendingHomePowerUpPreDraw()
+        if (!::homeRoot.isInitialized) return
+        if (HilmTransitionAnimator.isSystemReducedMotionEnabled(this)) {
+            snapHomePowerUpViewsImmediately()
+            return
+        }
+        val vto = homeRoot.viewTreeObserver
+        if (!vto.isAlive) {
+            snapHomePowerUpViewsImmediately()
+            return
+        }
+        val listener = object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                clearPendingHomePowerUpPreDraw()
+                if (isFinishing || isDestroyed) return true
+                runHomePowerUpCascade()
+                return true
+            }
+        }
+        homePowerUpPreDrawListener = listener
+        vto.addOnPreDrawListener(listener)
+    }
+
+    private fun runHomePowerUpCascade() {
+        val density = resources.displayMetrics.density
+        val initialShiftPx = 20f * density
+        val rowTolerancePx = (14f * density).toInt().coerceAtLeast(4)
+        val location = IntArray(2)
+
+        data class HomeCascadeEntry(val view: View, val topY: Int, val leftX: Int)
+
+        val candidates = mutableListOf<View>()
+        if (::hudClockWidget.isInitialized && hudClockWidget.isShown) {
+            candidates.add(hudClockWidget)
+        }
+        if (::hudBatteryWidget.isInitialized && hudBatteryWidget.isShown) {
+            candidates.add(hudBatteryWidget)
+        }
+        if (::hudMediaWidget.isInitialized && hudMediaWidget.isShown) {
+            candidates.add(hudMediaWidget)
+        }
+        dockViews.values.forEach { slotView ->
+            if (slotView.isShown) candidates.add(slotView)
+        }
+        if (::dockCenterDrawer.isInitialized && dockCenterDrawer.isShown) {
+            candidates.add(dockCenterDrawer)
+        }
+
+        val entries = candidates.distinct().map { v ->
+            v.getLocationOnScreen(location)
+            HomeCascadeEntry(v, location[1], location[0])
+        }.sortedWith(compareBy<HomeCascadeEntry> { it.topY }.thenBy { it.leftX })
+
+        val rows = mutableListOf<MutableList<View>>()
+        var currentRowY = Int.MIN_VALUE
+        for (entry in entries) {
+            if (rows.isEmpty() || abs(entry.topY - currentRowY) > rowTolerancePx) {
+                rows.add(mutableListOf(entry.view))
+                currentRowY = entry.topY
+            } else {
+                rows.last().add(entry.view)
+            }
+        }
+
+        if (isStealthLowPowerMode) {
+            rows.forEach { rowViews ->
+                rowViews.forEach { target ->
+                    target.animate().cancel()
+                    target.scaleX = 0.96f
+                    target.scaleY = 0.96f
+                    target.translationY = 0f
+                    target.alpha = 0f
+                    target.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .alpha(1f)
+                        .setStartDelay(0L)
+                        .setDuration(110L)
+                        .setInterpolator(fastHomeStealthDecelerate)
+                        .start()
+                    if (target is HudDockSlotView) {
+                        target.cancelIgnitionPulse()
+                    }
+                }
+            }
+            return
+        }
+
+        rows.forEachIndexed { rowIndex, rowViews ->
+            val rowDelay = rowIndex * 25L
+            rowViews.forEach { target ->
+                target.animate().cancel()
+                target.scaleX = 0.85f
+                target.scaleY = 0.85f
+                target.translationY = initialShiftPx
+                target.alpha = 0f
+                target.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationY(0f)
+                    .alpha(1f)
+                    .setStartDelay(rowDelay)
+                    .setDuration(220L)
+                    .setInterpolator(homePowerUpOvershoot)
+                    .start()
+
+                if (target is HudDockSlotView) {
+                    target.triggerIgnitionPulse(startDelayMs = rowDelay + 145L)
                 }
             }
         }
     }
 
-    private fun animateHomeIcons(config: HilmTransitionConfig) {
-        var index = 0
-        listOf(
-            SlotPosition.DOCK_1,
-            SlotPosition.DOCK_2,
-            SlotPosition.DOCK_4,
-            SlotPosition.DOCK_5
-        ).forEach { pos ->
-            dockViews[pos]?.getPortalOriginView()?.let { iconView ->
-                HilmTransitionAnimator.animateIconEntrance(iconView, index++, config)
+    private fun snapHomePowerUpViewsImmediately() {
+        val viewsToReset = buildList<View> {
+            if (::hudClockWidget.isInitialized) add(hudClockWidget)
+            if (::hudBatteryWidget.isInitialized) add(hudBatteryWidget)
+            if (::hudMediaWidget.isInitialized) add(hudMediaWidget)
+            addAll(dockViews.values)
+            if (::dockCenterDrawer.isInitialized) add(dockCenterDrawer)
+        }
+        viewsToReset.forEach { target ->
+            target.animate().cancel()
+            target.scaleX = 1f
+            target.scaleY = 1f
+            target.translationY = 0f
+            target.alpha = 1f
+            if (target is HudDockSlotView) {
+                target.cancelIgnitionPulse()
             }
         }
-        HilmTransitionAnimator.animateIconEntrance(dockCenterDrawer.getPortalOriginView(), index, config)
+    }
+
+    private fun clearPendingHomePowerUpPreDraw() {
+        val listener = homePowerUpPreDrawListener ?: return
+        if (::homeRoot.isInitialized && homeRoot.viewTreeObserver.isAlive) {
+            homeRoot.viewTreeObserver.removeOnPreDrawListener(listener)
+        }
+        homePowerUpPreDrawListener = null
     }
 
     private fun renderAllSlots() {
@@ -2939,7 +3219,9 @@ class HomeActivity : AppCompatActivity() {
         secondaryAccentColor: Int
     ) {
         if (!::coreDashboardPanel.isInitialized) return
+        val stealth = isStealthLowPowerMode
         val accentPrimary = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
             customAccentEnabled -> primaryAccentColor
             isLuna -> ContextCompat.getColor(this, R.color.luna_cyan)
             isMaya -> ContextCompat.getColor(this, R.color.maya_gold_honey)
@@ -2947,6 +3229,7 @@ class HomeActivity : AppCompatActivity() {
             else -> ContextCompat.getColor(this, R.color.hud_cyan)
         }
         val accentSecondary = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_AMBER
             customAccentEnabled -> secondaryAccentColor
             isLuna -> ContextCompat.getColor(this, R.color.hilm_violet)
             isMaya -> ContextCompat.getColor(this, R.color.maya_cyan_holo)
@@ -2958,6 +3241,7 @@ class HomeActivity : AppCompatActivity() {
         val opacityPct = app.shortcutStorage.getPanelOpacityPercent().coerceIn(25, 95)
         val fillAlpha = ((opacityPct / 100f) * 242f).toInt().coerceIn(135, 245)
         val fillColor = when {
+            stealth -> StealthVisualPalette.COLOR_OLED_BLACK
             isMaya -> Color.argb(fillAlpha, 14, 18, 28)
             isLuna -> Color.argb(fillAlpha, 8, 13, 24)
             isIris -> Color.argb(fillAlpha, 6, 13, 28)
@@ -2967,7 +3251,10 @@ class HomeActivity : AppCompatActivity() {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 14f * density
             setColor(fillColor)
-            setStroke((1.2f * density).toInt().coerceAtLeast(1), accentPrimary)
+            setStroke(
+                (1.2f * density).toInt().coerceAtLeast(1),
+                if (stealth) StealthVisualPalette.COLOR_STEALTH_CYAN_DIM else accentPrimary
+            )
         }
 
         txtDashboardTitle.setTextColor(accentPrimary)

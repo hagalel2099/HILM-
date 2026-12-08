@@ -85,6 +85,8 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             }
         }
 
+    var stealthLowPowerMode: Boolean = false
+
     private var onLaunchTrigger: (() -> Unit)? = null
     private var onFinishedCallback: (() -> Unit)? = null
     private var hiddenOriginRef: WeakReference<View>? = null
@@ -265,14 +267,15 @@ class HilmPortalOverlayView @JvmOverloads constructor(
         visibility = VISIBLE
         bringToFront()
 
-        val launchThreshold = when (clean.effect) {
-            HilmTransitionEffect.CLASSIC -> 0.76f
+        val launchThreshold = when {
+            stealthLowPowerMode -> 0.75f
+            clean.effect == HilmTransitionEffect.CLASSIC -> 0.76f
             else -> 0.85f
         }
-        val animDuration = if (clean.effect == HilmTransitionEffect.CLASSIC) {
-            clean.durationMs.toLong().coerceIn(165L, 235L)
-        } else {
-            clean.durationMs.toLong()
+        val animDuration = when {
+            stealthLowPowerMode -> 90L
+            clean.effect == HilmTransitionEffect.CLASSIC -> clean.durationMs.toLong().coerceIn(165L, 235L)
+            else -> clean.durationMs.toLong()
         }
 
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -347,6 +350,21 @@ class HilmPortalOverlayView @JvmOverloads constructor(
         if (visibility != VISIBLE || progress <= 0f) return
 
         val eased = easeOutQuint.getInterpolation(progress.coerceIn(0f, 1f))
+        if (stealthLowPowerMode) {
+            // Ultra-lightweight scale + alpha transition only (zero shaders/particles)
+            val bmp = iconBitmap
+            if (bmp != null && !bmp.isRecycled && progress < 0.90f) {
+                val iconScale = 1f + 0.14f * eased
+                val iconAlpha = (1f - progress / 0.90f).coerceIn(0f, 1f)
+                val half = baseRadius * 0.96f * iconScale
+                iconDestRect.set(originX - half, originY - half, originX + half, originY + half)
+                iconPaint.colorFilter = StealthVisualPalette.STEALTH_ICON_COLOR_FILTER
+                iconPaint.alpha = (220 * iconAlpha).toInt().coerceIn(0, 255)
+                canvas.drawBitmap(bmp, null, iconDestRect, iconPaint)
+                iconPaint.colorFilter = null
+            }
+            return
+        }
         val fadeOut = if (progress < 0.32f) {
             (progress / 0.14f).coerceIn(0.25f, 1f)
         } else {
@@ -826,15 +844,27 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             }
         }
 
-        fun buildLaunchActivityOptions(
+        fun buildGridPortalLaunchOptions(
             context: Context,
             originView: View?,
-            config: HilmTransitionConfig
+            config: HilmTransitionConfig = HilmTransitionConfig(),
+            stealthLowPowerMode: Boolean = false
         ): Bundle? {
-            if (!HilmTransitionAnimator.shouldAnimate(context, config) || originView == null) {
-                return null
-            }
+            if (isReducedMotionEnabled(context) || originView == null) return null
             if (originView.width <= 0 || originView.height <= 0) return null
+            if (stealthLowPowerMode) {
+                return try {
+                    ActivityOptions.makeScaleUpAnimation(
+                        originView,
+                        0,
+                        0,
+                        originView.width,
+                        originView.height
+                    ).toBundle()
+                } catch (_: Exception) {
+                    null
+                }
+            }
             return try {
                 when (config.effect) {
                     HilmTransitionEffect.PORTAL,
@@ -861,8 +891,29 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                     }
                 }
             } catch (_: Exception) {
-                null
+                try {
+                    ActivityOptions.makeScaleUpAnimation(
+                        originView,
+                        0,
+                        0,
+                        originView.width,
+                        originView.height
+                    ).toBundle()
+                } catch (_: Exception) {
+                    null
+                }
             }
+        }
+
+        fun buildLaunchActivityOptions(
+            context: Context,
+            originView: View?,
+            config: HilmTransitionConfig
+        ): Bundle? {
+            if (!HilmTransitionAnimator.shouldAnimate(context, config) || originView == null) {
+                return null
+            }
+            return buildGridPortalLaunchOptions(context, originView, config)
         }
     }
 }

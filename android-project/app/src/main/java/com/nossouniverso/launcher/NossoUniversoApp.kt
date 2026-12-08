@@ -6,6 +6,7 @@ import com.nossouniverso.launcher.data.CoreSkinManager
 import com.nossouniverso.launcher.data.IconPackManager
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.i18n.HilmLocaleManager
+import com.nossouniverso.launcher.system.StealthPowerManager
 
 class NossoUniversoApp : Application() {
 
@@ -21,6 +22,9 @@ class NossoUniversoApp : Application() {
     lateinit var appRepository: AppRepository
         private set
 
+    lateinit var stealthPowerManager: StealthPowerManager
+        private set
+
     override fun onCreate() {
         super.onCreate()
         shortcutStorage = ShortcutStorage(this)
@@ -28,5 +32,6 @@ class NossoUniversoApp : Application() {
         iconPackManager = IconPackManager(this, shortcutStorage)
         coreSkinManager = CoreSkinManager(this, shortcutStorage)
         appRepository = AppRepository(this, iconPackManager)
+        stealthPowerManager = StealthPowerManager(this)
     }
 }

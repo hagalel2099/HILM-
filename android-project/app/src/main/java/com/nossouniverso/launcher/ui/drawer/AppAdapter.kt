@@ -7,15 +7,17 @@ import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
-import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.HilmTransitionConfig
+import com.nossouniverso.launcher.ui.views.ElectricIconTouchFrame
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
+import com.nossouniverso.launcher.ui.views.StealthVisualPalette
 
 class AppAdapter(
     private val onAppClick: (AppInfo, View) -> Unit,
@@ -26,14 +28,21 @@ class AppAdapter(
 
     private val fullList = mutableListOf<AppInfo>()
     private val filteredList = mutableListOf<AppInfo>()
-    private val animatedPositions = HashSet<Int>()
     private var highlightedPackageName: String? = null
     private var accentColor: Int = Color.parseColor("#22D3EE")
     private var notificationCounts: Map<String, Int> = emptyMap()
+    private var stealthLowPowerMode: Boolean = false
 
     fun setAccentColor(color: Int) {
         accentColor = color
         notifyDataSetChanged()
+    }
+
+    fun setStealthLowPowerMode(enabled: Boolean) {
+        if (stealthLowPowerMode != enabled) {
+            stealthLowPowerMode = enabled
+            notifyDataSetChanged()
+        }
     }
 
     fun updateNotificationCounts(counts: Map<String, Int>) {
@@ -49,7 +58,6 @@ class AppAdapter(
         filteredList.clear()
         filteredList.addAll(apps)
         highlightedPackageName = null
-        animatedPositions.clear()
         notifyDataSetChanged()
     }
 
@@ -87,13 +95,24 @@ class AppAdapter(
     override fun getItemCount(): Int = filteredList.size
 
     inner class AppViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
+        private val electricFrame: ElectricIconTouchFrame = itemView.findViewById(R.id.electricIconFrame)
         private val iconView: ImageView = itemView.findViewById(R.id.imgAppIcon)
         private val labelView: TextView = itemView.findViewById(R.id.txtAppLabel)
         private val notifBadgeView: TextView? = itemView.findViewById(R.id.txtAppNotifBadge)
+        private val touchSlop = ViewConfiguration.get(itemView.context).scaledTouchSlop.toFloat()
 
         @SuppressLint("ClickableViewAccessibility")
         fun bind(app: AppInfo, position: Int) {
+            HilmTransitionAnimator.cancelRunning(itemView)
             HilmTransitionAnimator.cancelRunning(iconView)
+            itemView.translationX = 0f
+            itemView.translationY = 0f
+            itemView.scaleX = 1f
+            itemView.scaleY = 1f
+            itemView.alpha = 1f
+            electricFrame.setIconTarget(iconView)
+            electricFrame.stealthLowPowerMode = stealthLowPowerMode
+            electricFrame.resetImmediate()
             iconView.clipBounds = null
             iconView.translationX = 0f
             iconView.translationY = 0f
@@ -106,6 +125,11 @@ class AppAdapter(
             iconView.setImageDrawable(app.icon)
             labelView.text = app.label
 
+            val effectiveAccent = if (stealthLowPowerMode) {
+                StealthVisualPalette.COLOR_STEALTH_CYAN
+            } else {
+                accentColor
+            }
             val count = notificationCounts[app.packageName] ?: 0
             if (notifBadgeView != null) {
                 if (count > 0) {
@@ -115,8 +139,8 @@ class AppAdapter(
                     notifBadgeView.background = GradientDrawable().apply {
                         shape = GradientDrawable.RECTANGLE
                         cornerRadius = 8f * density
-                        setColor(Color.rgb(10, 18, 32))
-                        setStroke((1.1f * density).toInt().coerceAtLeast(1), accentColor)
+                        setColor(if (stealthLowPowerMode) Color.BLACK else Color.rgb(10, 18, 32))
+                        setStroke((1.1f * density).toInt().coerceAtLeast(1), effectiveAccent)
                     }
                 } else {
                     notifBadgeView.visibility = View.GONE
@@ -131,53 +155,67 @@ class AppAdapter(
                     cornerRadius = 12f * density
                     setColor(
                         Color.argb(
-                            34,
-                            Color.red(accentColor),
-                            Color.green(accentColor),
-                            Color.blue(accentColor)
+                            if (stealthLowPowerMode) 22 else 34,
+                            Color.red(effectiveAccent),
+                            Color.green(effectiveAccent),
+                            Color.blue(effectiveAccent)
                         )
                     )
-                    setStroke((1.2f * density).toInt().coerceAtLeast(1), accentColor)
+                    setStroke((1.2f * density).toInt().coerceAtLeast(1), effectiveAccent)
                 }
-                labelView.setTextColor(accentColor)
+                labelView.setTextColor(effectiveAccent)
             } else {
                 itemView.setBackgroundColor(Color.TRANSPARENT)
-                labelView.setTextColor(Color.parseColor("#F1F5F9"))
-            }
-
-            if (position < 20 && animatedPositions.add(position)) {
-                HilmTransitionAnimator.animateIconEntrance(iconView, position, transitionConfig)
+                labelView.setTextColor(
+                    if (stealthLowPowerMode) Color.parseColor("#CBD5E1")
+                    else Color.parseColor("#F1F5F9")
+                )
             }
 
             itemView.setOnTouchListener { v, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
                         v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        if (v.alpha < 1f || v.translationY != 0f || v.scaleX != 1f || v.scaleY != 1f) {
+                            v.animate().cancel()
+                            v.alpha = 1f
+                            v.scaleX = 1f
+                            v.scaleY = 1f
+                            v.translationY = 0f
+                        }
                         HilmTransitionAnimator.cancelRunning(iconView)
-                        iconView.animate()
-                            .scaleX(0.88f)
-                            .scaleY(0.88f)
-                            .setDuration(85L)
-                            .start()
+                        electricFrame.cancelIgnitionPulse()
+                        electricFrame.startPressCharge()
                     }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        iconView.animate().cancel()
-                        iconView.animate()
-                            .scaleX(1f)
-                            .scaleY(1f)
-                            .setDuration(180L)
-                            .setInterpolator(OvershootInterpolator(1.5f))
-                            .start()
+                    MotionEvent.ACTION_MOVE -> {
+                        if (electricFrame.isPressCharging &&
+                            (event.x < -touchSlop || event.x > v.width + touchSlop ||
+                                event.y < -touchSlop || event.y > v.height + touchSlop)
+                        ) {
+                            electricFrame.cancelPressSmoothly()
+                        }
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        electricFrame.cancelPressSmoothly()
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        // Safety fallback: if click doesn't trigger (e.g. long-press or edge cancel),
+                        // smoothly release the charge instead of staying scaled down.
+                        v.post {
+                            if (!electricFrame.isOverloading && electricFrame.isPressCharging) {
+                                electricFrame.cancelPressSmoothly()
+                            }
+                        }
                     }
                 }
                 false
             }
 
             itemView.setOnClickListener {
-                HilmTransitionAnimator.animateIconTapReaction(iconView, transitionConfig)
-                onAppClick(app, iconView)
+                onAppClick(app, electricFrame)
             }
             itemView.setOnLongClickListener {
+                electricFrame.cancelPressSmoothly()
                 onAppLongClick(app)
                 true
             }
