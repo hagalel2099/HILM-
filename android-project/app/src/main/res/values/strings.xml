@@ -227,6 +227,8 @@
     <string name="icon_pack_asset_titanium_liquid_subtitle">Coleção ilustrada em titânio líquido 3D com reflexos ciano e violeta para todos os apps.</string>
     <string name="icon_pack_asset_tron_neon_title">TRON Neon · IRIUNAYA</string>
     <string name="icon_pack_asset_tron_neon_subtitle">Ícones 3D em vidro escuro obsidiana com bordas neon ciano elétrico e acentos âmbar para todos os apps nativos e de terceiros.</string>
+    <string name="icon_pack_asset_plasma_chrome_title">Plasma Chrome · IRIUNAYA</string>
+    <string name="icon_pack_asset_plasma_chrome_subtitle">Ícones 3D em cromo escuro escovado com descargas de plasma azul elétrico, reflexo vertical e brilho estelar ciano para todos os apps nativos e de terceiros.</string>
     <string name="icon_pack_error_temp_dir">Não foi possível preparar pasta temporária.</string>
     <string name="icon_pack_error_open_zip">Não foi possível abrir o arquivo .zip selecionado.</string>
     <string name="icon_pack_error_too_many_files">O pacote .zip possui arquivos demais.</string>

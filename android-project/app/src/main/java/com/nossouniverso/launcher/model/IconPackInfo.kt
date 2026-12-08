@@ -35,6 +35,7 @@ data class IconPackInfo(
         const val STYLE_OBSIDIAN_CORE = "asset_pack:obsidian_core"
         const val STYLE_CYBERPUNK_HOLO = "asset_pack:cyberpunk_holo"
         const val STYLE_TRON_NEON = "asset_pack:tron_neon"
+        const val STYLE_PLASMA_CHROME = "asset_pack:plasma_chrome"
         const val STYLE_LIQUID_GOLD_OBSIDIAN = "asset_pack:liquid_gold_obsidian"
         const val LEGACY_STYLE_HILM_ARTIFACTS = "builtin_hilm_artifacts"
         const val LEGACY_STYLE_LIQUID_GOLD_OBSIDIAN = "builtin_liquid_gold_obsidian"

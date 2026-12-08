@@ -130,6 +130,11 @@ class IconPackManager(
                 subtitle = resCtx.getString(R.string.icon_pack_asset_tron_neon_subtitle),
                 author = resCtx.getString(R.string.icon_pack_author_studio)
             )
+            "asset_pack:plasma_chrome" -> info.copy(
+                title = resCtx.getString(R.string.icon_pack_asset_plasma_chrome_title),
+                subtitle = resCtx.getString(R.string.icon_pack_asset_plasma_chrome_subtitle),
+                author = resCtx.getString(R.string.icon_pack_author_studio)
+            )
             else -> {
                 if (info.kind == IconPackKind.IMPORTED_PACK && info.author == "Importado localmente") {
                     info.copy(author = resCtx.getString(R.string.icon_pack_author_imported_local))
@@ -572,6 +577,10 @@ class IconPackManager(
                 fallback = fallback
             )
             "tron_neon", "tron-neon" -> renderUnifiedTronNeonIcon(
+                cacheIdentity = "$packId:$normalizedPkg/$normalizedAct",
+                fallback = fallback
+            )
+            "plasma_chrome", "plasma-chrome" -> renderUnifiedPlasmaChromeIcon(
                 cacheIdentity = "$packId:$normalizedPkg/$normalizedAct",
                 fallback = fallback
             )
@@ -2457,6 +2466,401 @@ class IconPackManager(
             )
         }
         canvas.drawPath(clipPath, wellBorderPaint)
+    }
+
+    /**
+     * Converts any unmapped native or third-party app icon into the Plasma Chrome aesthetic:
+     * 3D dark brushed gunmetal/chrome finish with sharp cobalt-cyan bevel highlights,
+     * crackling electric blue plasma arcs, cyan-white star lens flare, and vertical blue floor reflections.
+     */
+    private fun renderUnifiedPlasmaChromeIcon(
+        cacheIdentity: String,
+        fallback: Drawable
+    ): Drawable {
+        val size = 192
+        val cacheKey = "plasma_chrome_auto_v1:$cacheIdentity#$size"
+        bitmapCache.get(cacheKey)?.let { cached ->
+            return BitmapDrawable(context.resources, cached)
+        }
+
+        val diskFile = diskCacheFileForKey(cacheKey)
+        if (diskFile.exists()) {
+            try {
+                FileInputStream(diskFile).use { stream ->
+                    BitmapFactory.decodeStream(stream)?.let { decoded ->
+                        bitmapCache.put(cacheKey, decoded)
+                        return BitmapDrawable(context.resources, decoded)
+                    }
+                }
+            } catch (_: Exception) {
+                // Re-render cleanly if disk entry was corrupted
+            }
+        }
+
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+
+        val cx = size * 0.50f
+        val cy = size * 0.44f
+        val bodyLeft = size * 0.14f
+        val bodyTop = size * 0.11f
+        val bodyRight = size * 0.86f
+        val bodyBottom = size * 0.77f
+        val bodyRect = RectF(bodyLeft, bodyTop, bodyRight, bodyBottom)
+        val radius = size * 0.18f
+
+        // 1. Electric cobalt-blue ambient plasma aura behind the icon
+        val plasmaGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                cx,
+                cy,
+                size * 0.46f,
+                intArrayOf(
+                    Color.argb(170, 0, 140, 255),
+                    Color.argb(105, 0, 82, 235),
+                    Color.argb(0, 0, 32, 120)
+                ),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawCircle(cx, cy, size * 0.46f, plasmaGlowPaint)
+
+        // 2. Seeded crackling electric lightning tendrils radiating behind the chrome body
+        val seed = (cacheIdentity.hashCode() and 0x7FFFFFFF)
+        val rng = java.util.Random(seed.toLong() + 4099L)
+        val arcPath = Path()
+        val arcCount = 7
+        for (i in 0 until arcCount) {
+            val baseAngle = (i.toFloat() / arcCount) * (Math.PI.toFloat() * 2f) + rng.nextFloat() * 0.45f
+            val rStart = size * 0.25f
+            val rEnd = size * (0.39f + rng.nextFloat() * 0.08f)
+            var px = cx + cos(baseAngle) * rStart
+            var py = cy + sin(baseAngle) * rStart
+            arcPath.moveTo(px, py)
+            val segments = 4
+            for (s in 1..segments) {
+                val t = s.toFloat() / segments
+                val jitter = (rng.nextFloat() - 0.5f) * 0.34f
+                val r = rStart + (rEnd - rStart) * t
+                px = cx + cos(baseAngle + jitter) * r
+                py = cy + sin(baseAngle + jitter) * r
+                arcPath.lineTo(px, py)
+            }
+        }
+        val arcOuterGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 4.6f
+            color = Color.argb(175, 0, 128, 255)
+            maskFilter = BlurMaskFilter(5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawPath(arcPath, arcOuterGlow)
+        val arcCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 1.45f
+            color = Color.argb(230, 165, 243, 252)
+        }
+        canvas.drawPath(arcPath, arcCorePaint)
+
+        // 3. Vertical electric-blue floor reflection streaks beneath the icon
+        val floorY = bodyBottom + size * 0.025f
+        val floorLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                bodyLeft,
+                floorY,
+                bodyRight,
+                floorY,
+                intArrayOf(
+                    Color.argb(0, 0, 140, 255),
+                    Color.argb(190, 56, 189, 248),
+                    Color.argb(215, 165, 243, 252),
+                    Color.argb(190, 56, 189, 248),
+                    Color.argb(0, 0, 140, 255)
+                ),
+                floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            strokeWidth = 2f
+        }
+        canvas.drawLine(bodyLeft, floorY, bodyRight, floorY, floorLinePaint)
+
+        val streakXs = floatArrayOf(0.30f, 0.50f, 0.70f)
+        for (sxRatio in streakXs) {
+            val sx = size * sxRatio
+            val streakRect = RectF(sx - size * 0.045f, floorY, sx + size * 0.045f, size * 0.95f)
+            val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    sx,
+                    streakRect.top,
+                    sx,
+                    streakRect.bottom,
+                    intArrayOf(
+                        Color.argb(210, 125, 211, 252),
+                        Color.argb(165, 0, 102, 255),
+                        Color.argb(0, 0, 32, 120)
+                    ),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                maskFilter = BlurMaskFilter(3.5f, BlurMaskFilter.Blur.NORMAL)
+            }
+            canvas.drawOval(streakRect, streakPaint)
+        }
+
+        // 4. Render 3D dark brushed chrome symbol or framed emblem
+        val prepared = prepareForegroundSymbol(fallback, 128)
+        if (prepared.isIsolatedSilhouette) {
+            drawSculptedPlasmaChromeSymbol(canvas, prepared.bitmap, bodyRect)
+        } else {
+            drawPlasmaChromeFramedArtwork(canvas, prepared.bitmap, bodyRect, radius)
+        }
+        if (!prepared.bitmap.isRecycled) {
+            prepared.bitmap.recycle()
+        }
+
+        // 5. Signature 4-point cyan-white lens flare glint on top-left corner
+        val flareX = bodyLeft + bodyRect.width() * 0.13f
+        val flareY = bodyTop + bodyRect.height() * 0.12f
+        val flareBloom = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                flareX,
+                flareY,
+                size * 0.15f,
+                intArrayOf(
+                    Color.argb(245, 236, 254, 255),
+                    Color.argb(180, 56, 189, 248),
+                    Color.argb(75, 0, 102, 255),
+                    Color.argb(0, 0, 60, 180)
+                ),
+                floatArrayOf(0f, 0.25f, 0.58f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawCircle(flareX, flareY, size * 0.15f, flareBloom)
+
+        val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                flareX,
+                flareY,
+                size * 0.14f,
+                intArrayOf(
+                    Color.argb(255, 255, 255, 255),
+                    Color.argb(175, 103, 232, 249),
+                    Color.argb(0, 0, 140, 255)
+                ),
+                floatArrayOf(0f, 0.35f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        val rayLong = size * 0.135f
+        val rayThick = size * 0.015f
+        val flarePath = Path().apply {
+            moveTo(flareX - rayLong, flareY)
+            lineTo(flareX - rayThick, flareY - rayThick)
+            lineTo(flareX, flareY - rayLong)
+            lineTo(flareX + rayThick, flareY - rayThick)
+            lineTo(flareX + rayLong, flareY)
+            lineTo(flareX + rayThick, flareY + rayThick)
+            lineTo(flareX, flareY + rayLong)
+            lineTo(flareX - rayThick, flareY + rayThick)
+            close()
+        }
+        canvas.drawPath(flarePath, rayPaint)
+
+        bitmapCache.put(cacheKey, out)
+        try {
+            renderDiskCacheDir.mkdirs()
+            FileOutputStream(diskFile).use { fos ->
+                out.compress(Bitmap.CompressFormat.PNG, 100, fos)
+            }
+        } catch (_: Exception) {
+            // Disk cache write is best-effort
+        }
+        return BitmapDrawable(context.resources, out)
+    }
+
+    private fun drawSculptedPlasmaChromeSymbol(
+        canvas: Canvas,
+        symbolBmp: Bitmap,
+        bounds: RectF
+    ) {
+        val drawW = (bounds.width() * 0.86f).toInt().coerceAtLeast(32)
+        val drawH = (bounds.height() * 0.86f).toInt().coerceAtLeast(32)
+        val cx = bounds.centerX()
+        val cy = bounds.centerY()
+        val destRect = RectF(cx - drawW / 2f, cy - drawH / 2f, cx + drawW / 2f, cy + drawH / 2f)
+
+        val alphaMask = symbolBmp.extractAlpha()
+
+        // Drop shadow for 3D depth
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(225, 0, 0, 0)
+            maskFilter = BlurMaskFilter(5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 2.5f, destRect.top + 4f, destRect.right + 2.5f, destRect.bottom + 4f),
+            shadowPaint
+        )
+
+        // Electric blue rim aura tightly hugging the silhouette
+        val rimGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(220, 0, 145, 255)
+            maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawBitmap(alphaMask, null, destRect, rimGlowPaint)
+
+        // Crisp cyan metallic edge rim catchlight shifted slightly top-left
+        val rimHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(235, 125, 211, 252)
+        }
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left - 1.5f, destRect.top - 1.5f, destRect.right - 1.5f, destRect.bottom - 1.5f),
+            rimHighlightPaint
+        )
+
+        // Dark brushed gunmetal/chrome surface preserving original symbol luminance gradients
+        val sculpted = Bitmap.createBitmap(drawW, drawH, Bitmap.Config.ARGB_8888)
+        val sCanvas = Canvas(sculpted)
+        val chromeMatrix = ColorMatrix(
+            floatArrayOf(
+                0.18f, 0.34f, 0.08f, 0f, 18f,
+                0.20f, 0.38f, 0.10f, 0f, 24f,
+                0.24f, 0.44f, 0.14f, 0f, 36f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        val basePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(chromeMatrix)
+        }
+        sCanvas.drawBitmap(symbolBmp, null, RectF(0f, 0f, drawW.toFloat(), drawH.toFloat()), basePaint)
+
+        // Brushed diagonal metallic sheen overlaid inside symbol alpha
+        val chromeOverlay = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+            shader = LinearGradient(
+                0f,
+                0f,
+                drawW.toFloat(),
+                drawH.toFloat(),
+                intArrayOf(
+                    Color.argb(120, 186, 230, 253),
+                    Color.argb(45, 30, 41, 59),
+                    Color.argb(95, 15, 23, 42),
+                    Color.argb(110, 56, 189, 248)
+                ),
+                floatArrayOf(0f, 0.36f, 0.72f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        sCanvas.drawRect(0f, 0f, drawW.toFloat(), drawH.toFloat(), chromeOverlay)
+        canvas.drawBitmap(sculpted, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+
+        sculpted.recycle()
+        alphaMask.recycle()
+    }
+
+    private fun drawPlasmaChromeFramedArtwork(
+        canvas: Canvas,
+        artworkBmp: Bitmap,
+        bodyRect: RectF,
+        radius: Float
+    ) {
+        val squirclePath = Path().apply {
+            addRoundRect(bodyRect, radius, radius, Path.Direction.CW)
+        }
+
+        // 3D beveled gunmetal side edge
+        val depthRect = RectF(bodyRect.left + 3f, bodyRect.top + 3.5f, bodyRect.right + 3f, bodyRect.bottom + 3.5f)
+        val depthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(12, 22, 38)
+        }
+        canvas.drawRoundRect(depthRect, radius, radius, depthPaint)
+        val depthRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.2f
+            color = Color.argb(180, 0, 132, 255)
+        }
+        canvas.drawRoundRect(depthRect, radius, radius, depthRimPaint)
+
+        // Dark brushed chrome interior base
+        val bodyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                bodyRect.left,
+                bodyRect.top,
+                bodyRect.right,
+                bodyRect.bottom,
+                intArrayOf(
+                    Color.rgb(46, 56, 72),
+                    Color.rgb(15, 20, 28),
+                    Color.rgb(5, 8, 12)
+                ),
+                floatArrayOf(0f, 0.48f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(squirclePath, bodyBgPaint)
+
+        // Artwork embedded inside metallic well with cool chrome tint
+        val inset = bodyRect.width() * 0.14f
+        val innerRect = RectF(
+            bodyRect.left + inset,
+            bodyRect.top + inset,
+            bodyRect.right - inset,
+            bodyRect.bottom - inset
+        )
+        val innerRadius = max(6f, radius - inset * 0.7f)
+        val innerClip = Path().apply {
+            addRoundRect(innerRect, innerRadius, innerRadius, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.clipPath(innerClip)
+        val coolSatMatrix = ColorMatrix().apply { setSaturation(0.55f) }
+        val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(coolSatMatrix)
+        }
+        canvas.drawBitmap(artworkBmp, null, innerRect, artPaint)
+        val blueRimOverlay = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                innerRect.left,
+                innerRect.top,
+                innerRect.right,
+                innerRect.bottom,
+                Color.argb(54, 125, 211, 252),
+                Color.argb(46, 0, 82, 220),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(innerRect, blueRimOverlay)
+        canvas.restore()
+
+        // Outer glowing electric cobalt-cyan bevel stroke
+        val outerBevelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3.8f
+            shader = LinearGradient(
+                bodyRect.left,
+                bodyRect.top,
+                bodyRect.right,
+                bodyRect.bottom,
+                intArrayOf(
+                    Color.parseColor("#E0F2FE"),
+                    Color.parseColor("#38BDF8"),
+                    Color.parseColor("#0066FF"),
+                    Color.parseColor("#7DD3FC")
+                ),
+                floatArrayOf(0f, 0.32f, 0.70f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(squirclePath, outerBevelPaint)
     }
 
     private fun diskCacheFileForKey(key: String): File {

@@ -227,6 +227,8 @@
     <string name="icon_pack_asset_titanium_liquid_subtitle">Illustrated 3D liquid titanium collection with cyan and violet reflections for all apps.</string>
     <string name="icon_pack_asset_tron_neon_title">TRON Neon · IRIUNAYA</string>
     <string name="icon_pack_asset_tron_neon_subtitle">3D dark obsidian glass icons with electric cyan neon edges and amber accents for all native and third-party apps.</string>
+    <string name="icon_pack_asset_plasma_chrome_title">Plasma Chrome · IRIUNAYA</string>
+    <string name="icon_pack_asset_plasma_chrome_subtitle">3D dark brushed chrome icons with electric blue plasma arcs, vertical floor reflections, and cyan star flares for all native and third-party apps.</string>
     <string name="icon_pack_error_temp_dir">Could not prepare temporary directory.</string>
     <string name="icon_pack_error_open_zip">Could not open the selected .zip file.</string>
     <string name="icon_pack_error_too_many_files">The .zip pack contains too many files.</string>
