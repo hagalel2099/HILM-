@@ -2470,15 +2470,16 @@ class IconPackManager(
 
     /**
      * Converts any unmapped native or third-party app icon into the Plasma Chrome aesthetic:
-     * 3D dark brushed gunmetal/chrome finish with sharp cobalt-cyan bevel highlights,
-     * crackling electric blue plasma arcs, cyan-white star lens flare, and vertical blue floor reflections.
+     * extracts only the foreground silhouette (never keeping heavy square backgrounds),
+     * sculpts it into high-contrast dark brushed gunmetal/chrome (safe for white, yellow, or dark icons),
+     * and wraps plasma lightning, cyan star flare, and vertical floor reflection directly around the silhouette.
      */
     private fun renderUnifiedPlasmaChromeIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
         val size = 192
-        val cacheKey = "plasma_chrome_auto_v1:$cacheIdentity#$size"
+        val cacheKey = "plasma_chrome_auto_v2:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -2500,98 +2501,191 @@ class IconPackManager(
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
 
-        val cx = size * 0.50f
-        val cy = size * 0.44f
-        val bodyLeft = size * 0.14f
-        val bodyTop = size * 0.11f
-        val bodyRight = size * 0.86f
-        val bodyBottom = size * 0.77f
-        val bodyRect = RectF(bodyLeft, bodyTop, bodyRight, bodyBottom)
-        val radius = size * 0.18f
+        // 1. Extract clean foreground silhouette (strips adaptive/legacy/gradient square plates)
+        val symbolSize = 128
+        val silhouette = extractPlasmaChromeSilhouette(fallback, symbolSize)
+        val drawSize = (size * 0.66f).toInt() // ~127px inside 192x192 leaving room for plasma & reflection
+        val destLeft = (size - drawSize) / 2f
+        val destTop = size * 0.10f
+        val destRect = RectF(destLeft, destTop, destLeft + drawSize, destTop + drawSize)
 
-        // 1. Electric cobalt-blue ambient plasma aura behind the icon
-        val plasmaGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                cx,
-                cy,
-                size * 0.46f,
-                intArrayOf(
-                    Color.argb(170, 0, 140, 255),
-                    Color.argb(105, 0, 82, 235),
-                    Color.argb(0, 0, 32, 120)
-                ),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP
-            )
+        val scaledSilhouette = Bitmap.createScaledBitmap(silhouette, drawSize, drawSize, true)
+        if (silhouette !== scaledSilhouette && !silhouette.isRecycled) {
+            silhouette.recycle()
         }
-        canvas.drawCircle(cx, cy, size * 0.46f, plasmaGlowPaint)
+        val alphaMask = scaledSilhouette.extractAlpha()
 
-        // 2. Seeded crackling electric lightning tendrils radiating behind the chrome body
+        // Measure exact perimeter, bottom edge, and top-left rim anchor from the silhouette itself
+        val maskPixels = IntArray(drawSize * drawSize)
+        scaledSilhouette.getPixels(maskPixels, 0, drawSize, 0, 0, drawSize, drawSize)
+        val perimeterPoints = ArrayList<Pair<Int, Int>>()
+        var minOpaqueX = drawSize
+        var maxOpaqueX = -1
+        var maxOpaqueY = -1
+        var bestTopLeftScore = Int.MAX_VALUE
+        var anchorFlareLocalX = (drawSize * 0.22f).toInt()
+        var anchorFlareLocalY = (drawSize * 0.18f).toInt()
+
+        for (y in 0 until drawSize) {
+            val row = y * drawSize
+            for (x in 0 until drawSize) {
+                val a = (maskPixels[row + x] ushr 24) and 0xFF
+                if (a >= 96) {
+                    if (x < minOpaqueX) minOpaqueX = x
+                    if (x > maxOpaqueX) maxOpaqueX = x
+                    if (y > maxOpaqueY) maxOpaqueY = y
+
+                    val isEdge = x == 0 || x == drawSize - 1 || y == 0 || y == drawSize - 1 ||
+                        ((maskPixels[row + x - 1] ushr 24) and 0xFF) < 48 ||
+                        ((maskPixels[row + x + 1] ushr 24) and 0xFF) < 48 ||
+                        ((maskPixels[(y - 1) * drawSize + x] ushr 24) and 0xFF) < 48 ||
+                        ((maskPixels[(y + 1) * drawSize + x] ushr 24) and 0xFF) < 48
+
+                    if (isEdge) {
+                        perimeterPoints.add(x to y)
+                        if (x <= drawSize * 0.58f && y <= drawSize * 0.58f) {
+                            val score = x + y
+                            if (score < bestTopLeftScore) {
+                                bestTopLeftScore = score
+                                anchorFlareLocalX = x
+                                anchorFlareLocalY = y
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (maxOpaqueY < 0) {
+            minOpaqueX = (drawSize * 0.18f).toInt()
+            maxOpaqueX = (drawSize * 0.82f).toInt()
+            maxOpaqueY = (drawSize * 0.84f).toInt()
+        }
+
+        val cx = destRect.centerX()
+        val cy = destRect.centerY()
+
+        // 2. Subtle ambient cobalt glow localized tightly behind the silhouette
+        val silhouetteGlowOuter = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(175, 0, 102, 255)
+            maskFilter = BlurMaskFilter(11f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawBitmap(alphaMask, null, destRect, silhouetteGlowOuter)
+
+        val silhouetteGlowInner = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(205, 0, 172, 255)
+            maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawBitmap(alphaMask, null, destRect, silhouetteGlowInner)
+
+        // 3. Seeded crackling electric lightning arcs anchored directly to silhouette perimeter points
         val seed = (cacheIdentity.hashCode() and 0x7FFFFFFF)
         val rng = java.util.Random(seed.toLong() + 4099L)
         val arcPath = Path()
-        val arcCount = 7
-        for (i in 0 until arcCount) {
-            val baseAngle = (i.toFloat() / arcCount) * (Math.PI.toFloat() * 2f) + rng.nextFloat() * 0.45f
-            val rStart = size * 0.25f
-            val rEnd = size * (0.39f + rng.nextFloat() * 0.08f)
-            var px = cx + cos(baseAngle) * rStart
-            var py = cy + sin(baseAngle) * rStart
-            arcPath.moveTo(px, py)
-            val segments = 4
-            for (s in 1..segments) {
-                val t = s.toFloat() / segments
-                val jitter = (rng.nextFloat() - 0.5f) * 0.34f
-                val r = rStart + (rEnd - rStart) * t
-                px = cx + cos(baseAngle + jitter) * r
-                py = cy + sin(baseAngle + jitter) * r
-                arcPath.lineTo(px, py)
+        val desiredArcs = 8
+        if (perimeterPoints.isNotEmpty()) {
+            // Bucket perimeter points into angular sectors so lightning wraps evenly around the silhouette
+            val sectorPts = arrayOfNulls<Pair<Int, Int>>(desiredArcs)
+            for (pt in perimeterPoints) {
+                val dx = (destLeft + pt.first) - cx
+                val dy = (destTop + pt.second) - cy
+                var angle = atan2(dy.toDouble(), dx.toDouble()).toFloat()
+                if (angle < 0f) angle += (Math.PI.toFloat() * 2f)
+                val sec = ((angle / (Math.PI.toFloat() * 2f)) * desiredArcs).toInt()
+                    .coerceIn(0, desiredArcs - 1)
+                if (sectorPts[sec] == null || rng.nextFloat() < 0.25f) {
+                    sectorPts[sec] = pt
+                }
+            }
+            for (sec in 0 until desiredArcs) {
+                val pt = sectorPts[sec] ?: continue
+                val startX = destLeft + pt.first
+                val startY = destTop + pt.second
+                val outAngle = atan2((startY - cy).toDouble(), (startX - cx).toDouble()).toFloat()
+                val arcLen = size * (0.085f + rng.nextFloat() * 0.055f)
+                arcPath.moveTo(startX, startY)
+                var curX = startX
+                var curY = startY
+                val steps = 3
+                for (s in 1..steps) {
+                    val jitterAngle = outAngle + (rng.nextFloat() - 0.5f) * 0.85f
+                    val stepDist = arcLen / steps.toFloat()
+                    curX += cos(jitterAngle) * stepDist
+                    curY += sin(jitterAngle) * stepDist
+                    arcPath.lineTo(
+                        curX.coerceIn(size * 0.04f, size * 0.96f),
+                        curY.coerceIn(size * 0.04f, size * 0.84f)
+                    )
+                }
             }
         }
         val arcOuterGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            strokeWidth = 4.6f
-            color = Color.argb(175, 0, 128, 255)
-            maskFilter = BlurMaskFilter(5f, BlurMaskFilter.Blur.NORMAL)
+            strokeWidth = 4.2f
+            color = Color.argb(185, 0, 118, 255)
+            maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
         }
         canvas.drawPath(arcPath, arcOuterGlow)
         val arcCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            strokeWidth = 1.45f
-            color = Color.argb(230, 165, 243, 252)
+            strokeWidth = 1.4f
+            color = Color.argb(235, 186, 246, 255)
         }
         canvas.drawPath(arcPath, arcCorePaint)
 
-        // 3. Vertical electric-blue floor reflection streaks beneath the icon
-        val floorY = bodyBottom + size * 0.025f
-        val floorLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        // 4. Silhouette-mirrored vertical electric-blue floor reflection directly beneath bottom edge
+        val bottomEdgeY = (destTop + maxOpaqueY + 2f).coerceAtMost(size * 0.82f)
+        val reflLeft = destLeft + minOpaqueX
+        val reflRight = destLeft + maxOpaqueX
+        val reflSpanW = max(size * 0.24f, reflRight - reflLeft)
+        val reflCenterX = (reflLeft + reflRight) / 2f
+        val reflHeight = (size * 0.95f - bottomEdgeY).coerceIn(size * 0.12f, size * 0.22f)
+
+        val mirrorBmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val mCanvas = Canvas(mirrorBmp)
+        mCanvas.save()
+        mCanvas.translate(0f, 2f)
+        mCanvas.scale(1f, -0.34f, cx, bottomEdgeY)
+        val blueMirrorPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(215, 0, 140, 255)
+            maskFilter = BlurMaskFilter(3.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        mCanvas.drawBitmap(alphaMask, null, destRect, blueMirrorPaint)
+        mCanvas.restore()
+
+        val fadeMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
             shader = LinearGradient(
-                bodyLeft,
-                floorY,
-                bodyRight,
-                floorY,
+                0f,
+                bottomEdgeY,
+                0f,
+                bottomEdgeY + reflHeight,
                 intArrayOf(
-                    Color.argb(0, 0, 140, 255),
-                    Color.argb(190, 56, 189, 248),
-                    Color.argb(215, 165, 243, 252),
-                    Color.argb(190, 56, 189, 248),
-                    Color.argb(0, 0, 140, 255)
+                    Color.argb(225, 255, 255, 255),
+                    Color.argb(115, 255, 255, 255),
+                    Color.argb(0, 255, 255, 255)
                 ),
-                floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f),
+                floatArrayOf(0f, 0.45f, 1f),
                 Shader.TileMode.CLAMP
             )
-            strokeWidth = 2f
         }
-        canvas.drawLine(bodyLeft, floorY, bodyRight, floorY, floorLinePaint)
+        mCanvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), fadeMaskPaint)
+        canvas.drawBitmap(mirrorBmp, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        mirrorBmp.recycle()
 
-        val streakXs = floatArrayOf(0.30f, 0.50f, 0.70f)
-        for (sxRatio in streakXs) {
-            val sx = size * sxRatio
-            val streakRect = RectF(sx - size * 0.045f, floorY, sx + size * 0.045f, size * 0.95f)
+        // Vertical neon floor glow streaks aligned to the silhouette's horizontal span
+        val streakOffsets = floatArrayOf(-0.28f, 0f, 0.28f)
+        for (offsetRatio in streakOffsets) {
+            val sx = reflCenterX + reflSpanW * offsetRatio
+            val streakRect = RectF(
+                sx - size * 0.036f,
+                bottomEdgeY,
+                sx + size * 0.036f,
+                min(size * 0.96f, bottomEdgeY + reflHeight * 0.95f)
+            )
             val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
                     sx,
@@ -2599,37 +2693,55 @@ class IconPackManager(
                     sx,
                     streakRect.bottom,
                     intArrayOf(
-                        Color.argb(210, 125, 211, 252),
-                        Color.argb(165, 0, 102, 255),
+                        Color.argb(195, 125, 211, 252),
+                        Color.argb(145, 0, 102, 255),
                         Color.argb(0, 0, 32, 120)
                     ),
                     floatArrayOf(0f, 0.45f, 1f),
                     Shader.TileMode.CLAMP
                 )
-                maskFilter = BlurMaskFilter(3.5f, BlurMaskFilter.Blur.NORMAL)
+                maskFilter = BlurMaskFilter(3f, BlurMaskFilter.Blur.NORMAL)
             }
             canvas.drawOval(streakRect, streakPaint)
         }
 
-        // 4. Render 3D dark brushed chrome symbol or framed emblem
-        val prepared = prepareForegroundSymbol(fallback, 128)
-        if (prepared.isIsolatedSilhouette) {
-            drawSculptedPlasmaChromeSymbol(canvas, prepared.bitmap, bodyRect)
-        } else {
-            drawPlasmaChromeFramedArtwork(canvas, prepared.bitmap, bodyRect, radius)
+        val floorGlowLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                reflCenterX - reflSpanW * 0.48f,
+                bottomEdgeY,
+                reflCenterX + reflSpanW * 0.48f,
+                bottomEdgeY,
+                intArrayOf(
+                    Color.argb(0, 0, 140, 255),
+                    Color.argb(190, 56, 189, 248),
+                    Color.argb(215, 186, 246, 255),
+                    Color.argb(190, 56, 189, 248),
+                    Color.argb(0, 0, 140, 255)
+                ),
+                floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            strokeWidth = 1.8f
         }
-        if (!prepared.bitmap.isRecycled) {
-            prepared.bitmap.recycle()
-        }
+        canvas.drawLine(
+            reflCenterX - reflSpanW * 0.48f,
+            bottomEdgeY,
+            reflCenterX + reflSpanW * 0.48f,
+            bottomEdgeY,
+            floorGlowLine
+        )
 
-        // 5. Signature 4-point cyan-white lens flare glint on top-left corner
-        val flareX = bodyLeft + bodyRect.width() * 0.13f
-        val flareY = bodyTop + bodyRect.height() * 0.12f
+        // 5. Sculpt high-contrast dark brushed chrome silhouette with glowing cyan bevel contour
+        drawSculptedPlasmaChromeSymbol(canvas, scaledSilhouette, alphaMask, destRect, perimeterPoints)
+
+        // 6. Signature 4-point cyan-white lens flare glint anchored on the silhouette's top-left edge
+        val flareX = (destLeft + anchorFlareLocalX).coerceIn(size * 0.14f, size * 0.44f)
+        val flareY = (destTop + anchorFlareLocalY).coerceIn(size * 0.12f, size * 0.42f)
         val flareBloom = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
                 flareX,
                 flareY,
-                size * 0.15f,
+                size * 0.135f,
                 intArrayOf(
                     Color.argb(245, 236, 254, 255),
                     Color.argb(180, 56, 189, 248),
@@ -2640,24 +2752,24 @@ class IconPackManager(
                 Shader.TileMode.CLAMP
             )
         }
-        canvas.drawCircle(flareX, flareY, size * 0.15f, flareBloom)
+        canvas.drawCircle(flareX, flareY, size * 0.135f, flareBloom)
 
         val rayPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = RadialGradient(
                 flareX,
                 flareY,
-                size * 0.14f,
+                size * 0.13f,
                 intArrayOf(
                     Color.argb(255, 255, 255, 255),
-                    Color.argb(175, 103, 232, 249),
+                    Color.argb(180, 103, 232, 249),
                     Color.argb(0, 0, 140, 255)
                 ),
                 floatArrayOf(0f, 0.35f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
-        val rayLong = size * 0.135f
-        val rayThick = size * 0.015f
+        val rayLong = size * 0.125f
+        val rayThick = size * 0.014f
         val flarePath = Path().apply {
             moveTo(flareX - rayLong, flareY)
             lineTo(flareX - rayThick, flareY - rayThick)
@@ -2671,6 +2783,11 @@ class IconPackManager(
         }
         canvas.drawPath(flarePath, rayPaint)
 
+        alphaMask.recycle()
+        if (!scaledSilhouette.isRecycled) {
+            scaledSilhouette.recycle()
+        }
+
         bitmapCache.put(cacheKey, out)
         try {
             renderDiskCacheDir.mkdirs()
@@ -2683,20 +2800,329 @@ class IconPackManager(
         return BitmapDrawable(context.resources, out)
     }
 
+    /**
+     * Extracts ONLY the foreground silhouette for Plasma Chrome by preferring Android 13+ monochrome layers,
+     * adaptive foreground layers, uniform plate flood-fill stripping (even behind rounded masks),
+     * and border-sector gradient stripping—never leaving a heavy square box.
+     */
+    private fun extractPlasmaChromeSilhouette(drawable: Drawable, targetSize: Int): Bitmap {
+        // 1. Prefer Android 13+ native monochrome silhouette layer if available & non-empty
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && drawable is AdaptiveIconDrawable) {
+            val mono = drawable.monochrome
+            if (mono != null) {
+                val monoBmp = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
+                val mc = Canvas(monoBmp)
+                val pad = (targetSize * 0.19f).toInt()
+                mono.setBounds(-pad, -pad, targetSize + pad, targetSize + pad)
+                mono.draw(mc)
+                val monoTransparentRatio = countTransparentPixels(monoBmp).toFloat() / (targetSize * targetSize).toFloat()
+                if (monoTransparentRatio in 0.18f..0.975f) {
+                    val trimmed = trimTransparentToSquare(monoBmp, targetSize)
+                    if (trimmed !== monoBmp) monoBmp.recycle()
+                    return trimmed
+                }
+                monoBmp.recycle()
+            }
+        }
+
+        // 2. Render AdaptiveIconDrawable.foreground (zoomed to safe zone) or full drawable
+        val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
+            val fg = drawable.foreground
+            if (fg != null) {
+                val bmp = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                val pad = (targetSize * 0.19f).toInt()
+                fg.setBounds(-pad, -pad, targetSize + pad, targetSize + pad)
+                fg.draw(c)
+                if (countTransparentPixels(bmp) > (bmp.width * bmp.height * 0.985f).toInt()) {
+                    bmp.recycle()
+                    drawableToBitmap(drawable, targetSize)
+                } else {
+                    bmp
+                }
+            } else {
+                drawableToBitmap(drawable, targetSize)
+            }
+        } else {
+            drawableToBitmap(drawable, targetSize)
+        }
+
+        // 3. Strip any solid/uniform plate behind the foreground (works on square, squircle, AND circle plates)
+        val afterUniformStrip = stripOuterPlateBackground(raw)
+        if (afterUniformStrip !== raw) raw.recycle()
+
+        val postUniformOpaque = 1f - (countTransparentPixels(afterUniformStrip).toFloat() /
+            (afterUniformStrip.width * afterUniformStrip.height).toFloat())
+
+        // 4. If still mostly solid (> 62% opaque, e.g. gradient plate like Instagram/games), strip gradient plate
+        val finalCandidate = if (postUniformOpaque > 0.62f) {
+            val strippedGrad = stripGradientBorderPlate(afterUniformStrip)
+            if (strippedGrad !== afterUniformStrip) afterUniformStrip.recycle()
+            strippedGrad
+        } else {
+            afterUniformStrip
+        }
+
+        val trimmed = trimTransparentToSquare(finalCandidate, targetSize)
+        if (trimmed !== finalCandidate) finalCandidate.recycle()
+        return trimmed
+    }
+
+    /**
+     * Strips uniform-colored outer background plates (white, yellow like Snapchat, blue, etc.)
+     * even when surrounded by transparent rounded/circular margins.
+     */
+    private fun stripOuterPlateBackground(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+
+        val preOpaqueRatio = pixels.count { Color.alpha(it) >= 48 }.toFloat() / (w * h).toFloat()
+        if (preOpaqueRatio < 0.44f) return src
+
+        // Probe inward along 12 outer boundary rays to locate the outermost solid plate (never thin outlines)
+        val rimColors = mutableListOf<Int>()
+        val probeAngles = 12
+        val cx = (w - 1) / 2f
+        val cy = (h - 1) / 2f
+        val maxR = min(w, h) * 0.5f
+        for (i in 0 until probeAngles) {
+            val ang = (i.toFloat() / probeAngles) * (Math.PI.toFloat() * 2f)
+            val cosA = cos(ang)
+            val sinA = sin(ang)
+            var step = maxR
+            while (step >= maxR * 0.64f) {
+                val px = (cx + cosA * step).toInt().coerceIn(0, w - 1)
+                val py = (cy + sinA * step).toInt().coerceIn(0, h - 1)
+                val c = pixels[py * w + px]
+                if (Color.alpha(c) >= 180) {
+                    val innerStep = max(0f, step - 4f)
+                    val ix = (cx + cosA * innerStep).toInt().coerceIn(0, w - 1)
+                    val iy = (cy + sinA * innerStep).toInt().coerceIn(0, h - 1)
+                    val cInner = pixels[iy * w + ix]
+                    if (Color.alpha(cInner) >= 180 && colorDistance(c, cInner) <= 64) {
+                        rimColors.add(c)
+                    }
+                    break
+                }
+                step -= 1.5f
+            }
+        }
+        if (rimColors.size < 6) return src
+
+        // Find the color among rimColors that matches the largest cluster of rim samples
+        var bestRef = rimColors[0]
+        var bestMatches = 0
+        for (candidate in rimColors) {
+            val matches = rimColors.count { colorDistance(candidate, it) <= 58 }
+            if (matches > bestMatches) {
+                bestMatches = matches
+                bestRef = candidate
+            }
+        }
+        // Require majority of outer rim to share the same background plate color
+        if (bestMatches < (rimColors.size * 0.65f).toInt()) {
+            return src
+        }
+
+        val out = pixels.clone()
+        val visited = BooleanArray(w * h)
+        val queue = ArrayDeque<Int>()
+
+        fun canTraverse(idx: Int): Boolean {
+            val c = pixels[idx]
+            val a = Color.alpha(c)
+            return a < 48 || colorDistance(bestRef, c) <= 68
+        }
+
+        for (x in 0 until w) {
+            val top = x
+            val bot = (h - 1) * w + x
+            if (!visited[top] && canTraverse(top)) { visited[top] = true; queue.addLast(top) }
+            if (!visited[bot] && canTraverse(bot)) { visited[bot] = true; queue.addLast(bot) }
+        }
+        for (y in 0 until h) {
+            val left = y * w
+            val right = y * w + (w - 1)
+            if (!visited[left] && canTraverse(left)) { visited[left] = true; queue.addLast(left) }
+            if (!visited[right] && canTraverse(right)) { visited[right] = true; queue.addLast(right) }
+        }
+
+        while (queue.isNotEmpty()) {
+            val idx = queue.removeFirst()
+            out[idx] = Color.TRANSPARENT
+            val x = idx % w
+            val y = idx / w
+            if (x > 0 && !visited[idx - 1] && canTraverse(idx - 1)) {
+                visited[idx - 1] = true; queue.addLast(idx - 1)
+            }
+            if (x < w - 1 && !visited[idx + 1] && canTraverse(idx + 1)) {
+                visited[idx + 1] = true; queue.addLast(idx + 1)
+            }
+            if (y > 0 && !visited[idx - w] && canTraverse(idx - w)) {
+                visited[idx - w] = true; queue.addLast(idx - w)
+            }
+            if (y < h - 1 && !visited[idx + w] && canTraverse(idx + w)) {
+                visited[idx + w] = true; queue.addLast(idx + w)
+            }
+        }
+
+        // Anti-alias soft fringe along pixels adjacent to stripped background
+        for (y in 1 until h - 1) {
+            val row = y * w
+            for (x in 1 until w - 1) {
+                val idx = row + x
+                if (!visited[idx]) {
+                    val c = out[idx]
+                    val a = Color.alpha(c)
+                    if (a > 40 && (visited[idx - 1] || visited[idx + 1] || visited[idx - w] || visited[idx + w])) {
+                        val d = colorDistance(bestRef, c)
+                        if (d in 69..96) {
+                            val newA = ((d - 68) / 28f * a).toInt().coerceIn(0, a)
+                            out[idx] = (newA shl 24) or (c and 0x00FFFFFF)
+                        }
+                    }
+                }
+            }
+        }
+
+        val remainingOpaque = out.count { Color.alpha(it) >= 64 }
+        val ratio = remainingOpaque.toFloat() / (w * h).toFloat()
+        if (ratio < 0.035f || ratio > 0.90f) {
+            return src
+        }
+        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    /**
+     * Fallback extractor for icons with multi-color gradient square backgrounds (e.g. Messenger, Instagram):
+     * strips outer pixels matching their angular sector's border gradient while preserving distinct inner glyphs & edges.
+     */
+    private fun stripGradientBorderPlate(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+
+        val sectors = 16
+        val sectorColors = IntArray(sectors)
+        val cx = (w - 1) / 2f
+        val cy = (h - 1) / 2f
+        val maxR = min(w, h) * 0.49f
+        for (s in 0 until sectors) {
+            val ang = (s.toFloat() / sectors) * (Math.PI.toFloat() * 2f)
+            var found = Color.TRANSPARENT
+            var r = maxR
+            while (r >= maxR * 0.35f) {
+                val px = (cx + cos(ang) * r).toInt().coerceIn(0, w - 1)
+                val py = (cy + sin(ang) * r).toInt().coerceIn(0, h - 1)
+                val c = pixels[py * w + px]
+                if (Color.alpha(c) >= 160) {
+                    found = c
+                    break
+                }
+                r -= 1.5f
+            }
+            sectorColors[s] = found
+        }
+
+        // Compute luma array for local edge detection
+        val luma = IntArray(w * h)
+        for (i in 0 until w * h) {
+            val c = pixels[i]
+            luma[i] = ((Color.red(c) * 30 + Color.green(c) * 59 + Color.blue(c) * 11) / 100)
+        }
+
+        val out = pixels.clone()
+        val visited = BooleanArray(w * h)
+        val queue = ArrayDeque<Int>()
+
+        fun isBorderGradientBg(idx: Int): Boolean {
+            val c = pixels[idx]
+            if (Color.alpha(c) < 56) return true
+            val x = idx % w
+            val y = idx / w
+            var ang = atan2((y - cy).toDouble(), (x - cx).toDouble()).toFloat()
+            if (ang < 0f) ang += (Math.PI.toFloat() * 2f)
+            val s = ((ang / (Math.PI.toFloat() * 2f)) * sectors).toInt().coerceIn(0, sectors - 1)
+            val ref = sectorColors[s]
+            if (Color.alpha(ref) < 120) return false
+            val dist = colorDistance(c, ref)
+            val edge = if (x in 1 until w - 1 && y in 1 until h - 1) {
+                max(
+                    abs(luma[idx - 1] - luma[idx + 1]),
+                    abs(luma[idx - w] - luma[idx + w])
+                )
+            } else 0
+            return dist <= 74 && edge < 28
+        }
+
+        for (x in 0 until w) {
+            val t = x; val b = (h - 1) * w + x
+            if (!visited[t] && isBorderGradientBg(t)) { visited[t] = true; queue.addLast(t) }
+            if (!visited[b] && isBorderGradientBg(b)) { visited[b] = true; queue.addLast(b) }
+        }
+        for (y in 0 until h) {
+            val l = y * w; val r = y * w + (w - 1)
+            if (!visited[l] && isBorderGradientBg(l)) { visited[l] = true; queue.addLast(l) }
+            if (!visited[r] && isBorderGradientBg(r)) { visited[r] = true; queue.addLast(r) }
+        }
+
+        while (queue.isNotEmpty()) {
+            val idx = queue.removeFirst()
+            out[idx] = Color.TRANSPARENT
+            val x = idx % w
+            val y = idx / w
+            if (x > 0 && !visited[idx - 1] && isBorderGradientBg(idx - 1)) {
+                visited[idx - 1] = true; queue.addLast(idx - 1)
+            }
+            if (x < w - 1 && !visited[idx + 1] && isBorderGradientBg(idx + 1)) {
+                visited[idx + 1] = true; queue.addLast(idx + 1)
+            }
+            if (y > 0 && !visited[idx - w] && isBorderGradientBg(idx - w)) {
+                visited[idx - w] = true; queue.addLast(idx - w)
+            }
+            if (y < h - 1 && !visited[idx + w] && isBorderGradientBg(idx + w)) {
+                visited[idx + w] = true; queue.addLast(idx + w)
+            }
+        }
+
+        val remainingOpaque = out.count { Color.alpha(it) >= 64 }
+        val ratio = remainingOpaque.toFloat() / (w * h).toFloat()
+        if (ratio in 0.03f..0.76f) {
+            return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+        }
+
+        // Last-resort safeguard for inseparable full-bleed photos/illustrations:
+        // clip softly to a sleek circular emblem so NO heavy square frame ever appears.
+        val circular = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val cc = Canvas(circular)
+        val clipPath = Path().apply {
+            addCircle(cx, cy, min(w, h) * 0.44f, Path.Direction.CW)
+        }
+        cc.clipPath(clipPath)
+        cc.drawBitmap(src, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return circular
+    }
+
+    /**
+     * Sculpts the extracted silhouette into high-contrast dark brushed gunmetal/chrome:
+     * - Enforces a minimum metallic brightness floor so dark/black strokes never vanish
+     * - Maps bright/white/yellow icons (e.g. Snapchat) to crisp bright brushed steel-silver
+     * - Draws internal relief + razor-sharp electric cyan rim bevel around every contour.
+     */
     private fun drawSculptedPlasmaChromeSymbol(
         canvas: Canvas,
-        symbolBmp: Bitmap,
-        bounds: RectF
+        scaledSilhouette: Bitmap,
+        alphaMask: Bitmap,
+        destRect: RectF,
+        perimeterPoints: List<Pair<Int, Int>>
     ) {
-        val drawW = (bounds.width() * 0.86f).toInt().coerceAtLeast(32)
-        val drawH = (bounds.height() * 0.86f).toInt().coerceAtLeast(32)
-        val cx = bounds.centerX()
-        val cy = bounds.centerY()
-        val destRect = RectF(cx - drawW / 2f, cy - drawH / 2f, cx + drawW / 2f, cy + drawH / 2f)
+        val w = scaledSilhouette.width
+        val h = scaledSilhouette.height
 
-        val alphaMask = symbolBmp.extractAlpha()
-
-        // Drop shadow for 3D depth
+        // Deep drop shadow for 3D floating separation
         val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             color = Color.argb(225, 0, 0, 0)
             maskFilter = BlurMaskFilter(5f, BlurMaskFilter.Blur.NORMAL)
@@ -2708,159 +3134,103 @@ class IconPackManager(
             shadowPaint
         )
 
-        // Electric blue rim aura tightly hugging the silhouette
-        val rimGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            color = Color.argb(220, 0, 145, 255)
-            maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
-        }
-        canvas.drawBitmap(alphaMask, null, destRect, rimGlowPaint)
-
-        // Crisp cyan metallic edge rim catchlight shifted slightly top-left
-        val rimHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            color = Color.argb(235, 125, 211, 252)
+        // Crisp electric-cyan top-left specular bevel rim & bottom-right cobalt bevel
+        val topLeftBevelPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(245, 186, 230, 253)
         }
         canvas.drawBitmap(
             alphaMask,
             null,
-            RectF(destRect.left - 1.5f, destRect.top - 1.5f, destRect.right - 1.5f, destRect.bottom - 1.5f),
-            rimHighlightPaint
+            RectF(destRect.left - 1.6f, destRect.top - 1.6f, destRect.right - 1.6f, destRect.bottom - 1.6f),
+            topLeftBevelPaint
         )
 
-        // Dark brushed gunmetal/chrome surface preserving original symbol luminance gradients
-        val sculpted = Bitmap.createBitmap(drawW, drawH, Bitmap.Config.ARGB_8888)
-        val sCanvas = Canvas(sculpted)
-        val chromeMatrix = ColorMatrix(
-            floatArrayOf(
-                0.18f, 0.34f, 0.08f, 0f, 18f,
-                0.20f, 0.38f, 0.10f, 0f, 24f,
-                0.24f, 0.44f, 0.14f, 0f, 36f,
-                0f, 0f, 0f, 1f, 0f
-            )
+        val bottomRightBevelPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(215, 0, 118, 255)
+        }
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 1.4f, destRect.top + 1.4f, destRect.right + 1.4f, destRect.bottom + 1.4f),
+            bottomRightBevelPaint
         )
-        val basePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(chromeMatrix)
-        }
-        sCanvas.drawBitmap(symbolBmp, null, RectF(0f, 0f, drawW.toFloat(), drawH.toFloat()), basePaint)
 
-        // Brushed diagonal metallic sheen overlaid inside symbol alpha
-        val chromeOverlay = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
-            shader = LinearGradient(
-                0f,
-                0f,
-                drawW.toFloat(),
-                drawH.toFloat(),
-                intArrayOf(
-                    Color.argb(120, 186, 230, 253),
-                    Color.argb(45, 30, 41, 59),
-                    Color.argb(95, 15, 23, 42),
-                    Color.argb(110, 56, 189, 248)
-                ),
-                floatArrayOf(0f, 0.36f, 0.72f, 1f),
-                Shader.TileMode.CLAMP
-            )
+        // Pixel-exact brushed gunmetal/chrome conversion with guaranteed min & max tonal contrast
+        val srcPixels = IntArray(w * h)
+        scaledSilhouette.getPixels(srcPixels, 0, w, 0, 0, w, h)
+        val lumas = FloatArray(w * h)
+        var minLuma = 1f
+        var maxLuma = 0f
+        var opaqueCount = 0
+        for (i in 0 until w * h) {
+            val c = srcPixels[i]
+            val a = Color.alpha(c)
+            if (a >= 32) {
+                val l = (0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)) / 255f
+                lumas[i] = l
+                if (l < minLuma) minLuma = l
+                if (l > maxLuma) maxLuma = l
+                opaqueCount++
+            }
         }
-        sCanvas.drawRect(0f, 0f, drawW.toFloat(), drawH.toFloat(), chromeOverlay)
+        val lumaRange = (maxLuma - minLuma).coerceAtLeast(0.01f)
+        val isNearlyFlat = opaqueCount == 0 || (maxLuma - minLuma) < 0.18f
+
+        val sculptedPixels = IntArray(w * h)
+        for (y in 0 until h) {
+            val row = y * w
+            for (x in 0 until w) {
+                val idx = row + x
+                val c = srcPixels[idx]
+                val a = Color.alpha(c)
+                if (a < 8) {
+                    sculptedPixels[idx] = Color.TRANSPARENT
+                    continue
+                }
+
+                // Brushed diagonal metallic grain + radial sheen so flat silhouettes have 3D steel texture
+                val diagWave = 0.5f + 0.5f * cos((x * 0.72f + y * 0.48f) * 0.11f)
+                val fineBrush = 0.5f + 0.5f * sin((y * 1.15f + x * 0.22f) * 0.52f)
+                val brushed = diagWave * 0.78f + fineBrush * 0.22f
+
+                // Edge/contrast embossing to preserve internal lines (e.g. outlines on white/yellow icons)
+                var edgeBoost = 0f
+                if (x in 1 until w - 1 && y in 1 until h - 1) {
+                    val dl = abs(lumas[idx - 1] - lumas[idx + 1])
+                    val dv = abs(lumas[idx - w] - lumas[idx + w])
+                    edgeBoost = max(dl, dv).coerceIn(0f, 1f)
+                }
+
+                // Compute final metallic brightness with strict floor >= 0.24 so dark parts stay slate gunmetal,
+                // while light/white/yellow shapes (e.g. Snapchat) reach 0.58..0.82 bright brushed steel!
+                val tone = if (isNearlyFlat) {
+                    val base = if (maxLuma > 0.65f) 0.54f else 0.34f
+                    (base + brushed * 0.24f + edgeBoost * 0.18f).coerceIn(0.28f, 0.84f)
+                } else {
+                    val normL = ((lumas[idx] - minLuma) / lumaRange).coerceIn(0f, 1f)
+                    (0.24f + normL * 0.44f + brushed * 0.14f + edgeBoost * 0.14f).coerceIn(0.24f, 0.88f)
+                }
+
+                // Cool steel-chrome palette (slate blue-silver with specular cyan bias)
+                val r = (tone * 198f + 14f).toInt().coerceIn(0, 255)
+                val g = (tone * 224f + 22f).toInt().coerceIn(0, 255)
+                val b = (tone * 250f + 36f).toInt().coerceIn(0, 255)
+                sculptedPixels[idx] = (a shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+
+        // Paint crisp electric cyan contour directly onto silhouette boundary pixels
+        for ((px, py) in perimeterPoints) {
+            val idx = py * w + px
+            val a = Color.alpha(srcPixels[idx])
+            if (a >= 96) {
+                sculptedPixels[idx] = (a shl 24) or 0x007DD3FC
+            }
+        }
+
+        val sculpted = Bitmap.createBitmap(sculptedPixels, w, h, Bitmap.Config.ARGB_8888)
         canvas.drawBitmap(sculpted, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-
         sculpted.recycle()
-        alphaMask.recycle()
-    }
-
-    private fun drawPlasmaChromeFramedArtwork(
-        canvas: Canvas,
-        artworkBmp: Bitmap,
-        bodyRect: RectF,
-        radius: Float
-    ) {
-        val squirclePath = Path().apply {
-            addRoundRect(bodyRect, radius, radius, Path.Direction.CW)
-        }
-
-        // 3D beveled gunmetal side edge
-        val depthRect = RectF(bodyRect.left + 3f, bodyRect.top + 3.5f, bodyRect.right + 3f, bodyRect.bottom + 3.5f)
-        val depthPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.rgb(12, 22, 38)
-        }
-        canvas.drawRoundRect(depthRect, radius, radius, depthPaint)
-        val depthRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.2f
-            color = Color.argb(180, 0, 132, 255)
-        }
-        canvas.drawRoundRect(depthRect, radius, radius, depthRimPaint)
-
-        // Dark brushed chrome interior base
-        val bodyBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                bodyRect.left,
-                bodyRect.top,
-                bodyRect.right,
-                bodyRect.bottom,
-                intArrayOf(
-                    Color.rgb(46, 56, 72),
-                    Color.rgb(15, 20, 28),
-                    Color.rgb(5, 8, 12)
-                ),
-                floatArrayOf(0f, 0.48f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawPath(squirclePath, bodyBgPaint)
-
-        // Artwork embedded inside metallic well with cool chrome tint
-        val inset = bodyRect.width() * 0.14f
-        val innerRect = RectF(
-            bodyRect.left + inset,
-            bodyRect.top + inset,
-            bodyRect.right - inset,
-            bodyRect.bottom - inset
-        )
-        val innerRadius = max(6f, radius - inset * 0.7f)
-        val innerClip = Path().apply {
-            addRoundRect(innerRect, innerRadius, innerRadius, Path.Direction.CW)
-        }
-        canvas.save()
-        canvas.clipPath(innerClip)
-        val coolSatMatrix = ColorMatrix().apply { setSaturation(0.55f) }
-        val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(coolSatMatrix)
-        }
-        canvas.drawBitmap(artworkBmp, null, innerRect, artPaint)
-        val blueRimOverlay = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                innerRect.left,
-                innerRect.top,
-                innerRect.right,
-                innerRect.bottom,
-                Color.argb(54, 125, 211, 252),
-                Color.argb(46, 0, 82, 220),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(innerRect, blueRimOverlay)
-        canvas.restore()
-
-        // Outer glowing electric cobalt-cyan bevel stroke
-        val outerBevelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3.8f
-            shader = LinearGradient(
-                bodyRect.left,
-                bodyRect.top,
-                bodyRect.right,
-                bodyRect.bottom,
-                intArrayOf(
-                    Color.parseColor("#E0F2FE"),
-                    Color.parseColor("#38BDF8"),
-                    Color.parseColor("#0066FF"),
-                    Color.parseColor("#7DD3FC")
-                ),
-                floatArrayOf(0f, 0.32f, 0.70f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawPath(squirclePath, outerBevelPaint)
     }
 
     private fun diskCacheFileForKey(key: String): File {
