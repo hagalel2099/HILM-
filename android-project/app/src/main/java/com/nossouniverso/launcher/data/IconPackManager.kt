@@ -2818,16 +2818,16 @@ class IconPackManager(
                     if (l > maxLuma) maxLuma = l
                     opaqueCount++
                 }
-                if (a >= 96) {
+                if (a >= 48) {
                     if (x < minOpaqueX) minOpaqueX = x
                     if (x > maxOpaqueX) maxOpaqueX = x
                     if (y > maxOpaqueY) maxOpaqueY = y
 
                     val isEdge = x == 0 || x == w - 1 || y == 0 || y == w - 1 ||
-                        ((srcPx[row + x - 1] ushr 24) and 0xFF) < 48 ||
-                        ((srcPx[row + x + 1] ushr 24) and 0xFF) < 48 ||
-                        ((srcPx[(y - 1) * w + x] ushr 24) and 0xFF) < 48 ||
-                        ((srcPx[(y + 1) * w + x] ushr 24) and 0xFF) < 48
+                        ((srcPx[row + x - 1] ushr 24) and 0xFF) < 32 ||
+                        ((srcPx[row + x + 1] ushr 24) and 0xFF) < 32 ||
+                        ((srcPx[(y - 1) * w + x] ushr 24) and 0xFF) < 32 ||
+                        ((srcPx[(y + 1) * w + x] ushr 24) and 0xFF) < 32
 
                     if (isEdge) {
                         perimeterPoints.add(x to y)
@@ -3728,7 +3728,7 @@ class IconPackManager(
         fallback: Drawable
     ): Drawable {
         val size = 192
-        val cacheKey = "heartbeat_pulse_v1:$cacheIdentity#$size"
+        val cacheKey = "heartbeat_pulse_v2:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -3764,14 +3764,14 @@ class IconPackManager(
         val field = buildSilhouetteHeightField(scaledSilhouette)
         val cx = destRect.centerX()
 
-        // 1. Vibrant ruby ambient glow behind the silhouette
+        // 1. Vibrant ruby neon ambient glow (#FF1E56) behind the silhouette
         canvas.drawBitmap(
             alphaMask,
             null,
             destRect,
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(165, 201, 24, 74) // #C9184A
-                maskFilter = BlurMaskFilter(11.5f, BlurMaskFilter.Blur.NORMAL)
+                color = Color.argb(150, 201, 24, 74)
+                maskFilter = BlurMaskFilter(10.5f, BlurMaskFilter.Blur.NORMAL)
             }
         )
         canvas.drawBitmap(
@@ -3779,30 +3779,30 @@ class IconPackManager(
             null,
             destRect,
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(200, 255, 42, 95) // #FF2A5F
-                maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
+                color = Color.argb(195, 255, 30, 86) // #FF1E56
+                maskFilter = BlurMaskFilter(4.0f, BlurMaskFilter.Blur.NORMAL)
             }
         )
 
-        // 2. Mirrored ruby-red floor reflection directly beneath silhouette base
+        // 2. Mirrored ruby floor reflection directly beneath silhouette base
         drawSilhouetteFloorReflection(
             canvas = canvas,
             size = size,
             alphaMask = alphaMask,
             destRect = destRect,
             field = field,
-            mirrorTintColor = Color.argb(205, 255, 42, 95),
-            streakTopColor = Color.argb(195, 255, 117, 143),
-            streakMidColor = Color.argb(150, 201, 24, 74),
+            mirrorTintColor = Color.argb(185, 255, 30, 86),
+            streakTopColor = Color.argb(180, 255, 117, 143),
+            streakMidColor = Color.argb(135, 201, 24, 74),
             streakBottomColor = Color.argb(0, 88, 8, 32),
             lineEdgeColor = Color.argb(0, 201, 24, 74),
-            lineMidColor = Color.argb(190, 255, 77, 109),
-            lineCoreColor = Color.argb(225, 255, 179, 193),
-            mirrorAlphaScale = 1f,
+            lineMidColor = Color.argb(175, 255, 77, 109),
+            lineCoreColor = Color.argb(215, 255, 214, 224),
+            mirrorAlphaScale = 0.92f,
             drawStreaks = true
         )
 
-        // 3. Drop shadow + specular ruby neon bevels
+        // 3. Drop shadow + specular rose-silver & neon ruby bevels
         canvas.drawBitmap(
             alphaMask,
             null,
@@ -3815,131 +3815,88 @@ class IconPackManager(
         canvas.drawBitmap(
             alphaMask,
             null,
-            RectF(destRect.left - 1.5f, destRect.top - 1.5f, destRect.right - 1.5f, destRect.bottom - 1.5f),
+            RectF(destRect.left - 1.4f, destRect.top - 1.4f, destRect.right - 1.4f, destRect.bottom - 1.4f),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(240, 255, 117, 143) // #FF758F specular top-left rim
+                color = Color.argb(235, 255, 214, 224) // #FFD6E0 top-left specular bevel
             }
         )
         canvas.drawBitmap(
             alphaMask,
             null,
-            RectF(destRect.left + 1.4f, destRect.top + 1.4f, destRect.right + 1.4f, destRect.bottom + 1.4f),
+            RectF(destRect.left + 1.3f, destRect.top + 1.3f, destRect.right + 1.3f, destRect.bottom + 1.3f),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(225, 255, 42, 95) // #FF2A5F bottom-right neon rim
+                color = Color.argb(225, 255, 30, 86) // #FF1E56 bottom-right neon ruby rim
             }
         )
 
-        // 4. Sculpted dark brushed ruby-red metal (#800F2F -> #C9184A) + vibrant #FF2A5F contour
+        // 4. High-contrast luminance + edge-aware metallic gradient (#1A0B12 -> #4A2536 -> #FFD6E0)
+        //    with minimum contrast fallback (#4A2536 + #FF1E56) for dark/transparent icons
         val w = field.size
-        val nPixels = w * w
-        val outPixels = IntArray(nPixels)
-        val lumaRange = (field.maxLuma - field.minLuma).coerceAtLeast(0.01f)
-
-        for (y in 0 until w) {
-            val row = y * w
-            for (x in 0 until w) {
-                val idx = row + x
-                val a = (field.srcPx[idx] ushr 24) and 0xFF
-                if (a < 8) continue
-
-                val nx = field.nx[idx]
-                val ny = field.ny[idx]
-                val nz = field.nz[idx]
-                val d = field.dist[idx]
-
-                val diffKey = max(0f, nx * -0.58f + ny * -0.64f + nz * 0.50f)
-                val diffRim = max(0f, nx * 0.52f + ny * 0.54f + nz * 0.44f)
-                val specKey = (nx * -0.34f + ny * -0.38f + nz * 0.86f).coerceAtLeast(0f).pow(24f)
-                val fresnel = (1f - nz).pow(2.0f)
-
-                val diagWave = 0.5f + 0.5f * cos((x * 0.74f + y * 0.46f) * 0.11f)
-                val fineBrush = 0.5f + 0.5f * sin((y * 1.18f + x * 0.24f) * 0.54f)
-                val brushed = diagWave * 0.76f + fineBrush * 0.24f
-
-                val normL = if (field.isNearlyFlat) {
-                    if (field.maxLuma > 0.65f) 0.58f else 0.40f
-                } else {
-                    ((field.luma[idx] - field.minLuma) / lumaRange).coerceIn(0f, 1f)
-                }
-
-                if (d <= 2.5f) {
-                    // Vibrant ruby-red neon rim (#FF2A5F) with specular hotspot
-                    val boost = (0.72f + 0.28f * specKey + 0.18f * fresnel).coerceIn(0.68f, 1.12f)
-                    val r = (255f * boost).toInt().coerceIn(0, 255)
-                    val g = (42f + specKey * 138f).toInt().coerceIn(0, 255)
-                    val b = (95f + specKey * 112f).toInt().coerceIn(0, 255)
-                    outPixels[idx] = Color.argb(a, r, g, b)
-                } else {
-                    // Brushed dark ruby-red metal (#800F2F -> #C9184A) with crisp specular glints
-                    val tone = (0.16f + normL * 0.36f + brushed * 0.20f + diffKey * 0.28f + diffRim * 0.10f)
-                        .coerceIn(0.16f, 1.0f)
-                    val r = (104f + (214f - 104f) * tone + specKey * 120f + fresnel * 48f).toInt().coerceIn(88, 255)
-                    val g = (12f + (36f - 12f) * tone + specKey * 128f + fresnel * 22f).toInt().coerceIn(10, 210)
-                    val b = (38f + (84f - 38f) * tone + specKey * 136f + fresnel * 34f).toInt().coerceIn(32, 228)
-                    outPixels[idx] = Color.argb(a, r, g, b)
-                }
-            }
-        }
-        for ((px, py) in field.perimeterPoints) {
-            val idx = py * w + px
-            val a = (field.srcPx[idx] ushr 24) and 0xFF
-            if (a >= 96) {
-                outPixels[idx] = (a shl 24) or 0x00FF2A5F
-            }
-        }
+        val outPixels = SilhouetteExtractionEngine.shadeHeartbeatPulsePixels(
+            srcPx = field.srcPx,
+            w = w,
+            dist = field.dist,
+            luma = field.luma,
+            nx = field.nx,
+            ny = field.ny,
+            nz = field.nz,
+            perimeterPoints = field.perimeterPoints
+        )
 
         val sculpted = Bitmap.createBitmap(outPixels, w, w, Bitmap.Config.ARGB_8888)
         canvas.drawBitmap(sculpted, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         sculpted.recycle()
 
-        // 5. Thin glowing ECG heartbeat waveform (#FF4D6D) directly above the floor reflection
-        val bottomEdgeY = (destTop + field.maxOpaqueY + 1f).coerceAtMost(size * 0.81f)
-        val ecgSpanW = max(size * 0.56f, (field.maxOpaqueX - field.minOpaqueX).toFloat())
-            .coerceAtMost(size * 0.84f)
-        val ecgStartX = (cx - ecgSpanW * 0.5f).coerceAtLeast(size * 0.08f)
-        val ecgEndX = (cx + ecgSpanW * 0.5f).coerceAtMost(size * 0.92f)
+        // 5. Crisp thin ECG heartbeat waveform positioned strictly BELOW the icon bottom
+        val ecgLayout = SilhouetteExtractionEngine.computeStaticEcgLayout(
+            canvasSize = size,
+            iconBottomY = destTop + field.maxOpaqueY
+        )
+        val ecgBaseY = ecgLayout.baselineY
+        val ecgSpanW = max(size * 0.54f, (field.maxOpaqueX - field.minOpaqueX).toFloat())
+            .coerceAtMost(size * 0.80f)
+        val ecgStartX = (cx - ecgSpanW * 0.5f).coerceAtLeast(size * 0.10f)
+        val ecgEndX = (cx + ecgSpanW * 0.5f).coerceAtMost(size * 0.90f)
         val ecgW = ecgEndX - ecgStartX
-        val amp = size * 0.095f
+        val amp = ecgLayout.maxPeakUpwardAmplitude
 
         val ecgPath = Path().apply {
-            moveTo(ecgStartX, bottomEdgeY)
-            // Baseline lead-in -> subtle P wave -> double-beat Q-R-S + secondary pulse -> baseline out
-            lineTo(ecgStartX + ecgW * 0.22f, bottomEdgeY)
-            lineTo(ecgStartX + ecgW * 0.27f, bottomEdgeY - amp * 0.20f)
-            lineTo(ecgStartX + ecgW * 0.32f, bottomEdgeY)
-            lineTo(ecgStartX + ecgW * 0.38f, bottomEdgeY)
-            lineTo(ecgStartX + ecgW * 0.42f, bottomEdgeY + amp * 0.24f)
-            lineTo(ecgStartX + ecgW * 0.47f, bottomEdgeY - amp * 1.00f)
-            lineTo(ecgStartX + ecgW * 0.52f, bottomEdgeY + amp * 0.34f)
-            lineTo(ecgStartX + ecgW * 0.56f, bottomEdgeY)
-            // Secondary "tum" beat
-            lineTo(ecgStartX + ecgW * 0.62f, bottomEdgeY - amp * 0.56f)
-            lineTo(ecgStartX + ecgW * 0.66f, bottomEdgeY + amp * 0.16f)
-            lineTo(ecgStartX + ecgW * 0.71f, bottomEdgeY)
-            lineTo(ecgEndX, bottomEdgeY)
+            moveTo(ecgStartX, ecgBaseY)
+            lineTo(ecgStartX + ecgW * 0.22f, ecgBaseY)
+            lineTo(ecgStartX + ecgW * 0.27f, ecgBaseY - amp * 0.20f)
+            lineTo(ecgStartX + ecgW * 0.32f, ecgBaseY)
+            lineTo(ecgStartX + ecgW * 0.38f, ecgBaseY)
+            lineTo(ecgStartX + ecgW * 0.42f, ecgBaseY + amp * 0.22f)
+            lineTo(ecgStartX + ecgW * 0.47f, ecgBaseY - amp * 1.00f)
+            lineTo(ecgStartX + ecgW * 0.52f, ecgBaseY + amp * 0.30f)
+            lineTo(ecgStartX + ecgW * 0.56f, ecgBaseY)
+            lineTo(ecgStartX + ecgW * 0.62f, ecgBaseY - amp * 0.54f)
+            lineTo(ecgStartX + ecgW * 0.66f, ecgBaseY + amp * 0.16f)
+            lineTo(ecgStartX + ecgW * 0.71f, ecgBaseY)
+            lineTo(ecgEndX, ecgBaseY)
         }
         val ecgGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            strokeWidth = 3.8f
-            color = Color.argb(195, 255, 42, 95)
-            maskFilter = BlurMaskFilter(3.2f, BlurMaskFilter.Blur.NORMAL)
+            strokeWidth = ecgLayout.glowStrokeWidth
+            color = Color.argb(165, 255, 30, 86)
+            maskFilter = BlurMaskFilter(1.6f, BlurMaskFilter.Blur.NORMAL)
         }
         canvas.drawPath(ecgPath, ecgGlowPaint)
         val ecgCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
-            strokeWidth = 1.6f
+            strokeWidth = ecgLayout.coreStrokeWidth
             shader = LinearGradient(
-                ecgStartX, bottomEdgeY, ecgEndX, bottomEdgeY,
+                ecgStartX, ecgBaseY, ecgEndX, ecgBaseY,
                 intArrayOf(
-                    Color.argb(40, 255, 77, 109),
-                    Color.argb(245, 255, 77, 109),
-                    Color.argb(255, 255, 179, 193),
-                    Color.argb(245, 255, 77, 109),
-                    Color.argb(40, 255, 77, 109)
+                    Color.argb(28, 255, 77, 109),
+                    Color.argb(235, 255, 77, 109),
+                    Color.argb(255, 255, 214, 224),
+                    Color.argb(235, 255, 77, 109),
+                    Color.argb(28, 255, 77, 109)
                 ),
                 floatArrayOf(0f, 0.25f, 0.50f, 0.75f, 1f),
                 Shader.TileMode.CLAMP
@@ -3947,88 +3904,65 @@ class IconPackManager(
         }
         canvas.drawPath(ecgPath, ecgCorePaint)
 
-        // Bright ruby-pink spark at the primary R-peak crest
+        // Small crisp spark at primary R-peak crest
         val peakX = ecgStartX + ecgW * 0.47f
-        val peakY = bottomEdgeY - amp * 1.00f
+        val peakY = ecgBaseY - amp * 1.00f
         canvas.drawCircle(
             peakX,
             peakY,
-            size * 0.032f,
+            size * 0.020f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(
-                    peakX, peakY, size * 0.032f,
-                    intArrayOf(Color.argb(255, 255, 232, 238), Color.argb(175, 255, 77, 109), Color.TRANSPARENT),
+                    peakX, peakY, size * 0.020f,
+                    intArrayOf(Color.argb(245, 255, 232, 238), Color.argb(150, 255, 30, 86), Color.TRANSPARENT),
                     floatArrayOf(0f, 0.45f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
         )
 
-        // 6. Luminous floating micro-hearts (#FF758F / #FFB3C1) & light points rising from top & edges
+        // 6. Maximum of 3 crisp micro-hearts framed cleanly along the upper outer crown
         val seed = (cacheIdentity.hashCode() and 0x7FFFFFFF)
         val rng = java.util.Random(seed.toLong() + 5209L)
-        val heartGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val heartRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
-            maskFilter = BlurMaskFilter(2.8f, BlurMaskFilter.Blur.NORMAL)
+            color = Color.argb(120, 255, 30, 86)
+            maskFilter = BlurMaskFilter(1.2f, BlurMaskFilter.Blur.NORMAL)
         }
         val heartFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
         val heartPath = Path()
+        val heartAngles = floatArrayOf(
+            -Math.PI.toFloat() * 0.78f + (rng.nextFloat() - 0.5f) * 0.14f,
+            -Math.PI.toFloat() * 0.46f + (rng.nextFloat() - 0.5f) * 0.14f,
+            -Math.PI.toFloat() * 0.18f + (rng.nextFloat() - 0.5f) * 0.14f
+        )
 
-        val upperAnchors = field.perimeterPoints.filter { (_, py) -> py <= (w * 0.62f).toInt() }
-        val particleCount = 15
-        for (i in 0 until particleCount) {
-            val px: Float
-            val py: Float
-            val sourcePts = if (upperAnchors.isNotEmpty()) upperAnchors else field.perimeterPoints
-            if (sourcePts.isNotEmpty()) {
-                val pt = sourcePts[rng.nextInt(sourcePts.size)]
-                val ax = destLeft + pt.first
-                val ay = destTop + pt.second
-                val outAng = atan2((ay - destRect.centerY()).toDouble(), (ax - cx).toDouble()).toFloat()
-                // Drift predominantly upward & slightly outward from the silhouette crown/edges
-                val driftX = cos(outAng) * size * (0.018f + rng.nextFloat() * 0.045f)
-                val riseY = size * (0.025f + rng.nextFloat() * 0.075f)
-                px = (ax + driftX).coerceIn(size * 0.08f, size * 0.92f)
-                py = (ay - riseY).coerceIn(size * 0.04f, size * 0.72f)
-            } else {
-                val ang = -Math.PI.toFloat() * (0.12f + 0.76f * rng.nextFloat())
-                val rad = size * (0.35f + rng.nextFloat() * 0.08f)
-                px = cx + cos(ang) * rad
-                py = destRect.centerY() + sin(ang) * rad
-            }
+        for (i in 0 until SilhouetteExtractionEngine.HEARTBEAT_MAX_MICRO_HEARTS) {
+            val ang = heartAngles[i]
+            val rad = size * (0.415f + (i % 2) * 0.025f)
+            val px = (cx + cos(ang) * rad).coerceIn(size * 0.08f, size * 0.92f)
+            val py = (destRect.centerY() + sin(ang) * rad).coerceIn(size * 0.05f, size * 0.62f)
+            val hr = size * (0.024f + (i == 1).let { if (it) 0.005f else 0f })
 
-            val isSoftPink = i % 2 == 0
-            if (i % 2 == 0) {
-                // Micro-heart (#FF758F / #FFB3C1)
-                val hr = size * (0.022f + rng.nextFloat() * 0.015f)
-                heartPath.rewind()
-                heartPath.moveTo(px, py + hr * 0.72f)
-                heartPath.cubicTo(
-                    px - hr * 1.12f, py + hr * 0.06f,
-                    px - hr * 0.96f, py - hr * 0.88f,
-                    px, py - hr * 0.24f
-                )
-                heartPath.cubicTo(
-                    px + hr * 0.96f, py - hr * 0.88f,
-                    px + hr * 1.12f, py + hr * 0.06f,
-                    px, py + hr * 0.72f
-                )
-                heartPath.close()
+            heartPath.rewind()
+            heartPath.moveTo(px, py + hr * 0.72f)
+            heartPath.cubicTo(
+                px - hr * 1.12f, py + hr * 0.06f,
+                px - hr * 0.96f, py - hr * 0.88f,
+                px, py - hr * 0.24f
+            )
+            heartPath.cubicTo(
+                px + hr * 0.96f, py - hr * 0.88f,
+                px + hr * 1.12f, py + hr * 0.06f,
+                px, py + hr * 0.72f
+            )
+            heartPath.close()
 
-                heartGlowPaint.color = Color.argb(150, 255, 42, 95)
-                canvas.drawPath(heartPath, heartGlowPaint)
-                heartFillPaint.color = if (isSoftPink) Color.argb(242, 255, 179, 193) else Color.argb(242, 255, 117, 143)
-                canvas.drawPath(heartPath, heartFillPaint)
-            } else {
-                // Luminous ruby-rose light point rising upward
-                val dotR = 1.0f + rng.nextFloat() * 1.3f
-                heartGlowPaint.color = Color.argb(145, 255, 77, 109)
-                canvas.drawCircle(px, py, dotR * 2.1f, heartGlowPaint)
-                heartFillPaint.color = if (i % 3 == 0) Color.argb(245, 255, 224, 232) else Color.argb(235, 255, 117, 143)
-                canvas.drawCircle(px, py, dotR, heartFillPaint)
-            }
+            canvas.drawPath(heartPath, heartRimPaint)
+            heartFillPaint.color = if (i % 2 == 0) Color.argb(248, 255, 214, 224) else Color.argb(248, 255, 117, 143)
+            canvas.drawPath(heartPath, heartFillPaint)
         }
 
         alphaMask.recycle()
@@ -4044,12 +3978,12 @@ class IconPackManager(
     }
 
     /**
-     * Extracts ONLY the foreground silhouette for Plasma Chrome by preferring Android 13+ monochrome layers,
-     * adaptive foreground layers, uniform plate flood-fill stripping (even behind rounded masks),
-     * and border-sector gradient stripping—never leaving a heavy square box.
+     * Extracts ONLY the foreground silhouette by evaluating foreground vs Android 13+ monochrome
+     * detail richness, uniform/gradient outer plate stripping, faint-stroke alpha reinforcement,
+     * and minimum-visibility fallback—never returning a blank or invisible silhouette.
      */
     private fun extractPlasmaChromeSilhouette(drawable: Drawable, targetSize: Int): Bitmap {
-        // 1. Prefer Android 13+ native monochrome silhouette layer if available & non-empty
+        var monoCandidate: Bitmap? = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && drawable is AdaptiveIconDrawable) {
             val mono = drawable.monochrome
             if (mono != null) {
@@ -4058,18 +3992,16 @@ class IconPackManager(
                 val pad = (targetSize * 0.19f).toInt()
                 mono.setBounds(-pad, -pad, targetSize + pad, targetSize + pad)
                 mono.draw(mc)
-                val monoTransparentRatio = countTransparentPixels(monoBmp).toFloat() / (targetSize * targetSize).toFloat()
-                if (monoTransparentRatio in 0.18f..0.975f) {
-                    val trimmed = trimTransparentToSquare(monoBmp, targetSize)
-                    if (trimmed !== monoBmp) monoBmp.recycle()
-                    return trimmed
+                if (isBitmapSilhouetteUsable(monoBmp, minOpaqueRatio = 0.025f, maxOpaqueRatio = 0.86f)) {
+                    monoCandidate = monoBmp
+                } else {
+                    monoBmp.recycle()
                 }
-                monoBmp.recycle()
             }
         }
 
-        // 2. Render AdaptiveIconDrawable.foreground (zoomed to safe zone) or full drawable
-        val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
+        // Evaluate AdaptiveIconDrawable.foreground (zoomed to safe zone) or full drawable
+        val fgRaw: Bitmap? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
             val fg = drawable.foreground
             if (fg != null) {
                 val bmp = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
@@ -4077,28 +4009,27 @@ class IconPackManager(
                 val pad = (targetSize * 0.19f).toInt()
                 fg.setBounds(-pad, -pad, targetSize + pad, targetSize + pad)
                 fg.draw(c)
-                if (countTransparentPixels(bmp) > (bmp.width * bmp.height * 0.985f).toInt()) {
-                    bmp.recycle()
-                    drawableToBitmap(drawable, targetSize)
-                } else {
+                if (isBitmapSilhouetteUsable(bmp, minOpaqueRatio = 0.015f, maxOpaqueRatio = 1.0f, minSpanRatio = 0.10f)) {
                     bmp
+                } else {
+                    bmp.recycle()
+                    null
                 }
             } else {
-                drawableToBitmap(drawable, targetSize)
+                null
             }
         } else {
-            drawableToBitmap(drawable, targetSize)
+            null
         }
 
-        // 3. Strip any solid/uniform plate behind the foreground (works on square, squircle, AND circle plates)
+        val raw = fgRaw ?: drawableToBitmap(drawable, targetSize)
+
+        // Strip solid/uniform outer plate and gradient plates cleanly
         val afterUniformStrip = stripOuterPlateBackground(raw)
         if (afterUniformStrip !== raw) raw.recycle()
 
-        val postUniformOpaque = 1f - (countTransparentPixels(afterUniformStrip).toFloat() /
-            (afterUniformStrip.width * afterUniformStrip.height).toFloat())
-
-        // 4. If still mostly solid (> 62% opaque, e.g. gradient plate like Instagram/games), strip gradient plate
-        val finalCandidate = if (postUniformOpaque > 0.62f) {
+        val postUniformMetrics = measureBitmapContrast(afterUniformStrip)
+        val strippedCandidate = if (postUniformMetrics.opaqueRatio > 0.62f) {
             val strippedGrad = stripGradientBorderPlate(afterUniformStrip)
             if (strippedGrad !== afterUniformStrip) afterUniformStrip.recycle()
             strippedGrad
@@ -4106,9 +4037,79 @@ class IconPackManager(
             afterUniformStrip
         }
 
-        val trimmed = trimTransparentToSquare(finalCandidate, targetSize)
-        if (trimmed !== finalCandidate) finalCandidate.recycle()
+        val candidateMetrics = measureBitmapContrast(strippedCandidate)
+        val chosen = when {
+            // Prefer foreground when it has clear tonal contrast (preserves internal eyes/letters like Snapchat)
+            !candidateMetrics.isTooTransparent &&
+                (monoCandidate == null || candidateMetrics.lumaRange >= 0.18f || candidateMetrics.opaqueRatio in 0.04f..0.78f) -> {
+                monoCandidate?.recycle()
+                strippedCandidate
+            }
+            monoCandidate != null -> {
+                strippedCandidate.recycle()
+                monoCandidate
+            }
+            else -> {
+                // Retry full composite drawable if isolated foreground collapsed
+                strippedCandidate.recycle()
+                val fullComposite = drawableToBitmap(drawable, targetSize)
+                val fullStripped = stripOuterPlateBackground(fullComposite)
+                if (fullStripped !== fullComposite) fullComposite.recycle()
+                val fullMetrics = measureBitmapContrast(fullStripped)
+                if (!fullMetrics.isTooTransparent) {
+                    fullStripped
+                } else {
+                    fullStripped.recycle()
+                    createFallbackEmblemBitmap(targetSize)
+                }
+            }
+        }
+
+        val reinforced = reinforceFaintStrokeBitmap(chosen)
+        if (reinforced !== chosen) chosen.recycle()
+
+        val trimmed = trimTransparentToSquare(reinforced, targetSize)
+        if (trimmed !== reinforced) reinforced.recycle()
         return trimmed
+    }
+
+    private fun isBitmapSilhouetteUsable(
+        bmp: Bitmap,
+        minOpaqueRatio: Float = 0.022f,
+        maxOpaqueRatio: Float = 0.90f,
+        minSpanRatio: Float = 0.16f
+    ): Boolean {
+        val pixels = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        return SilhouetteExtractionEngine.hasUsableSilhouettePixels(
+            pixels = pixels,
+            w = bmp.width,
+            h = bmp.height,
+            minOpaqueRatio = minOpaqueRatio,
+            maxOpaqueRatio = maxOpaqueRatio,
+            minSpanRatio = minSpanRatio
+        )
+    }
+
+    private fun measureBitmapContrast(bmp: Bitmap): SilhouetteExtractionEngine.ContrastMetrics {
+        val pixels = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        return SilhouetteExtractionEngine.analyzeContrast(pixels, bmp.width, bmp.height)
+    }
+
+    private fun reinforceFaintStrokeBitmap(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        val out = SilhouetteExtractionEngine.reinforceFaintStrokes(pixels)
+        if (out === pixels) return src
+        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun createFallbackEmblemBitmap(size: Int): Bitmap {
+        val pixels = SilhouetteExtractionEngine.buildFallbackEmblemPixels(size)
+        return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
     }
 
     /**
@@ -4120,122 +4121,8 @@ class IconPackManager(
         val h = src.height
         val pixels = IntArray(w * h)
         src.getPixels(pixels, 0, w, 0, 0, w, h)
-
-        val preOpaqueRatio = pixels.count { Color.alpha(it) >= 48 }.toFloat() / (w * h).toFloat()
-        if (preOpaqueRatio < 0.44f) return src
-
-        // Probe inward along 12 outer boundary rays to locate the outermost solid plate (never thin outlines)
-        val rimColors = mutableListOf<Int>()
-        val probeAngles = 12
-        val cx = (w - 1) / 2f
-        val cy = (h - 1) / 2f
-        val maxR = min(w, h) * 0.5f
-        for (i in 0 until probeAngles) {
-            val ang = (i.toFloat() / probeAngles) * (Math.PI.toFloat() * 2f)
-            val cosA = cos(ang)
-            val sinA = sin(ang)
-            var step = maxR
-            while (step >= maxR * 0.64f) {
-                val px = (cx + cosA * step).toInt().coerceIn(0, w - 1)
-                val py = (cy + sinA * step).toInt().coerceIn(0, h - 1)
-                val c = pixels[py * w + px]
-                if (Color.alpha(c) >= 180) {
-                    val innerStep = max(0f, step - 4f)
-                    val ix = (cx + cosA * innerStep).toInt().coerceIn(0, w - 1)
-                    val iy = (cy + sinA * innerStep).toInt().coerceIn(0, h - 1)
-                    val cInner = pixels[iy * w + ix]
-                    if (Color.alpha(cInner) >= 180 && colorDistance(c, cInner) <= 64) {
-                        rimColors.add(c)
-                    }
-                    break
-                }
-                step -= 1.5f
-            }
-        }
-        if (rimColors.size < 6) return src
-
-        // Find the color among rimColors that matches the largest cluster of rim samples
-        var bestRef = rimColors[0]
-        var bestMatches = 0
-        for (candidate in rimColors) {
-            val matches = rimColors.count { colorDistance(candidate, it) <= 58 }
-            if (matches > bestMatches) {
-                bestMatches = matches
-                bestRef = candidate
-            }
-        }
-        // Require majority of outer rim to share the same background plate color
-        if (bestMatches < (rimColors.size * 0.65f).toInt()) {
-            return src
-        }
-
-        val out = pixels.clone()
-        val visited = BooleanArray(w * h)
-        val queue = ArrayDeque<Int>()
-
-        fun canTraverse(idx: Int): Boolean {
-            val c = pixels[idx]
-            val a = Color.alpha(c)
-            return a < 48 || colorDistance(bestRef, c) <= 68
-        }
-
-        for (x in 0 until w) {
-            val top = x
-            val bot = (h - 1) * w + x
-            if (!visited[top] && canTraverse(top)) { visited[top] = true; queue.addLast(top) }
-            if (!visited[bot] && canTraverse(bot)) { visited[bot] = true; queue.addLast(bot) }
-        }
-        for (y in 0 until h) {
-            val left = y * w
-            val right = y * w + (w - 1)
-            if (!visited[left] && canTraverse(left)) { visited[left] = true; queue.addLast(left) }
-            if (!visited[right] && canTraverse(right)) { visited[right] = true; queue.addLast(right) }
-        }
-
-        while (queue.isNotEmpty()) {
-            val idx = queue.removeFirst()
-            out[idx] = Color.TRANSPARENT
-            val x = idx % w
-            val y = idx / w
-            if (x > 0 && !visited[idx - 1] && canTraverse(idx - 1)) {
-                visited[idx - 1] = true; queue.addLast(idx - 1)
-            }
-            if (x < w - 1 && !visited[idx + 1] && canTraverse(idx + 1)) {
-                visited[idx + 1] = true; queue.addLast(idx + 1)
-            }
-            if (y > 0 && !visited[idx - w] && canTraverse(idx - w)) {
-                visited[idx - w] = true; queue.addLast(idx - w)
-            }
-            if (y < h - 1 && !visited[idx + w] && canTraverse(idx + w)) {
-                visited[idx + w] = true; queue.addLast(idx + w)
-            }
-        }
-
-        // Anti-alias soft fringe along pixels adjacent to stripped background
-        for (y in 1 until h - 1) {
-            val row = y * w
-            for (x in 1 until w - 1) {
-                val idx = row + x
-                if (!visited[idx]) {
-                    val c = out[idx]
-                    val a = Color.alpha(c)
-                    if (a > 40 && (visited[idx - 1] || visited[idx + 1] || visited[idx - w] || visited[idx + w])) {
-                        val d = colorDistance(bestRef, c)
-                        if (d in 69..96) {
-                            val newA = ((d - 68) / 28f * a).toInt().coerceIn(0, a)
-                            out[idx] = (newA shl 24) or (c and 0x00FFFFFF)
-                        }
-                    }
-                }
-            }
-        }
-
-        val remainingOpaque = out.count { Color.alpha(it) >= 64 }
-        val ratio = remainingOpaque.toFloat() / (w * h).toFloat()
-        if (ratio < 0.035f || ratio > 0.90f) {
-            return src
-        }
-        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+        val stripped = SilhouetteExtractionEngine.stripOuterPlatePixels(pixels, w, h) ?: return src
+        return Bitmap.createBitmap(stripped, w, h, Bitmap.Config.ARGB_8888)
     }
 
     /**
@@ -4247,98 +4134,15 @@ class IconPackManager(
         val h = src.height
         val pixels = IntArray(w * h)
         src.getPixels(pixels, 0, w, 0, 0, w, h)
-
-        val sectors = 16
-        val sectorColors = IntArray(sectors)
-        val cx = (w - 1) / 2f
-        val cy = (h - 1) / 2f
-        val maxR = min(w, h) * 0.49f
-        for (s in 0 until sectors) {
-            val ang = (s.toFloat() / sectors) * (Math.PI.toFloat() * 2f)
-            var found = Color.TRANSPARENT
-            var r = maxR
-            while (r >= maxR * 0.35f) {
-                val px = (cx + cos(ang) * r).toInt().coerceIn(0, w - 1)
-                val py = (cy + sin(ang) * r).toInt().coerceIn(0, h - 1)
-                val c = pixels[py * w + px]
-                if (Color.alpha(c) >= 160) {
-                    found = c
-                    break
-                }
-                r -= 1.5f
-            }
-            sectorColors[s] = found
-        }
-
-        // Compute luma array for local edge detection
-        val luma = IntArray(w * h)
-        for (i in 0 until w * h) {
-            val c = pixels[i]
-            luma[i] = ((Color.red(c) * 30 + Color.green(c) * 59 + Color.blue(c) * 11) / 100)
-        }
-
-        val out = pixels.clone()
-        val visited = BooleanArray(w * h)
-        val queue = ArrayDeque<Int>()
-
-        fun isBorderGradientBg(idx: Int): Boolean {
-            val c = pixels[idx]
-            if (Color.alpha(c) < 56) return true
-            val x = idx % w
-            val y = idx / w
-            var ang = atan2((y - cy).toDouble(), (x - cx).toDouble()).toFloat()
-            if (ang < 0f) ang += (Math.PI.toFloat() * 2f)
-            val s = ((ang / (Math.PI.toFloat() * 2f)) * sectors).toInt().coerceIn(0, sectors - 1)
-            val ref = sectorColors[s]
-            if (Color.alpha(ref) < 120) return false
-            val dist = colorDistance(c, ref)
-            val edge = if (x in 1 until w - 1 && y in 1 until h - 1) {
-                max(
-                    abs(luma[idx - 1] - luma[idx + 1]),
-                    abs(luma[idx - w] - luma[idx + w])
-                )
-            } else 0
-            return dist <= 74 && edge < 28
-        }
-
-        for (x in 0 until w) {
-            val t = x; val b = (h - 1) * w + x
-            if (!visited[t] && isBorderGradientBg(t)) { visited[t] = true; queue.addLast(t) }
-            if (!visited[b] && isBorderGradientBg(b)) { visited[b] = true; queue.addLast(b) }
-        }
-        for (y in 0 until h) {
-            val l = y * w; val r = y * w + (w - 1)
-            if (!visited[l] && isBorderGradientBg(l)) { visited[l] = true; queue.addLast(l) }
-            if (!visited[r] && isBorderGradientBg(r)) { visited[r] = true; queue.addLast(r) }
-        }
-
-        while (queue.isNotEmpty()) {
-            val idx = queue.removeFirst()
-            out[idx] = Color.TRANSPARENT
-            val x = idx % w
-            val y = idx / w
-            if (x > 0 && !visited[idx - 1] && isBorderGradientBg(idx - 1)) {
-                visited[idx - 1] = true; queue.addLast(idx - 1)
-            }
-            if (x < w - 1 && !visited[idx + 1] && isBorderGradientBg(idx + 1)) {
-                visited[idx + 1] = true; queue.addLast(idx + 1)
-            }
-            if (y > 0 && !visited[idx - w] && isBorderGradientBg(idx - w)) {
-                visited[idx - w] = true; queue.addLast(idx - w)
-            }
-            if (y < h - 1 && !visited[idx + w] && isBorderGradientBg(idx + w)) {
-                visited[idx + w] = true; queue.addLast(idx + w)
-            }
-        }
-
-        val remainingOpaque = out.count { Color.alpha(it) >= 64 }
-        val ratio = remainingOpaque.toFloat() / (w * h).toFloat()
-        if (ratio in 0.03f..0.76f) {
-            return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+        val stripped = SilhouetteExtractionEngine.stripGradientBorderPixels(pixels, w, h)
+        if (stripped != null) {
+            return Bitmap.createBitmap(stripped, w, h, Bitmap.Config.ARGB_8888)
         }
 
         // Last-resort safeguard for inseparable full-bleed photos/illustrations:
         // clip softly to a sleek circular emblem so NO heavy square frame ever appears.
+        val cx = (w - 1) / 2f
+        val cy = (h - 1) / 2f
         val circular = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val cc = Canvas(circular)
         val clipPath = Path().apply {

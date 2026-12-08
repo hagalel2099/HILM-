@@ -24,6 +24,7 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.data.SilhouetteExtractionEngine
 import com.nossouniverso.launcher.model.IconPackInfo
 import kotlin.math.PI
 import kotlin.math.cos
@@ -78,11 +79,11 @@ enum class IconTouchPalette(
         drawSparks = false
     ),
     HEARTBEAT_PULSE(
-        primaryColor = Color.parseColor("#FF2A5F"),
+        primaryColor = Color.parseColor("#FF1E56"),
         midColor = Color.parseColor("#FF4D6D"),
         rimColor = Color.parseColor("#FF758F"),
         ignitionMidColor = Color.parseColor("#FF4D6D"),
-        coreColor = Color.parseColor("#FFB3C1"),
+        coreColor = Color.parseColor("#FFD6E0"),
         drawSharpRays = false,
         drawSparks = true
     );
@@ -816,39 +817,31 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                 canvas.drawCircle(cx, cy, auraR, auraPaint)
             }
 
-            // Upward-drifting luminous micro-hearts (#FF758F / #FFB3C1) & ruby light dots
-            for (i in 0 until SPARK_COUNT) {
-                val life = ((nowMs * 0.00042f) + (i * 0.137f)) % 1f
+            // Maximum of 3 crisp floating micro-hearts framed cleanly along the upper outer contour
+            for (i in 0 until SilhouetteExtractionEngine.HEARTBEAT_MAX_MICRO_HEARTS) {
+                val life = ((nowMs * 0.00038f) + (i * 0.333f)) % 1f
                 val lifeAlpha = sin(life * PI.toFloat()).pow(0.75f).coerceIn(0f, 1f)
-                val arcFrac = (i.toFloat() / (SPARK_COUNT - 1).coerceAtLeast(1))
-                val baseTheta = -PI.toFloat() * (0.12f + 0.76f * arcFrac)
-                val anchorR = baseIconRadius * (0.58f + 0.16f * sparkDistFactor[i]) * scaleFactor
-                val swayX = sin(life * TWO_PI + i) * (2.2f * density)
-                val px = cx + cos(baseTheta) * anchorR + swayX
-                val py = cy + sin(baseTheta) * anchorR - life * baseIconRadius * 0.56f
-                val intensity = (0.55f + 0.45f * beatPulse + 0.35f * chargeLevel).coerceIn(0f, 1.2f)
-
-                if (i % 2 == 0) {
-                    val hr = (1.55f + 0.85f * sparkSizeFactor[i] * 0.5f) * density * (0.85f + 0.22f * beatPulse)
-                    val heartColor = if (i % 4 == 0) touchPalette.coreColor else touchPalette.rimColor
-                    drawMicroHeart(
-                        canvas = canvas,
-                        px = px,
-                        py = py,
-                        hr = hr,
-                        glowAlpha = (115f * lifeAlpha * intensity).toInt(),
-                        fillColor = heartColor,
-                        fillAlpha = (225f * lifeAlpha * sparkAlphaWeight[i]).toInt()
-                    )
-                } else {
-                    val dotR = (0.9f + sparkSizeFactor[i] * 0.4f) * density
-                    heartGlowPaint.color = touchPalette.midColor
-                    heartGlowPaint.alpha = (110f * lifeAlpha * intensity).toInt().coerceIn(0, 255)
-                    canvas.drawCircle(px, py, dotR * 2.1f, heartGlowPaint)
-                    heartFillPaint.color = if (i % 3 == 0) touchPalette.coreColor else touchPalette.rimColor
-                    heartFillPaint.alpha = (220f * lifeAlpha * sparkAlphaWeight[i]).toInt().coerceIn(0, 255)
-                    canvas.drawCircle(px, py, dotR, heartFillPaint)
+                val baseTheta = when (i) {
+                    0 -> -PI.toFloat() * 0.78f
+                    1 -> -PI.toFloat() * 0.48f
+                    else -> -PI.toFloat() * 0.18f
                 }
+                val anchorR = baseIconRadius * (0.86f + 0.08f * (i % 2)) * scaleFactor
+                val swayX = sin(life * TWO_PI + i * 1.7f) * (1.8f * density)
+                val px = cx + cos(baseTheta) * anchorR + swayX
+                val py = cy + sin(baseTheta) * anchorR - life * baseIconRadius * 0.36f
+                val intensity = (0.60f + 0.40f * beatPulse + 0.30f * chargeLevel).coerceIn(0f, 1.15f)
+                val hr = (1.85f + (i == 1).let { if (it) 0.30f else 0f }) * density * (0.90f + 0.16f * beatPulse)
+                val heartColor = if (i % 2 == 0) touchPalette.coreColor else touchPalette.rimColor
+                drawMicroHeart(
+                    canvas = canvas,
+                    px = px,
+                    py = py,
+                    hr = hr,
+                    glowAlpha = (78f * lifeAlpha * intensity).toInt(),
+                    fillColor = heartColor,
+                    fillAlpha = (238f * lifeAlpha).toInt()
+                )
             }
         }
 
@@ -1003,27 +996,36 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             } else {
                 0f
             }
-            // Live double-beat ECG waveform directly above the mirrored floor reflection
-            val ecgY = cy + baseIconRadius * 0.60f * scaleFactor
-            val ecgHalfW = baseIconRadius * (0.76f + 0.10f * overloadSpike) * scaleFactor
-            val ecgAmp = baseIconRadius * (0.14f + 0.14f * beatPulse + 0.08f * chargeLevel + 0.24f * overloadSpike)
+            // Thin double-beat ECG waveform positioned cleanly at the lower floor base (never over icon body)
+            val ecgLayout = SilhouetteExtractionEngine.computeDynamicEcgLayout(
+                cy = cy,
+                baseIconRadius = baseIconRadius,
+                scaleFactor = scaleFactor,
+                density = density,
+                beatPulse = beatPulse,
+                chargeLevel = chargeLevel,
+                overloadSpike = overloadSpike
+            )
+            val ecgY = ecgLayout.baselineY
+            val ecgHalfW = baseIconRadius * (0.72f + 0.08f * overloadSpike) * scaleFactor
+            val ecgAmp = ecgLayout.maxPeakUpwardAmplitude
 
             buildEcgPath(cx, ecgY, ecgHalfW, ecgAmp)
             ecgGlowPaint.color = touchPalette.primaryColor
-            ecgGlowPaint.strokeWidth = (2.6f + 1.4f * beatPulse + 2.2f * overloadSpike) * density
-            ecgGlowPaint.alpha = (95f + 125f * beatPulse + 110f * maxOf(chargeLevel, overloadSpike)).toInt().coerceIn(0, 255)
+            ecgGlowPaint.strokeWidth = ecgLayout.glowStrokeWidth
+            ecgGlowPaint.alpha = (80f + 110f * beatPulse + 95f * maxOf(chargeLevel, overloadSpike)).toInt().coerceIn(0, 235)
             canvas.drawPath(ecgPath, ecgGlowPaint)
 
             ecgCorePaint.color = if (overloadSpike > 0.35f) touchPalette.coreColor else touchPalette.midColor
-            ecgCorePaint.strokeWidth = (1.05f + 0.45f * beatPulse + 0.65f * overloadSpike) * density
-            ecgCorePaint.alpha = (165f + 85f * maxOf(beatPulse, maxOf(chargeLevel, overloadSpike))).toInt().coerceIn(0, 255)
+            ecgCorePaint.strokeWidth = ecgLayout.coreStrokeWidth
+            ecgCorePaint.alpha = (175f + 75f * maxOf(beatPulse, maxOf(chargeLevel, overloadSpike))).toInt().coerceIn(0, 255)
             canvas.drawPath(ecgPath, ecgCorePaint)
 
             val peakX = (cx - ecgHalfW) + (ecgHalfW * 2f) * 0.46f
             val peakY = ecgY - ecgAmp
             heartGlowPaint.color = touchPalette.coreColor
-            heartGlowPaint.alpha = (110f + 135f * maxOf(beatPulse, overloadSpike)).toInt().coerceIn(0, 255)
-            canvas.drawCircle(peakX, peakY, (1.6f + 1.2f * maxOf(beatPulse, overloadSpike)) * density, heartGlowPaint)
+            heartGlowPaint.alpha = (95f + 125f * maxOf(beatPulse, overloadSpike)).toInt().coerceIn(0, 240)
+            canvas.drawCircle(peakX, peakY, (1.15f + 0.75f * maxOf(beatPulse, overloadSpike)) * density, heartGlowPaint)
         }
 
         if (!isOverloading || overloadProgress <= 0f) return
@@ -1074,34 +1076,24 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         shockwaveCorePaint.alpha = (255f * fadeOut).toInt().coerceIn(0, 255)
         canvas.drawCircle(cx, cy, waveRadius, shockwaveCorePaint)
 
-        // 6. Outward radial overload sparks / stardust / micro-hearts flying ahead of shockwave
+        // 6. Outward radial overload sparks / stardust / max 3 crisp micro-hearts ahead of shockwave
         if (touchPalette == IconTouchPalette.HEARTBEAT_PULSE) {
-            for (i in 0 until SPARK_COUNT) {
-                val ang = sparkAngle[i] + eased * 0.16f
-                val r = baseIconRadius * (0.64f + (0.95f + 0.32f * (i % 3)) * eased)
+            for (i in 0 until SilhouetteExtractionEngine.HEARTBEAT_MAX_MICRO_HEARTS) {
+                val ang = -PI.toFloat() * (0.80f - i * 0.31f) + eased * 0.14f
+                val r = baseIconRadius * (0.86f + (0.74f + 0.16f * (i % 2)) * eased)
                 val px = cx + cos(ang) * r
-                val py = cy + sin(ang) * r - eased * baseIconRadius * 0.24f
-                if (i % 2 == 0) {
-                    val hr = (2.1f * density) * sparkSizeFactor[i] * (1f - 0.32f * eased)
-                    val heartColor = if (i % 4 == 0) touchPalette.coreColor else touchPalette.rimColor
-                    drawMicroHeart(
-                        canvas = canvas,
-                        px = px,
-                        py = py,
-                        hr = hr,
-                        glowAlpha = (145f * fadeOut).toInt(),
-                        fillColor = heartColor,
-                        fillAlpha = (245f * fadeOut * sparkAlphaWeight[i]).toInt()
-                    )
-                } else {
-                    val dotR = (1.5f * density) * sparkSizeFactor[i] * (1f - 0.40f * eased)
-                    heartGlowPaint.color = touchPalette.midColor
-                    heartGlowPaint.alpha = (140f * fadeOut).toInt().coerceIn(0, 255)
-                    canvas.drawCircle(px, py, dotR * 2.0f, heartGlowPaint)
-                    heartFillPaint.color = if (i % 3 == 0) Color.WHITE else touchPalette.coreColor
-                    heartFillPaint.alpha = (245f * fadeOut * sparkAlphaWeight[i]).toInt().coerceIn(0, 255)
-                    canvas.drawCircle(px, py, dotR, heartFillPaint)
-                }
+                val py = cy + sin(ang) * r - eased * baseIconRadius * 0.22f
+                val hr = (2.25f * density) * (1f - 0.28f * eased)
+                val heartColor = if (i % 2 == 0) touchPalette.coreColor else touchPalette.rimColor
+                drawMicroHeart(
+                    canvas = canvas,
+                    px = px,
+                    py = py,
+                    hr = hr,
+                    glowAlpha = (105f * fadeOut).toInt(),
+                    fillColor = heartColor,
+                    fillAlpha = (245f * fadeOut).toInt()
+                )
             }
         } else if (touchPalette.drawSparks) {
             for (i in 0 until SPARK_COUNT) {
