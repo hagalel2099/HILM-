@@ -265,7 +265,7 @@ class HilmCommandEditText @JvmOverloads constructor(
             if (caretX in minX..maxX) {
                 val wave = 0.5f - 0.5f * cos(haloPhase * TWO_PI)
                 val rx = (9.5f + 2.5f * wave) * density
-                val ry = ((lineBottom - lineTop).coerceAtLeast(14f * density)) * 0.68f
+                val ry = (lineBottom - lineTop).toFloat().coerceAtLeast(14f * density) * 0.68f
                 cursorHaloShader?.let { shader ->
                     shaderMatrix.reset()
                     shaderMatrix.setScale(rx, ry)
