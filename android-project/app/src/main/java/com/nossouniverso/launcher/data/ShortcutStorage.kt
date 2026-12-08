@@ -572,6 +572,10 @@ class ShortcutStorage internal constructor(
                     "tron-neon", "tron_neon" -> IconPackInfo.STYLE_TRON_NEON
                     "plasma-chrome", "plasma_chrome" -> IconPackInfo.STYLE_PLASMA_CHROME
                     "liquid-gold-obsidian", "liquid_gold_obsidian", IconPackInfo.LEGACY_STYLE_LIQUID_GOLD_OBSIDIAN, IconPackInfo.STYLE_LIQUID_GOLD_OBSIDIAN -> IconPackInfo.STYLE_LIQUID_GOLD_OBSIDIAN
+                    "aura-rose", "aura_rose", IconPackInfo.STYLE_AURA_ROSE -> IconPackInfo.STYLE_AURA_ROSE
+                    "cyber-sakura", "cyber_sakura", IconPackInfo.STYLE_CYBER_SAKURA -> IconPackInfo.STYLE_CYBER_SAKURA
+                    "pearl-ivory", "pearl_ivory", IconPackInfo.STYLE_PEARL_IVORY -> IconPackInfo.STYLE_PEARL_IVORY
+                    "heartbeat-pulse", "heartbeat_pulse", IconPackInfo.STYLE_HEARTBEAT_PULSE -> IconPackInfo.STYLE_HEARTBEAT_PULSE
                     "luna-holographic", "luna_holographic", IconPackInfo.STYLE_LUNA_HOLOGRAPHIC -> IconPackInfo.STYLE_HILM_ARTIFACTS
                     "maya-ceramic-gold", "maya_ceramic_gold", IconPackInfo.STYLE_MAYA_CERAMIC_GOLD -> IconPackInfo.STYLE_HILM_ARTIFACTS
                     "titanium-liquid" -> IconPackInfo.ASSET_PACK_PREFIX + "titanium_liquid"

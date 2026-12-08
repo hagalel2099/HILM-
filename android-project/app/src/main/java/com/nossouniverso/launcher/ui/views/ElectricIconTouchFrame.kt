@@ -24,18 +24,88 @@ import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.model.IconPackInfo
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
+enum class IconTouchPalette(
+    val primaryColor: Int,
+    val midColor: Int,
+    val rimColor: Int,
+    val ignitionMidColor: Int,
+    val coreColor: Int,
+    val drawSharpRays: Boolean,
+    val drawSparks: Boolean
+) {
+    ELECTRIC_BLUE(
+        primaryColor = Color.parseColor("#0088FF"),
+        midColor = Color.parseColor("#58C4FF"),
+        rimColor = Color.parseColor("#38BDF8"),
+        ignitionMidColor = Color.parseColor("#66CCFF"),
+        coreColor = Color.parseColor("#C7F2FF"),
+        drawSharpRays = true,
+        drawSparks = true
+    ),
+    AURA_ROSE(
+        primaryColor = Color.parseColor("#E5989B"),
+        midColor = Color.parseColor("#FFB5A7"),
+        rimColor = Color.parseColor("#FDE68A"),
+        ignitionMidColor = Color.parseColor("#FFB5A7"),
+        coreColor = Color.parseColor("#FFF0F3"),
+        drawSharpRays = false,
+        drawSparks = true
+    ),
+    CYBER_SAKURA(
+        primaryColor = Color.parseColor("#B388FF"),
+        midColor = Color.parseColor("#FF66C4"),
+        rimColor = Color.parseColor("#FF8AD4"),
+        ignitionMidColor = Color.parseColor("#FF66C4"),
+        coreColor = Color.parseColor("#FFE4F5"),
+        drawSharpRays = true,
+        drawSparks = true
+    ),
+    PEARL_IVORY(
+        primaryColor = Color.parseColor("#DFC29D"),
+        midColor = Color.parseColor("#F5E2C8"),
+        rimColor = Color.parseColor("#FFF8F0"),
+        ignitionMidColor = Color.parseColor("#F7E7D0"),
+        coreColor = Color.parseColor("#FFF8F0"),
+        drawSharpRays = false,
+        drawSparks = false
+    ),
+    HEARTBEAT_PULSE(
+        primaryColor = Color.parseColor("#FF2A5F"),
+        midColor = Color.parseColor("#FF4D6D"),
+        rimColor = Color.parseColor("#FF758F"),
+        ignitionMidColor = Color.parseColor("#FF4D6D"),
+        coreColor = Color.parseColor("#FFB3C1"),
+        drawSharpRays = false,
+        drawSparks = true
+    );
+
+    companion object {
+        fun forIconPack(packId: String?): IconTouchPalette {
+            return when (packId) {
+                IconPackInfo.STYLE_AURA_ROSE -> AURA_ROSE
+                IconPackInfo.STYLE_CYBER_SAKURA -> CYBER_SAKURA
+                IconPackInfo.STYLE_PEARL_IVORY -> PEARL_IVORY
+                IconPackInfo.STYLE_HEARTBEAT_PULSE -> HEARTBEAT_PULSE
+                else -> ELECTRIC_BLUE
+            }
+        }
+    }
+}
+
 /**
  * Hardware-friendly interactive container for launcher grid icons:
- * 1) Press (ACTION_DOWN): retracts icon to 0.92f in 80ms while surging electric neon-blue glow
- *    and agitated lightning sparks ("energy charging").
- * 2) Release / Click (ACTION_UP): triggers an Overload shockwave (#0088FF -> #FFFFFF, 150ms fade-out),
- *    springs icon to 1.08f -> 1.0f with a rapid white-blue silhouette/contour flash, and invokes
+ * 1) Press (ACTION_DOWN): retracts icon to 0.92f in 80ms while surging themed glow
+ *    and particles/energy ("energy charging").
+ * 2) Release / Click (ACTION_UP): triggers an Overload shockwave expanding outward in 150ms,
+ *    springs icon to 1.08f -> 1.0f with a rapid silhouette/contour flash, and invokes
  *    launch callback within ~120ms (never delaying startActivity).
  * 3) Cancel (ACTION_CANCEL / scroll): smoothly restores scale and fades charge with zero flash.
  */
@@ -60,6 +130,20 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
     var isOverloading: Boolean = false
         private set
 
+    var touchPalette: IconTouchPalette = IconTouchPalette.ELECTRIC_BLUE
+        set(value) {
+            if (field != value) {
+                field = value
+                applyPaletteToPaints()
+                updateHeartbeatLoopState()
+                invalidate()
+            }
+        }
+
+    fun setTouchPaletteForIconPack(packId: String?) {
+        touchPalette = IconTouchPalette.forIconPack(packId)
+    }
+
     var stealthLowPowerMode: Boolean = false
         set(value) {
             if (field != value) {
@@ -69,6 +153,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                     sparkLoopAnimator = null
                     cancelIgnitionPulse()
                 }
+                updateHeartbeatLoopState()
                 applyStealthIconFilterIfIdle(getIconTargetView())
                 invalidate()
             }
@@ -78,6 +163,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
     private var overloadAnimator: ValueAnimator? = null
     private var ignitionAnimator: ValueAnimator? = null
     private var sparkLoopAnimator: ValueAnimator? = null
+    private var heartbeatLoopAnimator: ValueAnimator? = null
 
     private var activeLaunchCallback: (() -> Unit)? = null
     private var launchDispatched: Boolean = false
@@ -101,24 +187,20 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
 
     private val chargeRimOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = COLOR_ELECTRIC_BLUE
     }
     private val chargeRimInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = COLOR_ELECTRIC_CYAN
     }
 
     private val arcOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = COLOR_ELECTRIC_BLUE
     }
     private val arcCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = COLOR_ICE_WHITE_BLUE
     }
 
     private val sparkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -126,13 +208,34 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         color = Color.WHITE
     }
 
+    private val ecgPath = Path()
+    private val heartPath = Path()
+    private val ecgGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.parseColor("#FF2A5F")
+    }
+    private val ecgCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        color = Color.parseColor("#FF4D6D")
+    }
+    private val heartGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#FF2A5F")
+    }
+    private val heartFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.parseColor("#FF758F")
+    }
+
     private val shockwaveOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = COLOR_ELECTRIC_BLUE
     }
     private val shockwaveMidPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = COLOR_ELECTRIC_SKY
     }
     private val shockwaveCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -141,7 +244,6 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
 
     private val contourFlashOuterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = COLOR_ELECTRIC_BLUE
     }
     private val contourFlashCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -159,13 +261,11 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = COLOR_ELECTRIC_BLUE
     }
     private val ignitionArcCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = COLOR_IGNITION_CYAN
     }
     private val ignitionRect = RectF()
 
@@ -178,6 +278,28 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         setWillNotDraw(false)
         clipChildren = false
         clipToPadding = false
+        applyPaletteToPaints()
+    }
+
+    private fun applyPaletteToPaints() {
+        val p = touchPalette
+        auraShader = null
+        burstShader = null
+        ignitionHaloShader = null
+        ignitionFloorShader = null
+        lastAppliedFlashBucket = -1
+
+        chargeRimOuterPaint.color = p.primaryColor
+        chargeRimInnerPaint.color = p.rimColor
+        arcOuterPaint.color = p.primaryColor
+        arcCorePaint.color = p.coreColor
+        shockwaveOuterPaint.color = p.primaryColor
+        shockwaveMidPaint.color = p.midColor
+        shockwaveCorePaint.color = Color.WHITE
+        contourFlashOuterPaint.color = p.primaryColor
+        contourFlashCorePaint.color = p.coreColor
+        ignitionArcOuterPaint.color = p.primaryColor
+        ignitionArcCorePaint.color = p.ignitionMidColor
     }
 
     fun setIconTarget(view: View) {
@@ -542,12 +664,113 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         target.rotation = 0f
         target.alpha = 1f
         applyStealthIconFilterIfIdle(target)
+        updateHeartbeatLoopState()
         invalidate()
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        updateHeartbeatLoopState()
+    }
+
     override fun onDetachedFromWindow() {
-        resetImmediate()
         super.onDetachedFromWindow()
+        heartbeatLoopAnimator?.cancel()
+        heartbeatLoopAnimator = null
+        resetImmediate()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        updateHeartbeatLoopState()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        updateHeartbeatLoopState()
+    }
+
+    private fun updateHeartbeatLoopState() {
+        val shouldAnimate = touchPalette == IconTouchPalette.HEARTBEAT_PULSE &&
+            !stealthLowPowerMode &&
+            isAttachedToWindow &&
+            windowVisibility == VISIBLE &&
+            visibility == VISIBLE &&
+            !HilmTransitionAnimator.isSystemReducedMotionEnabled(context)
+
+        if (!shouldAnimate) {
+            heartbeatLoopAnimator?.cancel()
+            heartbeatLoopAnimator = null
+            return
+        }
+
+        val existing = heartbeatLoopAnimator
+        if (existing != null && existing.isRunning) return
+
+        heartbeatLoopAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = HEARTBEAT_CYCLE_MS
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.RESTART
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    private fun computeHeartbeatDoublePulse(nowMs: Long): Float {
+        val t = (nowMs % HEARTBEAT_CYCLE_MS).toFloat() / HEARTBEAT_CYCLE_MS.toFloat()
+        // Double-beat "tum-tum": primary systolic peak (0.14) + secondary diastolic peak (0.31)
+        val d1 = (t - 0.14f) / 0.048f
+        val beat1 = exp((-d1 * d1).toDouble()).toFloat()
+        val d2 = (t - 0.31f) / 0.056f
+        val beat2 = 0.74f * exp((-d2 * d2).toDouble()).toFloat()
+        return maxOf(beat1, beat2).coerceIn(0f, 1f)
+    }
+
+    private fun buildEcgPath(cx: Float, baseY: Float, halfW: Float, amp: Float) {
+        val startX = cx - halfW
+        val w = halfW * 2f
+        ecgPath.rewind()
+        ecgPath.moveTo(startX, baseY)
+        ecgPath.lineTo(startX + w * 0.20f, baseY)
+        ecgPath.lineTo(startX + w * 0.25f, baseY - amp * 0.20f)
+        ecgPath.lineTo(startX + w * 0.30f, baseY)
+        ecgPath.lineTo(startX + w * 0.36f, baseY)
+        ecgPath.lineTo(startX + w * 0.41f, baseY + amp * 0.25f)
+        ecgPath.lineTo(startX + w * 0.46f, baseY - amp * 1.00f)
+        ecgPath.lineTo(startX + w * 0.51f, baseY + amp * 0.36f)
+        ecgPath.lineTo(startX + w * 0.56f, baseY)
+        ecgPath.lineTo(startX + w * 0.62f, baseY - amp * 0.58f)
+        ecgPath.lineTo(startX + w * 0.67f, baseY + amp * 0.16f)
+        ecgPath.lineTo(startX + w * 0.72f, baseY)
+        ecgPath.lineTo(startX + w, baseY)
+    }
+
+    private fun drawMicroHeart(canvas: Canvas, px: Float, py: Float, hr: Float, glowAlpha: Int, fillColor: Int, fillAlpha: Int) {
+        heartPath.rewind()
+        heartPath.moveTo(px, py + hr * 0.72f)
+        heartPath.cubicTo(
+            px - hr * 1.12f, py + hr * 0.06f,
+            px - hr * 0.96f, py - hr * 0.88f,
+            px, py - hr * 0.24f
+        )
+        heartPath.cubicTo(
+            px + hr * 0.96f, py - hr * 0.88f,
+            px + hr * 1.12f, py + hr * 0.06f,
+            px, py + hr * 0.72f
+        )
+        heartPath.close()
+
+        if (glowAlpha > 0) {
+            heartGlowPaint.color = touchPalette.primaryColor
+            heartGlowPaint.alpha = glowAlpha.coerceIn(0, 255)
+            canvas.drawCircle(px, py, hr * 1.45f, heartGlowPaint)
+        }
+        heartFillPaint.color = fillColor
+        heartFillPaint.alpha = fillAlpha.coerceIn(0, 255)
+        canvas.drawPath(heartPath, heartFillPaint)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -571,9 +794,63 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         }
 
         val hasIgnition = ignitionStrength > 0.02f && !isPressCharging && !isOverloading
-        if (chargeLevel <= 0.01f && !isOverloading && !hasIgnition) return
+        val isHeartbeatTheme = touchPalette == IconTouchPalette.HEARTBEAT_PULSE
+        if (chargeLevel <= 0.01f && !isOverloading && !hasIgnition && !isHeartbeatTheme) return
 
         ensureShaders()
+
+        if (isHeartbeatTheme) {
+            val nowMs = SystemClock.uptimeMillis()
+            val beatPulse = computeHeartbeatDoublePulse(nowMs)
+            val scaleFactor = target.scaleX.coerceIn(0.85f, 1.12f)
+
+            // Synchronized double-beat ruby contour glow behind the silhouette
+            auraShader?.let { shader ->
+                val auraR = baseIconRadius * (1.10f + 0.24f * beatPulse + 0.28f * chargeLevel) * scaleFactor
+                auraMatrix.reset()
+                auraMatrix.setScale(auraR, auraR)
+                auraMatrix.postTranslate(cx, cy)
+                shader.setLocalMatrix(auraMatrix)
+                auraPaint.shader = shader
+                auraPaint.alpha = (54f + 108f * beatPulse + 95f * chargeLevel).toInt().coerceIn(0, 235)
+                canvas.drawCircle(cx, cy, auraR, auraPaint)
+            }
+
+            // Upward-drifting luminous micro-hearts (#FF758F / #FFB3C1) & ruby light dots
+            for (i in 0 until SPARK_COUNT) {
+                val life = ((nowMs * 0.00042f) + (i * 0.137f)) % 1f
+                val lifeAlpha = sin(life * PI.toFloat()).pow(0.75f).coerceIn(0f, 1f)
+                val arcFrac = (i.toFloat() / (SPARK_COUNT - 1).coerceAtLeast(1))
+                val baseTheta = -PI.toFloat() * (0.12f + 0.76f * arcFrac)
+                val anchorR = baseIconRadius * (0.58f + 0.16f * sparkDistFactor[i]) * scaleFactor
+                val swayX = sin(life * TWO_PI + i) * (2.2f * density)
+                val px = cx + cos(baseTheta) * anchorR + swayX
+                val py = cy + sin(baseTheta) * anchorR - life * baseIconRadius * 0.56f
+                val intensity = (0.55f + 0.45f * beatPulse + 0.35f * chargeLevel).coerceIn(0f, 1.2f)
+
+                if (i % 2 == 0) {
+                    val hr = (1.55f + 0.85f * sparkSizeFactor[i] * 0.5f) * density * (0.85f + 0.22f * beatPulse)
+                    val heartColor = if (i % 4 == 0) touchPalette.coreColor else touchPalette.rimColor
+                    drawMicroHeart(
+                        canvas = canvas,
+                        px = px,
+                        py = py,
+                        hr = hr,
+                        glowAlpha = (115f * lifeAlpha * intensity).toInt(),
+                        fillColor = heartColor,
+                        fillAlpha = (225f * lifeAlpha * sparkAlphaWeight[i]).toInt()
+                    )
+                } else {
+                    val dotR = (0.9f + sparkSizeFactor[i] * 0.4f) * density
+                    heartGlowPaint.color = touchPalette.midColor
+                    heartGlowPaint.alpha = (110f * lifeAlpha * intensity).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(px, py, dotR * 2.1f, heartGlowPaint)
+                    heartFillPaint.color = if (i % 3 == 0) touchPalette.coreColor else touchPalette.rimColor
+                    heartFillPaint.alpha = (220f * lifeAlpha * sparkAlphaWeight[i]).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(px, py, dotR, heartFillPaint)
+                }
+            }
+        }
 
         if (hasIgnition) {
             val ig = ignitionStrength
@@ -614,23 +891,25 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                 canvas.drawLine(cx - floorHalfW, floorY, cx + floorHalfW, floorY, ignitionLinePaint)
             }
 
-            // Electric ray/lightning ignition flash around icon perimeter
-            ignitionArcOuterPaint.strokeWidth = 2.6f * density
-            ignitionArcOuterPaint.alpha = (180f * ig).toInt().coerceIn(0, 240)
-            ignitionArcCorePaint.strokeWidth = 1.1f * density
-            ignitionArcCorePaint.alpha = (235f * ig).toInt().coerceIn(0, 255)
-            for (i in 0 until ARC_COUNT) {
-                val p = arcPaths[i]
-                if (!p.isEmpty) {
-                    canvas.drawPath(p, ignitionArcOuterPaint)
-                    canvas.drawPath(p, ignitionArcCorePaint)
+            // Energy arc / gentle contour flash around icon perimeter
+            if (touchPalette.drawSharpRays) {
+                ignitionArcOuterPaint.strokeWidth = 2.6f * density
+                ignitionArcOuterPaint.alpha = (180f * ig).toInt().coerceIn(0, 240)
+                ignitionArcCorePaint.strokeWidth = 1.1f * density
+                ignitionArcCorePaint.alpha = (235f * ig).toInt().coerceIn(0, 255)
+                for (i in 0 until ARC_COUNT) {
+                    val p = arcPaths[i]
+                    if (!p.isEmpty) {
+                        canvas.drawPath(p, ignitionArcOuterPaint)
+                        canvas.drawPath(p, ignitionArcCorePaint)
+                    }
                 }
             }
         }
 
         if (chargeLevel <= 0.01f && !isOverloading) return
 
-        // 1. Surging Neon-Blue Energy Aura behind icon (intensifies on ACTION_DOWN & peaks at Overload)
+        // 1. Surging Themed Aura behind icon (intensifies on ACTION_DOWN & peaks at Overload)
         val combinedGlow = maxOf(chargeLevel, if (isOverloading) (1f - overloadProgress * 0.8f) * 1.15f else 0f)
         if (combinedGlow > 0.01f) {
             auraShader?.let { shader ->
@@ -650,7 +929,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             }
         }
 
-        // 2. Agitated Lightning Tendrils + Charging Sparks (while pressed or early overload)
+        // 2. Rim + Themed Energy Rays / Stardust Sparks (while pressed or early overload)
         val sparkIntensity = if (isOverloading) {
             (1f - overloadProgress * 1.15f).coerceIn(0f, 1f)
         } else {
@@ -668,35 +947,43 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             chargeRimInnerPaint.alpha = (215f * sparkIntensity).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, rimR, chargeRimInnerPaint)
 
-            arcOuterPaint.strokeWidth = (2.8f * density)
-            arcOuterPaint.alpha = (185f * sparkIntensity).toInt().coerceIn(0, 255)
-            arcCorePaint.strokeWidth = (1.1f * density)
-            arcCorePaint.alpha = (235f * sparkIntensity).toInt().coerceIn(0, 255)
+            if (touchPalette.drawSharpRays) {
+                arcOuterPaint.strokeWidth = (2.8f * density)
+                arcOuterPaint.alpha = (185f * sparkIntensity).toInt().coerceIn(0, 255)
+                arcCorePaint.strokeWidth = (1.1f * density)
+                arcCorePaint.alpha = (235f * sparkIntensity).toInt().coerceIn(0, 255)
 
-            for (i in 0 until ARC_COUNT) {
-                val p = arcPaths[i]
-                if (!p.isEmpty) {
-                    canvas.drawPath(p, arcOuterPaint)
-                    canvas.drawPath(p, arcCorePaint)
+                for (i in 0 until ARC_COUNT) {
+                    val p = arcPaths[i]
+                    if (!p.isEmpty) {
+                        canvas.drawPath(p, arcOuterPaint)
+                        canvas.drawPath(p, arcCorePaint)
+                    }
                 }
             }
 
-            // Orbiting/jittering charging sparks behind icon edge
-            for (i in 0 until SPARK_COUNT) {
-                if (i % 2 == 1) continue
-                val dist = baseIconRadius * sparkDistFactor[i] * (0.94f + 0.14f * sparkIntensity)
-                val sx = cx + cos(sparkAngle[i]) * dist
-                val sy = cy + sin(sparkAngle[i]) * dist
-                sparkPaint.color = if (i % 4 == 0) Color.WHITE else COLOR_ELECTRIC_CYAN
-                sparkPaint.alpha = (235f * sparkIntensity * sparkAlphaWeight[i]).toInt().coerceIn(0, 255)
-                canvas.drawCircle(sx, sy, (1.45f * density) * sparkSizeFactor[i], sparkPaint)
+            if (touchPalette.drawSparks && touchPalette != IconTouchPalette.HEARTBEAT_PULSE) {
+                // Orbiting/drifting stardust or charging sparks behind icon edge
+                for (i in 0 until SPARK_COUNT) {
+                    if (i % 2 == 1) continue
+                    val dist = baseIconRadius * sparkDistFactor[i] * (0.94f + 0.14f * sparkIntensity)
+                    val sx = cx + cos(sparkAngle[i]) * dist
+                    val sy = cy + sin(sparkAngle[i]) * dist
+                    sparkPaint.color = when (touchPalette) {
+                        IconTouchPalette.AURA_ROSE -> if (i % 4 == 0) touchPalette.rimColor else touchPalette.midColor
+                        IconTouchPalette.CYBER_SAKURA -> if (i % 4 == 0) touchPalette.midColor else touchPalette.primaryColor
+                        else -> if (i % 4 == 0) Color.WHITE else touchPalette.rimColor
+                    }
+                    sparkPaint.alpha = (235f * sparkIntensity * sparkAlphaWeight[i]).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(sx, sy, (1.45f * density) * sparkSizeFactor[i], sparkPaint)
+                }
             }
         }
     }
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
-        if (stealthLowPowerMode || !isOverloading || overloadProgress <= 0f) return
+        if (stealthLowPowerMode) return
 
         val cx = width / 2f
         val cy = height / 2f
@@ -706,6 +993,40 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         } else {
             min(width, height) * 0.44f
         }).coerceAtLeast(12f * density)
+
+        val isHeartbeatTheme = touchPalette == IconTouchPalette.HEARTBEAT_PULSE
+        if (isHeartbeatTheme) {
+            val scaleFactor = target.scaleX.coerceIn(0.85f, 1.12f)
+            val beatPulse = computeHeartbeatDoublePulse(SystemClock.uptimeMillis())
+            val overloadSpike = if (isOverloading) {
+                sin((overloadProgress / 0.85f).coerceIn(0f, 1f) * PI.toFloat())
+            } else {
+                0f
+            }
+            // Live double-beat ECG waveform directly above the mirrored floor reflection
+            val ecgY = cy + baseIconRadius * 0.60f * scaleFactor
+            val ecgHalfW = baseIconRadius * (0.76f + 0.10f * overloadSpike) * scaleFactor
+            val ecgAmp = baseIconRadius * (0.14f + 0.14f * beatPulse + 0.08f * chargeLevel + 0.24f * overloadSpike)
+
+            buildEcgPath(cx, ecgY, ecgHalfW, ecgAmp)
+            ecgGlowPaint.color = touchPalette.primaryColor
+            ecgGlowPaint.strokeWidth = (2.6f + 1.4f * beatPulse + 2.2f * overloadSpike) * density
+            ecgGlowPaint.alpha = (95f + 125f * beatPulse + 110f * maxOf(chargeLevel, overloadSpike)).toInt().coerceIn(0, 255)
+            canvas.drawPath(ecgPath, ecgGlowPaint)
+
+            ecgCorePaint.color = if (overloadSpike > 0.35f) touchPalette.coreColor else touchPalette.midColor
+            ecgCorePaint.strokeWidth = (1.05f + 0.45f * beatPulse + 0.65f * overloadSpike) * density
+            ecgCorePaint.alpha = (165f + 85f * maxOf(beatPulse, maxOf(chargeLevel, overloadSpike))).toInt().coerceIn(0, 255)
+            canvas.drawPath(ecgPath, ecgCorePaint)
+
+            val peakX = (cx - ecgHalfW) + (ecgHalfW * 2f) * 0.46f
+            val peakY = ecgY - ecgAmp
+            heartGlowPaint.color = touchPalette.coreColor
+            heartGlowPaint.alpha = (110f + 135f * maxOf(beatPulse, overloadSpike)).toInt().coerceIn(0, 255)
+            canvas.drawCircle(peakX, peakY, (1.6f + 1.2f * maxOf(beatPulse, overloadSpike)) * density, heartGlowPaint)
+        }
+
+        if (!isOverloading || overloadProgress <= 0f) return
 
         ensureShaders()
         val raw = overloadProgress.coerceIn(0f, 1f)
@@ -727,7 +1048,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             }
         }
 
-        // 4. Rapid White-Blue Contour Flash Ring tightly hugging the jumping icon
+        // 4. Rapid Contour Flash Ring tightly hugging the jumping icon
         if (flashStrength > 0.02f) {
             val iconR = baseIconRadius * target.scaleX.coerceIn(0.92f, 1.12f)
             contourFlashOuterPaint.strokeWidth = (4.2f * density) * (0.6f + 0.4f * flashStrength)
@@ -739,7 +1060,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             canvas.drawCircle(cx, cy, iconR, contourFlashCorePaint)
         }
 
-        // 5. Circular Electric Shockwave (#0088FF -> #FFFFFF) expanding center -> outward over 150ms
+        // 5. Circular Shockwave expanding center -> outward over 150ms
         val waveRadius = baseIconRadius * 0.40f + baseIconRadius * 1.48f * eased
         shockwaveOuterPaint.strokeWidth = (6.8f * density) * (1f - 0.55f * eased)
         shockwaveOuterPaint.alpha = (210f * fadeOut).toInt().coerceIn(0, 255)
@@ -753,16 +1074,58 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         shockwaveCorePaint.alpha = (255f * fadeOut).toInt().coerceIn(0, 255)
         canvas.drawCircle(cx, cy, waveRadius, shockwaveCorePaint)
 
-        // 6. Outward radial overload sparks flying ahead of shockwave
-        for (i in 0 until SPARK_COUNT) {
-            val ang = sparkAngle[i] + eased * 0.22f
-            val r = baseIconRadius * (0.72f + (0.85f + 0.35f * (i % 3)) * eased)
-            val sx = cx + cos(ang) * r
-            val sy = cy + sin(ang) * r
-            sparkPaint.color = if (i % 3 == 0) Color.WHITE else COLOR_ICE_WHITE_BLUE
-            sparkPaint.alpha = (245f * fadeOut * sparkAlphaWeight[i]).toInt().coerceIn(0, 255)
-            val dotR = (1.6f * density) * sparkSizeFactor[i] * (1f - 0.45f * eased)
-            canvas.drawCircle(sx, sy, dotR, sparkPaint)
+        // 6. Outward radial overload sparks / stardust / micro-hearts flying ahead of shockwave
+        if (touchPalette == IconTouchPalette.HEARTBEAT_PULSE) {
+            for (i in 0 until SPARK_COUNT) {
+                val ang = sparkAngle[i] + eased * 0.16f
+                val r = baseIconRadius * (0.64f + (0.95f + 0.32f * (i % 3)) * eased)
+                val px = cx + cos(ang) * r
+                val py = cy + sin(ang) * r - eased * baseIconRadius * 0.24f
+                if (i % 2 == 0) {
+                    val hr = (2.1f * density) * sparkSizeFactor[i] * (1f - 0.32f * eased)
+                    val heartColor = if (i % 4 == 0) touchPalette.coreColor else touchPalette.rimColor
+                    drawMicroHeart(
+                        canvas = canvas,
+                        px = px,
+                        py = py,
+                        hr = hr,
+                        glowAlpha = (145f * fadeOut).toInt(),
+                        fillColor = heartColor,
+                        fillAlpha = (245f * fadeOut * sparkAlphaWeight[i]).toInt()
+                    )
+                } else {
+                    val dotR = (1.5f * density) * sparkSizeFactor[i] * (1f - 0.40f * eased)
+                    heartGlowPaint.color = touchPalette.midColor
+                    heartGlowPaint.alpha = (140f * fadeOut).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(px, py, dotR * 2.0f, heartGlowPaint)
+                    heartFillPaint.color = if (i % 3 == 0) Color.WHITE else touchPalette.coreColor
+                    heartFillPaint.alpha = (245f * fadeOut * sparkAlphaWeight[i]).toInt().coerceIn(0, 255)
+                    canvas.drawCircle(px, py, dotR, heartFillPaint)
+                }
+            }
+        } else if (touchPalette.drawSparks) {
+            for (i in 0 until SPARK_COUNT) {
+                val ang = sparkAngle[i] + eased * 0.22f
+                val r = baseIconRadius * (0.72f + (0.85f + 0.35f * (i % 3)) * eased)
+                val sx = cx + cos(ang) * r
+                val sy = cy + sin(ang) * r
+                sparkPaint.color = when (touchPalette) {
+                    IconTouchPalette.AURA_ROSE -> when (i % 3) {
+                        0 -> Color.WHITE
+                        1 -> touchPalette.rimColor
+                        else -> touchPalette.midColor
+                    }
+                    IconTouchPalette.CYBER_SAKURA -> when (i % 3) {
+                        0 -> touchPalette.coreColor
+                        1 -> touchPalette.midColor
+                        else -> touchPalette.primaryColor
+                    }
+                    else -> if (i % 3 == 0) Color.WHITE else touchPalette.coreColor
+                }
+                sparkPaint.alpha = (245f * fadeOut * sparkAlphaWeight[i]).toInt().coerceIn(0, 255)
+                val dotR = (1.6f * density) * sparkSizeFactor[i] * (1f - 0.45f * eased)
+                canvas.drawCircle(sx, sy, dotR, sparkPaint)
+            }
         }
     }
 
@@ -856,11 +1219,12 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             clearIconFlashFilter(target)
             return
         }
-        val bucket = (clamped * (FLASH_FILTER_BUCKETS.size - 1)).toInt()
-            .coerceIn(0, FLASH_FILTER_BUCKETS.lastIndex)
+        val buckets = flashBucketsForPalette(touchPalette)
+        val bucket = (clamped * (buckets.size - 1)).toInt()
+            .coerceIn(0, buckets.lastIndex)
         if (bucket != lastAppliedFlashBucket) {
             lastAppliedFlashBucket = bucket
-            target.colorFilter = FLASH_FILTER_BUCKETS[bucket]
+            target.colorFilter = buckets[bucket]
         }
     }
 
@@ -879,15 +1243,16 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
     }
 
     private fun ensureShaders() {
+        val p = touchPalette
         if (auraShader == null) {
             auraShader = RadialGradient(
                 0f,
                 0f,
                 1f,
                 intArrayOf(
-                    Color.argb(235, 0, 136, 255),
-                    Color.argb(150, 56, 189, 248),
-                    Color.argb(45, 0, 102, 255),
+                    withAlpha(p.primaryColor, 235),
+                    withAlpha(p.midColor, 150),
+                    withAlpha(p.rimColor, 45),
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f, 0.45f, 0.76f, 1f),
@@ -901,8 +1266,8 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                 1f,
                 intArrayOf(
                     Color.argb(250, 255, 255, 255),
-                    Color.argb(200, 125, 211, 252),
-                    Color.argb(115, 0, 136, 255),
+                    withAlpha(p.coreColor, 200),
+                    withAlpha(p.primaryColor, 115),
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f, 0.30f, 0.68f, 1f),
@@ -915,8 +1280,8 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                 0f,
                 1f,
                 intArrayOf(
-                    Color.argb(235, 102, 204, 255),
-                    Color.argb(175, 0, 136, 255),
+                    withAlpha(p.ignitionMidColor, 235),
+                    withAlpha(p.primaryColor, 175),
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f, 0.52f, 1f),
@@ -931,17 +1296,21 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                 0f,
                 intArrayOf(
                     Color.TRANSPARENT,
-                    COLOR_ELECTRIC_BLUE,
-                    COLOR_IGNITION_CYAN,
+                    p.primaryColor,
+                    p.ignitionMidColor,
                     Color.WHITE,
-                    COLOR_IGNITION_CYAN,
-                    COLOR_ELECTRIC_BLUE,
+                    p.ignitionMidColor,
+                    p.primaryColor,
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f, 0.18f, 0.38f, 0.5f, 0.62f, 0.82f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
+    }
+
+    private fun withAlpha(color: Int, alpha: Int): Int {
+        return Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
     }
 
     companion object {
@@ -958,22 +1327,43 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         private const val SHOCKWAVE_DURATION_MS = 150L
         private const val DEFAULT_LAUNCH_DELAY_MS = 120L
         private const val IGNITION_DURATION_MS = 195L
+        private const val HEARTBEAT_CYCLE_MS = 1350L
         private const val CANCEL_RESTORE_MS = 120L
         private const val CANCEL_FADE_MS = 110L
-
-        private val COLOR_ELECTRIC_BLUE = Color.parseColor("#0088FF")
-        private val COLOR_ELECTRIC_SKY = Color.parseColor("#58C4FF")
-        private val COLOR_ELECTRIC_CYAN = Color.parseColor("#38BDF8")
-        private val COLOR_IGNITION_CYAN = Color.parseColor("#66CCFF")
-        private val COLOR_ICE_WHITE_BLUE = Color.parseColor("#C7F2FF")
 
         private val PRESS_DECEL = DecelerateInterpolator(1.3f)
         private val QUINT_OUT = PathInterpolator(0.16f, 1f, 0.3f, 1f)
 
-        // Shared pre-allocated ColorFilter buckets so 120fps silhouette flashes allocate 0 objects
-        private val FLASH_FILTER_BUCKETS = Array(12) { i ->
+        // Shared pre-allocated ColorFilter buckets per palette so 120fps silhouette flashes allocate 0 objects
+        private val FLASH_FILTER_BUCKETS_BLUE = Array(12) { i ->
             val alpha = (((i + 1).toFloat() / 12f) * 145f).toInt().coerceIn(0, 150)
             PorterDuffColorFilter(Color.argb(alpha, 216, 246, 255), PorterDuff.Mode.SRC_ATOP)
+        }
+        private val FLASH_FILTER_BUCKETS_ROSE = Array(12) { i ->
+            val alpha = (((i + 1).toFloat() / 12f) * 145f).toInt().coerceIn(0, 150)
+            PorterDuffColorFilter(Color.argb(alpha, 255, 224, 226), PorterDuff.Mode.SRC_ATOP)
+        }
+        private val FLASH_FILTER_BUCKETS_SAKURA = Array(12) { i ->
+            val alpha = (((i + 1).toFloat() / 12f) * 145f).toInt().coerceIn(0, 150)
+            PorterDuffColorFilter(Color.argb(alpha, 255, 206, 244), PorterDuff.Mode.SRC_ATOP)
+        }
+        private val FLASH_FILTER_BUCKETS_IVORY = Array(12) { i ->
+            val alpha = (((i + 1).toFloat() / 12f) * 125f).toInt().coerceIn(0, 130)
+            PorterDuffColorFilter(Color.argb(alpha, 255, 248, 240), PorterDuff.Mode.SRC_ATOP)
+        }
+        private val FLASH_FILTER_BUCKETS_RUBY = Array(12) { i ->
+            val alpha = (((i + 1).toFloat() / 12f) * 155f).toInt().coerceIn(0, 165)
+            PorterDuffColorFilter(Color.argb(alpha, 255, 72, 118), PorterDuff.Mode.SRC_ATOP)
+        }
+
+        private fun flashBucketsForPalette(palette: IconTouchPalette): Array<PorterDuffColorFilter> {
+            return when (palette) {
+                IconTouchPalette.AURA_ROSE -> FLASH_FILTER_BUCKETS_ROSE
+                IconTouchPalette.CYBER_SAKURA -> FLASH_FILTER_BUCKETS_SAKURA
+                IconTouchPalette.PEARL_IVORY -> FLASH_FILTER_BUCKETS_IVORY
+                IconTouchPalette.HEARTBEAT_PULSE -> FLASH_FILTER_BUCKETS_RUBY
+                IconTouchPalette.ELECTRIC_BLUE -> FLASH_FILTER_BUCKETS_BLUE
+            }
         }
     }
 }

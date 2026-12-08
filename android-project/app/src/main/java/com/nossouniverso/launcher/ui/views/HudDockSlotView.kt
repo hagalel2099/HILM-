@@ -178,6 +178,15 @@ class HudDockSlotView @JvmOverloads constructor(
 
     private var pulsePhase: Float = 0f
     private var pulseAnimator: ValueAnimator? = null
+    var iconTouchPalette: IconTouchPalette = IconTouchPalette.ELECTRIC_BLUE
+        set(value) {
+            if (field != value) {
+                field = value
+                ignitionHaloShader = null
+                ignitionFloorShader = null
+                invalidate()
+            }
+        }
     private var ignitionStrength: Float = 0f
     private var ignitionAnimator: ValueAnimator? = null
     private val ignitionMatrix = Matrix()
@@ -375,12 +384,13 @@ class HudDockSlotView @JvmOverloads constructor(
         if (stealthLowPowerMode || isReducedMotionEnabled()) return
         ignitionAnimator?.cancel()
         ignitionStrength = 0f
+        val pal = iconTouchPalette
         if (ignitionHaloShader == null) {
             ignitionHaloShader = RadialGradient(
                 0f, 0f, 1f,
                 intArrayOf(
-                    Color.argb(230, 102, 204, 255),
-                    Color.argb(170, 0, 136, 255),
+                    Color.argb(230, Color.red(pal.ignitionMidColor), Color.green(pal.ignitionMidColor), Color.blue(pal.ignitionMidColor)),
+                    Color.argb(170, Color.red(pal.primaryColor), Color.green(pal.primaryColor), Color.blue(pal.primaryColor)),
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f, 0.52f, 1f),
@@ -392,11 +402,11 @@ class HudDockSlotView @JvmOverloads constructor(
                 -1f, 0f, 1f, 0f,
                 intArrayOf(
                     Color.TRANSPARENT,
-                    Color.parseColor("#0088FF"),
-                    Color.parseColor("#66CCFF"),
+                    pal.primaryColor,
+                    pal.ignitionMidColor,
                     Color.WHITE,
-                    Color.parseColor("#66CCFF"),
-                    Color.parseColor("#0088FF"),
+                    pal.ignitionMidColor,
+                    pal.primaryColor,
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f, 0.18f, 0.38f, 0.5f, 0.62f, 0.82f, 1f),
@@ -856,15 +866,16 @@ class HudDockSlotView @JvmOverloads constructor(
 
         val outerR = r * 0.99f
         ignitionFloorRect.set(cx - outerR, cy - outerR, cx + outerR, cy + outerR)
-        ignitionArcPaint.color = Color.parseColor("#0088FF")
-        ignitionArcPaint.strokeWidth = 3.2f * density
-        ignitionArcPaint.alpha = (185f * ig).toInt().coerceIn(0, 235)
+        val pal = iconTouchPalette
+        ignitionArcPaint.color = pal.primaryColor
+        ignitionArcPaint.strokeWidth = (if (pal.drawSharpRays) 3.2f else 2.2f) * density
+        ignitionArcPaint.alpha = ((if (pal.drawSharpRays) 185f else 125f) * ig).toInt().coerceIn(0, 235)
         canvas.drawArc(ignitionFloorRect, 20f, 140f, false, ignitionArcPaint)
         canvas.drawArc(ignitionFloorRect, 200f, 140f, false, ignitionArcPaint)
 
-        ignitionArcPaint.color = Color.parseColor("#66CCFF")
+        ignitionArcPaint.color = pal.ignitionMidColor
         ignitionArcPaint.strokeWidth = 1.4f * density
-        ignitionArcPaint.alpha = (235f * ig).toInt().coerceIn(0, 255)
+        ignitionArcPaint.alpha = ((if (pal.drawSharpRays) 235f else 165f) * ig).toInt().coerceIn(0, 255)
         canvas.drawArc(ignitionFloorRect, 20f, 140f, false, ignitionArcPaint)
         canvas.drawArc(ignitionFloorRect, 200f, 140f, false, ignitionArcPaint)
 

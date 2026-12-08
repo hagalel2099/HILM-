@@ -229,6 +229,14 @@
     <string name="icon_pack_asset_tron_neon_subtitle">3D dark obsidian glass icons with electric cyan neon edges and amber accents for all native and third-party apps.</string>
     <string name="icon_pack_asset_plasma_chrome_title">Plasma Chrome · IRIUNAYA</string>
     <string name="icon_pack_asset_plasma_chrome_subtitle">3D dark brushed chrome icons with electric blue plasma arcs, vertical floor reflections, and cyan star flares for all native and third-party apps.</string>
+    <string name="icon_pack_builtin_aura_rose_title">Aura Rosé · IRIUNAYA</string>
+    <string name="icon_pack_builtin_aura_rose_subtitle">3D pearlescent translucent crystal silhouettes (#FFF0F3) with metallic rose-gold rim (#E5989B / #FFB5A7), warm base reflection, and fine gold &amp; rosé stardust.</string>
+    <string name="icon_pack_builtin_cyber_sakura_title">Cyber-Sakura · IRIUNAYA</string>
+    <string name="icon_pack_builtin_cyber_sakura_subtitle">Dark satin ceramic silhouettes with soft magenta (#FF66C4) and lilac (#B388FF) neon contours, fluid energy waves, pink-lavender sparkles, and lower reflection.</string>
+    <string name="icon_pack_builtin_pearl_ivory_title">Pearl &amp; Ivory · IRIUNAYA</string>
+    <string name="icon_pack_builtin_pearl_ivory_subtitle">Minimalist matte ivory/cream finish (#FFF8F0) with soft 3D relief, cast shadow, soft base reflection, and warm diffuse halo without harsh rays.</string>
+    <string name="icon_pack_builtin_heartbeat_pulse_title">Heartbeat Pulse · IRIUNAYA</string>
+    <string name="icon_pack_builtin_heartbeat_pulse_subtitle">Dark brushed ruby-red metal silhouette (#800F2F / #C9184A) with vibrant red neon contour (#FF2A5F), glowing ruby ECG heartbeat (#FF4D6D), floating micro-hearts, and floor reflection.</string>
     <string name="icon_pack_error_temp_dir">Could not prepare temporary directory.</string>
     <string name="icon_pack_error_open_zip">Could not open the selected .zip file.</string>
     <string name="icon_pack_error_too_many_files">The .zip pack contains too many files.</string>
@@ -236,6 +244,10 @@
     <string name="icon_pack_error_max_size">The .zip file exceeds the 60 MB limit.</string>
     <string name="icon_pack_error_no_images">No PNG/WEBP images found inside the .zip file.</string>
     <string name="icon_pack_error_read_manifest">Failed to read imported pack manifest.</string>
+    <string name="icon_pack_error_invalid_zip">Invalid or corrupted .zip file.</string>
+    <string name="icon_pack_error_invalid_manifest">The manifest.json inside the .zip is corrupted or invalid.</string>
+    <string name="icon_pack_error_invalid_image">One or more PNG/WEBP images in the .zip are corrupted or have invalid dimensions.</string>
+    <string name="icon_pack_error_install_failed">Failed to safely replace pack; previous content was preserved.</string>
     <string name="icon_pack_key_phone">Phone</string>
     <string name="icon_pack_key_messages">Messages</string>
     <string name="icon_pack_key_camera">Camera</string>

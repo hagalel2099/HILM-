@@ -203,7 +203,7 @@ class AppDrawerBottomSheet(
                     lunaThemeMode = activeTheme == ShortcutStorage.THEME_LUNA
                     mayaThemeMode = activeTheme == ShortcutStorage.THEME_MAYA
                     irisThemeMode = activeTheme == ShortcutStorage.THEME_IRIS
-                    stealthLowPowerMode = appStealth
+                    stealthLowPowerMode = false
                 }
                 decorGroup.addView(
                     overlay,
@@ -334,6 +334,11 @@ class AppDrawerBottomSheet(
 
         val density = resources.displayMetrics.density
         val activeTheme = storage.getLauncherTheme()
+        val effectiveIconPackId = if (activeTheme == ShortcutStorage.THEME_DEFAULT) {
+            storage.getSelectedIconPackId()
+        } else {
+            ""
+        }
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
         val isMaya = activeTheme == ShortcutStorage.THEME_MAYA
         val isIris = activeTheme == ShortcutStorage.THEME_IRIS
@@ -375,22 +380,48 @@ class AppDrawerBottomSheet(
             ?: StealthPowerState()
         isStealthMode = initialStealthState.isStealthActive
 
-        var primaryAccent = if (isStealthMode) StealthVisualPalette.COLOR_STEALTH_CYAN else themePrimaryAccent
-        var secondaryAccent = if (isStealthMode) StealthVisualPalette.COLOR_STEALTH_AMBER else themeSecondaryAccent
-        var primaryTextColor = if (isStealthMode) Color.parseColor("#CBD5E1") else themePrimaryTextColor
-        var cardSurfaceColor = if (isStealthMode) StealthVisualPalette.COLOR_OLED_BLACK else themeCardSurfaceColor
+        val primaryAccent = themePrimaryAccent
+        val secondaryAccent = themeSecondaryAccent
+        val primaryTextColor = themePrimaryTextColor
+        val cardSurfaceColor = themeCardSurfaceColor
 
         val strokePx = density.toInt().coerceAtLeast(1)
 
-        fun applyDrawerStealthVisuals(state: StealthPowerState, refreshDynamicViews: Boolean) {
+        view.setBackgroundColor(themeSheetBgColor)
+        titleView.text = title
+        titleView.setTextColor(primaryAccent)
+        recentHeader.setTextColor(secondaryAccent)
+        commandPrompt.setTextColor(primaryAccent)
+        btnExecute.setTextColor(primaryAccent)
+        lockedBadge.setTextColor(secondaryAccent)
+
+        commandBarContainer.stealthLowPowerMode = false
+        commandBarContainer.configureStyle(
+            surfaceColor = cardSurfaceColor,
+            restingStrokeColor = withAlpha(primaryAccent, 128),
+            cornerRadiusDp = 11f,
+            promptView = commandPrompt,
+            restingPromptColor = primaryAccent
+        )
+        searchEdit.stealthLowPowerMode = false
+        searchEdit.setTextColor(primaryTextColor)
+        searchEdit.setHintTextColor(withAlpha(primaryTextColor, 136))
+        portalOverlay?.stealthLowPowerMode = false
+
+        btnExecute.background = GradientDrawable().apply {
+            setColor(withAlpha(primaryAccent, 38))
+            cornerRadius = 8f * density
+            setStroke(strokePx, withAlpha(primaryAccent, 160))
+        }
+        lockedBadge.background = GradientDrawable().apply {
+            setColor(withAlpha(secondaryAccent, 32))
+            cornerRadius = 7f * density
+            setStroke(strokePx, withAlpha(secondaryAccent, 140))
+        }
+
+        fun applyDrawerStealthVisuals(state: StealthPowerState) {
             val stealth = state.isStealthActive
             isStealthMode = stealth
-            primaryAccent = if (stealth) StealthVisualPalette.COLOR_STEALTH_CYAN else themePrimaryAccent
-            secondaryAccent = if (stealth) StealthVisualPalette.COLOR_STEALTH_AMBER else themeSecondaryAccent
-            primaryTextColor = if (stealth) Color.parseColor("#CBD5E1") else themePrimaryTextColor
-            cardSurfaceColor = if (stealth) StealthVisualPalette.COLOR_OLED_BLACK else themeCardSurfaceColor
-
-            view.setBackgroundColor(if (stealth) StealthVisualPalette.COLOR_OLED_BLACK else themeSheetBgColor)
 
             if (stealth) {
                 stealthEcoBadge.text = getString(R.string.stealth_eco_badge_format, state.batteryPercent)
@@ -405,55 +436,13 @@ class AppDrawerBottomSheet(
                 stealthEcoBadge.visibility = View.GONE
             }
 
-            titleView.text = title
-            titleView.setTextColor(primaryAccent)
-            recentHeader.setTextColor(secondaryAccent)
-            commandPrompt.setTextColor(primaryAccent)
-            btnExecute.setTextColor(primaryAccent)
-            lockedBadge.setTextColor(secondaryAccent)
-
-            commandBarContainer.stealthLowPowerMode = stealth
-            commandBarContainer.configureStyle(
-                surfaceColor = cardSurfaceColor,
-                restingStrokeColor = if (stealth) {
-                    StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
-                } else {
-                    withAlpha(primaryAccent, 128)
-                },
-                cornerRadiusDp = 11f,
-                promptView = commandPrompt,
-                restingPromptColor = primaryAccent
-            )
-            searchEdit.stealthLowPowerMode = stealth
-            searchEdit.setTextColor(primaryTextColor)
-            searchEdit.setHintTextColor(withAlpha(primaryTextColor, if (stealth) 110 else 136))
-            portalOverlay?.stealthLowPowerMode = stealth
-
-            val btnAlpha = if (stealth) 24 else 38
-            val btnStrokeAlpha = StealthVisualPalette.scaleAlpha(160, stealth)
-            btnExecute.background = GradientDrawable().apply {
-                setColor(if (stealth) StealthVisualPalette.COLOR_OLED_BLACK else withAlpha(primaryAccent, btnAlpha))
-                cornerRadius = 8f * density
-                setStroke(strokePx, withAlpha(primaryAccent, btnStrokeAlpha))
-            }
-            val badgeStrokeAlpha = StealthVisualPalette.scaleAlpha(140, stealth)
-            lockedBadge.background = GradientDrawable().apply {
-                setColor(if (stealth) StealthVisualPalette.COLOR_OLED_BLACK else withAlpha(secondaryAccent, 32))
-                cornerRadius = 7f * density
-                setStroke(strokePx, withAlpha(secondaryAccent, badgeStrokeAlpha))
-            }
-
             recentAppsAdapter?.setAccentColor(primaryAccent)
             recentAppsAdapter?.setStealthLowPowerMode(stealth)
             mainAdapter?.setAccentColor(primaryAccent)
             mainAdapter?.setStealthLowPowerMode(stealth)
-
-            if (refreshDynamicViews) {
-                refreshFilterCallback?.invoke()
-            }
         }
 
-        applyDrawerStealthVisuals(initialStealthState, refreshDynamicViews = false)
+        applyDrawerStealthVisuals(initialStealthState)
 
         if (!isLaunchMode) {
             commandPrompt.visibility = View.GONE
@@ -480,6 +469,7 @@ class AppDrawerBottomSheet(
                 transitionConfig = transitionConfig
             )
             recentAdapter.setAccentColor(primaryAccent)
+            recentAdapter.setIconPackStyle(effectiveIconPackId)
             recentAdapter.setStealthLowPowerMode(isStealthMode)
             recentAppsAdapter = recentAdapter
             recentRecycler.layoutManager =
@@ -494,6 +484,7 @@ class AppDrawerBottomSheet(
             transitionConfig = transitionConfig
         )
         adapter.setAccentColor(primaryAccent)
+        adapter.setIconPackStyle(effectiveIconPackId)
         adapter.setStealthLowPowerMode(isStealthMode)
         mainAdapter = adapter
         recycler.layoutManager = GridLayoutManager(requireContext(), 4)
@@ -948,7 +939,7 @@ class AppDrawerBottomSheet(
         if (stealthManager != null) {
             val listener: (StealthPowerState) -> Unit = { state ->
                 if (isAdded) {
-                    applyDrawerStealthVisuals(state, refreshDynamicViews = true)
+                    applyDrawerStealthVisuals(state)
                 }
             }
             stealthObserver = listener
@@ -1216,9 +1207,9 @@ class AppDrawerBottomSheet(
             return
         }
 
-        overlay.stealthLowPowerMode = isStealthMode
+        overlay.stealthLowPowerMode = false
         val cappedConfig = transitionConfig.copy(
-            durationMs = if (isStealthMode) 90 else transitionConfig.durationMs.coerceAtMost(175)
+            durationMs = transitionConfig.durationMs.coerceAtMost(175)
         )
         overlay.playLaunchTransition(
             originView = anchorView,
@@ -1260,7 +1251,7 @@ class AppDrawerBottomSheet(
         }
 
         val density = resources.displayMetrics.density
-        val slideOffsetPx = if (isStealthMode) 0f else 24f * density
+        val slideOffsetPx = 24f * density
         drawerCategoryChipsScroll?.apply {
             animate().cancel()
             translationY = slideOffsetPx
@@ -1371,57 +1362,33 @@ class AppDrawerBottomSheet(
                     child.findViewById<ElectricIconTouchFrame?>(R.id.electricIconFrame)?.cancelIgnitionPulse()
                 }
             }
+        } else {
+            rows.forEachIndexed { rowIndex, rowViews ->
+                val rowDelay = rowIndex * 25L
+                rowViews.forEach { child ->
+                    child.animate().cancel()
+                    child.scaleX = 0.85f
+                    child.scaleY = 0.85f
+                    child.translationY = initialShiftPx
+                    child.alpha = 0f
+                    child.animate()
+                        .scaleX(1f)
+                        .scaleY(1f)
+                        .translationY(0f)
+                        .alpha(1f)
+                        .setStartDelay(rowDelay)
+                        .setDuration(220L)
+                        .setInterpolator(powerUpOvershoot)
+                        .start()
 
-            drawerCategoryChipsScroll?.let { chipsScroll ->
-                chipsScroll.animate().cancel()
-                chipsScroll.translationY = 0f
-                chipsScroll.alpha = 0f
-                chipsScroll.animate()
-                    .alpha(1f)
-                    .setStartDelay(0L)
-                    .setDuration(110L)
-                    .setInterpolator(fastStealthDecelerate)
-                    .start()
-            }
-            drawerCommandBarContainer?.let { commandBar ->
-                commandBar.animate().cancel()
-                commandBar.translationY = 0f
-                commandBar.alpha = 0f
-                commandBar.animate()
-                    .alpha(1f)
-                    .setStartDelay(0L)
-                    .setDuration(110L)
-                    .setInterpolator(fastStealthDecelerate)
-                    .start()
-            }
-            return
-        }
-
-        rows.forEachIndexed { rowIndex, rowViews ->
-            val rowDelay = rowIndex * 25L
-            rowViews.forEach { child ->
-                child.animate().cancel()
-                child.scaleX = 0.85f
-                child.scaleY = 0.85f
-                child.translationY = initialShiftPx
-                child.alpha = 0f
-                child.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .translationY(0f)
-                    .alpha(1f)
-                    .setStartDelay(rowDelay)
-                    .setDuration(220L)
-                    .setInterpolator(powerUpOvershoot)
-                    .start()
-
-                val electricFrame = child.findViewById<ElectricIconTouchFrame?>(R.id.electricIconFrame)
-                electricFrame?.triggerIgnitionPulse(startDelayMs = rowDelay + 145L)
+                    val electricFrame = child.findViewById<ElectricIconTouchFrame?>(R.id.electricIconFrame)
+                    electricFrame?.triggerIgnitionPulse(startDelayMs = rowDelay + 145L)
+                }
             }
         }
 
-        val lastRowDelay = if (rows.isEmpty()) 0L else (rows.size - 1) * 25L
-        val bottomBaseDelay = if (rows.isEmpty()) 0L else lastRowDelay + 25L
+        val lastRowDelay = if (isStealthMode || rows.isEmpty()) 0L else (rows.size - 1) * 25L
+        val bottomBaseDelay = if (isStealthMode || rows.isEmpty()) 0L else lastRowDelay + 25L
         val slideOffsetPx = 24f * density
 
         drawerCategoryChipsScroll?.let { chipsScroll ->

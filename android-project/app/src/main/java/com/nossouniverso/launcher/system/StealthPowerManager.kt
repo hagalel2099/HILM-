@@ -8,7 +8,6 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -16,21 +15,19 @@ data class StealthPowerState(
     val isStealthActive: Boolean = false,
     val batteryPercent: Int = 100,
     val isCharging: Boolean = false,
-    val isSystemPowerSave: Boolean = false,
     val temperatureC: Float? = null
 )
 
 /**
- * Central monitor for Low-Power Stealth Mode:
- * - Observes Intent.ACTION_BATTERY_CHANGED & PowerManager.ACTION_POWER_SAVE_MODE_CHANGED
- * - Activates automatically when unplugged battery drops below 20% OR Android Power Save Mode is active
- * - Restores full GPU/shader power immediately when a charger is connected or charge recovers >= 20% (with Power Save off)
+ * Central monitor for ECO Mode:
+ * - Observes Intent.ACTION_BATTERY_CHANGED exclusively
+ * - Activates automatically when battery drops below 20% and is not charging
+ * - Restores full grid icon effects immediately when charging starts or charge reaches >= 20%
  */
 class StealthPowerManager(context: Context) {
 
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
     private val batteryManager = appContext.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
     private val listeners = CopyOnWriteArraySet<(StealthPowerState) -> Unit>()
 
@@ -45,14 +42,9 @@ class StealthPowerManager(context: Context) {
 
     private val powerReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            when (intent?.action) {
-                Intent.ACTION_BATTERY_CHANGED -> {
-                    extractBatteryExtras(intent)
-                    recomputeAndDispatch()
-                }
-                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
-                    recomputeAndDispatch()
-                }
+            if (intent?.action == Intent.ACTION_BATTERY_CHANGED) {
+                extractBatteryExtras(intent)
+                recomputeAndDispatch()
             }
         }
     }
@@ -103,10 +95,7 @@ class StealthPowerManager(context: Context) {
 
     private fun registerReceivers() {
         if (receiverRegistered) return
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_BATTERY_CHANGED)
-            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-        }
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
         try {
             ContextCompat.registerReceiver(
                 appContext,
@@ -144,18 +133,11 @@ class StealthPowerManager(context: Context) {
     }
 
     private fun recomputeAndDispatch() {
-        val sysPowerSave = try {
-            powerManager?.isPowerSaveMode == true
-        } catch (_: Exception) {
-            false
-        }
-        val lowCharge = lastPercent < LOW_BATTERY_THRESHOLD_PERCENT && !lastCharging
-        val stealthActive = !lastCharging && (lowCharge || sysPowerSave)
+        val stealthActive = lastPercent < LOW_BATTERY_THRESHOLD_PERCENT && !lastCharging
         val next = StealthPowerState(
             isStealthActive = stealthActive,
             batteryPercent = lastPercent,
             isCharging = lastCharging,
-            isSystemPowerSave = sysPowerSave,
             temperatureC = lastTempC
         )
         if (next != currentState) {

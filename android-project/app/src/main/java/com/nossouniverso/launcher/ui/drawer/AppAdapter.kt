@@ -17,6 +17,7 @@ import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.ui.views.ElectricIconTouchFrame
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
+import com.nossouniverso.launcher.ui.views.IconTouchPalette
 import com.nossouniverso.launcher.ui.views.StealthVisualPalette
 
 class AppAdapter(
@@ -32,10 +33,19 @@ class AppAdapter(
     private var accentColor: Int = Color.parseColor("#22D3EE")
     private var notificationCounts: Map<String, Int> = emptyMap()
     private var stealthLowPowerMode: Boolean = false
+    private var touchPalette: IconTouchPalette = IconTouchPalette.ELECTRIC_BLUE
 
     fun setAccentColor(color: Int) {
         accentColor = color
         notifyDataSetChanged()
+    }
+
+    fun setIconPackStyle(packId: String?) {
+        val next = IconTouchPalette.forIconPack(packId)
+        if (touchPalette != next) {
+            touchPalette = next
+            notifyDataSetChanged()
+        }
     }
 
     fun setStealthLowPowerMode(enabled: Boolean) {
@@ -111,6 +121,7 @@ class AppAdapter(
             itemView.scaleY = 1f
             itemView.alpha = 1f
             electricFrame.setIconTarget(iconView)
+            electricFrame.touchPalette = touchPalette
             electricFrame.stealthLowPowerMode = stealthLowPowerMode
             electricFrame.resetImmediate()
             iconView.clipBounds = null

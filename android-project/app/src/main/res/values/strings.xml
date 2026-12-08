@@ -229,6 +229,14 @@
     <string name="icon_pack_asset_tron_neon_subtitle">Ícones 3D em vidro escuro obsidiana com bordas neon ciano elétrico e acentos âmbar para todos os apps nativos e de terceiros.</string>
     <string name="icon_pack_asset_plasma_chrome_title">Plasma Chrome · IRIUNAYA</string>
     <string name="icon_pack_asset_plasma_chrome_subtitle">Ícones 3D em cromo escuro escovado com descargas de plasma azul elétrico, reflexo vertical e brilho estelar ciano para todos os apps nativos e de terceiros.</string>
+    <string name="icon_pack_builtin_aura_rose_title">Aura Rosé · IRIUNAYA</string>
+    <string name="icon_pack_builtin_aura_rose_subtitle">Silhueta 3D em cristal translúcido perolado (#FFF0F3) com borda metálica ouro rosado (#E5989B / #FFB5A7), reflexo quente na base e poeira estelar dourada e rosé.</string>
+    <string name="icon_pack_builtin_cyber_sakura_title">Cyber-Sakura · IRIUNAYA</string>
+    <string name="icon_pack_builtin_cyber_sakura_subtitle">Cerâmica escura acetinada com contorno neon magenta suave (#FF66C4) e lilás (#B388FF), ondas fluidas de energia, brilhos rosa-lavanda e reflexo inferior.</string>
+    <string name="icon_pack_builtin_pearl_ivory_title">Pearl &amp; Ivory · IRIUNAYA</string>
+    <string name="icon_pack_builtin_pearl_ivory_subtitle">Acabamento minimalista fosco em marfim/creme (#FFF8F0) com relevo 3D suave, sombra projetada, reflexo acetinado e halo difuso quente sem raios agressivos.</string>
+    <string name="icon_pack_builtin_heartbeat_pulse_title">Heartbeat Pulse · IRIUNAYA</string>
+    <string name="icon_pack_builtin_heartbeat_pulse_subtitle">Silhueta em metal escovado vermelho-rubi escuro (#800F2F / #C9184A) com contorno neon (#FF2A5F), pulso ECG rubi (#FF4D6D), micro-corações luminosos e reflexo no chão.</string>
     <string name="icon_pack_error_temp_dir">Não foi possível preparar pasta temporária.</string>
     <string name="icon_pack_error_open_zip">Não foi possível abrir o arquivo .zip selecionado.</string>
     <string name="icon_pack_error_too_many_files">O pacote .zip possui arquivos demais.</string>
@@ -236,6 +244,10 @@
     <string name="icon_pack_error_max_size">O arquivo .zip excede o limite de 60 MB.</string>
     <string name="icon_pack_error_no_images">Nenhuma imagem PNG/WEBP encontrada dentro do .zip.</string>
     <string name="icon_pack_error_read_manifest">Falha ao ler manifesto do pacote importado.</string>
+    <string name="icon_pack_error_invalid_zip">Arquivo .zip inválido ou corrompido.</string>
+    <string name="icon_pack_error_invalid_manifest">O manifesto (manifest.json) do .zip está corrompido ou inválido.</string>
+    <string name="icon_pack_error_invalid_image">Uma ou mais imagens PNG/WEBP do .zip estão corrompidas ou têm dimensões inválidas.</string>
+    <string name="icon_pack_error_install_failed">Falha ao substituir pacote com segurança; o conteúdo anterior foi preservado.</string>
     <string name="icon_pack_key_phone">Telefone</string>
     <string name="icon_pack_key_messages">Mensagens</string>
     <string name="icon_pack_key_camera">Câmera</string>

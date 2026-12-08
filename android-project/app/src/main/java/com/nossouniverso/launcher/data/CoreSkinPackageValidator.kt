@@ -7,13 +7,16 @@ import com.nossouniverso.launcher.model.CoreSkinCompatibility
 import com.nossouniverso.launcher.model.CoreSkinPackageManifest
 import com.nossouniverso.launcher.model.CoreSkinTier
 import org.json.JSONObject
+import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.ZipInputStream
+import kotlin.math.max
 
 object CoreSkinPackageValidator {
 
@@ -319,9 +322,133 @@ object CoreSkinPackageValidator {
         return out
     }
 
+    internal data class DirectorySwapOps(
+        val moveDir: (File, File) -> Boolean = { src, dst -> src.renameTo(dst) },
+        val copyDir: (File, File) -> Boolean = { src, dst -> src.copyRecursively(dst, overwrite = true) },
+        val deleteDir: (File) -> Boolean = { dir -> dir.deleteRecursively() }
+    )
+
+    internal fun hasZipMagicHeader(bufferedStream: BufferedInputStream): Boolean {
+        if (!bufferedStream.markSupported()) return true
+        bufferedStream.mark(4)
+        val header = ByteArray(4)
+        val read = bufferedStream.read(header)
+        bufferedStream.reset()
+        if (read < 2) return false
+        return header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()
+    }
+
+    /**
+     * Atomically replaces [destinationDir] with [stagingDir] using a sibling backup directory.
+     * Any failure during backup, directory swap, file copy, or post-install verification
+     * automatically restores the previous [destinationDir] from backup before cleaning up.
+     * The backup is deleted only after the new installation is confirmed.
+     */
+    internal fun replaceDirectoryAtomically(
+        stagingDir: File,
+        destinationDir: File,
+        swapOps: DirectorySwapOps = DirectorySwapOps(),
+        verifyDestination: (File) -> Result<Unit> = { Result.success(Unit) }
+    ): Result<Unit> {
+        val parentDir = destinationDir.parentFile
+            ?: return Result.failure(IllegalStateException("Invalid target directory."))
+        if (!parentDir.exists() && !parentDir.mkdirs()) {
+            return Result.failure(IOException("Could not create parent directory for ${destinationDir.name}."))
+        }
+
+        val backupDir = File(parentDir, ".backup_${destinationDir.name}_${System.nanoTime()}")
+        var hadExisting = false
+
+        fun restoreFromBackup() {
+            runCatching { swapOps.deleteDir(destinationDir) }
+            if (!hadExisting || !backupDir.exists()) return
+            val restoredByMove = runCatching { swapOps.moveDir(backupDir, destinationDir) }.getOrDefault(false)
+            if (!restoredByMove) {
+                val restoredByCopy = runCatching { swapOps.copyDir(backupDir, destinationDir) }.getOrDefault(false)
+                if (restoredByCopy) {
+                    runCatching { swapOps.deleteDir(backupDir) }
+                }
+            }
+        }
+
+        return try {
+            if (destinationDir.exists()) {
+                hadExisting = true
+                if (backupDir.exists()) {
+                    runCatching { swapOps.deleteDir(backupDir) }
+                }
+                val movedToBackup = runCatching { swapOps.moveDir(destinationDir, backupDir) }.getOrDefault(false)
+                if (!movedToBackup) {
+                    val copiedToBackup = runCatching { swapOps.copyDir(destinationDir, backupDir) }
+                        .getOrElse { err ->
+                            runCatching { swapOps.deleteDir(backupDir) }
+                            runCatching { swapOps.deleteDir(stagingDir) }
+                            return Result.failure(err)
+                        }
+                    if (!copiedToBackup) {
+                        runCatching { swapOps.deleteDir(backupDir) }
+                        runCatching { swapOps.deleteDir(stagingDir) }
+                        return Result.failure(IOException("Failed to back up existing package '${destinationDir.name}'."))
+                    }
+                    val removedOld = runCatching { swapOps.deleteDir(destinationDir) }.getOrDefault(false)
+                    if (!removedOld && destinationDir.exists()) {
+                        restoreFromBackup()
+                        runCatching { swapOps.deleteDir(stagingDir) }
+                        return Result.failure(IOException("Failed to prepare target directory '${destinationDir.name}'."))
+                    }
+                }
+            }
+
+            var promoteError: Throwable? = null
+            val movedIntoPlace = runCatching { swapOps.moveDir(stagingDir, destinationDir) }
+                .onFailure { promoteError = it }
+                .getOrDefault(false)
+
+            val promoted = if (movedIntoPlace) {
+                true
+            } else {
+                runCatching { swapOps.copyDir(stagingDir, destinationDir) }
+                    .onFailure { promoteError = it }
+                    .getOrDefault(false)
+            }
+
+            if (!promoted) {
+                restoreFromBackup()
+                runCatching { swapOps.deleteDir(stagingDir) }
+                return Result.failure(
+                    promoteError ?: IOException("Failed to replace directory '${destinationDir.name}'.")
+                )
+            }
+
+            val verifyResult = runCatching { verifyDestination(destinationDir) }
+                .getOrElse { err -> Result.failure(err) }
+            if (verifyResult.isFailure) {
+                restoreFromBackup()
+                runCatching { swapOps.deleteDir(stagingDir) }
+                return Result.failure(
+                    verifyResult.exceptionOrNull()
+                        ?: IllegalStateException("Post-install verification failed for '${destinationDir.name}'.")
+                )
+            }
+
+            // Confirmed: only now remove backup and any leftover staging directory
+            if (backupDir.exists()) {
+                runCatching { swapOps.deleteDir(backupDir) }
+            }
+            if (stagingDir.exists()) {
+                runCatching { swapOps.deleteDir(stagingDir) }
+            }
+            Result.success(Unit)
+        } catch (e: Exception) {
+            restoreFromBackup()
+            runCatching { swapOps.deleteDir(stagingDir) }
+            Result.failure(e)
+        }
+    }
+
     /**
      * Reads, validates, verifies SHA-256 integrity, and extracts a `.hskin` package atomically
-     * into a staging directory before replacing `destinationDir`.
+     * into a staging directory before replacing `destinationDir` with automatic backup & rollback.
      */
     fun extractAndVerifyPackage(
         streamProvider: () -> InputStream?,
@@ -331,6 +458,28 @@ object CoreSkinPackageValidator {
         enforceCompatibility: Boolean = true,
         imageValidator: (ByteArray, String) -> ImageDimensions? = ::decodeAndCheckImageDimensions
     ): Result<CoreSkinPackageManifest> {
+        return extractAndVerifyPackageInternal(
+            streamProvider = streamProvider,
+            destinationDir = destinationDir,
+            appVersionCode = appVersionCode,
+            sdkInt = sdkInt,
+            enforceCompatibility = enforceCompatibility,
+            imageValidator = imageValidator
+        )
+    }
+
+    internal fun extractAndVerifyPackageInternal(
+        streamProvider: () -> InputStream?,
+        destinationDir: File,
+        appVersionCode: Int = 1,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+        enforceCompatibility: Boolean = true,
+        imageValidator: (ByteArray, String) -> ImageDimensions? = ::decodeAndCheckImageDimensions,
+        swapOps: DirectorySwapOps = DirectorySwapOps(),
+        fileWriter: (File, ByteArray) -> Unit = { file, bytes ->
+            FileOutputStream(file).use { it.write(bytes) }
+        }
+    ): Result<CoreSkinPackageManifest> {
         val entriesBytes = LinkedHashMap<String, ByteArray>()
         var totalBytes = 0L
         var entryCount = 0
@@ -339,7 +488,11 @@ object CoreSkinPackageValidator {
             val rawStream = streamProvider()
                 ?: return Result.failure(IllegalArgumentException("Package stream unavailable."))
             rawStream.use { input ->
-                ZipInputStream(input).use { zip ->
+                val buffered = input as? BufferedInputStream ?: BufferedInputStream(input)
+                if (!hasZipMagicHeader(buffered)) {
+                    return Result.failure(IllegalArgumentException("Invalid or corrupted .hskin archive."))
+                }
+                ZipInputStream(buffered).use { zip ->
                     while (true) {
                         val entry = zip.nextEntry ?: break
                         if (entry.isDirectory) {
@@ -398,12 +551,14 @@ object CoreSkinPackageValidator {
             }
         }
 
-        // Write atomically via staging directory so failed writes never corrupt existing state
+        // Write into a staging directory so failed writes never touch destinationDir
         val parentDir = destinationDir.parentFile
             ?: return Result.failure(IllegalStateException("Invalid target directory."))
-        if (!parentDir.exists()) parentDir.mkdirs()
+        if (!parentDir.exists() && !parentDir.mkdirs()) {
+            return Result.failure(IOException("Could not create package parent directory."))
+        }
 
-        val stagingDir = File(parentDir, "${destinationDir.name}.staging_${System.nanoTime()}")
+        val stagingDir = File(parentDir, ".staging_${destinationDir.name}_${System.nanoTime()}")
         if (!stagingDir.mkdirs()) {
             return Result.failure(IllegalStateException("Could not create staging directory."))
         }
@@ -423,19 +578,47 @@ object CoreSkinPackageValidator {
                     return Result.failure(SecurityException("Zip-Slip canonical path violation: $relPath"))
                 }
                 outFile.parentFile?.let { p -> if (!p.exists()) p.mkdirs() }
-                FileOutputStream(outFile).use { it.write(bytes) }
+                fileWriter(outFile, bytes)
             }
 
-            if (destinationDir.exists()) {
-                destinationDir.deleteRecursively()
+            if (enforceCompatibility || isSupportedGeometryType(manifest.compatibility.geometryType)) {
+                CoreSkinSpecLoader.loadFromDirectory(
+                    packageDir = stagingDir,
+                    manifest = manifest,
+                    decodeBitmaps = false
+                ).getOrElse { err ->
+                    runCatching { swapOps.deleteDir(stagingDir) }
+                    return Result.failure(err)
+                }
             }
-            if (!stagingDir.renameTo(destinationDir)) {
-                stagingDir.copyRecursively(destinationDir, overwrite = true)
-                stagingDir.deleteRecursively()
+
+            replaceDirectoryAtomically(
+                stagingDir = stagingDir,
+                destinationDir = destinationDir,
+                swapOps = swapOps,
+                verifyDestination = { installedDir ->
+                    val manifestFile = File(installedDir, "manifest.json")
+                    if (!manifestFile.exists() || !manifestFile.isFile) {
+                        Result.failure(IllegalStateException("Installed manifest.json missing after swap."))
+                    } else {
+                        val allAssetsPresent = manifest.fileChecksums.keys.all { rel ->
+                            val f = File(installedDir, rel)
+                            f.exists() && f.isFile
+                        }
+                        if (!allAssetsPresent) {
+                            Result.failure(IllegalStateException("Installed skin assets incomplete after swap."))
+                        } else {
+                            Result.success(Unit)
+                        }
+                    }
+                }
+            ).getOrElse { err ->
+                return Result.failure(err)
             }
+
             Result.success(manifest)
         } catch (e: Exception) {
-            stagingDir.deleteRecursively()
+            runCatching { swapOps.deleteDir(stagingDir) }
             Result.failure(e)
         }
     }
@@ -456,15 +639,28 @@ object CoreSkinPackageValidator {
 
     /**
      * Parses image bounds safely using pure PNG/WebP header inspection first (works in JVM tests
-     * and Android runtime), then cross-checks with BitmapFactory when available on Android.
+     * and Android runtime), then cross-checks with BitmapFactory and verifies full decodability
+     * when running on Android.
      */
     fun decodeAndCheckImageDimensions(bytes: ByteArray, relPath: String): ImageDimensions? {
         val headerDims = parseImageHeaderDimensions(bytes, relPath) ?: return null
         return try {
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
-            if (opts.outWidth > 0 && opts.outHeight > 0) {
-                ImageDimensions(opts.outWidth, opts.outHeight)
+            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+            if (boundsOpts.outWidth > 0 && boundsOpts.outHeight > 0) {
+                var sample = 1
+                val maxEdge = max(boundsOpts.outWidth, boundsOpts.outHeight)
+                while (maxEdge / sample > 256) {
+                    sample *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inJustDecodeBounds = false
+                }
+                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+                    ?: return null
+                decoded.recycle()
+                ImageDimensions(boundsOpts.outWidth, boundsOpts.outHeight)
             } else {
                 headerDims
             }

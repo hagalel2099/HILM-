@@ -171,7 +171,11 @@ class CoreSkinManager(
         val appVer = getAppVersionCode()
         val out = LinkedHashMap<String, Pair<File, CoreSkinPackageManifest>>()
         installedRoot.listFiles()?.forEach { dir ->
-            if (!dir.isDirectory || dir.name.contains(".staging_")) return@forEach
+            if (!dir.isDirectory ||
+                dir.name.startsWith(".") ||
+                dir.name.contains(".staging_") ||
+                dir.name.contains(".backup_")
+            ) return@forEach
             val manifestFile = File(dir, "manifest.json")
             if (!manifestFile.exists() || !manifestFile.isFile) return@forEach
             val raw = try {
@@ -395,10 +399,11 @@ class CoreSkinManager(
      * Operation 3B: INSTALAR pacote externo `.hskin` / `.zip` fora do APK HILM
      */
     fun importExternalPackage(uri: Uri): Result<CoreSkinCatalogEntry> {
-        if (!previewCacheRoot.exists()) previewCacheRoot.mkdirs()
-        if (!installedRoot.exists()) installedRoot.mkdirs()
+        if (!installedRoot.exists() && !installedRoot.mkdirs()) {
+            return Result.failure(IllegalStateException("Could not initialize skin storage directory."))
+        }
 
-        val tempStage = File(previewCacheRoot, "import_stage_${System.nanoTime()}")
+        val tempStage = File(installedRoot, ".staging_import_${System.nanoTime()}")
         return try {
             val appVer = getAppVersionCode()
             val manifest = CoreSkinPackageValidator.extractAndVerifyPackage(
@@ -413,12 +418,31 @@ class CoreSkinManager(
             }
 
             val destDir = File(installedRoot, manifest.skinId)
-            if (destDir.exists()) {
-                destDir.deleteRecursively()
-            }
-            if (!tempStage.renameTo(destDir)) {
-                tempStage.copyRecursively(destDir, overwrite = true)
+            CoreSkinPackageValidator.replaceDirectoryAtomically(
+                stagingDir = tempStage,
+                destinationDir = destDir,
+                verifyDestination = { installedDir ->
+                    val manifestFile = File(installedDir, "manifest.json")
+                    if (!manifestFile.exists() || !manifestFile.isFile) {
+                        return@replaceDirectoryAtomically Result.failure(
+                            IllegalStateException("Installed skin manifest.json missing.")
+                        )
+                    }
+                    val verifiedManifest = CoreSkinPackageValidator.validateAndParseManifest(
+                        rawJson = manifestFile.readText(Charsets.UTF_8),
+                        appVersionCode = appVer,
+                        sdkInt = Build.VERSION.SDK_INT,
+                        enforceCompatibility = true
+                    ).getOrElse { return@replaceDirectoryAtomically Result.failure(it) }
+                    CoreSkinSpecLoader.loadFromDirectory(
+                        packageDir = installedDir,
+                        manifest = verifiedManifest,
+                        decodeBitmaps = false
+                    ).map { }
+                }
+            ).getOrElse { err ->
                 tempStage.deleteRecursively()
+                return Result.failure(err)
             }
 
             clearSpecCache()

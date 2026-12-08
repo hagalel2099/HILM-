@@ -37,13 +37,11 @@ import com.nossouniverso.launcher.model.IconPackPreviewItem
 import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
-import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.ArrayDeque
-import java.util.zip.ZipInputStream
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -157,6 +155,51 @@ class IconPackManager(
                     .thenBy { it.title.lowercase() }
             )
             .forEach { packs.add(it) }
+
+        packs.add(
+            IconPackInfo(
+                id = IconPackInfo.STYLE_AURA_ROSE,
+                title = resCtx.getString(R.string.icon_pack_builtin_aura_rose_title),
+                subtitle = resCtx.getString(R.string.icon_pack_builtin_aura_rose_subtitle),
+                author = "IRIUNAYA",
+                kind = IconPackKind.BUILT_IN_STYLE,
+                isBuiltIn = true,
+                fallbackStyle = "aura_rose"
+            )
+        )
+        packs.add(
+            IconPackInfo(
+                id = IconPackInfo.STYLE_CYBER_SAKURA,
+                title = resCtx.getString(R.string.icon_pack_builtin_cyber_sakura_title),
+                subtitle = resCtx.getString(R.string.icon_pack_builtin_cyber_sakura_subtitle),
+                author = "IRIUNAYA",
+                kind = IconPackKind.BUILT_IN_STYLE,
+                isBuiltIn = true,
+                fallbackStyle = "cyber_sakura"
+            )
+        )
+        packs.add(
+            IconPackInfo(
+                id = IconPackInfo.STYLE_PEARL_IVORY,
+                title = resCtx.getString(R.string.icon_pack_builtin_pearl_ivory_title),
+                subtitle = resCtx.getString(R.string.icon_pack_builtin_pearl_ivory_subtitle),
+                author = "IRIUNAYA",
+                kind = IconPackKind.BUILT_IN_STYLE,
+                isBuiltIn = true,
+                fallbackStyle = "pearl_ivory"
+            )
+        )
+        packs.add(
+            IconPackInfo(
+                id = IconPackInfo.STYLE_HEARTBEAT_PULSE,
+                title = resCtx.getString(R.string.icon_pack_builtin_heartbeat_pulse_title),
+                subtitle = resCtx.getString(R.string.icon_pack_builtin_heartbeat_pulse_subtitle),
+                author = "IRIUNAYA",
+                kind = IconPackKind.BUILT_IN_STYLE,
+                isBuiltIn = true,
+                fallbackStyle = "heartbeat_pulse"
+            )
+        )
 
         packs.add(
             IconPackInfo(
@@ -286,144 +329,34 @@ class IconPackManager(
 
     fun importIconPackZip(uri: Uri): Result<IconPackInfo> {
         val resCtx = localizedCtx()
-        val tempDir = File(context.cacheDir, "icon_pack_import_${System.currentTimeMillis()}")
-        return try {
-            if (!tempDir.mkdirs()) {
-                return Result.failure(IllegalStateException(resCtx.getString(R.string.icon_pack_error_temp_dir)))
-            }
-
-            val displayName = resolveZipDisplayName(uri)
-            val extractedImages = mutableListOf<File>()
-            var manifestFile: File? = null
-            var totalBytes = 0L
-            var entryCount = 0
-            val maxBytes = 60L * 1024L * 1024L
-            val maxEntries = 600
-
-            val inputStream = context.contentResolver.openInputStream(uri)
-                ?: return Result.failure(IllegalArgumentException(resCtx.getString(R.string.icon_pack_error_open_zip)))
-
-            inputStream.use { rawStream ->
-                ZipInputStream(BufferedInputStream(rawStream)).use { zip ->
-                    var entry = zip.nextEntry
-                    val buffer = ByteArray(8192)
-                    while (entry != null) {
-                        entryCount++
-                        if (entryCount > maxEntries) {
-                            return Result.failure(IllegalArgumentException(resCtx.getString(R.string.icon_pack_error_too_many_files)))
-                        }
-
-                        val entryName = entry.name.replace('\\', '/').trimStart('/')
-                        if (!entry.isDirectory && entryName.isNotEmpty() && !entryName.startsWith("__MACOSX/")) {
-                            val outFile = File(tempDir, entryName)
-                            val canonicalTemp = tempDir.canonicalPath
-                            val canonicalOut = outFile.canonicalPath
-                            if (!canonicalOut.startsWith("$canonicalTemp${File.separator}")) {
-                                return Result.failure(SecurityException(resCtx.getString(R.string.icon_pack_error_invalid_entry)))
-                            }
-
-                            val lower = outFile.name.lowercase()
-                            val isManifest = lower == "manifest.json"
-                            val isImage = lower.endsWith(".png") || lower.endsWith(".webp")
-
-                            if (isManifest || isImage) {
-                                outFile.parentFile?.mkdirs()
-                                outFile.outputStream().use { fos ->
-                                    var read = zip.read(buffer)
-                                    while (read != -1) {
-                                        totalBytes += read
-                                        if (totalBytes > maxBytes) {
-                                            return Result.failure(IllegalArgumentException(resCtx.getString(R.string.icon_pack_error_max_size)))
-                                        }
-                                        fos.write(buffer, 0, read)
-                                        read = zip.read(buffer)
-                                    }
-                                }
-                                if (isManifest) {
-                                    if (manifestFile == null || outFile.relativeTo(tempDir).path.length < manifestFile!!.relativeTo(tempDir).path.length) {
-                                        manifestFile = outFile
-                                    }
-                                } else if (isImage) {
-                                    extractedImages.add(outFile)
-                                }
-                            }
-                        }
-                        zip.closeEntry()
-                        entry = zip.nextEntry
-                    }
-                }
-            }
-
-            if (extractedImages.isEmpty()) {
-                return Result.failure(IllegalArgumentException(resCtx.getString(R.string.icon_pack_error_no_images)))
-            }
-
-            val parsedManifestJson = manifestFile?.let { file ->
-                try {
-                    JSONObject(file.readText())
-                } catch (_: Exception) {
-                    null
-                }
-            }
-
-            val baseTitle = parsedManifestJson?.optString("title")?.takeIf { it.isNotBlank() }
-                ?: parsedManifestJson?.optString("name")?.takeIf { it.isNotBlank() }
-                ?: displayName
-
-            val rawId = parsedManifestJson?.optString("id")?.takeIf { it.isNotBlank() }
-                ?: sanitizeFolderId(baseTitle)
-            val cleanId = sanitizeFolderId(rawId).ifBlank { "pack_${System.currentTimeMillis()}" }
-
-            val targetRoot = importedRootDir
-            targetRoot.mkdirs()
-            val packDir = File(targetRoot, cleanId)
-            if (packDir.exists()) {
-                packDir.deleteRecursively()
-            }
-            val iconsDestDir = File(packDir, "icons")
-            iconsDestDir.mkdirs()
-
-            val copiedFileNames = mutableSetOf<String>()
-            extractedImages.sortedBy { it.name.lowercase() }.forEach { imgFile ->
-                val destName = imgFile.name
-                val finalName = if (copiedFileNames.add(destName)) {
-                    destName
-                } else {
-                    "${imgFile.parentFile?.name ?: "icon"}_$destName"
-                }
-                imgFile.copyTo(File(iconsDestDir, finalName), overwrite = true)
-            }
-
-            val finalManifest = if (parsedManifestJson != null && parsedManifestJson.optJSONArray("icons") != null) {
-                parsedManifestJson.apply {
-                    put("id", cleanId)
-                    if (!has("title") && has("name")) {
-                        put("title", optString("name"))
-                    }
-                    if (!has("fallbackStyle")) {
-                        put("fallbackStyle", "titanium_liquid")
-                    }
-                }
-            } else {
-                buildAutoManifestJson(
-                    packId = cleanId,
-                    title = baseTitle,
-                    fileNames = copiedFileNames.sorted()
-                )
-            }
-
-            File(packDir, "manifest.json").writeText(finalManifest.toString(2))
-            clearCache()
-
-            val loaded = loadAllManagedPacks()["${IconPackInfo.IMPORTED_PACK_PREFIX}$cleanId"]?.let {
-                localizeManagedPackInfo(it, resCtx)
-            } ?: return Result.failure(IllegalStateException(resCtx.getString(R.string.icon_pack_error_read_manifest)))
-            Result.success(loaded)
-        } catch (e: Exception) {
-            Result.failure(e)
-        } finally {
-            tempDir.deleteRecursively()
+        val messages = IconPackInstallMessages(
+            tempDirError = resCtx.getString(R.string.icon_pack_error_temp_dir),
+            openZipError = resCtx.getString(R.string.icon_pack_error_open_zip),
+            invalidZipError = resCtx.getString(R.string.icon_pack_error_invalid_zip),
+            tooManyFilesError = resCtx.getString(R.string.icon_pack_error_too_many_files),
+            invalidEntryError = resCtx.getString(R.string.icon_pack_error_invalid_entry),
+            maxSizeError = resCtx.getString(R.string.icon_pack_error_max_size),
+            noImagesError = resCtx.getString(R.string.icon_pack_error_no_images),
+            invalidManifestError = resCtx.getString(R.string.icon_pack_error_invalid_manifest),
+            invalidImageError = resCtx.getString(R.string.icon_pack_error_invalid_image),
+            installFailedError = resCtx.getString(R.string.icon_pack_error_install_failed)
+        )
+        val outcome = IconPackPackageValidator.importIconPack(
+            streamProvider = { context.contentResolver.openInputStream(uri) },
+            importedRootDir = importedRootDir,
+            cacheExtractParentDir = context.cacheDir,
+            displayName = resolveZipDisplayName(uri),
+            autoManifestBuilder = ::buildAutoManifestJson,
+            messages = messages
+        ).getOrElse { err ->
+            return Result.failure(err)
         }
+
+        clearCache()
+        val loaded = loadAllManagedPacks()["${IconPackInfo.IMPORTED_PACK_PREFIX}${outcome.packId}"]?.let {
+            localizeManagedPackInfo(it, resCtx)
+        } ?: return Result.failure(IllegalStateException(resCtx.getString(R.string.icon_pack_error_read_manifest)))
+        return Result.success(loaded)
     }
 
     fun deleteImportedPack(packId: String): Boolean {
@@ -510,6 +443,22 @@ class IconPackManager(
                 packageName = packageName,
                 fallback = fallback
             )
+            packId == IconPackInfo.STYLE_AURA_ROSE -> renderUnifiedAuraRoseIcon(
+                cacheIdentity = "${packageName.lowercase()}/${activityName.lowercase()}",
+                fallback = fallback
+            )
+            packId == IconPackInfo.STYLE_CYBER_SAKURA -> renderUnifiedCyberSakuraIcon(
+                cacheIdentity = "${packageName.lowercase()}/${activityName.lowercase()}",
+                fallback = fallback
+            )
+            packId == IconPackInfo.STYLE_PEARL_IVORY -> renderUnifiedPearlIvoryIcon(
+                cacheIdentity = "${packageName.lowercase()}/${activityName.lowercase()}",
+                fallback = fallback
+            )
+            packId == IconPackInfo.STYLE_HEARTBEAT_PULSE -> renderUnifiedHeartbeatPulseIcon(
+                cacheIdentity = "${packageName.lowercase()}/${activityName.lowercase()}",
+                fallback = fallback
+            )
             packId == IconPackInfo.LEGACY_STYLE_HILM_ARTIFACTS -> resolveFromManagedPack(
                 IconPackInfo.STYLE_HILM_ARTIFACTS,
                 packageName,
@@ -581,6 +530,22 @@ class IconPackManager(
                 fallback = fallback
             )
             "plasma_chrome", "plasma-chrome" -> renderUnifiedPlasmaChromeIcon(
+                cacheIdentity = "$packId:$normalizedPkg/$normalizedAct",
+                fallback = fallback
+            )
+            "aura_rose", "aura-rose" -> renderUnifiedAuraRoseIcon(
+                cacheIdentity = "$packId:$normalizedPkg/$normalizedAct",
+                fallback = fallback
+            )
+            "cyber_sakura", "cyber-sakura" -> renderUnifiedCyberSakuraIcon(
+                cacheIdentity = "$packId:$normalizedPkg/$normalizedAct",
+                fallback = fallback
+            )
+            "pearl_ivory", "pearl-ivory" -> renderUnifiedPearlIvoryIcon(
+                cacheIdentity = "$packId:$normalizedPkg/$normalizedAct",
+                fallback = fallback
+            )
+            "heartbeat_pulse", "heartbeat-pulse" -> renderUnifiedHeartbeatPulseIcon(
                 cacheIdentity = "$packId:$normalizedPkg/$normalizedAct",
                 fallback = fallback
             )
@@ -2800,6 +2765,1284 @@ class IconPackManager(
         return BitmapDrawable(context.resources, out)
     }
 
+    private data class SilhouetteHeightField(
+        val size: Int,
+        val srcPx: IntArray,
+        val dist: FloatArray,
+        val luma: FloatArray,
+        val minLuma: Float,
+        val maxLuma: Float,
+        val isNearlyFlat: Boolean,
+        val nx: FloatArray,
+        val ny: FloatArray,
+        val nz: FloatArray,
+        val perimeterPoints: List<Pair<Int, Int>>,
+        val minOpaqueX: Int,
+        val maxOpaqueX: Int,
+        val maxOpaqueY: Int,
+        val anchorFlareLocalX: Int,
+        val anchorFlareLocalY: Int
+    )
+
+    private fun buildSilhouetteHeightField(scaledSilhouette: Bitmap): SilhouetteHeightField {
+        val w = scaledSilhouette.width
+        val nPixels = w * w
+        val srcPx = IntArray(nPixels)
+        scaledSilhouette.getPixels(srcPx, 0, w, 0, 0, w, w)
+
+        val luma = FloatArray(nPixels)
+        val dist = FloatArray(nPixels)
+        var minLuma = 1f
+        var maxLuma = 0f
+        var opaqueCount = 0
+        val perimeterPoints = ArrayList<Pair<Int, Int>>()
+        var minOpaqueX = w
+        var maxOpaqueX = -1
+        var maxOpaqueY = -1
+        var bestTopLeftScore = Int.MAX_VALUE
+        var anchorFlareLocalX = (w * 0.22f).toInt()
+        var anchorFlareLocalY = (w * 0.18f).toInt()
+        val maxDist = 18f
+
+        for (y in 0 until w) {
+            val row = y * w
+            for (x in 0 until w) {
+                val idx = row + x
+                val px = srcPx[idx]
+                val a = (px ushr 24) and 0xFF
+                if (a >= 32) {
+                    dist[idx] = maxDist
+                    val l = (0.299f * Color.red(px) + 0.587f * Color.green(px) + 0.114f * Color.blue(px)) / 255f
+                    luma[idx] = l
+                    if (l < minLuma) minLuma = l
+                    if (l > maxLuma) maxLuma = l
+                    opaqueCount++
+                }
+                if (a >= 96) {
+                    if (x < minOpaqueX) minOpaqueX = x
+                    if (x > maxOpaqueX) maxOpaqueX = x
+                    if (y > maxOpaqueY) maxOpaqueY = y
+
+                    val isEdge = x == 0 || x == w - 1 || y == 0 || y == w - 1 ||
+                        ((srcPx[row + x - 1] ushr 24) and 0xFF) < 48 ||
+                        ((srcPx[row + x + 1] ushr 24) and 0xFF) < 48 ||
+                        ((srcPx[(y - 1) * w + x] ushr 24) and 0xFF) < 48 ||
+                        ((srcPx[(y + 1) * w + x] ushr 24) and 0xFF) < 48
+
+                    if (isEdge) {
+                        perimeterPoints.add(x to y)
+                        if (x <= w * 0.58f && y <= w * 0.58f) {
+                            val score = x + y
+                            if (score < bestTopLeftScore) {
+                                bestTopLeftScore = score
+                                anchorFlareLocalX = x
+                                anchorFlareLocalY = y
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (maxOpaqueY < 0) {
+            minOpaqueX = (w * 0.18f).toInt()
+            maxOpaqueX = (w * 0.82f).toInt()
+            maxOpaqueY = (w * 0.84f).toInt()
+        }
+
+        val lumaRange = (maxLuma - minLuma).coerceAtLeast(0.01f)
+        val isNearlyFlat = opaqueCount == 0 || (maxLuma - minLuma) < 0.18f
+
+        // 2-pass Chamfer Euclidean distance transform
+        for (y in 1 until w - 1) {
+            val row = y * w
+            for (x in 1 until w - 1) {
+                val idx = row + x
+                if (dist[idx] > 0f) {
+                    val dUp = dist[idx - w] + 1f
+                    val dLeft = dist[idx - 1] + 1f
+                    val dDiag = dist[idx - w - 1] + 1.414f
+                    dist[idx] = min(dist[idx], min(dUp, min(dLeft, dDiag)))
+                }
+            }
+        }
+        for (y in w - 2 downTo 1) {
+            val row = y * w
+            for (x in w - 2 downTo 1) {
+                val idx = row + x
+                if (dist[idx] > 0f) {
+                    val dDown = dist[idx + w] + 1f
+                    val dRight = dist[idx + 1] + 1f
+                    val dDiag = dist[idx + w + 1] + 1.414f
+                    dist[idx] = min(dist[idx], min(dDown, min(dRight, dDiag)))
+                }
+            }
+        }
+
+        val rawH = FloatArray(nPixels)
+        for (i in 0 until nPixels) {
+            if (dist[i] > 0f) {
+                val normD = (dist[i] / 9.2f).coerceIn(0f, 1f)
+                val pillow = sqrt(normD * (2f - normD))
+                val normL = if (isNearlyFlat) 0.5f else ((luma[i] - minLuma) / lumaRange).coerceIn(0f, 1f)
+                rawH[i] = pillow * 0.80f + normL * 0.24f
+            }
+        }
+
+        val smoothH = FloatArray(nPixels)
+        for (y in 1 until w - 1) {
+            val row = y * w
+            for (x in 1 until w - 1) {
+                val idx = row + x
+                smoothH[idx] = (
+                    rawH[idx - w - 1] + 2f * rawH[idx - w] + rawH[idx - w + 1] +
+                        2f * rawH[idx - 1] + 4f * rawH[idx] + 2f * rawH[idx + 1] +
+                        rawH[idx + w - 1] + 2f * rawH[idx + w] + rawH[idx + w + 1]
+                    ) / 16f
+            }
+        }
+
+        val nxArr = FloatArray(nPixels)
+        val nyArr = FloatArray(nPixels)
+        val nzArr = FloatArray(nPixels)
+        for (y in 0 until w) {
+            val row = y * w
+            val yUp = max(0, y - 1) * w
+            val yDn = min(w - 1, y + 1) * w
+            for (x in 0 until w) {
+                val idx = row + x
+                val xL = max(0, x - 1)
+                val xR = min(w - 1, x + 1)
+                val dhdx = (smoothH[row + xR] - smoothH[row + xL]) * 4.2f
+                val dhdy = (smoothH[yDn + x] - smoothH[yUp + x]) * 4.2f
+                val invLen = 1f / sqrt(dhdx * dhdx + dhdy * dhdy + 1f)
+                nxArr[idx] = -dhdx * invLen
+                nyArr[idx] = -dhdy * invLen
+                nzArr[idx] = invLen
+            }
+        }
+
+        return SilhouetteHeightField(
+            size = w,
+            srcPx = srcPx,
+            dist = dist,
+            luma = luma,
+            minLuma = minLuma,
+            maxLuma = maxLuma,
+            isNearlyFlat = isNearlyFlat,
+            nx = nxArr,
+            ny = nyArr,
+            nz = nzArr,
+            perimeterPoints = perimeterPoints,
+            minOpaqueX = minOpaqueX,
+            maxOpaqueX = maxOpaqueX,
+            maxOpaqueY = maxOpaqueY,
+            anchorFlareLocalX = anchorFlareLocalX,
+            anchorFlareLocalY = anchorFlareLocalY
+        )
+    }
+
+    private fun drawSilhouetteFloorReflection(
+        canvas: Canvas,
+        size: Int,
+        alphaMask: Bitmap,
+        destRect: RectF,
+        field: SilhouetteHeightField,
+        mirrorTintColor: Int,
+        streakTopColor: Int,
+        streakMidColor: Int,
+        streakBottomColor: Int,
+        lineEdgeColor: Int,
+        lineMidColor: Int,
+        lineCoreColor: Int,
+        mirrorAlphaScale: Float = 1f,
+        drawStreaks: Boolean = true
+    ) {
+        val cx = destRect.centerX()
+        val destLeft = destRect.left
+        val destTop = destRect.top
+        val bottomEdgeY = (destTop + field.maxOpaqueY + 2f).coerceAtMost(size * 0.82f)
+        val reflLeft = destLeft + field.minOpaqueX
+        val reflRight = destLeft + field.maxOpaqueX
+        val reflSpanW = max(size * 0.24f, reflRight - reflLeft)
+        val reflCenterX = (reflLeft + reflRight) / 2f
+        val reflHeight = (size * 0.95f - bottomEdgeY).coerceIn(size * 0.12f, size * 0.22f)
+
+        val mirrorBmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val mCanvas = Canvas(mirrorBmp)
+        mCanvas.save()
+        mCanvas.translate(0f, 2f)
+        mCanvas.scale(1f, -0.34f, cx, bottomEdgeY)
+        val mirrorPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = mirrorTintColor
+            maskFilter = BlurMaskFilter(3.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        mCanvas.drawBitmap(alphaMask, null, destRect, mirrorPaint)
+        mCanvas.restore()
+
+        val fadeTopAlpha = (225f * mirrorAlphaScale).toInt().coerceIn(0, 255)
+        val fadeMidAlpha = (115f * mirrorAlphaScale).toInt().coerceIn(0, 255)
+        val fadeMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+            shader = LinearGradient(
+                0f,
+                bottomEdgeY,
+                0f,
+                bottomEdgeY + reflHeight,
+                intArrayOf(
+                    Color.argb(fadeTopAlpha, 255, 255, 255),
+                    Color.argb(fadeMidAlpha, 255, 255, 255),
+                    Color.argb(0, 255, 255, 255)
+                ),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        mCanvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), fadeMaskPaint)
+        canvas.drawBitmap(mirrorBmp, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        mirrorBmp.recycle()
+
+        if (drawStreaks) {
+            val streakOffsets = floatArrayOf(-0.28f, 0f, 0.28f)
+            for (offsetRatio in streakOffsets) {
+                val sx = reflCenterX + reflSpanW * offsetRatio
+                val streakRect = RectF(
+                    sx - size * 0.036f,
+                    bottomEdgeY,
+                    sx + size * 0.036f,
+                    min(size * 0.96f, bottomEdgeY + reflHeight * 0.95f)
+                )
+                val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(
+                        sx,
+                        streakRect.top,
+                        sx,
+                        streakRect.bottom,
+                        intArrayOf(streakTopColor, streakMidColor, streakBottomColor),
+                        floatArrayOf(0f, 0.45f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    maskFilter = BlurMaskFilter(3f, BlurMaskFilter.Blur.NORMAL)
+                }
+                canvas.drawOval(streakRect, streakPaint)
+            }
+        }
+
+        val floorGlowLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                reflCenterX - reflSpanW * 0.48f,
+                bottomEdgeY,
+                reflCenterX + reflSpanW * 0.48f,
+                bottomEdgeY,
+                intArrayOf(lineEdgeColor, lineMidColor, lineCoreColor, lineMidColor, lineEdgeColor),
+                floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            strokeWidth = if (drawStreaks) 1.8f else 1.3f
+        }
+        canvas.drawLine(
+            reflCenterX - reflSpanW * 0.48f,
+            bottomEdgeY,
+            reflCenterX + reflSpanW * 0.48f,
+            bottomEdgeY,
+            floorGlowLine
+        )
+    }
+
+    /**
+     * Aura Rosé · IRIUNAYA:
+     * Translucent pearlescent crystal silhouette (#FFF0F3) with metallic rose-gold rim
+     * (#E5989B -> #FFB5A7), warm lower floor reflection, and drifting gold/rosé stardust.
+     */
+    private fun renderUnifiedAuraRoseIcon(
+        cacheIdentity: String,
+        fallback: Drawable
+    ): Drawable {
+        val size = 192
+        val cacheKey = "aura_rose_v1:$cacheIdentity#$size"
+        bitmapCache.get(cacheKey)?.let { cached ->
+            return BitmapDrawable(context.resources, cached)
+        }
+
+        val diskFile = diskCacheFileForKey(cacheKey)
+        if (diskFile.exists()) {
+            try {
+                FileInputStream(diskFile).use { stream ->
+                    BitmapFactory.decodeStream(stream)?.let { decoded ->
+                        bitmapCache.put(cacheKey, decoded)
+                        return BitmapDrawable(context.resources, decoded)
+                    }
+                }
+            } catch (_: Exception) {
+                // Re-render cleanly
+            }
+        }
+
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+
+        val silhouette = extractPlasmaChromeSilhouette(fallback, 128)
+        val drawSize = (size * 0.66f).toInt()
+        val destLeft = (size - drawSize) / 2f
+        val destTop = size * 0.10f
+        val destRect = RectF(destLeft, destTop, destLeft + drawSize, destTop + drawSize)
+
+        val scaledSilhouette = Bitmap.createScaledBitmap(silhouette, drawSize, drawSize, true)
+        if (silhouette !== scaledSilhouette && !silhouette.isRecycled) {
+            silhouette.recycle()
+        }
+        val alphaMask = scaledSilhouette.extractAlpha()
+        val field = buildSilhouetteHeightField(scaledSilhouette)
+
+        // 1. Warm pearlescent rose-gold aura behind silhouette
+        val auraOuter = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(135, 229, 152, 155) // #E5989B
+            maskFilter = BlurMaskFilter(11.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawBitmap(alphaMask, null, destRect, auraOuter)
+
+        val auraInner = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(165, 255, 181, 167) // #FFB5A7
+            maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawBitmap(alphaMask, null, destRect, auraInner)
+
+        // 2. Warm rose-gold lower silhouette floor reflection
+        drawSilhouetteFloorReflection(
+            canvas = canvas,
+            size = size,
+            alphaMask = alphaMask,
+            destRect = destRect,
+            field = field,
+            mirrorTintColor = Color.argb(190, 255, 181, 167),
+            streakTopColor = Color.argb(180, 255, 240, 243),
+            streakMidColor = Color.argb(135, 229, 152, 155),
+            streakBottomColor = Color.argb(0, 120, 56, 70),
+            lineEdgeColor = Color.argb(0, 229, 152, 155),
+            lineMidColor = Color.argb(185, 255, 181, 167),
+            lineCoreColor = Color.argb(225, 255, 240, 243),
+            mirrorAlphaScale = 0.92f,
+            drawStreaks = true
+        )
+
+        // 3. Soft drop shadow + metallic rose-gold 3D bevel rims
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = Color.argb(190, 28, 10, 18)
+            maskFilter = BlurMaskFilter(5.2f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 2.2f, destRect.top + 3.8f, destRect.right + 2.2f, destRect.bottom + 3.8f),
+            shadowPaint
+        )
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left - 1.4f, destRect.top - 1.4f, destRect.right - 1.4f, destRect.bottom - 1.4f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(235, 255, 224, 214)
+            }
+        )
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 1.3f, destRect.top + 1.3f, destRect.right + 1.3f, destRect.bottom + 1.3f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(225, 229, 152, 155) // #E5989B
+            }
+        )
+
+        // 4. Pearlescent translucent crystal body (#FFF0F3) + metallic rose-gold border (#E5989B -> #FFB5A7)
+        val w = field.size
+        val nPixels = w * w
+        val outPixels = IntArray(nPixels)
+        val lumaRange = (field.maxLuma - field.minLuma).coerceAtLeast(0.01f)
+
+        for (y in 0 until w) {
+            val row = y * w
+            for (x in 0 until w) {
+                val idx = row + x
+                val a = (field.srcPx[idx] ushr 24) and 0xFF
+                if (a < 8) continue
+
+                val nx = field.nx[idx]
+                val ny = field.ny[idx]
+                val nz = field.nz[idx]
+                val d = field.dist[idx]
+
+                val diffKey = max(0f, nx * -0.56f + ny * -0.64f + nz * 0.52f)
+                val diffWarm = max(0f, nx * 0.52f + ny * 0.54f + nz * 0.44f)
+                val specKey = (nx * -0.34f + ny * -0.38f + nz * 0.86f).coerceAtLeast(0f).pow(24f)
+                val fresnel = (1f - nz).pow(1.9f)
+
+                val normL = if (field.isNearlyFlat) 0.55f else ((field.luma[idx] - field.minLuma) / lumaRange).coerceIn(0f, 1f)
+                // Keep internal symbol strokes/eyes legible inside pearl crystal via rose-gold carving contrast
+                val innerCarve = if (!field.isNearlyFlat) (0.76f + normL * 0.24f) else 1f
+
+                if (d <= 3.1f) {
+                    // Metallic rose-gold contour bevel (#E5989B -> #FFB5A7 -> bright champagne)
+                    val rimSweep = (0.28f + 0.45f * diffKey + 0.26f * diffWarm + 0.65f * specKey + 0.25f * fresnel).coerceIn(0f, 1f)
+                    val r = (204f + (255f - 204f) * rimSweep).toInt().coerceIn(0, 255)
+                    val g = (122f + (226f - 122f) * rimSweep).toInt().coerceIn(0, 255)
+                    val b = (132f + (222f - 132f) * rimSweep).toInt().coerceIn(0, 255)
+                    outPixels[idx] = Color.argb(a, r, g, b)
+                } else {
+                    // Pearlescent translucent crystal (#FFF0F3) with iridescent rose shimmer
+                    val pearlWave = 0.5f + 0.5f * cos((nx * 2.1f + ny * 1.9f + (x + y) * 0.032f))
+                    val crystalGlow = (0.72f + 0.18f * diffKey + 0.14f * pearlWave + 0.20f * fresnel) * innerCarve
+                    val r = (242f * crystalGlow + 13f + specKey * 40f).toInt().coerceIn(195, 255)
+                    val g = (212f * crystalGlow + 18f * pearlWave + specKey * 46f).toInt().coerceIn(152, 250)
+                    val b = (224f * crystalGlow + 20f * (1f - pearlWave * 0.4f) + specKey * 44f).toInt().coerceIn(162, 252)
+                    // Translucent crystal optical depth: luminous translucent core, crisp dense rim
+                    val crystalAlpha = (a * (0.85f + 0.15f * fresnel)).toInt().coerceIn(0, 255)
+                    outPixels[idx] = Color.argb(crystalAlpha, r, g, b)
+                }
+            }
+        }
+        for ((px, py) in field.perimeterPoints) {
+            val idx = py * w + px
+            val a = (field.srcPx[idx] ushr 24) and 0xFF
+            if (a >= 96) {
+                outPixels[idx] = (a shl 24) or 0x00FFB5A7
+            }
+        }
+
+        val sculpted = Bitmap.createBitmap(outPixels, w, w, Bitmap.Config.ARGB_8888)
+        canvas.drawBitmap(sculpted, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        sculpted.recycle()
+
+        // 5. Fine drifting gold & rosé stardust particles around the symbol
+        val seed = (cacheIdentity.hashCode() and 0x7FFFFFFF)
+        val rng = java.util.Random(seed.toLong() + 7331L)
+        val cx = destRect.centerX()
+        val cy = destRect.centerY()
+        val dustGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val dustCorePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        val dustCount = 18
+        for (i in 0 until dustCount) {
+            val anchor = if (field.perimeterPoints.isNotEmpty()) {
+                field.perimeterPoints[(rng.nextInt(field.perimeterPoints.size))]
+            } else null
+            val px: Float
+            val py: Float
+            if (anchor != null) {
+                val ax = destLeft + anchor.first
+                val ay = destTop + anchor.second
+                val outAng = atan2((ay - cy).toDouble(), (ax - cx).toDouble()).toFloat() + (rng.nextFloat() - 0.5f) * 0.7f
+                val distOut = size * (0.025f + rng.nextFloat() * 0.095f)
+                px = (ax + cos(outAng) * distOut).coerceIn(size * 0.05f, size * 0.95f)
+                py = (ay + sin(outAng) * distOut).coerceIn(size * 0.05f, size * 0.84f)
+            } else {
+                val ang = (i.toFloat() / dustCount) * (Math.PI.toFloat() * 2f) + rng.nextFloat() * 0.3f
+                val rad = size * (0.35f + rng.nextFloat() * 0.10f)
+                px = cx + cos(ang) * rad
+                py = cy + sin(ang) * rad
+            }
+
+            val isGold = (i % 3 == 0)
+            val moteRadius = 1.0f + rng.nextFloat() * 1.45f
+            dustGlowPaint.color = if (isGold) Color.argb(120, 253, 224, 138) else Color.argb(135, 255, 181, 167)
+            dustGlowPaint.maskFilter = BlurMaskFilter(2.8f, BlurMaskFilter.Blur.NORMAL)
+            canvas.drawCircle(px, py, moteRadius * 2.1f, dustGlowPaint)
+
+            dustCorePaint.color = if (isGold) Color.argb(245, 255, 244, 198) else Color.argb(240, 255, 240, 243)
+            canvas.drawCircle(px, py, moteRadius, dustCorePaint)
+
+            // 3 delicate 4-point stardust twinkles
+            if (i % 6 == 1) {
+                val twR = size * (0.028f + rng.nextFloat() * 0.016f)
+                val twThick = twR * 0.20f
+                val twPath = Path().apply {
+                    moveTo(px - twR, py)
+                    lineTo(px - twThick, py - twThick)
+                    lineTo(px, py - twR)
+                    lineTo(px + twThick, py - twThick)
+                    lineTo(px + twR, py)
+                    lineTo(px + twThick, py + twThick)
+                    lineTo(px, py + twR)
+                    lineTo(px - twThick, py + twThick)
+                    close()
+                }
+                canvas.drawPath(twPath, dustCorePaint)
+            }
+        }
+
+        // Top-left pearlescent rose-gold rim catchlight
+        val flareX = (destLeft + field.anchorFlareLocalX).coerceIn(size * 0.14f, size * 0.44f)
+        val flareY = (destTop + field.anchorFlareLocalY).coerceIn(size * 0.12f, size * 0.42f)
+        val flareBloom = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = RadialGradient(
+                flareX,
+                flareY,
+                size * 0.105f,
+                intArrayOf(
+                    Color.argb(235, 255, 248, 249),
+                    Color.argb(150, 255, 181, 167),
+                    Color.argb(55, 229, 152, 155),
+                    Color.argb(0, 229, 152, 155)
+                ),
+                floatArrayOf(0f, 0.28f, 0.64f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawCircle(flareX, flareY, size * 0.105f, flareBloom)
+
+        alphaMask.recycle()
+        if (!scaledSilhouette.isRecycled) scaledSilhouette.recycle()
+
+        bitmapCache.put(cacheKey, out)
+        try {
+            renderDiskCacheDir.mkdirs()
+            FileOutputStream(diskFile).use { fos -> out.compress(Bitmap.CompressFormat.PNG, 100, fos) }
+        } catch (_: Exception) {
+        }
+        return BitmapDrawable(context.resources, out)
+    }
+
+    /**
+     * Cyber-Sakura · IRIUNAYA:
+     * Dark satin ceramic silhouette with soft magenta (#FF66C4) & lilac (#B388FF) neon contours,
+     * fluid energy waves curving around the icon, pink-lavender sparkles, and lower floor reflection.
+     */
+    private fun renderUnifiedCyberSakuraIcon(
+        cacheIdentity: String,
+        fallback: Drawable
+    ): Drawable {
+        val size = 192
+        val cacheKey = "cyber_sakura_v1:$cacheIdentity#$size"
+        bitmapCache.get(cacheKey)?.let { cached ->
+            return BitmapDrawable(context.resources, cached)
+        }
+
+        val diskFile = diskCacheFileForKey(cacheKey)
+        if (diskFile.exists()) {
+            try {
+                FileInputStream(diskFile).use { stream ->
+                    BitmapFactory.decodeStream(stream)?.let { decoded ->
+                        bitmapCache.put(cacheKey, decoded)
+                        return BitmapDrawable(context.resources, decoded)
+                    }
+                }
+            } catch (_: Exception) {
+                // Re-render cleanly
+            }
+        }
+
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+
+        val silhouette = extractPlasmaChromeSilhouette(fallback, 128)
+        val drawSize = (size * 0.66f).toInt()
+        val destLeft = (size - drawSize) / 2f
+        val destTop = size * 0.10f
+        val destRect = RectF(destLeft, destTop, destLeft + drawSize, destTop + drawSize)
+
+        val scaledSilhouette = Bitmap.createScaledBitmap(silhouette, drawSize, drawSize, true)
+        if (silhouette !== scaledSilhouette && !silhouette.isRecycled) {
+            silhouette.recycle()
+        }
+        val alphaMask = scaledSilhouette.extractAlpha()
+        val field = buildSilhouetteHeightField(scaledSilhouette)
+        val cx = destRect.centerX()
+        val cy = destRect.centerY()
+
+        // 1. Soft lilac & magenta ambient neon halo
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            destRect,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(150, 179, 136, 255) // #B388FF
+                maskFilter = BlurMaskFilter(11.5f, BlurMaskFilter.Blur.NORMAL)
+            }
+        )
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            destRect,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(185, 255, 102, 196) // #FF66C4
+                maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
+            }
+        )
+
+        // 2. Fluid energy waves curving gracefully around the silhouette (no harsh lightning)
+        val seed = (cacheIdentity.hashCode() and 0x7FFFFFFF)
+        val rng = java.util.Random(seed.toLong() + 9127L)
+        val waveGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeWidth = 4.6f
+            maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        val waveCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeWidth = 1.6f
+        }
+
+        val orbitRadii = floatArrayOf(size * 0.375f, size * 0.415f, size * 0.445f)
+        for (wIdx in orbitRadii.indices) {
+            val baseAngle = (wIdx * 2.15f) + rng.nextFloat() * 0.9f
+            val arcSpan = 1.45f + rng.nextFloat() * 0.75f
+            val r = orbitRadii[wIdx]
+            val p0x = cx + cos(baseAngle) * r
+            val p0y = (cy + sin(baseAngle) * r * 0.88f).coerceIn(size * 0.06f, size * 0.82f)
+            val midAngle = baseAngle + arcSpan * 0.5f
+            val cpx = cx + cos(midAngle) * (r * 1.12f)
+            val cpy = (cy + sin(midAngle) * (r * 0.96f)).coerceIn(size * 0.05f, size * 0.82f)
+            val p1Angle = baseAngle + arcSpan
+            val p1x = cx + cos(p1Angle) * (r * 0.96f)
+            val p1y = (cy + sin(p1Angle) * (r * 0.86f)).coerceIn(size * 0.06f, size * 0.82f)
+
+            val ribbon = Path().apply {
+                moveTo(p0x, p0y)
+                quadTo(cpx, cpy, p1x, p1y)
+            }
+            waveGlowPaint.shader = LinearGradient(
+                p0x, p0y, p1x, p1y,
+                intArrayOf(
+                    Color.argb(0, 179, 136, 255),
+                    Color.argb(190, 255, 102, 196),
+                    Color.argb(180, 179, 136, 255),
+                    Color.argb(0, 255, 102, 196)
+                ),
+                floatArrayOf(0f, 0.35f, 0.72f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            waveCorePaint.shader = LinearGradient(
+                p0x, p0y, p1x, p1y,
+                intArrayOf(
+                    Color.argb(0, 255, 214, 242),
+                    Color.argb(235, 255, 228, 248),
+                    Color.argb(215, 214, 194, 255),
+                    Color.argb(0, 179, 136, 255)
+                ),
+                floatArrayOf(0f, 0.35f, 0.72f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawPath(ribbon, waveGlowPaint)
+            canvas.drawPath(ribbon, waveCorePaint)
+        }
+
+        // 3. Magenta-lilac lower silhouette floor reflection
+        drawSilhouetteFloorReflection(
+            canvas = canvas,
+            size = size,
+            alphaMask = alphaMask,
+            destRect = destRect,
+            field = field,
+            mirrorTintColor = Color.argb(200, 255, 102, 196),
+            streakTopColor = Color.argb(190, 255, 179, 232),
+            streakMidColor = Color.argb(145, 179, 136, 255),
+            streakBottomColor = Color.argb(0, 72, 24, 108),
+            lineEdgeColor = Color.argb(0, 179, 136, 255),
+            lineMidColor = Color.argb(195, 255, 102, 196),
+            lineCoreColor = Color.argb(230, 255, 224, 246),
+            mirrorAlphaScale = 1f,
+            drawStreaks = true
+        )
+
+        // 4. Sculpted dark satin ceramic silhouette with dual-tone magenta/lilac neon rim
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 2.4f, destRect.top + 3.8f, destRect.right + 2.4f, destRect.bottom + 3.8f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(225, 6, 3, 12)
+                maskFilter = BlurMaskFilter(5f, BlurMaskFilter.Blur.NORMAL)
+            }
+        )
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left - 1.5f, destRect.top - 1.5f, destRect.right - 1.5f, destRect.bottom - 1.5f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(235, 255, 102, 196) // #FF66C4
+            }
+        )
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 1.4f, destRect.top + 1.4f, destRect.right + 1.4f, destRect.bottom + 1.4f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(220, 179, 136, 255) // #B388FF
+            }
+        )
+
+        val w = field.size
+        val nPixels = w * w
+        val outPixels = IntArray(nPixels)
+        val lumaRange = (field.maxLuma - field.minLuma).coerceAtLeast(0.01f)
+        val halfW = w * 0.5f
+
+        for (y in 0 until w) {
+            val row = y * w
+            for (x in 0 until w) {
+                val idx = row + x
+                val a = (field.srcPx[idx] ushr 24) and 0xFF
+                if (a < 8) continue
+
+                val nx = field.nx[idx]
+                val ny = field.ny[idx]
+                val nz = field.nz[idx]
+                val d = field.dist[idx]
+
+                val diffKey = max(0f, nx * -0.58f + ny * -0.62f + nz * 0.52f)
+                val diffRim = max(0f, nx * 0.50f + ny * 0.52f + nz * 0.44f)
+                val specSatin = (nx * -0.32f + ny * -0.36f + nz * 0.87f).coerceAtLeast(0f).pow(16f)
+                val fresnel = (1f - nz).pow(2.0f)
+
+                val normL = if (field.isNearlyFlat) 0.45f else ((field.luma[idx] - field.minLuma) / lumaRange).coerceIn(0f, 1f)
+                val gradBlend = (0.5f + 0.5f * cos(atan2((y - halfW).toDouble(), (x - halfW).toDouble()).toFloat() - 0.65f))
+                    .coerceIn(0f, 1f)
+
+                if (d <= 2.9f) {
+                    // Soft neon contour gradient between Magenta (#FF66C4) & Lilac (#B388FF)
+                    val rimBoost = (0.65f + 0.35f * specSatin + 0.22f * fresnel).coerceIn(0.6f, 1.15f)
+                    val r = ((255f * (1f - gradBlend) + 179f * gradBlend) * rimBoost).toInt().coerceIn(0, 255)
+                    val g = ((102f * (1f - gradBlend) + 136f * gradBlend) * rimBoost).toInt().coerceIn(0, 255)
+                    val b = ((196f * (1f - gradBlend) + 255f * gradBlend) * rimBoost).toInt().coerceIn(0, 255)
+                    outPixels[idx] = Color.argb(a, r, g, b)
+                } else {
+                    // Dark satin ceramic body (#1B1426..#4A3561) with bright satin internal highlights
+                    val ceramicBase = (0.14f + normL * 0.30f + diffKey * 0.24f + diffRim * 0.12f).coerceIn(0.14f, 0.72f)
+                    val r = (ceramicBase * 92f + 16f + specSatin * 145f + fresnel * 62f * (1f - gradBlend)).toInt().coerceIn(20, 245)
+                    val g = (ceramicBase * 68f + 12f + specSatin * 108f + fresnel * 48f).toInt().coerceIn(14, 215)
+                    val b = (ceramicBase * 124f + 22f + specSatin * 165f + fresnel * 82f * gradBlend).toInt().coerceIn(28, 255)
+                    outPixels[idx] = Color.argb(a, r, g, b)
+                }
+            }
+        }
+        for ((px, py) in field.perimeterPoints) {
+            val idx = py * w + px
+            val a = (field.srcPx[idx] ushr 24) and 0xFF
+            if (a >= 96) {
+                val gMix = ((px.toFloat() + py.toFloat()) / (w * 2f)).coerceIn(0f, 1f)
+                val cr = (255f * (1f - gMix) + 195f * gMix).toInt().coerceIn(0, 255)
+                val cg = (128f * (1f - gMix) + 158f * gMix).toInt().coerceIn(0, 255)
+                val cb = (210f * (1f - gMix) + 255f * gMix).toInt().coerceIn(0, 255)
+                outPixels[idx] = (a shl 24) or (cr shl 16) or (cg shl 8) or cb
+            }
+        }
+
+        val sculpted = Bitmap.createBitmap(outPixels, w, w, Bitmap.Config.ARGB_8888)
+        canvas.drawBitmap(sculpted, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        sculpted.recycle()
+
+        // 5. Pulsing pink-lavender gradient sparkles around the silhouette
+        val sparkleGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val sparkleCorePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val sparkleCount = 14
+        for (i in 0 until sparkleCount) {
+            val ang = (i.toFloat() / sparkleCount) * (Math.PI.toFloat() * 2f) + rng.nextFloat() * 0.35f
+            val distR = size * (0.35f + rng.nextFloat() * 0.11f)
+            val px = (cx + cos(ang) * distR).coerceIn(size * 0.06f, size * 0.94f)
+            val py = (cy + sin(ang) * distR * 0.92f).coerceIn(size * 0.06f, size * 0.83f)
+
+            val isMagenta = i % 2 == 0
+            val orbR = 1.2f + rng.nextFloat() * 1.4f
+            sparkleGlowPaint.color = if (isMagenta) Color.argb(150, 255, 102, 196) else Color.argb(150, 179, 136, 255)
+            sparkleGlowPaint.maskFilter = BlurMaskFilter(3.2f, BlurMaskFilter.Blur.NORMAL)
+            canvas.drawCircle(px, py, orbR * 2.2f, sparkleGlowPaint)
+
+            sparkleCorePaint.color = if (isMagenta) Color.argb(245, 255, 214, 240) else Color.argb(245, 228, 212, 255)
+            canvas.drawCircle(px, py, orbR, sparkleCorePaint)
+        }
+
+        alphaMask.recycle()
+        if (!scaledSilhouette.isRecycled) scaledSilhouette.recycle()
+
+        bitmapCache.put(cacheKey, out)
+        try {
+            renderDiskCacheDir.mkdirs()
+            FileOutputStream(diskFile).use { fos -> out.compress(Bitmap.CompressFormat.PNG, 100, fos) }
+        } catch (_: Exception) {
+        }
+        return BitmapDrawable(context.resources, out)
+    }
+
+    /**
+     * Pearl & Ivory · IRIUNAYA:
+     * Minimalist matte ivory/cream finish (#FFF8F0) with soft 3D sculpted relief,
+     * warm cast shadow, soft base reflection, and warm diffuse halo without harsh rays.
+     */
+    private fun renderUnifiedPearlIvoryIcon(
+        cacheIdentity: String,
+        fallback: Drawable
+    ): Drawable {
+        val size = 192
+        val cacheKey = "pearl_ivory_v1:$cacheIdentity#$size"
+        bitmapCache.get(cacheKey)?.let { cached ->
+            return BitmapDrawable(context.resources, cached)
+        }
+
+        val diskFile = diskCacheFileForKey(cacheKey)
+        if (diskFile.exists()) {
+            try {
+                FileInputStream(diskFile).use { stream ->
+                    BitmapFactory.decodeStream(stream)?.let { decoded ->
+                        bitmapCache.put(cacheKey, decoded)
+                        return BitmapDrawable(context.resources, decoded)
+                    }
+                }
+            } catch (_: Exception) {
+                // Re-render cleanly
+            }
+        }
+
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+
+        val silhouette = extractPlasmaChromeSilhouette(fallback, 128)
+        val drawSize = (size * 0.66f).toInt()
+        val destLeft = (size - drawSize) / 2f
+        val destTop = size * 0.10f
+        val destRect = RectF(destLeft, destTop, destLeft + drawSize, destTop + drawSize)
+
+        val scaledSilhouette = Bitmap.createScaledBitmap(silhouette, drawSize, drawSize, true)
+        if (silhouette !== scaledSilhouette && !silhouette.isRecycled) {
+            silhouette.recycle()
+        }
+        val alphaMask = scaledSilhouette.extractAlpha()
+        val field = buildSilhouetteHeightField(scaledSilhouette)
+
+        // 1. Warm diffuse halo behind silhouette (no aggressive rays or sparks)
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            destRect,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(95, 245, 224, 198)
+                maskFilter = BlurMaskFilter(14f, BlurMaskFilter.Blur.NORMAL)
+            }
+        )
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            destRect,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(120, 255, 248, 240) // #FFF8F0
+                maskFilter = BlurMaskFilter(5.5f, BlurMaskFilter.Blur.NORMAL)
+            }
+        )
+
+        // 2. Soft muted ivory-champagne lower floor reflection
+        drawSilhouetteFloorReflection(
+            canvas = canvas,
+            size = size,
+            alphaMask = alphaMask,
+            destRect = destRect,
+            field = field,
+            mirrorTintColor = Color.argb(130, 255, 244, 228),
+            streakTopColor = Color.argb(80, 255, 248, 240),
+            streakMidColor = Color.argb(45, 229, 206, 178),
+            streakBottomColor = Color.argb(0, 120, 102, 82),
+            lineEdgeColor = Color.argb(0, 255, 248, 240),
+            lineMidColor = Color.argb(105, 242, 226, 204),
+            lineCoreColor = Color.argb(145, 255, 248, 240),
+            mirrorAlphaScale = 0.65f,
+            drawStreaks = false
+        )
+
+        // 3. Soft sculptural cast shadow
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 2.8f, destRect.top + 4.8f, destRect.right + 2.8f, destRect.bottom + 4.8f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(195, 16, 12, 8)
+                maskFilter = BlurMaskFilter(6.5f, BlurMaskFilter.Blur.NORMAL)
+            }
+        )
+
+        // Subtle warm cream edge catchlight & shadow bevel
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left - 0.9f, destRect.top - 0.9f, destRect.right - 0.9f, destRect.bottom - 0.9f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(190, 255, 252, 246)
+            }
+        )
+
+        // 4. Minimalist matte ivory/cream height-field relief shader (#FFF8F0)
+        val w = field.size
+        val nPixels = w * w
+        val outPixels = IntArray(nPixels)
+        val lumaRange = (field.maxLuma - field.minLuma).coerceAtLeast(0.01f)
+
+        for (y in 0 until w) {
+            val row = y * w
+            for (x in 0 until w) {
+                val idx = row + x
+                val a = (field.srcPx[idx] ushr 24) and 0xFF
+                if (a < 8) continue
+
+                val nx = field.nx[idx]
+                val ny = field.ny[idx]
+                val nz = field.nz[idx]
+
+                // Soft matte diffuse lighting (wide gentle falloff, zero metallic harsh specular)
+                val diffKey = max(0f, nx * -0.50f + ny * -0.58f + nz * 0.64f)
+                val diffFill = max(0f, nx * 0.42f + ny * 0.46f + nz * 0.54f)
+                val softVelvet = (nx * -0.25f + ny * -0.30f + nz * 0.92f).coerceAtLeast(0f).pow(7f) * 0.10f
+
+                val normL = if (field.isNearlyFlat) 0.5f else ((field.luma[idx] - field.minLuma) / lumaRange).coerceIn(0f, 1f)
+                val reliefBias = if (field.isNearlyFlat) 0.56f else (0.46f + normL * 0.34f)
+                val tone = (0.36f * reliefBias + 0.46f * diffKey + 0.16f * diffFill + softVelvet).coerceIn(0.62f, 1.0f)
+
+                // #FFF8F0 warm ivory-cream tonal ramp (never stark clinical blue-white)
+                val r = (212f + (255f - 212f) * tone).toInt().coerceIn(0, 255)
+                val g = (196f + (248f - 196f) * tone).toInt().coerceIn(0, 255)
+                val b = (178f + (240f - 178f) * tone).toInt().coerceIn(0, 255)
+                outPixels[idx] = Color.argb(a, r, g, b)
+            }
+        }
+
+        val sculpted = Bitmap.createBitmap(outPixels, w, w, Bitmap.Config.ARGB_8888)
+        canvas.drawBitmap(sculpted, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        sculpted.recycle()
+
+        alphaMask.recycle()
+        if (!scaledSilhouette.isRecycled) scaledSilhouette.recycle()
+
+        bitmapCache.put(cacheKey, out)
+        try {
+            renderDiskCacheDir.mkdirs()
+            FileOutputStream(diskFile).use { fos -> out.compress(Bitmap.CompressFormat.PNG, 100, fos) }
+        } catch (_: Exception) {
+        }
+        return BitmapDrawable(context.resources, out)
+    }
+
+    /**
+     * Heartbeat Pulse · IRIUNAYA:
+     * Free silhouette sculpted in dark brushed ruby-red metal (#800F2F -> #C9184A) with sharp
+     * specular reflections, vibrant neon red contour (#FF2A5F), luminous ruby ECG waveform (#FF4D6D)
+     * above the mirrored floor reflection, and upward-drifting luminous micro-hearts (#FF758F / #FFB3C1).
+     */
+    private fun renderUnifiedHeartbeatPulseIcon(
+        cacheIdentity: String,
+        fallback: Drawable
+    ): Drawable {
+        val size = 192
+        val cacheKey = "heartbeat_pulse_v1:$cacheIdentity#$size"
+        bitmapCache.get(cacheKey)?.let { cached ->
+            return BitmapDrawable(context.resources, cached)
+        }
+
+        val diskFile = diskCacheFileForKey(cacheKey)
+        if (diskFile.exists()) {
+            try {
+                FileInputStream(diskFile).use { stream ->
+                    BitmapFactory.decodeStream(stream)?.let { decoded ->
+                        bitmapCache.put(cacheKey, decoded)
+                        return BitmapDrawable(context.resources, decoded)
+                    }
+                }
+            } catch (_: Exception) {
+                // Re-render cleanly
+            }
+        }
+
+        val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+
+        val silhouette = extractPlasmaChromeSilhouette(fallback, 128)
+        val drawSize = (size * 0.66f).toInt()
+        val destLeft = (size - drawSize) / 2f
+        val destTop = size * 0.10f
+        val destRect = RectF(destLeft, destTop, destLeft + drawSize, destTop + drawSize)
+
+        val scaledSilhouette = Bitmap.createScaledBitmap(silhouette, drawSize, drawSize, true)
+        if (silhouette !== scaledSilhouette && !silhouette.isRecycled) {
+            silhouette.recycle()
+        }
+        val alphaMask = scaledSilhouette.extractAlpha()
+        val field = buildSilhouetteHeightField(scaledSilhouette)
+        val cx = destRect.centerX()
+
+        // 1. Vibrant ruby ambient glow behind the silhouette
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            destRect,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(165, 201, 24, 74) // #C9184A
+                maskFilter = BlurMaskFilter(11.5f, BlurMaskFilter.Blur.NORMAL)
+            }
+        )
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            destRect,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(200, 255, 42, 95) // #FF2A5F
+                maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
+            }
+        )
+
+        // 2. Mirrored ruby-red floor reflection directly beneath silhouette base
+        drawSilhouetteFloorReflection(
+            canvas = canvas,
+            size = size,
+            alphaMask = alphaMask,
+            destRect = destRect,
+            field = field,
+            mirrorTintColor = Color.argb(205, 255, 42, 95),
+            streakTopColor = Color.argb(195, 255, 117, 143),
+            streakMidColor = Color.argb(150, 201, 24, 74),
+            streakBottomColor = Color.argb(0, 88, 8, 32),
+            lineEdgeColor = Color.argb(0, 201, 24, 74),
+            lineMidColor = Color.argb(190, 255, 77, 109),
+            lineCoreColor = Color.argb(225, 255, 179, 193),
+            mirrorAlphaScale = 1f,
+            drawStreaks = true
+        )
+
+        // 3. Drop shadow + specular ruby neon bevels
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 2.5f, destRect.top + 4f, destRect.right + 2.5f, destRect.bottom + 4f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(225, 10, 0, 4)
+                maskFilter = BlurMaskFilter(5f, BlurMaskFilter.Blur.NORMAL)
+            }
+        )
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left - 1.5f, destRect.top - 1.5f, destRect.right - 1.5f, destRect.bottom - 1.5f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(240, 255, 117, 143) // #FF758F specular top-left rim
+            }
+        )
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 1.4f, destRect.top + 1.4f, destRect.right + 1.4f, destRect.bottom + 1.4f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = Color.argb(225, 255, 42, 95) // #FF2A5F bottom-right neon rim
+            }
+        )
+
+        // 4. Sculpted dark brushed ruby-red metal (#800F2F -> #C9184A) + vibrant #FF2A5F contour
+        val w = field.size
+        val nPixels = w * w
+        val outPixels = IntArray(nPixels)
+        val lumaRange = (field.maxLuma - field.minLuma).coerceAtLeast(0.01f)
+
+        for (y in 0 until w) {
+            val row = y * w
+            for (x in 0 until w) {
+                val idx = row + x
+                val a = (field.srcPx[idx] ushr 24) and 0xFF
+                if (a < 8) continue
+
+                val nx = field.nx[idx]
+                val ny = field.ny[idx]
+                val nz = field.nz[idx]
+                val d = field.dist[idx]
+
+                val diffKey = max(0f, nx * -0.58f + ny * -0.64f + nz * 0.50f)
+                val diffRim = max(0f, nx * 0.52f + ny * 0.54f + nz * 0.44f)
+                val specKey = (nx * -0.34f + ny * -0.38f + nz * 0.86f).coerceAtLeast(0f).pow(24f)
+                val fresnel = (1f - nz).pow(2.0f)
+
+                val diagWave = 0.5f + 0.5f * cos((x * 0.74f + y * 0.46f) * 0.11f)
+                val fineBrush = 0.5f + 0.5f * sin((y * 1.18f + x * 0.24f) * 0.54f)
+                val brushed = diagWave * 0.76f + fineBrush * 0.24f
+
+                val normL = if (field.isNearlyFlat) {
+                    if (field.maxLuma > 0.65f) 0.58f else 0.40f
+                } else {
+                    ((field.luma[idx] - field.minLuma) / lumaRange).coerceIn(0f, 1f)
+                }
+
+                if (d <= 2.5f) {
+                    // Vibrant ruby-red neon rim (#FF2A5F) with specular hotspot
+                    val boost = (0.72f + 0.28f * specKey + 0.18f * fresnel).coerceIn(0.68f, 1.12f)
+                    val r = (255f * boost).toInt().coerceIn(0, 255)
+                    val g = (42f + specKey * 138f).toInt().coerceIn(0, 255)
+                    val b = (95f + specKey * 112f).toInt().coerceIn(0, 255)
+                    outPixels[idx] = Color.argb(a, r, g, b)
+                } else {
+                    // Brushed dark ruby-red metal (#800F2F -> #C9184A) with crisp specular glints
+                    val tone = (0.16f + normL * 0.36f + brushed * 0.20f + diffKey * 0.28f + diffRim * 0.10f)
+                        .coerceIn(0.16f, 1.0f)
+                    val r = (104f + (214f - 104f) * tone + specKey * 120f + fresnel * 48f).toInt().coerceIn(88, 255)
+                    val g = (12f + (36f - 12f) * tone + specKey * 128f + fresnel * 22f).toInt().coerceIn(10, 210)
+                    val b = (38f + (84f - 38f) * tone + specKey * 136f + fresnel * 34f).toInt().coerceIn(32, 228)
+                    outPixels[idx] = Color.argb(a, r, g, b)
+                }
+            }
+        }
+        for ((px, py) in field.perimeterPoints) {
+            val idx = py * w + px
+            val a = (field.srcPx[idx] ushr 24) and 0xFF
+            if (a >= 96) {
+                outPixels[idx] = (a shl 24) or 0x00FF2A5F
+            }
+        }
+
+        val sculpted = Bitmap.createBitmap(outPixels, w, w, Bitmap.Config.ARGB_8888)
+        canvas.drawBitmap(sculpted, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        sculpted.recycle()
+
+        // 5. Thin glowing ECG heartbeat waveform (#FF4D6D) directly above the floor reflection
+        val bottomEdgeY = (destTop + field.maxOpaqueY + 1f).coerceAtMost(size * 0.81f)
+        val ecgSpanW = max(size * 0.56f, (field.maxOpaqueX - field.minOpaqueX).toFloat())
+            .coerceAtMost(size * 0.84f)
+        val ecgStartX = (cx - ecgSpanW * 0.5f).coerceAtLeast(size * 0.08f)
+        val ecgEndX = (cx + ecgSpanW * 0.5f).coerceAtMost(size * 0.92f)
+        val ecgW = ecgEndX - ecgStartX
+        val amp = size * 0.095f
+
+        val ecgPath = Path().apply {
+            moveTo(ecgStartX, bottomEdgeY)
+            // Baseline lead-in -> subtle P wave -> double-beat Q-R-S + secondary pulse -> baseline out
+            lineTo(ecgStartX + ecgW * 0.22f, bottomEdgeY)
+            lineTo(ecgStartX + ecgW * 0.27f, bottomEdgeY - amp * 0.20f)
+            lineTo(ecgStartX + ecgW * 0.32f, bottomEdgeY)
+            lineTo(ecgStartX + ecgW * 0.38f, bottomEdgeY)
+            lineTo(ecgStartX + ecgW * 0.42f, bottomEdgeY + amp * 0.24f)
+            lineTo(ecgStartX + ecgW * 0.47f, bottomEdgeY - amp * 1.00f)
+            lineTo(ecgStartX + ecgW * 0.52f, bottomEdgeY + amp * 0.34f)
+            lineTo(ecgStartX + ecgW * 0.56f, bottomEdgeY)
+            // Secondary "tum" beat
+            lineTo(ecgStartX + ecgW * 0.62f, bottomEdgeY - amp * 0.56f)
+            lineTo(ecgStartX + ecgW * 0.66f, bottomEdgeY + amp * 0.16f)
+            lineTo(ecgStartX + ecgW * 0.71f, bottomEdgeY)
+            lineTo(ecgEndX, bottomEdgeY)
+        }
+        val ecgGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 3.8f
+            color = Color.argb(195, 255, 42, 95)
+            maskFilter = BlurMaskFilter(3.2f, BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawPath(ecgPath, ecgGlowPaint)
+        val ecgCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            strokeWidth = 1.6f
+            shader = LinearGradient(
+                ecgStartX, bottomEdgeY, ecgEndX, bottomEdgeY,
+                intArrayOf(
+                    Color.argb(40, 255, 77, 109),
+                    Color.argb(245, 255, 77, 109),
+                    Color.argb(255, 255, 179, 193),
+                    Color.argb(245, 255, 77, 109),
+                    Color.argb(40, 255, 77, 109)
+                ),
+                floatArrayOf(0f, 0.25f, 0.50f, 0.75f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawPath(ecgPath, ecgCorePaint)
+
+        // Bright ruby-pink spark at the primary R-peak crest
+        val peakX = ecgStartX + ecgW * 0.47f
+        val peakY = bottomEdgeY - amp * 1.00f
+        canvas.drawCircle(
+            peakX,
+            peakY,
+            size * 0.032f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    peakX, peakY, size * 0.032f,
+                    intArrayOf(Color.argb(255, 255, 232, 238), Color.argb(175, 255, 77, 109), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+
+        // 6. Luminous floating micro-hearts (#FF758F / #FFB3C1) & light points rising from top & edges
+        val seed = (cacheIdentity.hashCode() and 0x7FFFFFFF)
+        val rng = java.util.Random(seed.toLong() + 5209L)
+        val heartGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            maskFilter = BlurMaskFilter(2.8f, BlurMaskFilter.Blur.NORMAL)
+        }
+        val heartFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+        }
+        val heartPath = Path()
+
+        val upperAnchors = field.perimeterPoints.filter { (_, py) -> py <= (w * 0.62f).toInt() }
+        val particleCount = 15
+        for (i in 0 until particleCount) {
+            val px: Float
+            val py: Float
+            val sourcePts = if (upperAnchors.isNotEmpty()) upperAnchors else field.perimeterPoints
+            if (sourcePts.isNotEmpty()) {
+                val pt = sourcePts[rng.nextInt(sourcePts.size)]
+                val ax = destLeft + pt.first
+                val ay = destTop + pt.second
+                val outAng = atan2((ay - destRect.centerY()).toDouble(), (ax - cx).toDouble()).toFloat()
+                // Drift predominantly upward & slightly outward from the silhouette crown/edges
+                val driftX = cos(outAng) * size * (0.018f + rng.nextFloat() * 0.045f)
+                val riseY = size * (0.025f + rng.nextFloat() * 0.075f)
+                px = (ax + driftX).coerceIn(size * 0.08f, size * 0.92f)
+                py = (ay - riseY).coerceIn(size * 0.04f, size * 0.72f)
+            } else {
+                val ang = -Math.PI.toFloat() * (0.12f + 0.76f * rng.nextFloat())
+                val rad = size * (0.35f + rng.nextFloat() * 0.08f)
+                px = cx + cos(ang) * rad
+                py = destRect.centerY() + sin(ang) * rad
+            }
+
+            val isSoftPink = i % 2 == 0
+            if (i % 2 == 0) {
+                // Micro-heart (#FF758F / #FFB3C1)
+                val hr = size * (0.022f + rng.nextFloat() * 0.015f)
+                heartPath.rewind()
+                heartPath.moveTo(px, py + hr * 0.72f)
+                heartPath.cubicTo(
+                    px - hr * 1.12f, py + hr * 0.06f,
+                    px - hr * 0.96f, py - hr * 0.88f,
+                    px, py - hr * 0.24f
+                )
+                heartPath.cubicTo(
+                    px + hr * 0.96f, py - hr * 0.88f,
+                    px + hr * 1.12f, py + hr * 0.06f,
+                    px, py + hr * 0.72f
+                )
+                heartPath.close()
+
+                heartGlowPaint.color = Color.argb(150, 255, 42, 95)
+                canvas.drawPath(heartPath, heartGlowPaint)
+                heartFillPaint.color = if (isSoftPink) Color.argb(242, 255, 179, 193) else Color.argb(242, 255, 117, 143)
+                canvas.drawPath(heartPath, heartFillPaint)
+            } else {
+                // Luminous ruby-rose light point rising upward
+                val dotR = 1.0f + rng.nextFloat() * 1.3f
+                heartGlowPaint.color = Color.argb(145, 255, 77, 109)
+                canvas.drawCircle(px, py, dotR * 2.1f, heartGlowPaint)
+                heartFillPaint.color = if (i % 3 == 0) Color.argb(245, 255, 224, 232) else Color.argb(235, 255, 117, 143)
+                canvas.drawCircle(px, py, dotR, heartFillPaint)
+            }
+        }
+
+        alphaMask.recycle()
+        if (!scaledSilhouette.isRecycled) scaledSilhouette.recycle()
+
+        bitmapCache.put(cacheKey, out)
+        try {
+            renderDiskCacheDir.mkdirs()
+            FileOutputStream(diskFile).use { fos -> out.compress(Bitmap.CompressFormat.PNG, 100, fos) }
+        } catch (_: Exception) {
+        }
+        return BitmapDrawable(context.resources, out)
+    }
+
     /**
      * Extracts ONLY the foreground silhouette for Plasma Chrome by preferring Android 13+ monochrome layers,
      * adaptive foreground layers, uniform plate flood-fill stripping (even behind rounded masks),
@@ -3821,7 +5064,12 @@ class IconPackManager(
             }
         }
 
-        val dirs = importedRootDir.listFiles()?.filter { it.isDirectory }.orEmpty()
+        val dirs = importedRootDir.listFiles()?.filter { dir ->
+            dir.isDirectory &&
+                !dir.name.startsWith(".") &&
+                !dir.name.contains(".staging_") &&
+                !dir.name.contains(".backup_")
+        }.orEmpty()
         dirs.forEach { dir ->
             val manifestFile = File(dir, "manifest.json")
             if (manifestFile.exists()) {
@@ -4032,13 +5280,6 @@ class IconPackManager(
             // fallback to default name
         }
         return name
-    }
-
-    private fun sanitizeFolderId(raw: String): String {
-        return raw.lowercase()
-            .replace(Regex("[^a-z0-9_-]+"), "_")
-            .trim('_')
-            .take(40)
     }
 
     private enum class LunaLightAccentMode {
