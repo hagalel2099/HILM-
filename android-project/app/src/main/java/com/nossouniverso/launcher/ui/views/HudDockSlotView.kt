@@ -27,6 +27,7 @@ import android.widget.ImageView
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.pow
@@ -46,7 +47,12 @@ class HudDockSlotView @JvmOverloads constructor(
 
     var isCenterDrawerButton: Boolean = false
         set(value) {
-            field = value
+            if (field != value) {
+                field = value
+                updateIconPadding()
+            } else {
+                field = value
+            }
             invalidate()
         }
 
@@ -67,6 +73,23 @@ class HudDockSlotView @JvmOverloads constructor(
             field = value
             updateIconPadding()
             invalidate()
+        }
+
+    var floatingDockMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateIconPadding()
+                if (isCenterDrawerButton) {
+                    iconView.setImageResource(
+                        if (value) R.drawable.ic_dock_app_drawer else R.drawable.ic_launcher_foreground
+                    )
+                }
+                if (!value) {
+                    cancelTouchGlow()
+                }
+                invalidate()
+            }
         }
 
     var lunaThemeMode: Boolean = false
@@ -149,6 +172,7 @@ class HudDockSlotView @JvmOverloads constructor(
                 field = value
                 if (value) {
                     cancelIgnitionPulse()
+                    cancelTouchGlow()
                 }
                 updatePulseAnimatorState()
                 applyStealthIconFilter()
@@ -199,8 +223,46 @@ class HudDockSlotView @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
     }
 
+    private var touchGlowStrength: Float = 0f
+    private var touchGlowTarget: Float = 0f
+    private var touchGlowAnimator: ValueAnimator? = null
+    private val touchGlowMatrix = Matrix()
+    private val touchGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val touchGlowShader = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(
+            Color.argb(190, 56, 189, 248),
+            Color.argb(105, 14, 165, 233),
+            Color.TRANSPARENT
+        ),
+        floatArrayOf(0f, 0.50f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    private val centerIdleGlowShader = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(
+            Color.argb(128, 56, 189, 248),
+            Color.argb(58, 34, 211, 238),
+            Color.TRANSPARENT
+        ),
+        floatArrayOf(0f, 0.52f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    private val editFloatingGlowShader = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(
+            Color.argb(120, 245, 158, 11),
+            Color.argb(46, 56, 189, 248),
+            Color.TRANSPARENT
+        ),
+        floatArrayOf(0f, 0.52f, 1f),
+        Shader.TileMode.CLAMP
+    )
+
     private fun updateIconPadding() {
         val padDp = when {
+            floatingDockMode && isCenterDrawerButton -> 10f
+            floatingDockMode -> 4f
             transparentHudMode || ((lunaThemeMode || irisThemeMode) && !isCenterDrawerButton) -> 4.5f
             (lunaThemeMode || irisThemeMode) && isCenterDrawerButton -> 8.5f
             mayaThemeMode && !isCenterDrawerButton -> 6.0f
@@ -268,6 +330,8 @@ class HudDockSlotView @JvmOverloads constructor(
 
     init {
         setWillNotDraw(false)
+        clipChildren = false
+        clipToPadding = false
         iconView = ImageView(context).apply {
             val pad = (9 * density).toInt()
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
@@ -343,6 +407,10 @@ class HudDockSlotView @JvmOverloads constructor(
         pulseAnimator = null
         ignitionAnimator?.cancel()
         ignitionAnimator = null
+        touchGlowAnimator?.cancel()
+        touchGlowAnimator = null
+        touchGlowStrength = 0f
+        touchGlowTarget = 0f
         super.onDetachedFromWindow()
     }
 
@@ -446,6 +514,69 @@ class HudDockSlotView @JvmOverloads constructor(
         }
     }
 
+    private fun animateTouchGlow(target: Float, durationMs: Long) {
+        val cleanTarget = target.coerceIn(0f, 1f)
+        if (!floatingDockMode) {
+            touchGlowTarget = 0f
+            if (touchGlowStrength != 0f) {
+                touchGlowStrength = 0f
+                invalidate()
+            }
+            return
+        }
+        if (touchGlowTarget == cleanTarget && touchGlowAnimator?.isRunning == true) return
+        touchGlowTarget = cleanTarget
+        touchGlowAnimator?.cancel()
+        touchGlowAnimator = null
+        if (isReducedMotionEnabled()) {
+            touchGlowStrength = cleanTarget
+            invalidate()
+            return
+        }
+        if (abs(touchGlowStrength - cleanTarget) < 0.01f) {
+            touchGlowStrength = cleanTarget
+            invalidate()
+            return
+        }
+        touchGlowAnimator = ValueAnimator.ofFloat(touchGlowStrength, cleanTarget).apply {
+            duration = durationMs
+            addUpdateListener { anim ->
+                touchGlowStrength = anim.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    private fun cancelTouchGlow() {
+        touchGlowAnimator?.cancel()
+        touchGlowAnimator = null
+        touchGlowTarget = 0f
+        if (touchGlowStrength != 0f) {
+            touchGlowStrength = 0f
+            invalidate()
+        }
+    }
+
+    private fun drawFloatingRadialGlow(
+        canvas: Canvas,
+        shader: RadialGradient,
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        alpha: Int
+    ) {
+        if (alpha <= 0 || radius <= 0f) return
+        touchGlowMatrix.reset()
+        touchGlowMatrix.setScale(radius, radius)
+        touchGlowMatrix.postTranslate(cx, cy)
+        shader.setLocalMatrix(touchGlowMatrix)
+        touchGlowPaint.shader = shader
+        touchGlowPaint.alpha = alpha.coerceIn(0, 255)
+        canvas.drawCircle(cx, cy, radius, touchGlowPaint)
+        touchGlowPaint.shader = null
+    }
+
     fun bindIcon(drawable: Drawable?, contentDescriptionText: String) {
         isCenterDrawerButton = false
         folderIcons = emptyList()
@@ -456,7 +587,11 @@ class HudDockSlotView @JvmOverloads constructor(
             iconView.alpha = 1f
         } else {
             iconView.setImageResource(android.R.drawable.ic_input_add)
-            iconView.alpha = if (transparentHudMode) 0.40f else 0.55f
+            iconView.alpha = when {
+                floatingDockMode -> 0.36f
+                transparentHudMode -> 0.40f
+                else -> 0.55f
+            }
         }
         applyStealthIconFilter()
         invalidate()
@@ -477,7 +612,9 @@ class HudDockSlotView @JvmOverloads constructor(
         folderIcons = emptyList()
         iconView.visibility = View.VISIBLE
         contentDescription = contentDescriptionText
-        iconView.setImageResource(R.drawable.ic_launcher_foreground)
+        iconView.setImageResource(
+            if (floatingDockMode) R.drawable.ic_dock_app_drawer else R.drawable.ic_launcher_foreground
+        )
         iconView.alpha = 1f
         applyStealthIconFilter()
         invalidate()
@@ -489,6 +626,7 @@ class HudDockSlotView @JvmOverloads constructor(
                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 animate().cancel()
                 translationY = 0f
+                animateTouchGlow(1f, 95L)
                 if (stealthLowPowerMode) {
                     animate()
                         .scaleX(0.94f)
@@ -505,7 +643,16 @@ class HudDockSlotView @JvmOverloads constructor(
                         .start()
                 }
             }
+            MotionEvent.ACTION_MOVE -> {
+                if (floatingDockMode) {
+                    val margin = 4f * density
+                    val inside = event.x in -margin..(width + margin) &&
+                        event.y in -margin..(height + margin)
+                    animateTouchGlow(if (inside) 1f else 0f, if (inside) 95L else 170L)
+                }
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                animateTouchGlow(0f, 220L)
                 animate().cancel()
                 translationY = 0f
                 if (stealthLowPowerMode) {
@@ -529,11 +676,65 @@ class HudDockSlotView @JvmOverloads constructor(
         return super.onTouchEvent(event)
     }
 
+    override fun onHoverEvent(event: MotionEvent): Boolean {
+        if (floatingDockMode) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE ->
+                    animateTouchGlow(0.75f, 110L)
+                MotionEvent.ACTION_HOVER_EXIT ->
+                    animateTouchGlow(0f, 200L)
+            }
+        }
+        return super.onHoverEvent(event)
+    }
+
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
         val r = min(width, height) / 2f - 3f * density
         if (r <= 0f) return
+
+        if (floatingDockMode) {
+            val baseSize = min(width, height).toFloat()
+            if (isCenterDrawerButton) {
+                val idleAlpha = if (stealthLowPowerMode) 48 else 96
+                val boostAlpha = (92f * touchGlowStrength).toInt()
+                drawFloatingRadialGlow(
+                    canvas = canvas,
+                    shader = centerIdleGlowShader,
+                    cx = cx,
+                    cy = cy + 1.5f * density,
+                    radius = baseSize * (0.54f + 0.06f * touchGlowStrength),
+                    alpha = idleAlpha + boostAlpha
+                )
+            } else {
+                if (isEditModeActive && !stealthLowPowerMode) {
+                    drawFloatingRadialGlow(
+                        canvas = canvas,
+                        shader = editFloatingGlowShader,
+                        cx = cx,
+                        cy = cy + 1.5f * density,
+                        radius = baseSize * 0.56f,
+                        alpha = 115
+                    )
+                }
+                if (touchGlowStrength > 0.01f) {
+                    val maxTouchAlpha = if (stealthLowPowerMode) 95f else 185f
+                    drawFloatingRadialGlow(
+                        canvas = canvas,
+                        shader = touchGlowShader,
+                        cx = cx,
+                        cy = cy + 3.0f * density,
+                        radius = baseSize * (0.56f + 0.05f * touchGlowStrength),
+                        alpha = (maxTouchAlpha * touchGlowStrength).toInt()
+                    )
+                }
+            }
+            super.onDraw(canvas)
+            drawFolderMiniGrid(canvas, cx, cy, r)
+            drawNotificationBadge(canvas, cx, cy, r)
+            return
+        }
 
         val outerRect = RectF(cx - r, cy - r, cx + r, cy + r)
 
@@ -853,6 +1054,19 @@ class HudDockSlotView @JvmOverloads constructor(
         val ig = ignitionStrength
         if (ig <= 0.02f) return
 
+        if (floatingDockMode) {
+            val haloR = min(width, height) * (0.52f + 0.08f * ig)
+            drawFloatingRadialGlow(
+                canvas = canvas,
+                shader = centerIdleGlowShader,
+                cx = cx,
+                cy = cy + 1.5f * density,
+                radius = haloR,
+                alpha = (95f * ig).toInt().coerceIn(0, 115)
+            )
+            return
+        }
+
         ignitionGlowPaint.shader = ignitionHaloShader
         ignitionHaloShader?.let { shader ->
             val haloR = r * (1.06f + 0.14f * ig)
@@ -897,6 +1111,28 @@ class HudDockSlotView @JvmOverloads constructor(
 
     private fun drawFolderMiniGrid(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         if (folderIcons.isEmpty() || isCenterDrawerButton) return
+        if (floatingDockMode) {
+            val cellSize = (r * 0.58f).toInt().coerceAtLeast(10)
+            val offset = r * 0.34f
+            val positions = arrayOf(
+                cx - offset to cy - offset,
+                cx + offset to cy - offset,
+                cx - offset to cy + offset,
+                cx + offset to cy + offset
+            )
+            val halfCell = cellSize / 2
+            for (i in folderIcons.indices) {
+                if (i >= 4) break
+                val (px, py) = positions[i]
+                val drawable = folderIcons[i]
+                val ix = px.toInt()
+                val iy = py.toInt()
+                drawable.setBounds(ix - halfCell, iy - halfCell, ix + halfCell, iy + halfCell)
+                drawable.draw(canvas)
+            }
+            return
+        }
+
         val innerR = r * 0.66f
         canvas.drawCircle(cx, cy, innerR, folderInnerBgPaint)
 

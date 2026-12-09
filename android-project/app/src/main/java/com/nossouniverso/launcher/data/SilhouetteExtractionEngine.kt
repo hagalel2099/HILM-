@@ -20,12 +20,14 @@ import kotlin.math.sqrt
  */
 internal object SilhouetteExtractionEngine {
 
-    const val COLOR_OBSIDIAN_WINE = 0x1A0B12
-    const val COLOR_ROSE_SILVER = 0xFFD6E0
-    const val COLOR_NEON_RUBY = 0xFF1E56
-    const val COLOR_ILLUMINATED_PLUM = 0x4A2536
+    const val COLOR_OBSIDIAN_WINE = 0x20060F
+    const val COLOR_DARK_RUBY = 0x800F2F
+    const val COLOR_CRIMSON_RUBY = 0xC9184A
+    const val COLOR_ROSE_SILVER = 0xFFB3C1
+    const val COLOR_NEON_RUBY = 0xFF2A5F
+    const val COLOR_ILLUMINATED_PLUM = 0x62122B
 
-    const val HEARTBEAT_MAX_MICRO_HEARTS = 3
+    const val HEARTBEAT_MAX_MICRO_HEARTS = 2
 
     data class ContrastMetrics(
         val totalPixels: Int,
@@ -196,7 +198,7 @@ internal object SilhouetteExtractionEngine {
                     val edgeFeather = ((outerR - r) / 1.4f).coerceIn(0f, 1f)
                     val a = (edgeFeather * 255f).toInt().coerceIn(0, 255)
                     val onRing = abs(r - innerRingR) <= ringHalfThick
-                    val rgb = if (onRing) COLOR_ROSE_SILVER else COLOR_ILLUMINATED_PLUM
+                    val rgb = if (onRing) COLOR_CRIMSON_RUBY else COLOR_DARK_RUBY
                     out[row + x] = (a shl 24) or rgb
                 }
             }
@@ -422,11 +424,11 @@ internal object SilhouetteExtractionEngine {
 
     /**
      * Renders Heartbeat Pulse · IRIUNAYA metallic pixel buffer with:
-     * 1. High-contrast grayscale-to-metallic mapping preserving internal letters, strokes, and edges:
-     *    dark recesses -> obsidian/dark wine (#1A0B12), bright strokes/letters/edges -> rose-silver (#FFD6E0),
-     *    outer contour -> neon ruby (#FF1E56).
+     * 1. Sculpted dark brushed ruby-red metal (#800F2F -> #C9184A) with deep wine recesses (#20060F),
+     *    sharp edge/luminance preservation for internal glyphs, tiny secondary rose specular glints,
+     *    and vibrant neon red outer contour (#FF2A5F).
      * 2. Minimum-contrast fallback: if the icon is too transparent or too dark, forces an illuminated
-     *    metallic plum base (#4A2536) with bright rose-silver bevel highlights and #FF1E56 neon contour.
+     *    dark ruby metallic base (#62122B -> #800F2F) with crisp #FF2A5F neon contour.
      */
     fun shadeHeartbeatPulsePixels(
         srcPx: IntArray,
@@ -463,19 +465,19 @@ internal object SilhouetteExtractionEngine {
                 val d = dist[idx]
 
                 val diffKey = max(0f, pnx * -0.58f + pny * -0.64f + pnz * 0.50f)
-                val specKey = (pnx * -0.34f + pny * -0.38f + pnz * 0.86f).coerceAtLeast(0f).pow(20f)
-                val fresnel = (1f - pnz).pow(2.0f)
+                val specKey = (pnx * -0.34f + pny * -0.38f + pnz * 0.86f).coerceAtLeast(0f).pow(24f)
+                val fresnel = (1f - pnz).pow(2.1f)
 
                 val diagWave = 0.5f + 0.5f * cos((x * 0.74f + y * 0.46f) * 0.11f)
                 val fineBrush = 0.5f + 0.5f * sin((y * 1.18f + x * 0.24f) * 0.54f)
                 val brushed = diagWave * 0.76f + fineBrush * 0.24f
 
-                // Keep outer neon contour crisp and thin (~1.3px) so fine internal strokes never turn flat red
-                if (d <= 1.32f) {
-                    val rimMix = (specKey * 0.35f + fresnel * 0.18f).coerceIn(0f, 0.48f)
+                // Razor-crisp neon red contour (#FF2A5F) hugging only the outer bevel
+                if (d <= 1.25f) {
+                    val rimGlint = (specKey * 0.28f + fresnel * 0.12f).coerceIn(0f, 0.30f)
                     val r = 255
-                    val g = (30f + (214f - 30f) * rimMix).toInt().coerceIn(0, 255)
-                    val b = (86f + (224f - 86f) * rimMix).toInt().coerceIn(0, 255)
+                    val g = (42f + (179f - 42f) * rimGlint).toInt().coerceIn(0, 255)
+                    val b = (95f + (193f - 95f) * rimGlint).toInt().coerceIn(0, 255)
                     outPixels[idx] = (a shl 24) or (r shl 16) or (g shl 8) or b
                     continue
                 }
@@ -507,44 +509,53 @@ internal object SilhouetteExtractionEngine {
                 }
 
                 if (forceIlluminatedBase) {
-                    // Fallback minimum-contrast metallic plum base (#4A2536) -> rose-silver highlight (#FFD6E0)
-                    val t = (0.34f + brushed * 0.16f + diffKey * 0.26f + edgeScore * 0.30f + specKey * 0.42f + fresnel * 0.14f)
-                        .coerceIn(0.28f, 1f)
-                    outPixels[idx] = (a shl 24) or interpolateHeartbeatMetallicRgb(t, minFloor = 0.26f)
+                    // Fallback minimum-contrast dark ruby metallic base (#62122B -> #C9184A)
+                    val t = (0.32f + brushed * 0.16f + diffKey * 0.26f + edgeScore * 0.28f + specKey * 0.34f + fresnel * 0.12f)
+                        .coerceIn(0.28f, 0.96f)
+                    val baseRgb = interpolateHeartbeatMetallicRgb(t, minFloor = 0.28f)
+                    val glint = (specKey * 0.45f).coerceIn(0f, 0.35f)
+                    outPixels[idx] = (a shl 24) or blendRoseSpecularGlint(baseRgb, glint)
                 } else {
                     val normL = if (metrics.isNearlyFlat) {
-                        if (metrics.maxLuma > 0.65f) 0.78f else 0.45f
+                        if (metrics.maxLuma > 0.65f) 0.72f else 0.44f
                     } else {
                         ((luma[idx] - metrics.minLuma) / lumaRange).coerceIn(0f, 1f)
                     }
 
-                    // High-contrast mapping:
-                    // - Dark pixels & dark engraved strokes push toward 0.0 (#1A0B12 obsidian-wine)
-                    // - Bright pixels, letters & raised edges push toward 1.0 (#FFD6E0 metallic rose-silver)
+                    // High-definition ruby contrast curve preserving intricate internal details:
+                    // - Dark recesses -> deep obsidian-ruby (#20060F .. #580A20)
+                    // - Midtones -> brushed dark ruby (#800F2F)
+                    // - Bright internal glyphs & strokes -> luminous crimson ruby (#C9184A .. #EC3B6D)
                     val baseTone = when {
-                        normL < 0.26f && signedDetail <= 0.02f -> normL * 0.55f
-                        normL > 0.62f || signedDetail > 0.06f -> (0.58f + normL * 0.42f + edgeScore * 0.24f)
-                        else -> 0.18f + normL * 0.54f + edgeScore * 0.22f
+                        normL < 0.26f && signedDetail <= 0.02f -> normL * 0.58f
+                        normL > 0.60f || signedDetail > 0.05f -> 0.54f + normL * 0.36f + edgeScore * 0.20f
+                        else -> 0.24f + normL * 0.48f + edgeScore * 0.18f
                     }
                     val detailShift = when {
-                        signedDetail < -0.05f -> signedDetail * 0.90f // sharpen dark internal grooves/eyes
-                        signedDetail > 0.04f -> signedDetail * 0.85f  // sharpen bright strokes/letters
-                        else -> edgeScore * 0.14f
+                        signedDetail < -0.04f -> signedDetail * 0.95f
+                        signedDetail > 0.04f -> signedDetail * 0.80f
+                        else -> edgeScore * 0.12f
                     }
                     val metallicPos = (
                         baseTone +
                             detailShift +
-                            (brushed - 0.5f) * 0.10f +
-                            diffKey * 0.12f +
-                            specKey * 0.34f
+                            (brushed - 0.5f) * 0.11f +
+                            diffKey * 0.14f +
+                            specKey * 0.30f
                         ).coerceIn(0f, 1f)
 
-                    outPixels[idx] = (a shl 24) or interpolateHeartbeatMetallicRgb(metallicPos, minFloor = 0f)
+                    val baseRgb = interpolateHeartbeatMetallicRgb(metallicPos, minFloor = 0f)
+                    // Reserve soft rose tint strictly for crisp specular highlights & raised stroke ridges
+                    val secondaryRoseGlint = (
+                        specKey * 0.52f +
+                            (if (signedDetail > 0.07f && edgeScore > 0.18f) edgeScore * 0.18f else 0f)
+                        ).coerceIn(0f, 0.42f)
+                    outPixels[idx] = (a shl 24) or blendRoseSpecularGlint(baseRgb, secondaryRoseGlint)
                 }
             }
         }
 
-        // Paint razor-sharp neon ruby (#FF1E56) strictly on outermost perimeter boundary
+        // Paint razor-sharp neon red (#FF2A5F) strictly on outermost perimeter boundary
         for ((px, py) in perimeterPoints) {
             val idx = py * w + px
             val a = (srcPx[idx] ushr 24) and 0xFF
@@ -554,6 +565,18 @@ internal object SilhouetteExtractionEngine {
         }
 
         return outPixels
+    }
+
+    private fun blendRoseSpecularGlint(baseRgb: Int, factor: Float): Int {
+        if (factor <= 0.01f) return baseRgb
+        val f = factor.coerceIn(0f, 0.45f)
+        val br = (baseRgb ushr 16) and 0xFF
+        val bg = (baseRgb ushr 8) and 0xFF
+        val bb = baseRgb and 0xFF
+        val r = (br + (255 - br) * f).toInt().coerceIn(0, 255)
+        val g = (bg + (179 - bg) * f).toInt().coerceIn(0, 255)
+        val b = (bb + (193 - bb) * f).toInt().coerceIn(0, 255)
+        return (r shl 16) or (g shl 8) or b
     }
 
     private fun shadeHeartbeatPulseFallbackEmblem(fallbackSrc: IntArray, w: Int): IntArray {
@@ -573,11 +596,11 @@ internal object SilhouetteExtractionEngine {
                     ((fallbackSrc[(y + 1) * w + x] ushr 24) and 0xFF) < 48
                 if (isEdge) {
                     out[idx] = (a shl 24) or COLOR_NEON_RUBY
-                } else if (rgb == COLOR_ROSE_SILVER) {
-                    out[idx] = (a shl 24) or COLOR_ROSE_SILVER
+                } else if (rgb == COLOR_CRIMSON_RUBY) {
+                    out[idx] = (a shl 24) or COLOR_CRIMSON_RUBY
                 } else {
                     val diag = 0.5f + 0.5f * cos((x * 0.74f + y * 0.46f) * 0.11f)
-                    val t = (0.30f + diag * 0.16f).coerceIn(0.28f, 0.60f)
+                    val t = (0.30f + diag * 0.18f).coerceIn(0.28f, 0.65f)
                     out[idx] = (a shl 24) or interpolateHeartbeatMetallicRgb(t, minFloor = 0.28f)
                 }
             }
@@ -586,11 +609,11 @@ internal object SilhouetteExtractionEngine {
     }
 
     /**
-     * Multi-stop Heartbeat metallic gradient:
-     * 0.00 -> #1A0B12 (obsidian dark wine)
-     * 0.30 -> #4A2536 (illuminated metallic plum)
-     * 0.65 -> #B83B68 (brushed ruby metallic midtone)
-     * 1.00 -> #FFD6E0 (rose-silver highlight)
+     * Multi-stop Heartbeat metallic gradient (dark ruby metal core):
+     * 0.00 -> #20060F (deep ruby-obsidian groove)
+     * 0.30 -> #800F2F (dark brushed ruby steel)
+     * 0.75 -> #C9184A (luminous crimson ruby metal)
+     * 1.00 -> #EC3B6D (bright ruby specular ridge)
      */
     fun interpolateHeartbeatMetallicRgb(tRaw: Float, minFloor: Float = 0f): Int {
         val t = tRaw.coerceIn(minFloor, 1f)
@@ -600,21 +623,21 @@ internal object SilhouetteExtractionEngine {
         when {
             t < 0.30f -> {
                 val u = t / 0.30f
-                r = 26f + (74f - 26f) * u
-                g = 11f + (37f - 11f) * u
-                b = 18f + (54f - 18f) * u
+                r = 32f + (128f - 32f) * u
+                g = 6f + (15f - 6f) * u
+                b = 15f + (47f - 15f) * u
             }
-            t < 0.65f -> {
-                val u = (t - 0.30f) / 0.35f
-                r = 74f + (184f - 74f) * u
-                g = 37f + (59f - 37f) * u
-                b = 54f + (104f - 54f) * u
+            t < 0.75f -> {
+                val u = (t - 0.30f) / 0.45f
+                r = 128f + (201f - 128f) * u
+                g = 15f + (24f - 15f) * u
+                b = 47f + (74f - 47f) * u
             }
             else -> {
-                val u = (t - 0.65f) / 0.35f
-                r = 184f + (255f - 184f) * u
-                g = 59f + (214f - 59f) * u
-                b = 104f + (224f - 104f) * u
+                val u = (t - 0.75f) / 0.25f
+                r = 201f + (236f - 201f) * u
+                g = 24f + (59f - 24f) * u
+                b = 74f + (109f - 74f) * u
             }
         }
         val ri = r.toInt().coerceIn(0, 255)
@@ -624,30 +647,30 @@ internal object SilhouetteExtractionEngine {
     }
 
     /**
-     * Computes thin ECG geometry strictly in the lower floor band so the waveform peak
-     * never overlaps or erases the bottom edge of the icon silhouette.
+     * Computes thin, subtle ECG geometry strictly in the lower floor band so the waveform peak
+     * never overlaps or competes with the bottom edge of the icon silhouette.
      */
     fun computeStaticEcgLayout(
         canvasSize: Int,
         iconBottomY: Float
     ): EcgLayout {
         val s = canvasSize.toFloat()
-        val amp = s * 0.036f
+        val amp = s * 0.030f
         // Ensure even the tallest R-peak (baselineY - amp) stays cleanly below iconBottomY
-        val minSafeBaseline = iconBottomY + amp + s * 0.015f
-        val baselineY = minSafeBaseline.coerceIn(s * 0.80f, s * 0.875f)
+        val minSafeBaseline = iconBottomY + amp + s * 0.014f
+        val baselineY = minSafeBaseline.coerceIn(s * 0.81f, s * 0.88f)
         return EcgLayout(
             baselineY = baselineY,
             maxPeakUpwardAmplitude = amp,
             highestPeakY = baselineY - amp,
-            glowStrokeWidth = 2.0f,
-            coreStrokeWidth = 1.15f
+            glowStrokeWidth = 1.45f,
+            coreStrokeWidth = 0.95f
         )
     }
 
     /**
      * Computes live animated ECG coordinates for ElectricIconTouchFrame.dispatchDraw
-     * so the pulsing line tracks the lower floor zone below the icon symbol.
+     * so the subtle pulsing hairline tracks the lower floor zone below the icon symbol.
      */
     fun computeDynamicEcgLayout(
         cy: Float,
@@ -658,19 +681,19 @@ internal object SilhouetteExtractionEngine {
         chargeLevel: Float,
         overloadSpike: Float
     ): EcgLayout {
-        val ecgY = cy + baseIconRadius * 0.72f * scaleFactor
+        val ecgY = cy + baseIconRadius * 0.74f * scaleFactor
         val ecgAmp = baseIconRadius * (
-            0.055f +
-                0.045f * beatPulse +
-                0.025f * chargeLevel +
-                0.070f * overloadSpike
+            0.048f +
+                0.038f * beatPulse +
+                0.022f * chargeLevel +
+                0.062f * overloadSpike
             )
         return EcgLayout(
             baselineY = ecgY,
             maxPeakUpwardAmplitude = ecgAmp,
             highestPeakY = ecgY - ecgAmp,
-            glowStrokeWidth = (1.55f + 0.65f * beatPulse + 0.90f * overloadSpike) * density,
-            coreStrokeWidth = (0.85f + 0.25f * beatPulse + 0.35f * overloadSpike) * density
+            glowStrokeWidth = (1.15f + 0.45f * beatPulse + 0.65f * overloadSpike) * density,
+            coreStrokeWidth = (0.75f + 0.20f * beatPulse + 0.25f * overloadSpike) * density
         )
     }
 }

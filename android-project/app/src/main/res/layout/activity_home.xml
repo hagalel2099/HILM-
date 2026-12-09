@@ -40,7 +40,9 @@
         android:id="@+id/homeRoot"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@android:color/transparent">
+        android:background="@android:color/transparent"
+        android:clipChildren="false"
+        android:clipToPadding="false">
 
     <com.nossouniverso.launcher.ui.views.HudFrameView
         android:id="@+id/hudFrameView"
@@ -614,13 +616,15 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- Bottom 5-Slot Circular HUD Dock -->
+    <!-- Bottom 5-Slot Floating Transparent Dock -->
     <LinearLayout
         android:id="@+id/dockContainer"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginHorizontal="16dp"
+        android:layout_marginHorizontal="12dp"
         android:layout_marginBottom="18dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:gravity="center"
         android:orientation="horizontal"
         app:layout_constraintBottom_toBottomOf="parent"
@@ -629,33 +633,33 @@
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/dock1"
-            android:layout_width="54dp"
-            android:layout_height="54dp"
-            android:layout_marginHorizontal="6dp" />
+            android:layout_width="58dp"
+            android:layout_height="58dp"
+            android:layout_marginHorizontal="3dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/dock2"
-            android:layout_width="54dp"
-            android:layout_height="54dp"
-            android:layout_marginHorizontal="6dp" />
+            android:layout_width="58dp"
+            android:layout_height="58dp"
+            android:layout_marginHorizontal="3dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/dockCenterDrawer"
-            android:layout_width="68dp"
-            android:layout_height="68dp"
-            android:layout_marginHorizontal="8dp" />
+            android:layout_width="62dp"
+            android:layout_height="62dp"
+            android:layout_marginHorizontal="5dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/dock4"
-            android:layout_width="54dp"
-            android:layout_height="54dp"
-            android:layout_marginHorizontal="6dp" />
+            android:layout_width="58dp"
+            android:layout_height="58dp"
+            android:layout_marginHorizontal="3dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/dock5"
-            android:layout_width="54dp"
-            android:layout_height="54dp"
-            android:layout_marginHorizontal="6dp" />
+            android:layout_width="58dp"
+            android:layout_height="58dp"
+            android:layout_marginHorizontal="3dp" />
     </LinearLayout>
 
     <!-- Transparent Hit-Zone over Top Center V-Arrow & 3-Dots Indicator -->

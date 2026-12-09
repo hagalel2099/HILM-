@@ -685,18 +685,23 @@ class HomeActivity : AppCompatActivity() {
         hilmPortalOverlay = findViewById(R.id.hilmPortalOverlay)
 
         dockViews[SlotPosition.DOCK_1] = findViewById<HudDockSlotView>(R.id.dock1).apply {
+            floatingDockMode = true
             pulsePhaseOffsetFraction = 0.20f
         }
         dockViews[SlotPosition.DOCK_2] = findViewById<HudDockSlotView>(R.id.dock2).apply {
+            floatingDockMode = true
             pulsePhaseOffsetFraction = 0.10f
         }
         dockCenterDrawer = findViewById<HudDockSlotView>(R.id.dockCenterDrawer).apply {
+            floatingDockMode = true
             pulsePhaseOffsetFraction = 0f
         }
         dockViews[SlotPosition.DOCK_4] = findViewById<HudDockSlotView>(R.id.dock4).apply {
+            floatingDockMode = true
             pulsePhaseOffsetFraction = 0.10f
         }
         dockViews[SlotPosition.DOCK_5] = findViewById<HudDockSlotView>(R.id.dock5).apply {
+            floatingDockMode = true
             pulsePhaseOffsetFraction = 0.20f
         }
 

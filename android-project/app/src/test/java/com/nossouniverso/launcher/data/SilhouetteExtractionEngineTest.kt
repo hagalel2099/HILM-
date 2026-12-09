@@ -103,15 +103,22 @@ class SilhouetteExtractionEngineTest {
             perimeterPoints = perimeter
         )
 
-        // Bright center glyph must shine near metallic rose-silver (#FFD6E0)
-        val centerLuma = SilhouetteExtractionEngine.pixelLuma(out[32 * w + 32])
-        // Dark interior body (away from rim & glyph) must stay deep obsidian-wine (#1A0B12 range)
-        val darkBodyLuma = SilhouetteExtractionEngine.pixelLuma(out[20 * w + 20])
-        assertTrue("Expected bright internal detail ($centerLuma) >> dark body ($darkBodyLuma)", centerLuma - darkBodyLuma > 0.45f)
-        assertTrue("Expected rose-silver interior highlight >= 0.72, was $centerLuma", centerLuma >= 0.72f)
-        assertTrue("Expected obsidian-wine dark area <= 0.30, was $darkBodyLuma", darkBodyLuma <= 0.30f)
+        // Bright center glyph must shine in luminous crimson-ruby (#C9184A range) without washing out into pink
+        val centerPx = out[32 * w + 32]
+        val centerRed = (centerPx ushr 16) and 0xFF
+        val centerGreen = (centerPx ushr 8) and 0xFF
+        val centerLuma = SilhouetteExtractionEngine.pixelLuma(centerPx)
+        // Dark interior body (away from rim & glyph) must stay deep obsidian-ruby (#20060F..#580A20 range)
+        val darkPx = out[20 * w + 20]
+        val darkRed = (darkPx ushr 16) and 0xFF
+        val darkBodyLuma = SilhouetteExtractionEngine.pixelLuma(darkPx)
+        assertTrue("Expected bright internal detail ($centerLuma) >> dark body ($darkBodyLuma)", centerLuma - darkBodyLuma > 0.25f)
+        assertTrue("Expected crimson-ruby highlight red >= 185, was $centerRed", centerRed >= 185)
+        assertTrue("Expected dominant ruby over pastel pink (R - G >= 130), was ${centerRed - centerGreen}", centerRed - centerGreen >= 130)
+        assertTrue("Expected deep ruby recess red <= 80, was $darkRed", darkRed <= 80)
+        assertTrue("Expected obsidian-wine dark area <= 0.16, was $darkBodyLuma", darkBodyLuma <= 0.16f)
 
-        // Perimeter pixel must carry neon ruby (#FF1E56)
+        // Perimeter pixel must carry neon red (#FF2A5F)
         val (px, py) = perimeter.first()
         val rimRgb = out[py * w + px] and 0x00FFFFFF
         assertEquals(SilhouetteExtractionEngine.COLOR_NEON_RUBY, rimRgb)
@@ -185,10 +192,10 @@ class SilhouetteExtractionEngineTest {
         val redCh = (interiorColor ushr 16) and 0xFF
         val greenCh = (interiorColor ushr 8) and 0xFF
         val blueCh = interiorColor and 0xFF
-        // Illuminated base (#4A2536 -> R=74, G=37, B=54) must be enforced, never invisible #1A0B12 (R=26)
-        assertTrue("Expected illuminated base R >= 70, got $redCh", redCh >= 70)
-        assertTrue("Expected illuminated base G >= 35, got $greenCh", greenCh >= 35)
-        assertTrue("Expected illuminated base B >= 50, got $blueCh", blueCh >= 50)
+        // Illuminated dark ruby base (#800F2F -> #C9184A) must be enforced, never invisible obsidian
+        assertTrue("Expected illuminated ruby base R >= 120, got $redCh", redCh >= 120)
+        assertTrue("Expected ruby saturation B >= 42, got $blueCh", blueCh >= 42)
+        assertTrue("Expected deep ruby tone (R > G * 4), got R=$redCh G=$greenCh", redCh > greenCh * 4)
 
         // 2) Totally transparent input -> must generate fallback emblem (never invisible)
         val emptyPixels = IntArray(w * w)
@@ -220,8 +227,8 @@ class SilhouetteExtractionEngineTest {
         val boostedAlpha = (boosted[32 * 64 + 32] ushr 24) and 0xFF
         assertTrue("Expected faint stroke alpha boosted > 90, got $boostedAlpha", boostedAlpha > 130)
 
-        // Max 3 micro-hearts enforced
-        assertEquals(3, SilhouetteExtractionEngine.HEARTBEAT_MAX_MICRO_HEARTS)
+        // Max 2 discrete micro-hearts enforced
+        assertEquals(2, SilhouetteExtractionEngine.HEARTBEAT_MAX_MICRO_HEARTS)
 
         // Static ECG line & R-peak must sit strictly below iconBottomY
         val iconBottomY = 145f // ~0.755 * 192
