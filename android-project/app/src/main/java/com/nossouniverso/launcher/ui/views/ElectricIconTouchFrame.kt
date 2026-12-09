@@ -60,7 +60,7 @@ enum class IconTouchPalette(
         ignitionMidColor = Color.parseColor("#FFB5A7"),
         coreColor = Color.parseColor("#FFF0F3"),
         drawSharpRays = false,
-        drawSparks = true
+        drawSparks = false
     ),
     CYBER_SAKURA(
         primaryColor = Color.parseColor("#B388FF"),
@@ -68,8 +68,8 @@ enum class IconTouchPalette(
         rimColor = Color.parseColor("#FF8AD4"),
         ignitionMidColor = Color.parseColor("#FF66C4"),
         coreColor = Color.parseColor("#FFE4F5"),
-        drawSharpRays = true,
-        drawSparks = true
+        drawSharpRays = false,
+        drawSparks = false
     ),
     PEARL_IVORY(
         primaryColor = Color.parseColor("#DFC29D"),
@@ -839,9 +839,15 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
 
         ensureShaders()
 
+        val glareScale = if (
+            touchPalette == IconTouchPalette.PEARL_IVORY ||
+            touchPalette == IconTouchPalette.AURA_ROSE ||
+            touchPalette == IconTouchPalette.CYBER_SAKURA
+        ) 0.45f else 1f
+
         if (hasIgnition) {
             val ig = ignitionStrength
-            // Neon ignition halo (#0088FF -> #66CCFF) behind icon
+            // Neon ignition halo behind icon
             ignitionHaloShader?.let { shader ->
                 val haloR = baseIconRadius * (1.15f + 0.36f * ig)
                 auraMatrix.reset()
@@ -849,11 +855,11 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                 auraMatrix.postTranslate(cx, cy)
                 shader.setLocalMatrix(auraMatrix)
                 auraPaint.shader = shader
-                auraPaint.alpha = (195f * ig).toInt().coerceIn(0, 235)
+                auraPaint.alpha = (195f * ig * glareScale).toInt().coerceIn(0, 235)
                 canvas.drawCircle(cx, cy, haloR, auraPaint)
             }
 
-            // Bottom reflection surge below the icon (#0088FF -> #66CCFF)
+            // Bottom reflection surge below the icon
             val floorY = cy + baseIconRadius * 0.98f
             val floorHalfW = baseIconRadius * (0.90f + 0.18f * ig)
             ignitionHaloShader?.let { shader ->
@@ -862,7 +868,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                 auraMatrix.postTranslate(cx, floorY + 2.5f * density)
                 shader.setLocalMatrix(auraMatrix)
                 ignitionReflectionPaint.shader = shader
-                ignitionReflectionPaint.alpha = (225f * ig).toInt().coerceIn(0, 245)
+                ignitionReflectionPaint.alpha = (225f * ig * glareScale).toInt().coerceIn(0, 245)
                 ignitionRect.set(cx - floorHalfW, floorY - 2f * density, cx + floorHalfW, floorY + 10f * density)
                 canvas.drawOval(ignitionRect, ignitionReflectionPaint)
             }
@@ -874,7 +880,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                 lineShader.setLocalMatrix(auraMatrix)
                 ignitionLinePaint.shader = lineShader
                 ignitionLinePaint.strokeWidth = (2.1f * density) * (0.6f + 0.4f * ig)
-                ignitionLinePaint.alpha = (240f * ig).toInt().coerceIn(0, 255)
+                ignitionLinePaint.alpha = (240f * ig * glareScale).toInt().coerceIn(0, 255)
                 canvas.drawLine(cx - floorHalfW, floorY, cx + floorHalfW, floorY, ignitionLinePaint)
             }
 
@@ -911,7 +917,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                 auraMatrix.postTranslate(cx, cy)
                 shader.setLocalMatrix(auraMatrix)
                 auraPaint.shader = shader
-                auraPaint.alpha = (210f * combinedGlow.coerceIn(0f, 1.15f)).toInt().coerceIn(0, 245)
+                auraPaint.alpha = (210f * combinedGlow.coerceIn(0f, 1.15f) * glareScale).toInt().coerceIn(0, 245)
                 canvas.drawCircle(cx, cy, auraR, auraPaint)
             }
         }
@@ -927,11 +933,11 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             val rimR = baseIconRadius * scaleFactor * 0.98f
 
             chargeRimOuterPaint.strokeWidth = (3.4f * density) * (0.65f + 0.35f * sparkIntensity)
-            chargeRimOuterPaint.alpha = (165f * sparkIntensity).toInt().coerceIn(0, 255)
+            chargeRimOuterPaint.alpha = (165f * sparkIntensity * glareScale).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, rimR, chargeRimOuterPaint)
 
             chargeRimInnerPaint.strokeWidth = (1.35f * density)
-            chargeRimInnerPaint.alpha = (215f * sparkIntensity).toInt().coerceIn(0, 255)
+            chargeRimInnerPaint.alpha = (215f * sparkIntensity * glareScale).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, rimR, chargeRimInnerPaint)
 
             if (touchPalette.drawSharpRays) {
@@ -1060,6 +1066,12 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         val eased = QUINT_OUT.getInterpolation(raw)
         val fadeOut = (1f - raw).pow(1.20f).coerceIn(0f, 1f)
 
+        val glareScale = if (
+            touchPalette == IconTouchPalette.PEARL_IVORY ||
+            touchPalette == IconTouchPalette.AURA_ROSE ||
+            touchPalette == IconTouchPalette.CYBER_SAKURA
+        ) 0.45f else 1f
+
         // 3. Quick Overload Flash Burst in Center
         if (raw < 0.72f) {
             val burstFade = (1f - raw / 0.72f).pow(1.35f).coerceIn(0f, 1f)
@@ -1070,7 +1082,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                 auraMatrix.postTranslate(cx, cy)
                 shader.setLocalMatrix(auraMatrix)
                 burstPaint.shader = shader
-                burstPaint.alpha = (165f * burstFade).toInt().coerceIn(0, 255)
+                burstPaint.alpha = (165f * burstFade * glareScale).toInt().coerceIn(0, 255)
                 canvas.drawCircle(cx, cy, burstR, burstPaint)
             }
         }
@@ -1079,26 +1091,26 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         if (flashStrength > 0.02f) {
             val iconR = baseIconRadius * target.scaleX.coerceIn(0.92f, 1.12f)
             contourFlashOuterPaint.strokeWidth = (4.2f * density) * (0.6f + 0.4f * flashStrength)
-            contourFlashOuterPaint.alpha = (220f * flashStrength).toInt().coerceIn(0, 255)
+            contourFlashOuterPaint.alpha = (220f * flashStrength * glareScale).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, iconR, contourFlashOuterPaint)
 
             contourFlashCorePaint.strokeWidth = (1.7f * density)
-            contourFlashCorePaint.alpha = (255f * flashStrength).toInt().coerceIn(0, 255)
+            contourFlashCorePaint.alpha = (255f * flashStrength * glareScale).toInt().coerceIn(0, 255)
             canvas.drawCircle(cx, cy, iconR, contourFlashCorePaint)
         }
 
         // 5. Circular Shockwave expanding center -> outward over 150ms
         val waveRadius = baseIconRadius * 0.40f + baseIconRadius * 1.48f * eased
         shockwaveOuterPaint.strokeWidth = (6.8f * density) * (1f - 0.55f * eased)
-        shockwaveOuterPaint.alpha = (210f * fadeOut).toInt().coerceIn(0, 255)
+        shockwaveOuterPaint.alpha = (210f * fadeOut * glareScale).toInt().coerceIn(0, 255)
         canvas.drawCircle(cx, cy, waveRadius, shockwaveOuterPaint)
 
         shockwaveMidPaint.strokeWidth = (3.4f * density) * (1f - 0.45f * eased)
-        shockwaveMidPaint.alpha = (235f * fadeOut).toInt().coerceIn(0, 255)
+        shockwaveMidPaint.alpha = (235f * fadeOut * glareScale).toInt().coerceIn(0, 255)
         canvas.drawCircle(cx, cy, waveRadius, shockwaveMidPaint)
 
         shockwaveCorePaint.strokeWidth = (1.45f * density) * (1f - 0.30f * eased)
-        shockwaveCorePaint.alpha = (255f * fadeOut).toInt().coerceIn(0, 255)
+        shockwaveCorePaint.alpha = (255f * fadeOut * glareScale).toInt().coerceIn(0, 255)
         canvas.drawCircle(cx, cy, waveRadius, shockwaveCorePaint)
 
         // 6. Outward radial overload sparks / stardust ahead of shockwave
@@ -1398,15 +1410,15 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             PorterDuffColorFilter(Color.argb(alpha, 216, 246, 255), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_ROSE = Array(12) { i ->
-            val alpha = (((i + 1).toFloat() / 12f) * 145f).toInt().coerceIn(0, 150)
+            val alpha = (((i + 1).toFloat() / 12f) * 48f).toInt().coerceIn(0, 52)
             PorterDuffColorFilter(Color.argb(alpha, 255, 224, 226), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_SAKURA = Array(12) { i ->
-            val alpha = (((i + 1).toFloat() / 12f) * 145f).toInt().coerceIn(0, 150)
+            val alpha = (((i + 1).toFloat() / 12f) * 48f).toInt().coerceIn(0, 52)
             PorterDuffColorFilter(Color.argb(alpha, 255, 206, 244), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_IVORY = Array(12) { i ->
-            val alpha = (((i + 1).toFloat() / 12f) * 125f).toInt().coerceIn(0, 130)
+            val alpha = (((i + 1).toFloat() / 12f) * 48f).toInt().coerceIn(0, 52)
             PorterDuffColorFilter(Color.argb(alpha, 255, 248, 240), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_RUBY = Array(12) { i ->
