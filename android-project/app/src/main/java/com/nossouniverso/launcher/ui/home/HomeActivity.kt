@@ -91,6 +91,7 @@ import com.nossouniverso.launcher.ui.settings.IconPackManagerActivity
 import com.nossouniverso.launcher.ui.settings.LauncherSettingsActivity
 import com.nossouniverso.launcher.ui.views.ElectricIconTouchFrame
 import com.nossouniverso.launcher.ui.views.HilmCoreView
+import com.nossouniverso.launcher.ui.views.HilmPortalDrawerButton
 import com.nossouniverso.launcher.ui.views.HilmPortalOverlayView
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
 import com.nossouniverso.launcher.ui.views.HudBatteryWidgetView
@@ -184,7 +185,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private val dockViews = mutableMapOf<SlotPosition, HudDockSlotView>()
-    private lateinit var dockCenterDrawer: HudDockSlotView
+    private lateinit var dockCenterDrawer: HilmPortalDrawerButton
 
     private var installedApps: List<AppInfo> = emptyList()
     private var slots: Map<SlotPosition, ShortcutSlot> = emptyMap()
@@ -692,8 +693,7 @@ class HomeActivity : AppCompatActivity() {
             floatingDockMode = true
             pulsePhaseOffsetFraction = 0.10f
         }
-        dockCenterDrawer = findViewById<HudDockSlotView>(R.id.dockCenterDrawer).apply {
-            floatingDockMode = true
+        dockCenterDrawer = findViewById<HilmPortalDrawerButton>(R.id.dockCenterDrawer).apply {
             pulsePhaseOffsetFraction = 0f
         }
         dockViews[SlotPosition.DOCK_4] = findViewById<HudDockSlotView>(R.id.dock4).apply {
@@ -747,7 +747,7 @@ class HomeActivity : AppCompatActivity() {
             dockViews[pos] = slotView
         }
 
-        dockCenterDrawer.bindCenterButton(getString(R.string.center_drawer_open_desc))
+        dockCenterDrawer.contentDescription = getString(R.string.center_drawer_open_desc)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -2184,6 +2184,9 @@ class HomeActivity : AppCompatActivity() {
 
         val transitionConfig = app.shortcutStorage.getTransitionConfig()
         val isPickMode = targetSlot != null || folderAddTarget != null
+        if (::dockCenterDrawer.isInitialized && !isPickMode) {
+            dockCenterDrawer.animatePortalOpen()
+        }
         val sheet = AppDrawerBottomSheet(
             title = title,
             apps = installedApps,
@@ -2258,6 +2261,11 @@ class HomeActivity : AppCompatActivity() {
             initialShowHiddenOnly = initialShowHiddenOnly,
             onHiddenAppsChanged = {
                 renderNotificationTelemetry()
+            },
+            onDrawerClosed = {
+                if (!isPickMode && ::dockCenterDrawer.isInitialized) {
+                    dockCenterDrawer.animatePortalClose()
+                }
             }
         )
         sheet.show(supportFragmentManager, "AppDrawerBottomSheet")
@@ -2504,8 +2512,9 @@ class HomeActivity : AppCompatActivity() {
                     .setInterpolator(homePowerUpOvershoot)
                     .start()
 
-                if (target is HudDockSlotView) {
-                    target.triggerIgnitionPulse(startDelayMs = rowDelay + 145L)
+                when (target) {
+                    is HudDockSlotView -> target.triggerIgnitionPulse(startDelayMs = rowDelay + 145L)
+                    is HilmPortalDrawerButton -> target.triggerIgnitionPulse(startDelayMs = rowDelay + 145L)
                 }
             }
         }
@@ -2525,8 +2534,9 @@ class HomeActivity : AppCompatActivity() {
             target.scaleY = 1f
             target.translationY = 0f
             target.alpha = 1f
-            if (target is HudDockSlotView) {
-                target.cancelIgnitionPulse()
+            when (target) {
+                is HudDockSlotView -> target.cancelIgnitionPulse()
+                is HilmPortalDrawerButton -> target.cancelIgnitionPulse()
             }
         }
     }

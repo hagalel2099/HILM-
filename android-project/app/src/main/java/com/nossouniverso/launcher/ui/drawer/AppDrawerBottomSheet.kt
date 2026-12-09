@@ -80,9 +80,11 @@ class AppDrawerBottomSheet(
     private val onCommandAction: ((HilmCommandActionId) -> Unit)? = null,
     private val initialShowHiddenOnly: Boolean = false,
     private val onExecuteDynamicCommand: ((String) -> Unit)? = null,
-    private val onHiddenAppsChanged: (() -> Unit)? = null
+    private val onHiddenAppsChanged: (() -> Unit)? = null,
+    private val onDrawerClosed: (() -> Unit)? = null
 ) : BottomSheetDialogFragment() {
 
+    private var hasNotifiedDrawerClosed: Boolean = false
     private var portalOverlay: HilmPortalOverlayView? = null
     private var isLaunching: Boolean = false
     private var latestEval: HilmEvaluationResult? = null
@@ -139,6 +141,7 @@ class AppDrawerBottomSheet(
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View? {
+        hasNotifiedDrawerClosed = false
         return inflater.inflate(R.layout.bottom_sheet_app_drawer, container, false)
     }
 
@@ -1460,10 +1463,18 @@ class AppDrawerBottomSheet(
         powerUpPreDrawTarget = null
     }
 
+    private fun notifyDrawerClosedIfNeeded() {
+        if (!hasNotifiedDrawerClosed) {
+            hasNotifiedDrawerClosed = true
+            onDrawerClosed?.invoke()
+        }
+    }
+
     override fun onDismiss(dialog: DialogInterface) {
         wasImeVisible = false
         clearPendingPowerUpPreDraw()
         cleanupPortalOverlay()
+        notifyDrawerClosedIfNeeded()
         super.onDismiss(dialog)
     }
 
@@ -1498,6 +1509,7 @@ class AppDrawerBottomSheet(
         lastAppliedSheetHeight = -1
         lastAppliedPaddingBottom = -1
         cleanupPortalOverlay()
+        notifyDrawerClosedIfNeeded()
         super.onDestroyView()
     }
 

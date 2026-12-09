@@ -81,9 +81,7 @@ class HudDockSlotView @JvmOverloads constructor(
                 field = value
                 updateIconPadding()
                 if (isCenterDrawerButton) {
-                    iconView.setImageResource(
-                        if (value) R.drawable.ic_dock_app_drawer else R.drawable.ic_launcher_foreground
-                    )
+                    iconView.setImageResource(R.drawable.ic_launcher_foreground)
                 }
                 if (!value) {
                     cancelTouchGlow()
@@ -612,9 +610,7 @@ class HudDockSlotView @JvmOverloads constructor(
         folderIcons = emptyList()
         iconView.visibility = View.VISIBLE
         contentDescription = contentDescriptionText
-        iconView.setImageResource(
-            if (floatingDockMode) R.drawable.ic_dock_app_drawer else R.drawable.ic_launcher_foreground
-        )
+        iconView.setImageResource(R.drawable.ic_launcher_foreground)
         iconView.alpha = 1f
         applyStealthIconFilter()
         invalidate()
