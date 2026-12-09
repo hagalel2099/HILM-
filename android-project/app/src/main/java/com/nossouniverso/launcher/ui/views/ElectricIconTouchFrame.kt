@@ -60,7 +60,7 @@ enum class IconTouchPalette(
         ignitionMidColor = Color.parseColor("#FFB5A7"),
         coreColor = Color.parseColor("#FFF0F3"),
         drawSharpRays = false,
-        drawSparks = false
+        drawSparks = true
     ),
     CYBER_SAKURA(
         primaryColor = Color.parseColor("#B388FF"),
@@ -68,8 +68,8 @@ enum class IconTouchPalette(
         rimColor = Color.parseColor("#FF8AD4"),
         ignitionMidColor = Color.parseColor("#FF66C4"),
         coreColor = Color.parseColor("#FFE4F5"),
-        drawSharpRays = false,
-        drawSparks = false
+        drawSharpRays = true,
+        drawSparks = true
     ),
     PEARL_IVORY(
         primaryColor = Color.parseColor("#DFC29D"),
@@ -843,7 +843,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             touchPalette == IconTouchPalette.PEARL_IVORY ||
             touchPalette == IconTouchPalette.AURA_ROSE ||
             touchPalette == IconTouchPalette.CYBER_SAKURA
-        ) 0.45f else 1f
+        ) 0.78f else 1f
 
         if (hasIgnition) {
             val ig = ignitionStrength
@@ -1070,7 +1070,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             touchPalette == IconTouchPalette.PEARL_IVORY ||
             touchPalette == IconTouchPalette.AURA_ROSE ||
             touchPalette == IconTouchPalette.CYBER_SAKURA
-        ) 0.45f else 1f
+        ) 0.78f else 1f
 
         // 3. Quick Overload Flash Burst in Center
         if (raw < 0.72f) {
@@ -1410,15 +1410,15 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             PorterDuffColorFilter(Color.argb(alpha, 216, 246, 255), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_ROSE = Array(12) { i ->
-            val alpha = (((i + 1).toFloat() / 12f) * 48f).toInt().coerceIn(0, 52)
+            val alpha = (((i + 1).toFloat() / 12f) * 76f).toInt().coerceIn(0, 80)
             PorterDuffColorFilter(Color.argb(alpha, 255, 224, 226), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_SAKURA = Array(12) { i ->
-            val alpha = (((i + 1).toFloat() / 12f) * 48f).toInt().coerceIn(0, 52)
+            val alpha = (((i + 1).toFloat() / 12f) * 76f).toInt().coerceIn(0, 80)
             PorterDuffColorFilter(Color.argb(alpha, 255, 206, 244), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_IVORY = Array(12) { i ->
-            val alpha = (((i + 1).toFloat() / 12f) * 48f).toInt().coerceIn(0, 52)
+            val alpha = (((i + 1).toFloat() / 12f) * 68f).toInt().coerceIn(0, 72)
             PorterDuffColorFilter(Color.argb(alpha, 255, 248, 240), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_RUBY = Array(12) { i ->
