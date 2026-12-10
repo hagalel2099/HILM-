@@ -2996,14 +2996,14 @@ class IconPackManager(
     }
 
     /**
-     * Composites a crisp high-resolution original app icon with:
-     * - Preserved true colors & internal details (0.94f saturation + <= 16% subtle themed glaze),
-     * - A normal-mapped 3D sculpted bevel contour rim around the outer silhouette edge,
-     * - Controlled 3D Fresnel / specular edge sheen that backs off automatically on bright pixels
-     *   so light apps (e.g. Chrome, Mercado Livre, ColorNote) never clip or blow out.
+     * Sculpts an extracted floating foreground silhouette in 3D with:
+     * - Preserved original app RGB colors (~83-85%) so recognizable hues & shapes stay intact,
+     * - Internal edge & luminance-groove carving (`signedDetail` + `edgeScore`) so fine lines and
+     *   details (e.g. Mercado Livre handshake, Chrome rings, ColorNote ruled lines) stay sharp,
+     * - Subtle pack material glaze (<= 17%) + normal-mapped 3D bevel rim around the outer silhouette,
+     * - Anti-blowout 3D Fresnel/specular sheen that backs off automatically on already-bright pixels.
      */
-    private fun compositeOriginalWith3DRimAndGlaze(
-        originalBmp: Bitmap,
+    private fun sculptFloatingSymbolWithPackIdentity(
         field: SilhouetteHeightField,
         rimWidthPx: Float,
         rimDarkColor: Int,
@@ -3011,41 +3011,14 @@ class IconPackManager(
         rimBrightColor: Int,
         rimDualAccentColor: Int?,
         perimeterAccentColor: Int?,
-        glazeTopColor: Int,
-        glazeMidColor: Int,
-        glazeBottomColor: Int,
-        sheenColor: Int
+        glazeTintColor: Int,
+        glazeStrength: Float,
+        sheenColor: Int,
+        sheenMaxWeight: Float,
+        brandTintColor: Int? = null
     ): Bitmap {
         val w = field.size
-        val styledBmp = Bitmap.createBitmap(w, w, Bitmap.Config.ARGB_8888)
-        val styledCanvas = Canvas(styledBmp)
-
-        // 1. High-res original icon with intact colors & internal details
-        val basePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            colorFilter = ColorMatrixColorFilter(
-                ColorMatrix().apply { setSaturation(0.94f) }
-            )
-        }
-        styledCanvas.drawBitmap(originalBmp, 0f, 0f, basePaint)
-
-        // 2. Subtle <= 16% themed glaze clipped strictly to icon alpha
-        val glazePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
-            shader = LinearGradient(
-                0f,
-                0f,
-                w.toFloat(),
-                w.toFloat(),
-                intArrayOf(glazeTopColor, glazeMidColor, glazeBottomColor),
-                floatArrayOf(0f, 0.50f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        styledCanvas.drawRect(0f, 0f, w.toFloat(), w.toFloat(), glazePaint)
-
-        // 3. Normal-mapped 3D beveled perimeter rim + anti-blowout 3D edge sheen
-        val nPixels = w * w
-        val overlayPx = IntArray(nPixels)
+        val outPx = IntArray(w * w)
         val halfW = w * 0.5f
 
         val darkR = Color.red(rimDarkColor).toFloat()
@@ -3062,19 +3035,45 @@ class IconPackManager(
         val accG = if (rimDualAccentColor != null) Color.green(rimDualAccentColor).toFloat() else midG
         val accB = if (rimDualAccentColor != null) Color.blue(rimDualAccentColor).toFloat() else midB
 
-        val shR = Color.red(sheenColor)
-        val shG = Color.green(sheenColor)
-        val shB = Color.blue(sheenColor)
+        val glR = Color.red(glazeTintColor).toFloat()
+        val glG = Color.green(glazeTintColor).toFloat()
+        val glB = Color.blue(glazeTintColor).toFloat()
 
-        val solidEdgeLimit = rimWidthPx * 0.54f
-        val fadeSpan = (rimWidthPx - solidEdgeLimit).coerceAtLeast(0.5f)
+        val shR = Color.red(sheenColor).toFloat()
+        val shG = Color.green(sheenColor).toFloat()
+        val shB = Color.blue(sheenColor).toFloat()
+
+        val brR = if (brandTintColor != null) Color.red(brandTintColor).toFloat() else 0f
+        val brG = if (brandTintColor != null) Color.green(brandTintColor).toFloat() else 0f
+        val brB = if (brandTintColor != null) Color.blue(brandTintColor).toFloat() else 0f
+
+        val solidEdgeLimit = (rimWidthPx * 0.40f).coerceAtLeast(1.1f)
+        val fadeSpan = (rimWidthPx - solidEdgeLimit).coerceAtLeast(0.6f)
+        val safeGlaze = glazeStrength.coerceIn(0.05f, 0.18f)
 
         for (y in 0 until w) {
             val row = y * w
+            val yUp = max(0, y - 1) * w
+            val yDn = min(w - 1, y + 1) * w
             for (x in 0 until w) {
                 val idx = row + x
-                val a = (field.srcPx[idx] ushr 24) and 0xFF
+                val px = field.srcPx[idx]
+                val a = (px ushr 24) and 0xFF
                 if (a < 8) continue
+
+                var origR = ((px ushr 16) and 0xFF).toFloat()
+                var origG = ((px ushr 8) and 0xFF).toFloat()
+                var origB = (px and 0xFF).toFloat()
+
+                if (brandTintColor != null) {
+                    val maxCh = max(origR, max(origG, origB))
+                    val minCh = min(origR, min(origG, origB))
+                    if ((maxCh - minCh) < 42f) {
+                        origR = origR * 0.76f + brR * 0.24f
+                        origG = origG * 0.76f + brG * 0.24f
+                        origB = origB * 0.76f + brB * 0.24f
+                    }
+                }
 
                 val nx = field.nx[idx]
                 val ny = field.ny[idx]
@@ -3086,56 +3085,117 @@ class IconPackManager(
                 val spec = (nx * -0.34f + ny * -0.38f + nz * 0.86f).coerceAtLeast(0f).pow(18f)
                 val fresnel = (1f - nz).pow(2.0f)
 
+                // Detect internal color/luminance strokes so dark inner lines remain crisp
+                var edgeScore = 0f
+                var signedDetail = 0f
+                if (x in 1 until w - 1 && y in 1 until w - 1) {
+                    val idxL = row + (x - 1)
+                    val idxR = row + (x + 1)
+                    val idxU = yUp + x
+                    val idxD = yDn + x
+
+                    val aL = (field.srcPx[idxL] ushr 24) and 0xFF
+                    val aR = (field.srcPx[idxR] ushr 24) and 0xFF
+                    val aU = (field.srcPx[idxU] ushr 24) and 0xFF
+                    val aD = (field.srcPx[idxD] ushr 24) and 0xFF
+
+                    if (aL >= 24 && aR >= 24 && aU >= 24 && aD >= 24) {
+                        val gradLuma = max(
+                            abs(field.luma[idxL] - field.luma[idxR]),
+                            abs(field.luma[idxU] - field.luma[idxD])
+                        )
+                        val gradRgb = max(
+                            SilhouetteExtractionEngine.colorDistanceRgb(field.srcPx[idxL], field.srcPx[idxR]),
+                            SilhouetteExtractionEngine.colorDistanceRgb(field.srcPx[idxU], field.srcPx[idxD])
+                        ) / 360f
+                        edgeScore = max(gradLuma, gradRgb).coerceIn(0f, 1f)
+                        val neighborAvgLuma = (field.luma[idxL] + field.luma[idxR] + field.luma[idxU] + field.luma[idxD]) * 0.25f
+                        signedDetail = (field.luma[idx] - neighborAvgLuma).coerceIn(-0.45f, 0.45f)
+                    }
+                }
+
+                // Subtle 3D shading + crisp inner groove carving (without crushing bright colors)
+                val pxLuma = field.luma[idx]
+                val brightDamp = 1f - ((pxLuma - 0.56f) / 0.44f).coerceIn(0f, 0.86f)
+                val grooveFactor = when {
+                    signedDetail < -0.03f -> (1f + signedDetail * 0.55f).coerceIn(0.76f, 1f)
+                    signedDetail > 0.04f -> (1f + signedDetail * 0.20f * brightDamp).coerceIn(1f, 1.07f)
+                    else -> 1f
+                }
+                val curveShade = (0.91f + diffKey * 0.13f * brightDamp + diffFill * 0.04f)
+                    .coerceIn(0.89f, 1.06f)
+                val contrastBoost = (1f - edgeScore * 0.04f * (1f - brightDamp))
+
+                var surfR = origR * curveShade * grooveFactor * contrastBoost
+                var surfG = origG * curveShade * grooveFactor * contrastBoost
+                var surfB = origB * curveShade * grooveFactor * contrastBoost
+
+                // Gentle <= 17% pack tint (toned down slightly on high-luminance regions)
+                val localGlaze = safeGlaze * (0.62f + 0.38f * (1f - pxLuma * 0.55f))
+                surfR = surfR * (1f - localGlaze) + glR * localGlaze
+                surfG = surfG * (1f - localGlaze) + glG * localGlaze
+                surfB = surfB * (1f - localGlaze) + glB * localGlaze
+
+                // Anti-blowout 3D specular & curved Fresnel sheen
+                val sheenWeight = ((spec * 0.17f + fresnel * 0.12f * diffKey) * brightDamp)
+                    .coerceIn(0f, sheenMaxWeight)
+                if (sheenWeight > 0.005f) {
+                    surfR = surfR * (1f - sheenWeight) + shR * sheenWeight
+                    surfG = surfG * (1f - sheenWeight) + shG * sheenWeight
+                    surfB = surfB * (1f - sheenWeight) + shB * sheenWeight
+                }
+
+                // Outer 3D beveled contour rim along silhouette perimeter
                 if (d <= rimWidthPx) {
-                    val rimTone = (0.28f + 0.46f * diffKey + 0.18f * diffFill + 0.55f * spec + 0.22f * fresnel)
+                    val rimTone = (0.28f + 0.46f * diffKey + 0.18f * diffFill + 0.52f * spec + 0.20f * fresnel)
                         .coerceIn(0f, 1f)
-                    val baseR: Float
-                    val baseG: Float
-                    val baseB: Float
+                    val baseRimR: Float
+                    val baseRimG: Float
+                    val baseRimB: Float
                     if (rimTone < 0.52f) {
                         val t = rimTone / 0.52f
-                        baseR = darkR + (midR - darkR) * t
-                        baseG = darkG + (midG - darkG) * t
-                        baseB = darkB + (midB - darkB) * t
+                        baseRimR = darkR + (midR - darkR) * t
+                        baseRimG = darkG + (midG - darkG) * t
+                        baseRimB = darkB + (midB - darkB) * t
                     } else {
                         val t = (rimTone - 0.52f) / 0.48f
-                        baseR = midR + (hiR - midR) * t
-                        baseG = midG + (hiG - midG) * t
-                        baseB = midB + (hiB - midB) * t
+                        baseRimR = midR + (hiR - midR) * t
+                        baseRimG = midG + (hiG - midG) * t
+                        baseRimB = midB + (hiB - midB) * t
                     }
 
-                    val finalR: Int
-                    val finalG: Int
-                    val finalB: Int
+                    val finalRimR: Float
+                    val finalRimG: Float
+                    val finalRimB: Float
                     if (rimDualAccentColor != null) {
                         val angBlend = (0.5f + 0.5f * cos(atan2((y - halfW).toDouble(), (x - halfW).toDouble()).toFloat() - 0.65f))
                             .coerceIn(0f, 1f)
-                        val boost = (0.72f + 0.28f * spec + 0.18f * fresnel).coerceIn(0.68f, 1.12f)
-                        finalR = ((baseR * (1f - angBlend) + accR * angBlend) * boost).toInt().coerceIn(0, 255)
-                        finalG = ((baseG * (1f - angBlend) + accG * angBlend) * boost).toInt().coerceIn(0, 255)
-                        finalB = ((baseB * (1f - angBlend) + accB * angBlend) * boost).toInt().coerceIn(0, 255)
+                        val boost = (0.76f + 0.24f * spec + 0.16f * fresnel).coerceIn(0.72f, 1.12f)
+                        finalRimR = ((baseRimR * (1f - angBlend) + accR * angBlend) * boost).coerceIn(0f, 255f)
+                        finalRimG = ((baseRimG * (1f - angBlend) + accG * angBlend) * boost).coerceIn(0f, 255f)
+                        finalRimB = ((baseRimB * (1f - angBlend) + accB * angBlend) * boost).coerceIn(0f, 255f)
                     } else {
-                        finalR = baseR.toInt().coerceIn(0, 255)
-                        finalG = baseG.toInt().coerceIn(0, 255)
-                        finalB = baseB.toInt().coerceIn(0, 255)
+                        finalRimR = baseRimR
+                        finalRimG = baseRimG
+                        finalRimB = baseRimB
                     }
 
                     val bevelMask = if (d <= solidEdgeLimit) {
-                        0.94f
+                        0.92f
                     } else {
-                        (1f - ((d - solidEdgeLimit) / fadeSpan)).coerceIn(0f, 1f) * 0.94f
+                        (1f - ((d - solidEdgeLimit) / fadeSpan)).coerceIn(0f, 1f) * 0.74f
                     }
-                    val rimAlpha = (a * bevelMask).toInt().coerceIn(0, 255)
-                    overlayPx[idx] = Color.argb(rimAlpha, finalR, finalG, finalB)
-                } else {
-                    // Subtle curved 3D glass/ceramic Fresnel sheen that backs off on already bright pixels
-                    val brightDamp = 1f - ((field.luma[idx] - 0.65f) / 0.35f).coerceIn(0f, 0.78f)
-                    val sheenWeight = ((spec * 0.16f + fresnel * 0.12f * diffKey) * brightDamp).coerceIn(0f, 0.17f)
-                    if (sheenWeight > 0.01f) {
-                        val sheenAlpha = (a * sheenWeight).toInt().coerceIn(0, 48)
-                        overlayPx[idx] = Color.argb(sheenAlpha, shR, shG, shB)
-                    }
+                    surfR = surfR * (1f - bevelMask) + finalRimR * bevelMask
+                    surfG = surfG * (1f - bevelMask) + finalRimG * bevelMask
+                    surfB = surfB * (1f - bevelMask) + finalRimB * bevelMask
                 }
+
+                outPx[idx] = Color.argb(
+                    a,
+                    surfR.toInt().coerceIn(0, 255),
+                    surfG.toInt().coerceIn(0, 255),
+                    surfB.toInt().coerceIn(0, 255)
+                )
             }
         }
 
@@ -3145,31 +3205,37 @@ class IconPackManager(
                 val idx = py * w + px
                 val a = (field.srcPx[idx] ushr 24) and 0xFF
                 if (a >= 96) {
-                    overlayPx[idx] = (a shl 24) or pRgb
+                    outPx[idx] = (a shl 24) or pRgb
                 }
             }
         }
 
-        val rimAndSheenBmp = Bitmap.createBitmap(overlayPx, w, w, Bitmap.Config.ARGB_8888)
-        styledCanvas.drawBitmap(rimAndSheenBmp, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-        rimAndSheenBmp.recycle()
+        return Bitmap.createBitmap(outPx, w, w, Bitmap.Config.ARGB_8888)
+    }
 
-        return styledBmp
+    private fun extractOptionalAdaptiveBrandTint(drawable: Drawable, silhouetteBmp: Bitmap): Int? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
+            val bg = drawable.background
+            if (bg != null && isLowSaturationBitmap(silhouetteBmp)) {
+                return sampleDominantBrandColor(bg)
+            }
+        }
+        return null
     }
 
     /**
      * Aura Rosé · IRIUNAYA:
-     * Preserves the full high-resolution original icon with intact colors & internal details,
-     * framed inside a sculpted 3D metallic rose-gold bevel rim (#E5989B -> #FFB5A7), warm
-     * rose-gold aura, mirrored floor reflection with soft light streaks, subtle ~15% rosé glaze,
-     * rim catchlight flare, and 3 clean outer champagne glints.
+     * Extracts ONLY the floating foreground silhouette at high resolution, preserves ~83% of its
+     * true colors & sharp inner line details (no blown-out highlights), and sculpts it with a 3D
+     * metallic rose-gold bevel rim (#E5989B -> #FFB5A7), warm rose-gold ambient halo, mirrored
+     * floor reflection with light streaks, catchlight flare, and 5 clean champagne-rose glints.
      */
     private fun renderUnifiedAuraRoseIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
         val size = 256
-        val cacheKey = "aura_rose_v3:$cacheIdentity#$size"
+        val cacheKey = "aura_rose_v4:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -3191,23 +3257,28 @@ class IconPackManager(
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
 
-        val drawSize = (size * 0.68f).toInt()
+        val silhouette = extractPlasmaChromeSilhouette(fallback, 192)
+        val drawSize = (size * 0.67f).toInt()
         val destLeft = (size - drawSize) / 2f
         val destTop = size * 0.085f
         val destRect = RectF(destLeft, destTop, destLeft + drawSize, destTop + drawSize)
 
-        val originalBmp = renderHighResOriginalIcon(fallback, drawSize, innerPadPx = 4)
-        val alphaMask = originalBmp.extractAlpha()
-        val field = buildSilhouetteHeightField(originalBmp)
+        val scaledSilhouette = Bitmap.createScaledBitmap(silhouette, drawSize, drawSize, true)
+        if (silhouette !== scaledSilhouette && !silhouette.isRecycled) {
+            silhouette.recycle()
+        }
+        val brandTint = extractOptionalAdaptiveBrandTint(fallback, scaledSilhouette)
+        val alphaMask = scaledSilhouette.extractAlpha()
+        val field = buildSilhouetteHeightField(scaledSilhouette)
 
-        // 1. Warm rose-gold ambient halo behind silhouette
+        // 1. Warm rose-gold ambient halo behind the floating silhouette
         canvas.drawBitmap(
             alphaMask,
             null,
             destRect,
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(115, 229, 152, 155) // #E5989B
-                maskFilter = BlurMaskFilter(12f, BlurMaskFilter.Blur.NORMAL)
+                color = Color.argb(120, 229, 152, 155) // #E5989B
+                maskFilter = BlurMaskFilter(13f, BlurMaskFilter.Blur.NORMAL)
             }
         )
         canvas.drawBitmap(
@@ -3215,7 +3286,7 @@ class IconPackManager(
             null,
             destRect,
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(135, 255, 181, 167) // #FFB5A7
+                color = Color.argb(145, 255, 181, 167) // #FFB5A7
                 maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
             }
         )
@@ -3227,77 +3298,77 @@ class IconPackManager(
             alphaMask = alphaMask,
             destRect = destRect,
             field = field,
-            mirrorTintColor = Color.argb(170, 255, 181, 167),
-            streakTopColor = Color.argb(140, 255, 232, 236),
-            streakMidColor = Color.argb(100, 229, 152, 155),
+            mirrorTintColor = Color.argb(175, 255, 181, 167),
+            streakTopColor = Color.argb(150, 255, 232, 236),
+            streakMidColor = Color.argb(110, 229, 152, 155),
             streakBottomColor = Color.argb(0, 120, 56, 70),
             lineEdgeColor = Color.argb(0, 229, 152, 155),
-            lineMidColor = Color.argb(150, 255, 181, 167),
-            lineCoreColor = Color.argb(185, 255, 240, 243),
-            mirrorAlphaScale = 0.72f,
+            lineMidColor = Color.argb(155, 255, 181, 167),
+            lineCoreColor = Color.argb(195, 255, 240, 243),
+            mirrorAlphaScale = 0.78f,
             drawStreaks = true
         )
 
-        // 3. Soft drop shadow + subtle outer rose-gold rim depth
+        // 3. Soft drop shadow + subtle outer rose-gold / champagne bevel depth
         canvas.drawBitmap(
             alphaMask,
             null,
             RectF(destRect.left + 2.2f, destRect.top + 4.0f, destRect.right + 2.2f, destRect.bottom + 4.0f),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(175, 28, 10, 18)
+                color = Color.argb(180, 28, 10, 18)
                 maskFilter = BlurMaskFilter(5.5f, BlurMaskFilter.Blur.NORMAL)
             }
         )
         canvas.drawBitmap(
             alphaMask,
             null,
-            RectF(destRect.left - 1.1f, destRect.top - 1.1f, destRect.right - 1.1f, destRect.bottom - 1.1f),
+            RectF(destRect.left - 1.2f, destRect.top - 1.2f, destRect.right - 1.2f, destRect.bottom - 1.2f),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(190, 255, 220, 212)
+                color = Color.argb(195, 255, 223, 214)
             }
         )
         canvas.drawBitmap(
             alphaMask,
             null,
-            RectF(destRect.left + 1.1f, destRect.top + 1.1f, destRect.right + 1.1f, destRect.bottom + 1.1f),
+            RectF(destRect.left + 1.2f, destRect.top + 1.2f, destRect.right + 1.2f, destRect.bottom + 1.2f),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 color = Color.argb(195, 229, 152, 155)
             }
         )
 
-        // 4. High-res original icon + 3D rose-gold bevel rim + <= 15.7% rosé glaze
-        val composite = compositeOriginalWith3DRimAndGlaze(
-            originalBmp = originalBmp,
+        // 4. Sculpted floating 3D symbol with preserved colors, crisp inner strokes, and rose-gold bevel rim
+        val sculpted = sculptFloatingSymbolWithPackIdentity(
             field = field,
-            rimWidthPx = 4.6f,
-            rimDarkColor = Color.rgb(190, 108, 118),
+            rimWidthPx = 3.2f,
+            rimDarkColor = Color.rgb(168, 93, 102),
             rimMidColor = Color.rgb(229, 152, 155),
-            rimBrightColor = Color.rgb(255, 226, 220),
+            rimBrightColor = Color.rgb(255, 232, 228),
             rimDualAccentColor = null,
             perimeterAccentColor = Color.rgb(255, 181, 167),
-            glazeTopColor = Color.argb(40, 255, 224, 222),
-            glazeMidColor = Color.argb(18, 255, 192, 188),
-            glazeBottomColor = Color.argb(30, 212, 138, 144),
-            sheenColor = Color.rgb(255, 236, 234)
+            glazeTintColor = Color.rgb(245, 178, 180),
+            glazeStrength = 0.16f,
+            sheenColor = Color.rgb(255, 238, 236),
+            sheenMaxWeight = 0.15f,
+            brandTintColor = brandTint
         )
-        canvas.drawBitmap(composite, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-        composite.recycle()
+        canvas.drawBitmap(sculpted, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        sculpted.recycle()
 
-        // 5. Restrained signature rose-gold rim catchlight + 3 clean outer glints (no grid clutter)
+        // 5. Restrained rose-gold rim catchlight + 5 crisp rose/gold glints on outer perimeter
         val flareX = (destLeft + field.anchorFlareLocalX).coerceIn(size * 0.14f, size * 0.44f)
         val flareY = (destTop + field.anchorFlareLocalY).coerceIn(size * 0.12f, size * 0.42f)
         canvas.drawCircle(
             flareX,
             flareY,
-            size * 0.085f,
+            size * 0.088f,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(
                     flareX,
                     flareY,
-                    size * 0.085f,
+                    size * 0.088f,
                     intArrayOf(
                         Color.argb(165, 255, 246, 248),
-                        Color.argb(95, 255, 181, 167),
+                        Color.argb(98, 255, 181, 167),
                         Color.argb(0, 229, 152, 155)
                     ),
                     floatArrayOf(0f, 0.36f, 1f),
@@ -3314,21 +3385,21 @@ class IconPackManager(
             maskFilter = BlurMaskFilter(2.4f, BlurMaskFilter.Blur.NORMAL)
         }
         val glintCorePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val glintAngles = floatArrayOf(-2.45f, -0.58f, 0.72f)
+        val glintAngles = floatArrayOf(-2.55f, -1.30f, -0.45f, 0.62f, 2.35f)
         for (i in glintAngles.indices) {
-            val ang = glintAngles[i] + (rng.nextFloat() - 0.5f) * 0.25f
-            val distR = size * (0.405f + (i % 2) * 0.028f)
+            val ang = glintAngles[i] + (rng.nextFloat() - 0.5f) * 0.22f
+            val distR = size * (0.395f + (i % 2) * 0.032f)
             val gx = (cx + cos(ang) * distR).coerceIn(size * 0.06f, size * 0.94f)
             val gy = (cy + sin(ang) * distR * 0.90f).coerceIn(size * 0.06f, size * 0.80f)
-            val isGold = i == 1
-            glintGlowPaint.color = if (isGold) Color.argb(95, 253, 224, 138) else Color.argb(105, 255, 181, 167)
-            canvas.drawCircle(gx, gy, size * 0.016f, glintGlowPaint)
-            glintCorePaint.color = if (isGold) Color.argb(215, 255, 244, 198) else Color.argb(210, 255, 240, 243)
-            canvas.drawCircle(gx, gy, size * 0.008f, glintCorePaint)
+            val isGold = i % 2 == 1
+            glintGlowPaint.color = if (isGold) Color.argb(105, 253, 224, 138) else Color.argb(115, 255, 181, 167)
+            canvas.drawCircle(gx, gy, size * 0.015f, glintGlowPaint)
+            glintCorePaint.color = if (isGold) Color.argb(220, 255, 244, 198) else Color.argb(215, 255, 240, 243)
+            canvas.drawCircle(gx, gy, size * 0.0075f, glintCorePaint)
         }
 
         alphaMask.recycle()
-        originalBmp.recycle()
+        if (!scaledSilhouette.isRecycled) scaledSilhouette.recycle()
 
         bitmapCache.put(cacheKey, out)
         try {
@@ -3341,17 +3412,17 @@ class IconPackManager(
 
     /**
      * Cyber-Sakura · IRIUNAYA:
-     * Preserves the full high-resolution original icon with intact colors & internal details,
-     * framed inside a dual-tone 3D neon Magenta (#FF66C4) & Lilac (#B388FF) contour rim,
-     * signature fluid energy waves curving around the icon, magenta-lilac floor reflection
-     * with light streaks, subtle ~15% sakura glaze, and zero cluttered grid dot spam.
+     * Extracts ONLY the floating foreground silhouette at high resolution, preserves ~83% of its
+     * true colors & sharp inner line details (no blown-out highlights), and wraps it in a dual-tone
+     * 3D neon Magenta (#FF66C4) & Lilac (#B388FF) contour rim, curving fluid neon energy ribbons,
+     * vibrant floor reflection with streaks, and 5 crisp sakura-lilac sparkles.
      */
     private fun renderUnifiedCyberSakuraIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
         val size = 256
-        val cacheKey = "cyber_sakura_v3:$cacheIdentity#$size"
+        val cacheKey = "cyber_sakura_v4:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -3373,25 +3444,30 @@ class IconPackManager(
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
 
-        val drawSize = (size * 0.68f).toInt()
+        val silhouette = extractPlasmaChromeSilhouette(fallback, 192)
+        val drawSize = (size * 0.67f).toInt()
         val destLeft = (size - drawSize) / 2f
         val destTop = size * 0.085f
         val destRect = RectF(destLeft, destTop, destLeft + drawSize, destTop + drawSize)
 
-        val originalBmp = renderHighResOriginalIcon(fallback, drawSize, innerPadPx = 4)
-        val alphaMask = originalBmp.extractAlpha()
-        val field = buildSilhouetteHeightField(originalBmp)
+        val scaledSilhouette = Bitmap.createScaledBitmap(silhouette, drawSize, drawSize, true)
+        if (silhouette !== scaledSilhouette && !silhouette.isRecycled) {
+            silhouette.recycle()
+        }
+        val brandTint = extractOptionalAdaptiveBrandTint(fallback, scaledSilhouette)
+        val alphaMask = scaledSilhouette.extractAlpha()
+        val field = buildSilhouetteHeightField(scaledSilhouette)
         val cx = destRect.centerX()
         val cy = destRect.centerY()
 
-        // 1. Vibrant lilac & magenta ambient neon halo behind icon
+        // 1. Vibrant lilac & magenta ambient neon halo behind floating silhouette
         canvas.drawBitmap(
             alphaMask,
             null,
             destRect,
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(130, 179, 136, 255) // #B388FF
-                maskFilter = BlurMaskFilter(12f, BlurMaskFilter.Blur.NORMAL)
+                color = Color.argb(135, 179, 136, 255) // #B388FF
+                maskFilter = BlurMaskFilter(13f, BlurMaskFilter.Blur.NORMAL)
             }
         )
         canvas.drawBitmap(
@@ -3399,24 +3475,24 @@ class IconPackManager(
             null,
             destRect,
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(155, 255, 102, 196) // #FF66C4
+                color = Color.argb(160, 255, 102, 196) // #FF66C4
                 maskFilter = BlurMaskFilter(4.5f, BlurMaskFilter.Blur.NORMAL)
             }
         )
 
-        // 2. Signature fluid magenta-lilac energy waves curving around the icon perimeter
+        // 2. Signature fluid magenta-lilac energy waves curving around the floating icon
         val seed = (cacheIdentity.hashCode() and 0x7FFFFFFF)
         val rng = java.util.Random(seed.toLong() + 9127L)
         val waveGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
-            strokeWidth = 5.2f
+            strokeWidth = 5.4f
             maskFilter = BlurMaskFilter(4.8f, BlurMaskFilter.Blur.NORMAL)
         }
         val waveCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
-            strokeWidth = 1.9f
+            strokeWidth = 2.0f
         }
 
         val orbitRadii = floatArrayOf(size * 0.375f, size * 0.415f, size * 0.445f)
@@ -3441,8 +3517,8 @@ class IconPackManager(
                 p0x, p0y, p1x, p1y,
                 intArrayOf(
                     Color.argb(0, 179, 136, 255),
-                    Color.argb(175, 255, 102, 196),
-                    Color.argb(165, 179, 136, 255),
+                    Color.argb(180, 255, 102, 196),
+                    Color.argb(170, 179, 136, 255),
                     Color.argb(0, 255, 102, 196)
                 ),
                 floatArrayOf(0f, 0.35f, 0.72f, 1f),
@@ -3452,8 +3528,8 @@ class IconPackManager(
                 p0x, p0y, p1x, p1y,
                 intArrayOf(
                     Color.argb(0, 255, 214, 242),
-                    Color.argb(225, 255, 228, 248),
-                    Color.argb(205, 214, 194, 255),
+                    Color.argb(230, 255, 228, 248),
+                    Color.argb(210, 214, 194, 255),
                     Color.argb(0, 179, 136, 255)
                 ),
                 floatArrayOf(0f, 0.35f, 0.72f, 1f),
@@ -3463,25 +3539,25 @@ class IconPackManager(
             canvas.drawPath(ribbon, waveCorePaint)
         }
 
-        // 3. Magenta-lilac lower floor reflection with subtle streaks
+        // 3. Magenta-lilac lower floor reflection with subtle light streaks
         drawSilhouetteFloorReflection(
             canvas = canvas,
             size = size,
             alphaMask = alphaMask,
             destRect = destRect,
             field = field,
-            mirrorTintColor = Color.argb(180, 255, 102, 196),
-            streakTopColor = Color.argb(160, 255, 179, 232),
-            streakMidColor = Color.argb(120, 179, 136, 255),
+            mirrorTintColor = Color.argb(185, 255, 102, 196),
+            streakTopColor = Color.argb(165, 255, 179, 232),
+            streakMidColor = Color.argb(125, 179, 136, 255),
             streakBottomColor = Color.argb(0, 72, 24, 108),
             lineEdgeColor = Color.argb(0, 179, 136, 255),
-            lineMidColor = Color.argb(170, 255, 102, 196),
-            lineCoreColor = Color.argb(205, 255, 224, 246),
-            mirrorAlphaScale = 0.82f,
+            lineMidColor = Color.argb(175, 255, 102, 196),
+            lineCoreColor = Color.argb(210, 255, 224, 246),
+            mirrorAlphaScale = 0.85f,
             drawStreaks = true
         )
 
-        // 4. Drop shadow + dual-tone neon magenta/lilac contour behind icon
+        // 4. Drop shadow + dual-tone neon magenta/lilac bevel contour behind floating icon
         canvas.drawBitmap(
             alphaMask,
             null,
@@ -3496,7 +3572,7 @@ class IconPackManager(
             null,
             RectF(destRect.left - 1.3f, destRect.top - 1.3f, destRect.right - 1.3f, destRect.bottom - 1.3f),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(215, 255, 102, 196) // #FF66C4
+                color = Color.argb(220, 255, 102, 196) // #FF66C4
             }
         )
         canvas.drawBitmap(
@@ -3504,47 +3580,48 @@ class IconPackManager(
             null,
             RectF(destRect.left + 1.3f, destRect.top + 1.3f, destRect.right + 1.3f, destRect.bottom + 1.3f),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(205, 179, 136, 255) // #B388FF
+                color = Color.argb(210, 179, 136, 255) // #B388FF
             }
         )
 
-        // 5. High-res original icon + 3D dual-tone sakura/lilac neon bevel rim + <= 15.7% glaze
-        val composite = compositeOriginalWith3DRimAndGlaze(
-            originalBmp = originalBmp,
+        // 5. Sculpted floating 3D symbol with preserved colors, crisp inner strokes, and dual neon rim
+        val sculpted = sculptFloatingSymbolWithPackIdentity(
             field = field,
-            rimWidthPx = 4.6f,
-            rimDarkColor = Color.rgb(188, 56, 148),
+            rimWidthPx = 3.2f,
+            rimDarkColor = Color.rgb(184, 52, 142),
             rimMidColor = Color.rgb(255, 102, 196),
-            rimBrightColor = Color.rgb(255, 206, 240),
+            rimBrightColor = Color.rgb(255, 214, 242),
             rimDualAccentColor = Color.rgb(179, 136, 255),
             perimeterAccentColor = Color.rgb(255, 148, 224),
-            glazeTopColor = Color.argb(40, 255, 166, 224),
-            glazeMidColor = Color.argb(16, 212, 168, 255),
-            glazeBottomColor = Color.argb(30, 146, 102, 224),
-            sheenColor = Color.rgb(255, 218, 246)
+            glazeTintColor = Color.rgb(232, 148, 232),
+            glazeStrength = 0.16f,
+            sheenColor = Color.rgb(255, 218, 246),
+            sheenMaxWeight = 0.15f,
+            brandTintColor = brandTint
         )
-        canvas.drawBitmap(composite, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-        composite.recycle()
+        canvas.drawBitmap(sculpted, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        sculpted.recycle()
 
-        // 6. Clean, minimal 3 pinpoint sakura-lilac accents on outer perimeter (zero grid clutter)
+        // 6. Clean, minimal 5 pinpoint sakura-lilac sparkles on outer perimeter
         val moteGlow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            maskFilter = BlurMaskFilter(2.6f, BlurMaskFilter.Blur.NORMAL)
+            maskFilter = BlurMaskFilter(2.5f, BlurMaskFilter.Blur.NORMAL)
         }
         val moteCore = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (i in 0 until 3) {
-            val ang = (i * 2.15f) + 0.45f
-            val distR = size * (0.405f + (i % 2) * 0.03f)
+        val moteAngles = floatArrayOf(-2.40f, -1.15f, 0.25f, 1.35f, 2.55f)
+        for (i in moteAngles.indices) {
+            val ang = moteAngles[i] + (rng.nextFloat() - 0.5f) * 0.24f
+            val distR = size * (0.400f + (i % 2) * 0.032f)
             val px = (cx + cos(ang) * distR).coerceIn(size * 0.06f, size * 0.94f)
             val py = (cy + sin(ang) * distR * 0.90f).coerceIn(size * 0.06f, size * 0.80f)
             val isMagenta = i % 2 == 0
-            moteGlow.color = if (isMagenta) Color.argb(120, 255, 102, 196) else Color.argb(120, 179, 136, 255)
-            canvas.drawCircle(px, py, size * 0.017f, moteGlow)
-            moteCore.color = if (isMagenta) Color.argb(225, 255, 214, 240) else Color.argb(225, 228, 212, 255)
-            canvas.drawCircle(px, py, size * 0.0085f, moteCore)
+            moteGlow.color = if (isMagenta) Color.argb(125, 255, 102, 196) else Color.argb(125, 179, 136, 255)
+            canvas.drawCircle(px, py, size * 0.0155f, moteGlow)
+            moteCore.color = if (isMagenta) Color.argb(230, 255, 214, 240) else Color.argb(230, 228, 212, 255)
+            canvas.drawCircle(px, py, size * 0.008f, moteCore)
         }
 
         alphaMask.recycle()
-        originalBmp.recycle()
+        if (!scaledSilhouette.isRecycled) scaledSilhouette.recycle()
 
         bitmapCache.put(cacheKey, out)
         try {
@@ -3556,60 +3633,18 @@ class IconPackManager(
     }
 
     /**
-     * Renders any Drawable (AdaptiveIconDrawable or legacy Drawable) at crisp targetSize
-     * with an inner transparent margin so distance-transform 3D bevel rims always trace cleanly.
-     */
-    private fun renderHighResOriginalIcon(
-        drawable: Drawable,
-        targetSize: Int,
-        innerPadPx: Int = 4
-    ): Bitmap {
-        val bmp = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        val prevBounds = drawable.copyBounds()
-        val bitmapDrawable = drawable as? BitmapDrawable
-        val prevFilter = bitmapDrawable?.paint?.isFilterBitmap
-        val pad = innerPadPx.coerceIn(0, targetSize / 8)
-        val avail = (targetSize - pad * 2).coerceAtLeast(1)
-        try {
-            bitmapDrawable?.setFilterBitmap(true)
-            val iw = drawable.intrinsicWidth
-            val ih = drawable.intrinsicHeight
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && drawable is AdaptiveIconDrawable) {
-                drawable.setBounds(pad, pad, pad + avail, pad + avail)
-            } else if (iw > 0 && ih > 0 && iw != ih) {
-                val scale = avail.toFloat() / max(iw, ih).toFloat()
-                val w = (iw * scale).toInt().coerceAtLeast(1)
-                val h = (ih * scale).toInt().coerceAtLeast(1)
-                val left = (targetSize - w) / 2
-                val top = (targetSize - h) / 2
-                drawable.setBounds(left, top, left + w, top + h)
-            } else {
-                drawable.setBounds(pad, pad, pad + avail, pad + avail)
-            }
-            drawable.draw(canvas)
-        } finally {
-            drawable.bounds = prevBounds
-            if (bitmapDrawable != null && prevFilter != null) {
-                bitmapDrawable.setFilterBitmap(prevFilter)
-            }
-        }
-        return bmp
-    }
-
-    /**
      * Pearl & Ivory · IRIUNAYA:
-     * Preserves the full high-resolution original icon with intact colors & internal details,
-     * framed inside a sculpted 3D matte ivory-pearl bevel rim (#DFC29D -> #FFF8F0), warm
-     * pearlescent diffuse halo behind the drop shadow, muted champagne floor reflection,
-     * subtle ~14% ivory satin glaze, and zero particles.
+     * Extracts ONLY the floating foreground silhouette at high resolution, preserves ~85% of its
+     * true colors & sharp inner line details (no washed-out cream blobs on light icons), and
+     * sculpts it with a 3D matte ivory-pearl bevel rim (#C2A88C -> #FFF8F0), warm pearlescent
+     * ambient halo behind the cast shadow, muted champagne floor reflection, and zero particles.
      */
     private fun renderUnifiedPearlIvoryIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
         val size = 256
-        val cacheKey = "pearl_ivory_v3:$cacheIdentity#$size"
+        val cacheKey = "pearl_ivory_v4:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -3631,23 +3666,28 @@ class IconPackManager(
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
 
-        val drawSize = (size * 0.69f).toInt()
+        val silhouette = extractPlasmaChromeSilhouette(fallback, 192)
+        val drawSize = (size * 0.67f).toInt()
         val destLeft = (size - drawSize) / 2f
         val destTop = size * 0.085f
         val destRect = RectF(destLeft, destTop, destLeft + drawSize, destTop + drawSize)
 
-        val originalBmp = renderHighResOriginalIcon(fallback, drawSize, innerPadPx = 4)
-        val alphaMask = originalBmp.extractAlpha()
-        val field = buildSilhouetteHeightField(originalBmp)
+        val scaledSilhouette = Bitmap.createScaledBitmap(silhouette, drawSize, drawSize, true)
+        if (silhouette !== scaledSilhouette && !silhouette.isRecycled) {
+            silhouette.recycle()
+        }
+        val brandTint = extractOptionalAdaptiveBrandTint(fallback, scaledSilhouette)
+        val alphaMask = scaledSilhouette.extractAlpha()
+        val field = buildSilhouetteHeightField(scaledSilhouette)
 
-        // 1. Warm pearlescent diffuse halo behind icon (never blows out icon interior)
+        // 1. Warm pearlescent diffuse halo behind the floating silhouette
         canvas.drawBitmap(
             alphaMask,
             null,
             destRect,
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(88, 232, 206, 176)
-                maskFilter = BlurMaskFilter(12f, BlurMaskFilter.Blur.NORMAL)
+                color = Color.argb(92, 232, 206, 176)
+                maskFilter = BlurMaskFilter(13f, BlurMaskFilter.Blur.NORMAL)
             }
         )
         canvas.drawBitmap(
@@ -3655,7 +3695,7 @@ class IconPackManager(
             null,
             destRect,
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(96, 255, 248, 240) // #FFF8F0
+                color = Color.argb(100, 255, 248, 240) // #FFF8F0
                 maskFilter = BlurMaskFilter(5f, BlurMaskFilter.Blur.NORMAL)
             }
         )
@@ -3667,56 +3707,56 @@ class IconPackManager(
             alphaMask = alphaMask,
             destRect = destRect,
             field = field,
-            mirrorTintColor = Color.argb(125, 255, 242, 224),
-            streakTopColor = Color.argb(75, 255, 248, 240),
-            streakMidColor = Color.argb(42, 229, 206, 178),
+            mirrorTintColor = Color.argb(135, 255, 242, 224),
+            streakTopColor = Color.argb(78, 255, 248, 240),
+            streakMidColor = Color.argb(46, 229, 206, 178),
             streakBottomColor = Color.argb(0, 120, 102, 82),
             lineEdgeColor = Color.argb(0, 255, 248, 240),
-            lineMidColor = Color.argb(95, 242, 226, 204),
-            lineCoreColor = Color.argb(135, 255, 248, 240),
-            mirrorAlphaScale = 0.56f,
+            lineMidColor = Color.argb(105, 242, 226, 204),
+            lineCoreColor = Color.argb(145, 255, 248, 240),
+            mirrorAlphaScale = 0.58f,
             drawStreaks = false
         )
 
-        // 3. Soft sculptural cast shadow + subtle champagne edge depth
+        // 3. Soft sculptural cast shadow + subtle champagne bevel depth behind silhouette
         canvas.drawBitmap(
             alphaMask,
             null,
             RectF(destRect.left + 2.4f, destRect.top + 4.4f, destRect.right + 2.4f, destRect.bottom + 4.4f),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(175, 16, 12, 8)
+                color = Color.argb(180, 16, 12, 8)
                 maskFilter = BlurMaskFilter(6.2f, BlurMaskFilter.Blur.NORMAL)
             }
         )
         canvas.drawBitmap(
             alphaMask,
             null,
-            RectF(destRect.left - 1.0f, destRect.top - 1.0f, destRect.right - 1.0f, destRect.bottom - 1.0f),
+            RectF(destRect.left - 1.1f, destRect.top - 1.1f, destRect.right - 1.1f, destRect.bottom - 1.1f),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(155, 255, 248, 238)
+                color = Color.argb(165, 255, 248, 238)
             }
         )
 
-        // 4. High-res original icon + sculpted 3D matte ivory-pearl bevel rim + <= 14% glaze
-        val composite = compositeOriginalWith3DRimAndGlaze(
-            originalBmp = originalBmp,
+        // 4. Sculpted floating 3D symbol with preserved colors, crisp inner strokes, and warm ivory bevel rim
+        val sculpted = sculptFloatingSymbolWithPackIdentity(
             field = field,
-            rimWidthPx = 4.6f,
-            rimDarkColor = Color.rgb(184, 158, 130),
+            rimWidthPx = 3.2f,
+            rimDarkColor = Color.rgb(178, 152, 124),
             rimMidColor = Color.rgb(230, 210, 188),
             rimBrightColor = Color.rgb(255, 248, 240),
             rimDualAccentColor = null,
             perimeterAccentColor = Color.rgb(245, 232, 214),
-            glazeTopColor = Color.argb(36, 255, 248, 238),
-            glazeMidColor = Color.argb(14, 255, 248, 240),
-            glazeBottomColor = Color.argb(26, 206, 186, 162),
-            sheenColor = Color.rgb(255, 248, 240)
+            glazeTintColor = Color.rgb(248, 236, 220),
+            glazeStrength = 0.14f,
+            sheenColor = Color.rgb(255, 248, 240),
+            sheenMaxWeight = 0.13f,
+            brandTintColor = brandTint
         )
-        canvas.drawBitmap(composite, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-        composite.recycle()
+        canvas.drawBitmap(sculpted, null, destRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        sculpted.recycle()
 
         alphaMask.recycle()
-        originalBmp.recycle()
+        if (!scaledSilhouette.isRecycled) scaledSilhouette.recycle()
 
         bitmapCache.put(cacheKey, out)
         try {
