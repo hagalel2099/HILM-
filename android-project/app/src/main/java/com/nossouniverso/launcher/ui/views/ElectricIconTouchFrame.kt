@@ -175,6 +175,7 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
     private var rngState: Int = 0x5F3759DF
     private var lastArcStepMs: Long = 0L
     private var lastHeartbeatFrameMs: Long = 0L
+    private var lastSakuraFrameMs: Long = 0L
 
     // Pre-allocated lightning paths & spark particle arrays (zero GC allocations in onDraw/dispatchDraw)
     private val arcPaths = Array(ARC_COUNT) { Path() }
@@ -211,6 +212,13 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
     private val sparkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         color = Color.WHITE
+    }
+    private val sakuraGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val sakuraGlintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
     }
 
     private val ecgPath = Path()
@@ -696,7 +704,9 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
     }
 
     private fun updateHeartbeatLoopState() {
-        val shouldAnimate = touchPalette == IconTouchPalette.HEARTBEAT_PULSE &&
+        val isHeartbeat = touchPalette == IconTouchPalette.HEARTBEAT_PULSE
+        val isSakura = touchPalette == IconTouchPalette.CYBER_SAKURA
+        val shouldAnimate = (isHeartbeat || isSakura) &&
             !stealthLowPowerMode &&
             isAttachedToWindow &&
             windowVisibility == VISIBLE &&
@@ -719,31 +729,44 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             return
         }
 
+        val targetDuration = if (isHeartbeat) HEARTBEAT_CYCLE_MS else SAKURA_CYCLE_MS
         val existing = heartbeatLoopAnimator
-        if (existing != null && existing.isRunning) return
+        if (existing != null && existing.isRunning && existing.duration == targetDuration) return
+        existing?.cancel()
 
         lastHeartbeatFrameMs = 0L
+        lastSakuraFrameMs = 0L
         heartbeatLoopAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = HEARTBEAT_CYCLE_MS
+            duration = targetDuration
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.RESTART
             interpolator = LinearInterpolator()
             addUpdateListener {
                 val now = SystemClock.uptimeMillis()
-                if (now - lastHeartbeatFrameMs < HEARTBEAT_IDLE_FRAME_INTERVAL_MS) {
-                    return@addUpdateListener
-                }
-                lastHeartbeatFrameMs = now
-                if (!isPressCharging && !isOverloading && !stealthLowPowerMode) {
-                    val pulse = computeHeartbeatDoublePulse(now)
-                    val target = getIconTargetView()
-                    if (target.scaleX != 1f || target.scaleY != 1f) {
-                        target.scaleX = 1f
-                        target.scaleY = 1f
+                if (touchPalette == IconTouchPalette.HEARTBEAT_PULSE) {
+                    if (now - lastHeartbeatFrameMs < HEARTBEAT_IDLE_FRAME_INTERVAL_MS) {
+                        return@addUpdateListener
                     }
-                    applyHeartbeatLuminosityFilter(target, pulse)
+                    lastHeartbeatFrameMs = now
+                    if (!isPressCharging && !isOverloading && !stealthLowPowerMode) {
+                        val pulse = computeHeartbeatDoublePulse(now)
+                        val target = getIconTargetView()
+                        if (target.scaleX != 1f || target.scaleY != 1f) {
+                            target.scaleX = 1f
+                            target.scaleY = 1f
+                        }
+                        applyHeartbeatLuminosityFilter(target, pulse)
+                    }
+                    invalidate()
+                } else if (touchPalette == IconTouchPalette.CYBER_SAKURA) {
+                    if (now - lastSakuraFrameMs < SAKURA_IDLE_FRAME_INTERVAL_MS) {
+                        return@addUpdateListener
+                    }
+                    lastSakuraFrameMs = now
+                    if (!isPressCharging && !isOverloading && !stealthLowPowerMode) {
+                        invalidate()
+                    }
                 }
-                invalidate()
             }
             start()
         }
@@ -835,15 +858,39 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             // no outer circles, circular glows, or ignition rings are drawn around the icon.
             return
         }
+
+        if (touchPalette == IconTouchPalette.CYBER_SAKURA &&
+            chargeLevel <= 0.01f &&
+            !isOverloading &&
+            !hasIgnition &&
+            !HilmTransitionAnimator.isSystemReducedMotionEnabled(context)
+        ) {
+            ensureShaders()
+            val phase = (SystemClock.uptimeMillis() % SAKURA_CYCLE_MS).toFloat() / SAKURA_CYCLE_MS.toFloat()
+            val breath = 0.5f + 0.5f * sin(phase * TWO_PI)
+            auraShader?.let { shader ->
+                val auraR = baseIconRadius * (1.14f + 0.10f * breath)
+                auraMatrix.reset()
+                auraMatrix.setScale(auraR, auraR)
+                auraMatrix.postTranslate(cx, cy)
+                shader.setLocalMatrix(auraMatrix)
+                auraPaint.shader = shader
+                auraPaint.alpha = (22f + 36f * breath).toInt().coerceIn(0, 64)
+                canvas.drawCircle(cx, cy, auraR, auraPaint)
+            }
+            return
+        }
+
         if (chargeLevel <= 0.01f && !isOverloading && !hasIgnition) return
 
         ensureShaders()
 
-        val glareScale = if (
-            touchPalette == IconTouchPalette.PEARL_IVORY ||
-            touchPalette == IconTouchPalette.AURA_ROSE ||
-            touchPalette == IconTouchPalette.CYBER_SAKURA
-        ) 0.78f else 1f
+        val glareScale = when (touchPalette) {
+            IconTouchPalette.AURA_ROSE -> 0.90f
+            IconTouchPalette.CYBER_SAKURA -> 0.94f
+            IconTouchPalette.PEARL_IVORY -> 0.82f
+            else -> 1f
+        }
 
         if (hasIgnition) {
             val ig = ignitionStrength
@@ -1059,18 +1106,52 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             return
         }
 
-        if (!isOverloading || overloadProgress <= 0f) return
+        if (!isOverloading || overloadProgress <= 0f) {
+            if (touchPalette == IconTouchPalette.CYBER_SAKURA &&
+                !isPressCharging &&
+                !HilmTransitionAnimator.isSystemReducedMotionEnabled(context)
+            ) {
+                val nowMs = SystemClock.uptimeMillis()
+                val phase = (nowMs % SAKURA_CYCLE_MS).toFloat() / SAKURA_CYCLE_MS.toFloat()
+                val scaleFactor = target.scaleX.coerceIn(0.88f, 1.08f)
+                for (i in SAKURA_SPARKLE_ANGLES.indices) {
+                    val wave = 0.5f + 0.5f * sin((phase + SAKURA_SPARKLE_PHASES[i]) * TWO_PI)
+                    val pulse = wave.pow(1.45f)
+                    if (pulse <= 0.08f) continue
+                    val dist = baseIconRadius * scaleFactor * SAKURA_SPARKLE_RADII[i]
+                    val sx = cx + cos(SAKURA_SPARKLE_ANGLES[i]) * dist
+                    val sy = cy + sin(SAKURA_SPARKLE_ANGLES[i]) * dist * 0.92f
+                    val isMagenta = i % 2 == 0
+                    val primary = if (isMagenta) touchPalette.midColor else touchPalette.primaryColor
+                    val dotR = (1.15f + 0.95f * pulse) * density
+
+                    sakuraGlowPaint.color = withAlpha(primary, (48f + 92f * pulse).toInt())
+                    canvas.drawCircle(sx, sy, dotR * 2.15f, sakuraGlowPaint)
+
+                    sparkPaint.color = withAlpha(touchPalette.coreColor, (125f + 120f * pulse).toInt())
+                    canvas.drawCircle(sx, sy, dotR * 0.72f, sparkPaint)
+
+                    val crossLen = dotR * (1.7f + 0.9f * pulse)
+                    sakuraGlintPaint.color = withAlpha(touchPalette.coreColor, (90f + 130f * pulse).toInt())
+                    sakuraGlintPaint.strokeWidth = 0.95f * density
+                    canvas.drawLine(sx - crossLen, sy, sx + crossLen, sy, sakuraGlintPaint)
+                    canvas.drawLine(sx, sy - crossLen, sx, sy + crossLen, sakuraGlintPaint)
+                }
+            }
+            return
+        }
 
         ensureShaders()
         val raw = overloadProgress.coerceIn(0f, 1f)
         val eased = QUINT_OUT.getInterpolation(raw)
         val fadeOut = (1f - raw).pow(1.20f).coerceIn(0f, 1f)
 
-        val glareScale = if (
-            touchPalette == IconTouchPalette.PEARL_IVORY ||
-            touchPalette == IconTouchPalette.AURA_ROSE ||
-            touchPalette == IconTouchPalette.CYBER_SAKURA
-        ) 0.78f else 1f
+        val glareScale = when (touchPalette) {
+            IconTouchPalette.AURA_ROSE -> 0.90f
+            IconTouchPalette.CYBER_SAKURA -> 0.94f
+            IconTouchPalette.PEARL_IVORY -> 0.82f
+            else -> 1f
+        }
 
         // 3. Quick Overload Flash Burst in Center
         if (raw < 0.72f) {
@@ -1379,8 +1460,14 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
         private const val IGNITION_DURATION_MS = 195L
         private const val HEARTBEAT_CYCLE_MS = 2100L
         private const val HEARTBEAT_IDLE_FRAME_INTERVAL_MS = 32L
+        private const val SAKURA_CYCLE_MS = 2600L
+        private const val SAKURA_IDLE_FRAME_INTERVAL_MS = 36L
         private const val CANCEL_RESTORE_MS = 120L
         private const val CANCEL_FADE_MS = 110L
+
+        private val SAKURA_SPARKLE_ANGLES = floatArrayOf(-2.45f, -0.78f, 0.72f, 2.38f)
+        private val SAKURA_SPARKLE_RADII = floatArrayOf(0.95f, 1.02f, 0.96f, 1.01f)
+        private val SAKURA_SPARKLE_PHASES = floatArrayOf(0.00f, 0.27f, 0.54f, 0.81f)
 
         private val PRESS_DECEL = DecelerateInterpolator(1.3f)
         private val QUINT_OUT = PathInterpolator(0.16f, 1f, 0.3f, 1f)
@@ -1410,15 +1497,15 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             PorterDuffColorFilter(Color.argb(alpha, 216, 246, 255), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_ROSE = Array(12) { i ->
-            val alpha = (((i + 1).toFloat() / 12f) * 76f).toInt().coerceIn(0, 80)
-            PorterDuffColorFilter(Color.argb(alpha, 255, 224, 226), PorterDuff.Mode.SRC_ATOP)
+            val alpha = (((i + 1).toFloat() / 12f) * 115f).toInt().coerceIn(0, 120)
+            PorterDuffColorFilter(Color.argb(alpha, 255, 224, 228), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_SAKURA = Array(12) { i ->
-            val alpha = (((i + 1).toFloat() / 12f) * 76f).toInt().coerceIn(0, 80)
-            PorterDuffColorFilter(Color.argb(alpha, 255, 206, 244), PorterDuff.Mode.SRC_ATOP)
+            val alpha = (((i + 1).toFloat() / 12f) * 125f).toInt().coerceIn(0, 130)
+            PorterDuffColorFilter(Color.argb(alpha, 255, 206, 250), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_IVORY = Array(12) { i ->
-            val alpha = (((i + 1).toFloat() / 12f) * 68f).toInt().coerceIn(0, 72)
+            val alpha = (((i + 1).toFloat() / 12f) * 96f).toInt().coerceIn(0, 100)
             PorterDuffColorFilter(Color.argb(alpha, 255, 248, 240), PorterDuff.Mode.SRC_ATOP)
         }
         private val FLASH_FILTER_BUCKETS_RUBY = Array(12) { i ->
