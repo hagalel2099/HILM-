@@ -8009,18 +8009,306 @@ class IconPackManager(
         return BitmapDrawable(context.resources, out)
     }
 
+    private fun loadThemeArtifactBaseBitmap(fileName: String, targetSize: Int): Bitmap? {
+        val assetPath = "icon_packs/theme_bases/$fileName"
+        val cacheKey = "theme_cgi_base:$assetPath#$targetSize"
+        bitmapCache.get(cacheKey)?.let { cached ->
+            if (!cached.isRecycled) return cached
+        }
+        return try {
+            val opts = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            val decoded = context.assets.open(assetPath).use { stream ->
+                BitmapFactory.decodeStream(stream, null, opts)
+            } ?: return null
+            val scaled = if (decoded.width != targetSize || decoded.height != targetSize) {
+                Bitmap.createScaledBitmap(decoded, targetSize, targetSize, true).also {
+                    if (it !== decoded && !decoded.isRecycled) decoded.recycle()
+                }
+            } else {
+                decoded
+            }
+            bitmapCache.put(cacheKey, scaled)
+            scaled
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun drawThemeBaseGroundedShadowAndReflection(
+        canvas: Canvas,
+        size: Int,
+        baseBitmap: Bitmap?,
+        baseRect: RectF,
+        contactShadowColor: Int,
+        floorReflectionColor: Int? = null,
+        floorHorizonColor: Int? = null
+    ) {
+        val cx = baseRect.centerX()
+        val floorY = min(size * 0.965f, baseRect.bottom + size * 0.008f)
+        if (baseBitmap != null && !baseBitmap.isRecycled) {
+            val baseMask = baseBitmap.extractAlpha()
+            // Grounded 3D ambient occlusion contact shadow
+            canvas.save()
+            canvas.translate(0f, size * 0.018f)
+            canvas.drawBitmap(
+                baseMask,
+                null,
+                baseRect,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    color = contactShadowColor
+                    maskFilter = BlurMaskFilter(size * 0.032f, BlurMaskFilter.Blur.NORMAL)
+                }
+            )
+            canvas.restore()
+
+            // Optional subtle reflective floor bounce directly below base bottom edge
+            if (floorReflectionColor != null) {
+                val mirrorBmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+                val mc = Canvas(mirrorBmp)
+                mc.save()
+                mc.scale(1f, -0.26f, cx, floorY)
+                mc.drawBitmap(
+                    baseMask,
+                    null,
+                    baseRect,
+                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                        color = floorReflectionColor
+                        maskFilter = BlurMaskFilter(3.8f, BlurMaskFilter.Blur.NORMAL)
+                    }
+                )
+                mc.restore()
+                val fadePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+                    shader = LinearGradient(
+                        0f,
+                        floorY - size * 0.02f,
+                        0f,
+                        size.toFloat(),
+                        intArrayOf(
+                            Color.argb(175, 255, 255, 255),
+                            Color.argb(65, 255, 255, 255),
+                            Color.TRANSPARENT
+                        ),
+                        floatArrayOf(0f, 0.45f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                mc.drawRect(0f, 0f, size.toFloat(), size.toFloat(), fadePaint)
+                canvas.drawBitmap(mirrorBmp, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                mirrorBmp.recycle()
+            }
+            baseMask.recycle()
+        } else {
+            canvas.drawOval(
+                RectF(cx - size * 0.34f, floorY - size * 0.04f, cx + size * 0.34f, floorY + size * 0.03f),
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = contactShadowColor
+                    maskFilter = BlurMaskFilter(size * 0.03f, BlurMaskFilter.Blur.NORMAL)
+                }
+            )
+        }
+
+        if (floorHorizonColor != null) {
+            val span = size * 0.32f
+            canvas.drawLine(
+                cx - span,
+                floorY,
+                cx + span,
+                floorY,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    strokeWidth = 1.4f
+                    shader = LinearGradient(
+                        cx - span,
+                        floorY,
+                        cx + span,
+                        floorY,
+                        intArrayOf(Color.TRANSPARENT, floorHorizonColor, Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+        }
+    }
+
+    private fun drawThemeSculpted3DSymbol(
+        canvas: Canvas,
+        size: Int,
+        fallback: Drawable,
+        glyphSizeRatio: Float,
+        centerOffsetY: Float,
+        rimWidthPx: Float,
+        rimDarkColor: Int,
+        rimMidColor: Int,
+        rimBrightColor: Int,
+        rimDualAccentColor: Int?,
+        perimeterAccentColor: Int?,
+        surfaceStopsT: FloatArray,
+        surfaceStopsRgb: Array<IntArray>,
+        specularBoost: Float,
+        specularPower: Float,
+        fresnelBoost: Float,
+        specularTintRgb: IntArray,
+        prismaticHueBleed: Float,
+        isDarkCeramic: Boolean,
+        aoShadowColor: Int,
+        aoBlurPx: Float,
+        topLeftBevelColor: Int,
+        bottomRightBevelColor: Int,
+        innerGlowColor: Int? = null,
+        innerGlowBlurPx: Float = 5.5f,
+        catchlightCoreColor: Int? = null,
+        catchlightRayColor: Int? = null,
+        catchlightRadiusRatio: Float = 0.068f
+    ): SilhouetteHeightField {
+        val rawSilhouette = extractPlasmaChromeSilhouette(fallback, 160)
+        val glyphSize = (size * glyphSizeRatio).toInt().coerceAtLeast(36)
+        val scaledGlyph = Bitmap.createScaledBitmap(rawSilhouette, glyphSize, glyphSize, true)
+        if (rawSilhouette !== scaledGlyph && !rawSilhouette.isRecycled) {
+            rawSilhouette.recycle()
+        }
+
+        val alphaMask = scaledGlyph.extractAlpha()
+        val field = buildSilhouetteHeightField(scaledGlyph)
+        val glyphLeft = (size - glyphSize) / 2f
+        val glyphTop = (size - glyphSize) / 2f + centerOffsetY
+        val destRect = RectF(glyphLeft, glyphTop, glyphLeft + glyphSize, glyphTop + glyphSize)
+
+        // Optional tight luminous aura behind crystal / bioluminescent symbols
+        if (innerGlowColor != null) {
+            canvas.drawBitmap(
+                alphaMask,
+                null,
+                destRect,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    color = innerGlowColor
+                    maskFilter = BlurMaskFilter(innerGlowBlurPx, BlurMaskFilter.Blur.NORMAL)
+                }
+            )
+        }
+
+        // Deep sculpted 3D Ambient Occlusion drop shadow anchoring the emblem onto the 3D base
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 1.8f, destRect.top + 3.2f, destRect.right + 1.8f, destRect.bottom + 3.2f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = aoShadowColor
+                maskFilter = BlurMaskFilter(aoBlurPx, BlurMaskFilter.Blur.NORMAL)
+            }
+        )
+
+        // Upper-left machined specular rim bevel & lower-right metallic depth bevel
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left - 1.15f, destRect.top - 1.15f, destRect.right - 1.15f, destRect.bottom - 1.15f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = topLeftBevelColor
+            }
+        )
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(destRect.left + 1.1f, destRect.top + 1.1f, destRect.right + 1.1f, destRect.bottom + 1.1f),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = bottomRightBevelColor
+            }
+        )
+
+        val sculpted = sculptMaterialShaderSymbol(
+            field = field,
+            rimWidthPx = rimWidthPx,
+            rimDarkColor = rimDarkColor,
+            rimMidColor = rimMidColor,
+            rimBrightColor = rimBrightColor,
+            rimDualAccentColor = rimDualAccentColor,
+            perimeterAccentColor = perimeterAccentColor,
+            surfaceStopsT = surfaceStopsT,
+            surfaceStopsRgb = surfaceStopsRgb,
+            specularBoost = specularBoost,
+            specularPower = specularPower,
+            fresnelBoost = fresnelBoost,
+            specularTintRgb = specularTintRgb,
+            prismaticHueBleed = prismaticHueBleed,
+            isDarkCeramic = isDarkCeramic
+        )
+        canvas.drawBitmap(
+            sculpted,
+            null,
+            destRect,
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        )
+
+        // Crisp 4-point specular catchlight anchored to the upper-left glyph contour
+        if (catchlightCoreColor != null && catchlightRayColor != null) {
+            val flareX = (glyphLeft + field.anchorFlareLocalX)
+                .coerceIn(glyphLeft + glyphSize * 0.08f, glyphLeft + glyphSize * 0.48f)
+            val flareY = (glyphTop + field.anchorFlareLocalY)
+                .coerceIn(glyphTop + glyphSize * 0.08f, glyphTop + glyphSize * 0.48f)
+            val rayLong = size * catchlightRadiusRatio
+            val rayThick = size * 0.0085f
+            canvas.drawCircle(
+                flareX,
+                flareY,
+                rayLong * 0.72f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        flareX,
+                        flareY,
+                        rayLong * 0.72f,
+                        intArrayOf(catchlightCoreColor, catchlightRayColor, Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.42f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+            val glintPath = Path().apply {
+                moveTo(flareX - rayLong, flareY)
+                lineTo(flareX - rayThick, flareY - rayThick)
+                lineTo(flareX, flareY - rayLong)
+                lineTo(flareX + rayThick, flareY - rayThick)
+                lineTo(flareX + rayLong, flareY)
+                lineTo(flareX + rayThick, flareY + rayThick)
+                lineTo(flareX, flareY + rayLong)
+                lineTo(flareX - rayThick, flareY + rayThick)
+                close()
+            }
+            canvas.drawPath(
+                glintPath,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = RadialGradient(
+                        flareX,
+                        flareY,
+                        rayLong,
+                        intArrayOf(Color.WHITE, catchlightRayColor, Color.TRANSPARENT),
+                        floatArrayOf(0f, 0.45f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            )
+        }
+
+        if (!sculpted.isRecycled) sculpted.recycle()
+        alphaMask.recycle()
+        if (!scaledGlyph.isRecycled) scaledGlyph.recycle()
+        return field
+    }
+
     /**
-     * Renders exclusive procedural "Hagalel Carbon Stencil" icons:
-     * chamfered matte carbon-fiber / graphite chassis (#0D0E12 / #161922) without 3D gloss or flames,
-     * paired with sharp Ember Orange (#FF6B00) & Titanium White (#F4F6F9) stencil glyph artwork and
-     * a crisp Tactical Red (#FF2E2E) corner telemetry dot.
+     * Renders exclusive 3D CGI "Hagalel Carbon & Ember Armor" icons:
+     * Pre-rendered high-res hexagonal carbon-fiber & gunmetal titanium armor medallion (#0D0E12)
+     * with incandescent Ember Orange (#FF6B00) louvers and Tactical Red (#FF2E2E) micro-sensors,
+     * paired with a normal-mapped 3D sculpted Titanium & Ember stencil glyph inside the recessed chamber.
      */
     private fun renderUnifiedHagalelCarbonStencilIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
-        val size = 192
-        val cacheKey = "hagalel_carbon_stencil_v1:$cacheIdentity#$size"
+        val size = 224
+        val cacheKey = "hagalel_carbon_stencil_v2:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -8041,234 +8329,110 @@ class IconPackManager(
 
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
+        val cx = size / 2f
+        val baseTop = size * 0.015f
+        val baseRect = RectF(size * 0.03f, baseTop, size * 0.97f, baseTop + size * 0.94f)
+        val centerY = baseRect.centerY()
 
-        val left = size * 0.08f
-        val top = size * 0.08f
-        val right = size - left
-        val bottom = size - top
-        val cut = size * 0.145f
-
-        val chassisPath = Path().apply {
-            moveTo(left + cut, top)
-            lineTo(right - cut, top)
-            lineTo(right, top + cut)
-            lineTo(right, bottom - cut)
-            lineTo(right - cut, bottom)
-            lineTo(left + cut, bottom)
-            lineTo(left, bottom - cut)
-            lineTo(left, top + cut)
-            close()
-        }
-
-        // 1. Matte graphite / carbon-fiber base (zero gloss, zero diffuse bloom)
-        val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            shader = LinearGradient(
-                left,
-                top,
-                right,
-                bottom,
-                intArrayOf(
-                    Color.parseColor("#181C26"),
-                    Color.parseColor("#0D0E12"),
-                    Color.parseColor("#13161E")
-                ),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP
+        // 1. Pre-rendered 3D CGI Ballistic Armor Medallion + crisp grounded floor shadow
+        val baseBitmap = loadThemeArtifactBaseBitmap("base_hagalel_armor.png", size)
+        drawThemeBaseGroundedShadowAndReflection(
+            canvas = canvas,
+            size = size,
+            baseBitmap = baseBitmap,
+            baseRect = baseRect,
+            contactShadowColor = Color.argb(195, 2, 3, 6),
+            floorReflectionColor = Color.argb(95, 255, 107, 0),
+            floorHorizonColor = Color.argb(125, 255, 107, 0)
+        )
+        if (baseBitmap != null && !baseBitmap.isRecycled) {
+            canvas.drawBitmap(
+                baseBitmap,
+                null,
+                baseRect,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             )
         }
-        canvas.drawPath(chassisPath, basePaint)
 
-        // 2. Subtle diagonal carbon-fiber weave texture + matte inner tactical recess
-        canvas.save()
-        canvas.clipPath(chassisPath)
-
-        val weaveLightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.6f
-            color = Color.argb(46, 36, 42, 56)
-        }
-        val weaveDarkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.2f
-            color = Color.argb(85, 6, 7, 10)
-        }
-        val weaveStep = 10f
-        var diag = -size.toFloat()
-        var band = 0
-        while (diag < size * 2f) {
-            val p = if (band % 2 == 0) weaveLightPaint else weaveDarkPaint
-            canvas.drawLine(diag, 0f, diag + size, size.toFloat(), p)
-            diag += weaveStep
-            band++
-        }
-
-        val innerPad = size * 0.075f
-        val iL = left + innerPad
-        val iT = top + innerPad
-        val iR = right - innerPad
-        val iB = bottom - innerPad
-        val iCut = cut * 0.65f
-        val innerPath = Path().apply {
-            moveTo(iL + iCut, iT)
-            lineTo(iR - iCut, iT)
-            lineTo(iR, iT + iCut)
-            lineTo(iR, iB - iCut)
-            lineTo(iR - iCut, iB)
-            lineTo(iL + iCut, iB)
-            lineTo(iL, iB - iCut)
-            lineTo(iL, iT + iCut)
-            close()
-        }
-        val recessPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.argb(175, 10, 11, 15)
-        }
-        canvas.drawPath(innerPath, recessPaint)
-
-        val recessHairline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.0f
-            color = Color.argb(72, 255, 107, 0)
-        }
-        canvas.drawPath(innerPath, recessHairline)
-        canvas.restore()
-
-        // 3. Sharp Ember Orange perimeter frame & tactical corner brackets
-        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.1f
-            strokeJoin = Paint.Join.MITER
-            shader = LinearGradient(
-                left,
-                top,
-                right,
-                bottom,
-                intArrayOf(
-                    Color.argb(240, 255, 107, 0),
-                    Color.argb(155, 255, 107, 0),
-                    Color.argb(245, 255, 107, 0)
-                ),
-                floatArrayOf(0f, 0.5f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawPath(chassisPath, borderPaint)
-
-        val bracketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3.2f
-            strokeCap = Paint.Cap.SQUARE
-            strokeJoin = Paint.Join.MITER
-            color = Color.parseColor("#FF6B00")
-        }
-        val brLen = size * 0.085f
-        // Top-left tactical chamfer accent
-        canvas.drawLine(left + cut, top, left + cut + brLen, top, bracketPaint)
-        canvas.drawLine(left, top + cut, left, top + cut + brLen, bracketPaint)
-        // Bottom-right tactical chamfer accent
-        canvas.drawLine(right - cut - brLen, bottom, right - cut, bottom, bracketPaint)
-        canvas.drawLine(right, bottom - cut - brLen, right, bottom - cut, bracketPaint)
-
-        // Tactical Red micro-telemetry dot in upper-right chamber corner
-        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.parseColor("#FF2E2E")
-        }
-        canvas.drawCircle(iR - 7f, iT + 7f, 3.2f, dotPaint)
-
-        // 4. Technical Stencil Glyph (Titanium White #F4F6F9 + Ember Orange #FF6B00 contour/accents)
-        val rawSilhouette = extractPlasmaChromeSilhouette(fallback, 132)
-        val glyphSize = (size * 0.56f).toInt().coerceAtLeast(32)
-        val scaledGlyph = Bitmap.createScaledBitmap(rawSilhouette, glyphSize, glyphSize, true)
-        if (rawSilhouette !== scaledGlyph && !rawSilhouette.isRecycled) {
-            rawSilhouette.recycle()
-        }
-
-        val gw = scaledGlyph.width
-        val gh = scaledGlyph.height
-        val srcPixels = IntArray(gw * gh)
-        scaledGlyph.getPixels(srcPixels, 0, gw, 0, 0, gw, gh)
-
-        var minLuma = 1f
-        var maxLuma = 0f
-        for (px in srcPixels) {
-            val a = (px ushr 24) and 0xFF
-            if (a < 36) continue
-            val r = ((px ushr 16) and 0xFF) / 255f
-            val g = ((px ushr 8) and 0xFF) / 255f
-            val b = (px and 0xFF) / 255f
-            val l = 0.299f * r + 0.587f * g + 0.114f * b
-            if (l < minLuma) minLuma = l
-            if (l > maxLuma) maxLuma = l
-        }
-        val lumaSpan = (maxLuma - minLuma).coerceAtLeast(0.01f)
-        val hasRichTonalContrast = lumaSpan >= 0.14f
-
-        val stencilPixels = IntArray(gw * gh)
-        for (y in 0 until gh) {
-            for (x in 0 until gw) {
-                val idx = y * gw + x
-                val px = srcPixels[idx]
-                val a = (px ushr 24) and 0xFF
-                if (a < 24) {
-                    stencilPixels[idx] = 0
-                    continue
-                }
-                val isPerimeter = x <= 1 || y <= 1 || x >= gw - 2 || y >= gh - 2 ||
-                    ((srcPixels[idx - 1] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[idx + 1] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[(y - 1) * gw + x] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[(y + 1) * gw + x] ushr 24) and 0xFF) < 40
-
-                val r = ((px ushr 16) and 0xFF) / 255f
-                val g = ((px ushr 8) and 0xFF) / 255f
-                val b = (px and 0xFF) / 255f
-                val normLuma = ((0.299f * r + 0.587f * g + 0.114f * b - minLuma) / lumaSpan).coerceIn(0f, 1f)
-
-                val outColor = when {
-                    isPerimeter -> {
-                        // Crisp Ember Orange #FF6B00 technical outline
-                        Color.argb(a, 255, 107, 0)
-                    }
-                    hasRichTonalContrast && normLuma < 0.36f -> {
-                        // Preserve dark inner markings / cutouts in recessed carbon-orange
-                        Color.argb((a * 0.90f).toInt().coerceIn(0, 255), 185, 74, 12)
-                    }
-                    hasRichTonalContrast && normLuma < 0.62f -> {
-                        // Mid technical accent in Ember Orange
-                        Color.argb(a, 255, 118, 22)
-                    }
-                    else -> {
-                        // Subtle stencil micro-scanline every 6px for authentic tactical print feel
-                        if (y % 6 == 0) {
-                            Color.argb((a * 0.86f).toInt().coerceIn(0, 255), 220, 225, 232)
-                        } else {
-                            // Crisp Titanium White #F4F6F9
-                            Color.argb(a, 244, 246, 249)
-                        }
-                    }
-                }
-                stencilPixels[idx] = outColor
+        // 2. Recessed octagonal dark matte carbon chamber cushion for sharp emblem separation
+        val chamberR = size * 0.245f
+        canvas.drawCircle(
+            cx,
+            centerY,
+            chamberR,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    cx,
+                    centerY,
+                    chamberR,
+                    intArrayOf(
+                        Color.argb(205, 8, 9, 13),
+                        Color.argb(150, 12, 13, 18),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.58f, 1f),
+                    Shader.TileMode.CLAMP
+                )
             }
+        )
+
+        // Subtle tactical reticle corners etched cleanly around chamber edge (no neon blur)
+        val retR = size * 0.195f
+        val tickLen = size * 0.030f
+        val reticlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.25f
+            color = Color.argb(128, 255, 107, 0)
         }
+        canvas.drawLine(cx - retR, centerY - retR, cx - retR + tickLen, centerY - retR, reticlePaint)
+        canvas.drawLine(cx - retR, centerY - retR, cx - retR, centerY - retR + tickLen, reticlePaint)
+        canvas.drawLine(cx + retR, centerY + retR, cx + retR - tickLen, centerY + retR, reticlePaint)
+        canvas.drawLine(cx + retR, centerY + retR, cx + retR, centerY + retR - tickLen, reticlePaint)
 
-        val stencilBmp = Bitmap.createBitmap(stencilPixels, gw, gh, Bitmap.Config.ARGB_8888)
-        val glyphLeft = (size - gw) / 2f
-        val glyphTop = (size - gh) / 2f
-
-        // Crisp dark stencil offset shadow (no blur)
-        val shadowMask = stencilBmp.extractAlpha()
-        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-            color = Color.argb(200, 4, 5, 8)
+        // Crisp Tactical Red optical micro-sensor pinpoint highlights
+        val redSensorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = Color.argb(230, 255, 46, 46)
         }
-        canvas.drawBitmap(shadowMask, glyphLeft + 1.5f, glyphTop + 2.0f, shadowPaint)
-        shadowMask.recycle()
+        canvas.drawCircle(cx, baseRect.top + baseRect.height() * 0.285f, 1.9f, redSensorPaint)
+        canvas.drawCircle(cx, baseRect.top + baseRect.height() * 0.715f, 1.9f, redSensorPaint)
 
-        canvas.drawBitmap(stencilBmp, glyphLeft, glyphTop, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-
-        if (!stencilBmp.isRecycled) stencilBmp.recycle()
-        if (!scaledGlyph.isRecycled) scaledGlyph.recycle()
+        // 3. 3D Sculpted Titanium White (#F4F6F9) & Ember Orange (#FF6B00) symbol in normal-mapped relief
+        drawThemeSculpted3DSymbol(
+            canvas = canvas,
+            size = size,
+            fallback = fallback,
+            glyphSizeRatio = 0.375f,
+            centerOffsetY = centerY - size / 2f,
+            rimWidthPx = 2.6f,
+            rimDarkColor = Color.parseColor("#8A3200"),
+            rimMidColor = Color.parseColor("#FF6B00"),
+            rimBrightColor = Color.parseColor("#FFC499"),
+            rimDualAccentColor = Color.parseColor("#DCE3EC"),
+            perimeterAccentColor = Color.argb(245, 255, 107, 0),
+            surfaceStopsT = floatArrayOf(0f, 0.25f, 0.56f, 0.82f, 1f),
+            surfaceStopsRgb = arrayOf(
+                intArrayOf(27, 32, 43),
+                intArrayOf(78, 88, 105),
+                intArrayOf(196, 206, 218),
+                intArrayOf(244, 246, 249),
+                intArrayOf(255, 255, 255)
+            ),
+            specularBoost = 0.72f,
+            specularPower = 18f,
+            fresnelBoost = 0.26f,
+            specularTintRgb = intArrayOf(255, 224, 198),
+            prismaticHueBleed = 0.0f,
+            isDarkCeramic = false,
+            aoShadowColor = Color.argb(232, 3, 4, 7),
+            aoBlurPx = 4.2f,
+            topLeftBevelColor = Color.argb(228, 244, 246, 249),
+            bottomRightBevelColor = Color.argb(215, 255, 107, 0),
+            innerGlowColor = null,
+            catchlightCoreColor = Color.argb(215, 255, 242, 232),
+            catchlightRayColor = Color.argb(175, 255, 107, 0),
+            catchlightRadiusRatio = 0.052f
+        )
 
         bitmapCache.put(cacheKey, out)
         try {
@@ -8283,17 +8447,17 @@ class IconPackManager(
     }
 
     /**
-     * Aura Crystal & Rose Gold ("Aura Quartz"):
-     * Translucent faceted dark-prism crystal frame (#160D18 -> #2D1833) with prismatic internal
-     * glass planes, fine metallic Rose Gold (#F4A2B8) bezel rim, and the app's inner symbol rendered
-     * in luminous Pearl White (#FFF0F5) with soft Lavender (#E0AAFF) glow.
+     * Renders exclusive 3D CGI "Aura Crystal & Rose Gold" icons:
+     * Pre-rendered high-res faceted dark rose-quartz crystal gem (#160D18) mounted in a sculpted
+     * polished metallic Rose Gold (#F4A2B8) filigree setting with Lavender (#E0AAFF) refraction,
+     * floor reflection, stardust glints, and a normal-mapped 3D luminous Pearl White (#FFF0F5) crystal symbol.
      */
     private fun renderUnifiedAuraQuartzCrystalIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
-        val size = 192
-        val cacheKey = "aura_quartz_crystal_v1:$cacheIdentity#$size"
+        val size = 224
+        val cacheKey = "aura_quartz_crystal_v2:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -8314,274 +8478,111 @@ class IconPackManager(
 
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-
-        val left = size * 0.085f
-        val top = size * 0.085f
-        val right = size - left
-        val bottom = size - top
-        val cut = size * 0.17f
         val cx = size / 2f
-        val cy = size / 2f
+        val baseTop = size * 0.015f
+        val baseRect = RectF(size * 0.03f, baseTop, size * 0.97f, baseTop + size * 0.94f)
+        val centerY = baseRect.centerY()
 
-        // Soft-chamfered faceted crystal prism silhouette
-        val prismPath = Path().apply {
-            moveTo(left + cut, top)
-            lineTo(right - cut, top)
-            lineTo(right, top + cut)
-            lineTo(right, bottom - cut)
-            lineTo(right - cut, bottom)
-            lineTo(left + cut, bottom)
-            lineTo(left, bottom - cut)
-            lineTo(left, top + cut)
-            close()
-        }
-
-        // 1. Subtle outer Rose Gold + Lavender aura around crystal frame
-        val outerAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 5.5f
-            color = Color.argb(66, 244, 162, 184)
-            maskFilter = BlurMaskFilter(7.5f, BlurMaskFilter.Blur.NORMAL)
-        }
-        canvas.drawPath(prismPath, outerAuraPaint)
-
-        // 2. Translucent dark prismatic plum frosted glass body
-        val glassBodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            shader = LinearGradient(
-                left,
-                top,
-                right,
-                bottom,
-                intArrayOf(
-                    Color.argb(226, 42, 23, 49),  // #2A1731 translucent rose-plum prism top
-                    Color.argb(214, 22, 13, 24),  // #160D18 dark plum core
-                    Color.argb(232, 34, 18, 42)   // #22122A lavender-plum bottom
-                ),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP
+        // 1. Grounded jewelry shadow + warm rose-lavender reflective floor bounce
+        val baseBitmap = loadThemeArtifactBaseBitmap("base_aura_quartz_gem.png", size)
+        drawThemeBaseGroundedShadowAndReflection(
+            canvas = canvas,
+            size = size,
+            baseBitmap = baseBitmap,
+            baseRect = baseRect,
+            contactShadowColor = Color.argb(165, 14, 6, 20),
+            floorReflectionColor = Color.argb(135, 244, 162, 184),
+            floorHorizonColor = Color.argb(145, 224, 170, 255)
+        )
+        if (baseBitmap != null && !baseBitmap.isRecycled) {
+            canvas.drawBitmap(
+                baseBitmap,
+                null,
+                baseRect,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             )
         }
-        canvas.drawPath(prismPath, glassBodyPaint)
 
-        // 3. Internal faceted glass planes & soft prismatic sheen
-        canvas.save()
-        canvas.clipPath(prismPath)
-
-        val topFacet = Path().apply {
-            moveTo(left, top + cut)
-            lineTo(left + cut, top)
-            lineTo(right - cut, top)
-            lineTo(cx + size * 0.14f, cy - size * 0.08f)
-            lineTo(left, cy + size * 0.04f)
-            close()
-        }
-        canvas.drawPath(
-            topFacet,
+        // 2. Subtle dark plum crystal table cushion for crisp inner contrast + diagonal caustic
+        val tableR = size * 0.255f
+        canvas.drawCircle(
+            cx,
+            centerY,
+            tableR,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                shader = LinearGradient(
-                    left,
-                    top,
+                shader = RadialGradient(
                     cx,
-                    cy,
+                    centerY,
+                    tableR,
                     intArrayOf(
-                        Color.argb(64, 255, 240, 245),
-                        Color.argb(32, 244, 162, 184),
-                        Color.argb(6, 224, 170, 255)
+                        Color.argb(145, 22, 13, 24),
+                        Color.argb(95, 34, 17, 42),
+                        Color.TRANSPARENT
                     ),
-                    floatArrayOf(0f, 0.48f, 1f),
+                    floatArrayOf(0f, 0.58f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
         )
 
-        val lowerPrismFacet = Path().apply {
-            moveTo(right, bottom - cut)
-            lineTo(right - cut, bottom)
-            lineTo(left + cut, bottom)
-            lineTo(cx - size * 0.08f, cy + size * 0.14f)
-            lineTo(right, cy - size * 0.04f)
-            close()
-        }
-        canvas.drawPath(
-            lowerPrismFacet,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                color = Color.argb(34, 224, 170, 255)
-            }
+        // 3. 3D Sculpted Luminous Pearl White (#FFF0F5) & Rose Gold (#F4A2B8) faceted symbol
+        drawThemeSculpted3DSymbol(
+            canvas = canvas,
+            size = size,
+            fallback = fallback,
+            glyphSizeRatio = 0.45f,
+            centerOffsetY = centerY - size / 2f,
+            rimWidthPx = 2.8f,
+            rimDarkColor = Color.parseColor("#8F4E63"),
+            rimMidColor = Color.parseColor("#F4A2B8"),
+            rimBrightColor = Color.parseColor("#FFF0F5"),
+            rimDualAccentColor = Color.parseColor("#E0AAFF"),
+            perimeterAccentColor = Color.argb(235, 244, 162, 184),
+            surfaceStopsT = floatArrayOf(0f, 0.28f, 0.58f, 0.84f, 1f),
+            surfaceStopsRgb = arrayOf(
+                intArrayOf(96, 62, 108),
+                intArrayOf(172, 132, 186),
+                intArrayOf(238, 208, 228),
+                intArrayOf(255, 240, 245),
+                intArrayOf(255, 250, 255)
+            ),
+            specularBoost = 0.88f,
+            specularPower = 22f,
+            fresnelBoost = 0.42f,
+            specularTintRgb = intArrayOf(255, 232, 248),
+            prismaticHueBleed = 0.06f,
+            isDarkCeramic = false,
+            aoShadowColor = Color.argb(205, 16, 7, 22),
+            aoBlurPx = 4.6f,
+            topLeftBevelColor = Color.argb(235, 255, 240, 245),
+            bottomRightBevelColor = Color.argb(215, 224, 170, 255),
+            innerGlowColor = Color.argb(120, 224, 170, 255),
+            innerGlowBlurPx = 6.2f,
+            catchlightCoreColor = Color.argb(235, 255, 240, 248),
+            catchlightRayColor = Color.argb(200, 244, 162, 184),
+            catchlightRadiusRatio = 0.072f
         )
 
-        // Delicate recessed faceted inner frame hairline
-        val innerPad = size * 0.055f
-        val iL = left + innerPad
-        val iT = top + innerPad
-        val iR = right - innerPad
-        val iB = bottom - innerPad
-        val iCut = cut * 0.72f
-        val innerPath = Path().apply {
-            moveTo(iL + iCut, iT)
-            lineTo(iR - iCut, iT)
-            lineTo(iR, iT + iCut)
-            lineTo(iR, iB - iCut)
-            lineTo(iR - iCut, iB)
-            lineTo(iL + iCut, iB)
-            lineTo(iL, iB - iCut)
-            lineTo(iL, iT + iCut)
-            close()
-        }
-        canvas.drawPath(
-            innerPath,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 1.0f
-                color = Color.argb(72, 255, 240, 245)
-            }
-        )
-        canvas.restore()
-
-        // 4. Fine metallic Rose Gold (#F4A2B8) bezel rim with pearl catchlights
-        val roseRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.0f
-            strokeJoin = Paint.Join.ROUND
-            shader = SweepGradient(
-                cx,
-                cy,
-                intArrayOf(
-                    Color.parseColor("#F4A2B8"),
-                    Color.parseColor("#FFF0F5"),
-                    Color.parseColor("#E0AAFF"),
-                    Color.parseColor("#B66E85"),
-                    Color.parseColor("#F4A2B8"),
-                    Color.parseColor("#FFF0F5"),
-                    Color.parseColor("#F4A2B8")
-                ),
-                floatArrayOf(0f, 0.15f, 0.35f, 0.56f, 0.72f, 0.88f, 1f)
+        // 4. Fine luxury stardust specks around crystal bezel facets
+        val rng = java.util.Random((cacheIdentity.hashCode() and 0x7FFFFFFF).toLong() + 1701L)
+        val stardustPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until 8) {
+            val ang = (i * (Math.PI * 2.0 / 8.0)) + (rng.nextDouble() - 0.5) * 0.35
+            val rad = size * (0.29f + rng.nextFloat() * 0.12f)
+            val sx = (cx + cos(ang) * rad).toFloat()
+            val sy = (centerY + sin(ang) * rad).toFloat()
+            val sr = size * (0.008f + rng.nextFloat() * 0.007f)
+            val tint = if (i % 2 == 0) Color.argb(225, 255, 240, 245) else Color.argb(210, 224, 170, 255)
+            stardustPaint.shader = RadialGradient(
+                sx,
+                sy,
+                sr * 2.4f,
+                intArrayOf(tint, Color.argb(125, 244, 162, 184), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
             )
+            canvas.drawCircle(sx, sy, sr * 2.4f, stardustPaint)
         }
-        canvas.drawPath(prismPath, roseRimPaint)
-
-        // Crisp upper-left pearl specular glint along chamfer
-        canvas.drawLine(
-            left + cut * 0.25f,
-            top + cut * 0.75f,
-            left + cut * 0.85f,
-            top + cut * 0.15f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 2.2f
-                strokeCap = Paint.Cap.ROUND
-                color = Color.argb(215, 255, 240, 245)
-            }
-        )
-
-        // 5. Inner app glyph in luminous Pearl White (#FFF0F5) with subtle Lavender (#E0AAFF) glow
-        val rawSilhouette = extractPlasmaChromeSilhouette(fallback, 132)
-        val glyphSize = (size * 0.55f).toInt().coerceAtLeast(32)
-        val scaledGlyph = Bitmap.createScaledBitmap(rawSilhouette, glyphSize, glyphSize, true)
-        if (rawSilhouette !== scaledGlyph && !rawSilhouette.isRecycled) {
-            rawSilhouette.recycle()
-        }
-
-        val gw = scaledGlyph.width
-        val gh = scaledGlyph.height
-        val srcPixels = IntArray(gw * gh)
-        scaledGlyph.getPixels(srcPixels, 0, gw, 0, 0, gw, gh)
-
-        var minLuma = 1f
-        var maxLuma = 0f
-        for (px in srcPixels) {
-            val a = (px ushr 24) and 0xFF
-            if (a < 36) continue
-            val r = ((px ushr 16) and 0xFF) / 255f
-            val g = ((px ushr 8) and 0xFF) / 255f
-            val b = (px and 0xFF) / 255f
-            val l = 0.299f * r + 0.587f * g + 0.114f * b
-            if (l < minLuma) minLuma = l
-            if (l > maxLuma) maxLuma = l
-        }
-        val lumaSpan = (maxLuma - minLuma).coerceAtLeast(0.01f)
-        val hasTonalContrast = lumaSpan >= 0.14f
-
-        val pearlPixels = IntArray(gw * gh)
-        for (y in 0 until gh) {
-            for (x in 0 until gw) {
-                val idx = y * gw + x
-                val px = srcPixels[idx]
-                val a = (px ushr 24) and 0xFF
-                if (a < 24) {
-                    pearlPixels[idx] = 0
-                    continue
-                }
-                val isEdge = x <= 1 || y <= 1 || x >= gw - 2 || y >= gh - 2 ||
-                    ((srcPixels[idx - 1] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[idx + 1] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[(y - 1) * gw + x] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[(y + 1) * gw + x] ushr 24) and 0xFF) < 40
-
-                val r = ((px ushr 16) and 0xFF) / 255f
-                val g = ((px ushr 8) and 0xFF) / 255f
-                val b = (px and 0xFF) / 255f
-                val normLuma = ((0.299f * r + 0.587f * g + 0.114f * b - minLuma) / lumaSpan).coerceIn(0f, 1f)
-
-                val outColor = when {
-                    isEdge -> {
-                        // Delicate Pearl-Lavender rim for crisp crystal silhouette
-                        Color.argb(a, 245, 224, 248)
-                    }
-                    hasTonalContrast && normLuma < 0.34f -> {
-                        // Recessed inner detail shaded in muted rose-lavender so symbols stay legible
-                        Color.argb((a * 0.92f).toInt().coerceIn(0, 255), 186, 146, 198)
-                    }
-                    hasTonalContrast && normLuma < 0.60f -> {
-                        // Soft pearlescent rose-lavender midtone
-                        Color.argb(a, 246, 222, 238)
-                    }
-                    else -> {
-                        // Luminous Pearl White #FFF0F5 highlight
-                        Color.argb(a, 255, 240, 245)
-                    }
-                }
-                pearlPixels[idx] = outColor
-            }
-        }
-
-        val pearlGlyphBmp = Bitmap.createBitmap(pearlPixels, gw, gh, Bitmap.Config.ARGB_8888)
-        val glyphLeft = (size - gw) / 2f
-        val glyphTop = (size - gh) / 2f
-
-        val glyphMask = pearlGlyphBmp.extractAlpha()
-        // Subtle Lavender (#E0AAFF) glow behind Pearl White symbol
-        canvas.drawBitmap(
-            glyphMask,
-            glyphLeft,
-            glyphTop,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(150, 224, 170, 255)
-                maskFilter = BlurMaskFilter(5.2f, BlurMaskFilter.Blur.NORMAL)
-            }
-        )
-        // Soft plum drop shadow for legibility
-        canvas.drawBitmap(
-            glyphMask,
-            glyphLeft + 1.0f,
-            glyphTop + 1.6f,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(145, 16, 8, 22)
-            }
-        )
-        glyphMask.recycle()
-
-        canvas.drawBitmap(
-            pearlGlyphBmp,
-            glyphLeft,
-            glyphTop,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        )
-
-        if (!pearlGlyphBmp.isRecycled) pearlGlyphBmp.recycle()
-        if (!scaledGlyph.isRecycled) scaledGlyph.recycle()
 
         bitmapCache.put(cacheKey, out)
         try {
@@ -8596,17 +8597,17 @@ class IconPackManager(
     }
 
     /**
-     * Flora Bioluminescent ("Flora Etérea"):
-     * Organic translucent deep-moss frame (#071410 -> #0D221B) with leaf-inspired asymmetric corner
-     * curvature, fine bioluminescent Emerald Green (#00F59B) rim contour, and the app's inner symbol
-     * rendered in luminous Coral (#FF8A7A) & Warm Ivory (#FFF8EE) with soft bioluminescent glow.
+     * Renders exclusive 3D CGI "Flora Bioluminescent" ("Flora Etérea") icons:
+     * Pre-rendered high-res dark emerald botanical crystal orb (#071410) wrapped in 3D sculpted
+     * intertwining bioluminescent roots glowing in Emerald Green (#00F59B) and Coral (#FF8A7A),
+     * paired with a floating normal-mapped 3D luminous Coral & Warm Ivory symbol inside the crystal sphere.
      */
     private fun renderUnifiedFloraBioluminescentIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
-        val size = 192
-        val cacheKey = "flora_bioluminescent_v1:$cacheIdentity#$size"
+        val size = 224
+        val cacheKey = "flora_bioluminescent_v2:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -8627,246 +8628,111 @@ class IconPackManager(
 
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-
-        val left = size * 0.085f
-        val top = size * 0.085f
-        val right = size - left
-        val bottom = size - top
-        val w = right - left
-        val h = bottom - top
         val cx = size / 2f
-        val cy = size / 2f
+        val baseTop = size * 0.015f
+        val baseRect = RectF(size * 0.03f, baseTop, size * 0.97f, baseTop + size * 0.94f)
+        val centerY = baseRect.centerY()
 
-        // Leaf-like organic silhouette: gently rounder top-left & bottom-right tips, softer secondary corners
-        val rLeaf = w * 0.34f
-        val rSoft = h * 0.18f
-        val leafPath = Path().apply {
-            addRoundRect(
-                RectF(left, top, right, bottom),
-                floatArrayOf(rLeaf, rLeaf, rSoft, rSoft, rLeaf, rLeaf, rSoft, rSoft),
-                Path.Direction.CW
+        // 1. Pre-rendered 3D CGI Botanical Crystal Sphere + emerald bioluminescent floor reflection
+        val baseBitmap = loadThemeArtifactBaseBitmap("base_flora_botanical.png", size)
+        drawThemeBaseGroundedShadowAndReflection(
+            canvas = canvas,
+            size = size,
+            baseBitmap = baseBitmap,
+            baseRect = baseRect,
+            contactShadowColor = Color.argb(175, 3, 12, 8),
+            floorReflectionColor = Color.argb(135, 0, 245, 155),
+            floorHorizonColor = Color.argb(145, 0, 245, 155)
+        )
+        if (baseBitmap != null && !baseBitmap.isRecycled) {
+            canvas.drawBitmap(
+                baseBitmap,
+                null,
+                baseRect,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             )
         }
 
-        // 1. Soft outer Emerald Green bioluminescent aura
-        val outerAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 5.5f
-            color = Color.argb(74, 0, 245, 155)
-            maskFilter = BlurMaskFilter(7.5f, BlurMaskFilter.Blur.NORMAL)
-        }
-        canvas.drawPath(leafPath, outerAuraPaint)
-
-        // 2. Translucent deep moss frosted glass body (#071410 -> #0D221B)
-        val mossBodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            shader = LinearGradient(
-                left,
-                top,
-                right,
-                bottom,
-                intArrayOf(
-                    Color.argb(232, 13, 38, 29), // #0D261D botanical upper highlight
-                    Color.argb(218, 7, 20, 16),  // #071410 deep moss core
-                    Color.argb(235, 10, 29, 23)  // #0A1D17 lower shade
-                ),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawPath(leafPath, mossBodyPaint)
-
-        // 3. Subtle bioluminescent sap luminescence & inner botanical rim hairline
-        canvas.save()
-        canvas.clipPath(leafPath)
-
+        // 2. Deep emerald crystal core cushion so luminous coral symbol floats crisply inside the sphere
+        val coreR = size * 0.245f
         canvas.drawCircle(
-            cx - w * 0.14f,
-            cy - h * 0.18f,
-            w * 0.54f,
+            cx,
+            centerY,
+            coreR,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(
-                    cx - w * 0.14f,
-                    cy - h * 0.18f,
-                    w * 0.54f,
+                    cx,
+                    centerY,
+                    coreR,
                     intArrayOf(
-                        Color.argb(48, 0, 245, 155),
-                        Color.argb(18, 255, 138, 122),
+                        Color.argb(145, 5, 17, 13),
+                        Color.argb(95, 7, 24, 18),
                         Color.TRANSPARENT
                     ),
-                    floatArrayOf(0f, 0.48f, 1f),
+                    floatArrayOf(0f, 0.58f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
         )
 
-        val innerPad = size * 0.052f
-        val innerRLeaf = (w - innerPad * 2f) * 0.30f
-        val innerRSoft = (h - innerPad * 2f) * 0.16f
-        val innerLeafPath = Path().apply {
-            addRoundRect(
-                RectF(left + innerPad, top + innerPad, right - innerPad, bottom - innerPad),
-                floatArrayOf(
-                    innerRLeaf, innerRLeaf,
-                    innerRSoft, innerRSoft,
-                    innerRLeaf, innerRLeaf,
-                    innerRSoft, innerRSoft
-                ),
-                Path.Direction.CW
+        // 3. 3D Sculpted Bioluminescent Coral (#FF8A7A) & Warm Ivory (#FFF8EE) symbol with Emerald (#00F59B) edge rim
+        drawThemeSculpted3DSymbol(
+            canvas = canvas,
+            size = size,
+            fallback = fallback,
+            glyphSizeRatio = 0.43f,
+            centerOffsetY = centerY - size / 2f,
+            rimWidthPx = 2.7f,
+            rimDarkColor = Color.parseColor("#0A6E4B"),
+            rimMidColor = Color.parseColor("#00F59B"),
+            rimBrightColor = Color.parseColor("#FFF8EE"),
+            rimDualAccentColor = Color.parseColor("#FF8A7A"),
+            perimeterAccentColor = Color.argb(230, 0, 245, 155),
+            surfaceStopsT = floatArrayOf(0f, 0.28f, 0.56f, 0.82f, 1f),
+            surfaceStopsRgb = arrayOf(
+                intArrayOf(98, 42, 46),
+                intArrayOf(204, 102, 94),
+                intArrayOf(255, 138, 122),
+                intArrayOf(255, 224, 206),
+                intArrayOf(255, 248, 238)
+            ),
+            specularBoost = 0.78f,
+            specularPower = 18f,
+            fresnelBoost = 0.44f,
+            specularTintRgb = intArrayOf(210, 255, 238),
+            prismaticHueBleed = 0.05f,
+            isDarkCeramic = false,
+            aoShadowColor = Color.argb(210, 3, 12, 8),
+            aoBlurPx = 4.6f,
+            topLeftBevelColor = Color.argb(232, 255, 248, 238),
+            bottomRightBevelColor = Color.argb(215, 0, 245, 155),
+            innerGlowColor = Color.argb(128, 0, 245, 155),
+            innerGlowBlurPx = 6.2f,
+            catchlightCoreColor = Color.argb(225, 235, 255, 246),
+            catchlightRayColor = Color.argb(195, 0, 245, 155),
+            catchlightRadiusRatio = 0.064f
+        )
+
+        // 4. Floating bioluminescent pollen spores drifting delicately around botanical roots
+        val rng = java.util.Random((cacheIdentity.hashCode() and 0x7FFFFFFF).toLong() + 3109L)
+        val pollenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (i in 0 until 7) {
+            val ang = (i * (Math.PI * 2.0 / 7.0)) + (rng.nextDouble() - 0.5) * 0.42
+            val rad = size * (0.28f + rng.nextFloat() * 0.13f)
+            val px = (cx + cos(ang) * rad).toFloat()
+            val py = (centerY + sin(ang) * rad).toFloat()
+            val pr = size * (0.0085f + rng.nextFloat() * 0.0065f)
+            val core = if (i % 3 == 0) Color.argb(230, 255, 138, 122) else Color.argb(235, 0, 245, 155)
+            pollenPaint.shader = RadialGradient(
+                px,
+                py,
+                pr * 2.5f,
+                intArrayOf(Color.argb(245, 255, 250, 240), core, Color.TRANSPARENT),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
             )
+            canvas.drawCircle(px, py, pr * 2.5f, pollenPaint)
         }
-        canvas.drawPath(
-            innerLeafPath,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 0.95f
-                color = Color.argb(56, 255, 248, 238)
-            }
-        )
-        canvas.restore()
-
-        // 4. Fine organic Emerald Green (#00F59B) rim contour with subtle coral glint
-        val emeraldRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.0f
-            shader = SweepGradient(
-                cx,
-                cy,
-                intArrayOf(
-                    Color.parseColor("#00F59B"),
-                    Color.parseColor("#FFF8EE"),
-                    Color.parseColor("#FF8A7A"),
-                    Color.parseColor("#094F38"),
-                    Color.parseColor("#00F59B"),
-                    Color.parseColor("#9EFFD9"),
-                    Color.parseColor("#00F59B")
-                ),
-                floatArrayOf(0f, 0.14f, 0.32f, 0.56f, 0.74f, 0.88f, 1f)
-            )
-        }
-        canvas.drawPath(leafPath, emeraldRimPaint)
-
-        // Subtle luminous coral pollen speck on top-left leaf arc
-        canvas.drawCircle(
-            left + w * 0.22f,
-            top + h * 0.16f,
-            2.1f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                color = Color.argb(200, 255, 138, 122)
-            }
-        )
-
-        // 5. Inner app glyph in luminous Coral/Ivory (#FF8A7A / #FFF8EE) with soft bioluminescent glow
-        val rawSilhouette = extractPlasmaChromeSilhouette(fallback, 132)
-        val glyphSize = (size * 0.55f).toInt().coerceAtLeast(32)
-        val scaledGlyph = Bitmap.createScaledBitmap(rawSilhouette, glyphSize, glyphSize, true)
-        if (rawSilhouette !== scaledGlyph && !rawSilhouette.isRecycled) {
-            rawSilhouette.recycle()
-        }
-
-        val gw = scaledGlyph.width
-        val gh = scaledGlyph.height
-        val srcPixels = IntArray(gw * gh)
-        scaledGlyph.getPixels(srcPixels, 0, gw, 0, 0, gw, gh)
-
-        var minLuma = 1f
-        var maxLuma = 0f
-        for (px in srcPixels) {
-            val a = (px ushr 24) and 0xFF
-            if (a < 36) continue
-            val r = ((px ushr 16) and 0xFF) / 255f
-            val g = ((px ushr 8) and 0xFF) / 255f
-            val b = (px and 0xFF) / 255f
-            val l = 0.299f * r + 0.587f * g + 0.114f * b
-            if (l < minLuma) minLuma = l
-            if (l > maxLuma) maxLuma = l
-        }
-        val lumaSpan = (maxLuma - minLuma).coerceAtLeast(0.01f)
-        val hasTonalContrast = lumaSpan >= 0.14f
-
-        val floraPixels = IntArray(gw * gh)
-        for (y in 0 until gh) {
-            val verticalRatio = y.toFloat() / max(1, gh - 1).toFloat()
-            for (x in 0 until gw) {
-                val idx = y * gw + x
-                val px = srcPixels[idx]
-                val a = (px ushr 24) and 0xFF
-                if (a < 24) {
-                    floraPixels[idx] = 0
-                    continue
-                }
-                val isEdge = x <= 1 || y <= 1 || x >= gw - 2 || y >= gh - 2 ||
-                    ((srcPixels[idx - 1] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[idx + 1] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[(y - 1) * gw + x] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[(y + 1) * gw + x] ushr 24) and 0xFF) < 40
-
-                val r = ((px ushr 16) and 0xFF) / 255f
-                val g = ((px ushr 8) and 0xFF) / 255f
-                val b = (px and 0xFF) / 255f
-                val normLuma = ((0.299f * r + 0.587f * g + 0.114f * b - minLuma) / lumaSpan).coerceIn(0f, 1f)
-
-                val outColor = when {
-                    isEdge -> {
-                        // Soft Ivory-Coral petal outline for crisp silhouette
-                        Color.argb(a, 255, 232, 220)
-                    }
-                    hasTonalContrast && normLuma < 0.34f -> {
-                        // Recessed inner detail shaded in warm botanical coral-moss tone for legibility
-                        Color.argb((a * 0.92f).toInt().coerceIn(0, 255), 228, 122, 108)
-                    }
-                    hasTonalContrast && normLuma < 0.60f -> {
-                        // Luminous Coral #FF8A7A midtone
-                        Color.argb(a, 255, 166, 152)
-                    }
-                    else -> {
-                        // Smooth vertical Ivory (#FFF8EE) -> Coral (#FF8A7A) luminance
-                        val rC = (255 - verticalRatio * 0f).toInt()
-                        val gC = (248 - verticalRatio * 74f).toInt().coerceIn(138, 255)
-                        val bC = (238 - verticalRatio * 84f).toInt().coerceIn(122, 255)
-                        Color.argb(a, rC, gC, bC)
-                    }
-                }
-                floraPixels[idx] = outColor
-            }
-        }
-
-        val floraGlyphBmp = Bitmap.createBitmap(floraPixels, gw, gh, Bitmap.Config.ARGB_8888)
-        val glyphLeft = (size - gw) / 2f
-        val glyphTop = (size - gh) / 2f
-
-        val glyphMask = floraGlyphBmp.extractAlpha()
-        // Soft bioluminescent emerald + coral halo behind symbol
-        canvas.drawBitmap(
-            glyphMask,
-            glyphLeft,
-            glyphTop,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(140, 0, 245, 155)
-                maskFilter = BlurMaskFilter(5.2f, BlurMaskFilter.Blur.NORMAL)
-            }
-        )
-        // Soft deep-moss drop shadow for symbol clarity
-        canvas.drawBitmap(
-            glyphMask,
-            glyphLeft + 1.0f,
-            glyphTop + 1.6f,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(155, 4, 14, 10)
-            }
-        )
-        glyphMask.recycle()
-
-        canvas.drawBitmap(
-            floraGlyphBmp,
-            glyphLeft,
-            glyphTop,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        )
-
-        if (!floraGlyphBmp.isRecycled) floraGlyphBmp.recycle()
-        if (!scaledGlyph.isRecycled) scaledGlyph.recycle()
 
         bitmapCache.put(cacheKey, out)
         try {
@@ -8881,17 +8747,17 @@ class IconPackManager(
     }
 
     /**
-     * Kintsugi Obsidian & Gold ("Kintsugi Lunar"):
-     * Matte black obsidian porcelain base (#111114) traversed by fine procedural liquid-gold
-     * fissures (#E6B85C), crisp thin gold border, and the app's inner symbol rendered in
-     * Lunar Ivory White (#F5F2EB) with subtle warm gold gleam.
+     * Renders exclusive 3D CGI "Kintsugi Obsidian & Gold" ("Kintsugi Lunar") icons:
+     * Pre-rendered high-res chamfered black obsidian-porcelain medallion (#111114) repaired with deep 3D
+     * molten Liquid Gold (#E6B85C) fissures, paired with a normal-mapped 3D Lunar Ivory (#F5F2EB)
+     * & Liquid Gold sculpted symbol anchored in crisp relief (zero neon blur).
      */
     private fun renderUnifiedKintsugiLunarIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
-        val size = 192
-        val cacheKey = "kintsugi_obsidian_gold_v1:$cacheIdentity#$size"
+        val size = 224
+        val cacheKey = "kintsugi_obsidian_gold_v2:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -8912,305 +8778,89 @@ class IconPackManager(
 
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-
-        val left = size * 0.085f
-        val top = size * 0.085f
-        val right = size - left
-        val bottom = size - top
-        val w = right - left
-        val h = bottom - top
         val cx = size / 2f
-        val cy = size / 2f
-        val tileRect = RectF(left, top, right, bottom)
-        val cornerR = w * 0.23f
+        val baseTop = size * 0.015f
+        val baseRect = RectF(size * 0.03f, baseTop, size * 0.97f, baseTop + size * 0.94f)
+        val centerY = baseRect.centerY()
 
-        val tilePath = Path().apply {
-            addRoundRect(tileRect, cornerR, cornerR, Path.Direction.CW)
-        }
-
-        // 1. Subtle grounded shadow beneath ceramic tile (no neon bloom)
-        val tileShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.argb(128, 3, 3, 5)
-            maskFilter = BlurMaskFilter(5.2f, BlurMaskFilter.Blur.NORMAL)
-        }
-        canvas.save()
-        canvas.translate(0f, 2.5f)
-        canvas.drawPath(tilePath, tileShadowPaint)
-        canvas.restore()
-
-        // 2. Matte black obsidian porcelain body (#111114)
-        val porcelainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            shader = LinearGradient(
-                left,
-                top,
-                right,
-                bottom,
-                intArrayOf(
-                    Color.parseColor("#1B1B20"),
-                    Color.parseColor("#111114"),
-                    Color.parseColor("#0B0B0E")
-                ),
-                floatArrayOf(0f, 0.54f, 1f),
-                Shader.TileMode.CLAMP
+        // 1. Pre-rendered 3D CGI Obsidian Porcelain Medallion + crisp grounded shadow & warm gold sheen
+        val baseBitmap = loadThemeArtifactBaseBitmap("base_kintsugi_medallion.png", size)
+        drawThemeBaseGroundedShadowAndReflection(
+            canvas = canvas,
+            size = size,
+            baseBitmap = baseBitmap,
+            baseRect = baseRect,
+            contactShadowColor = Color.argb(185, 2, 2, 4),
+            floorReflectionColor = Color.argb(88, 230, 184, 92),
+            floorHorizonColor = Color.argb(120, 230, 184, 92)
+        )
+        if (baseBitmap != null && !baseBitmap.isRecycled) {
+            canvas.drawBitmap(
+                baseBitmap,
+                null,
+                baseRect,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             )
         }
-        canvas.drawPath(tilePath, porcelainPaint)
 
-        // 3. Deterministic procedural liquid-gold kintsugi fissures clipped to tile
-        canvas.save()
-        canvas.clipPath(tilePath)
-
-        // Subtle satin matte porcelain sheen in top-left corner
+        // 2. Subtle matte obsidian porcelain center depth vignette so fissures stay artistic without hiding icons
+        val cushionR = size * 0.285f
         canvas.drawCircle(
-            left + w * 0.24f,
-            top + h * 0.22f,
-            w * 0.56f,
+            cx,
+            centerY,
+            cushionR,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(
-                    left + w * 0.24f,
-                    top + h * 0.22f,
-                    w * 0.56f,
+                    cx,
+                    centerY,
+                    cushionR,
                     intArrayOf(
-                        Color.argb(24, 245, 242, 235),
-                        Color.argb(10, 230, 184, 92),
+                        Color.argb(138, 12, 12, 16),
+                        Color.argb(72, 16, 16, 20),
                         Color.TRANSPARENT
                     ),
-                    floatArrayOf(0f, 0.45f, 1f),
+                    floatArrayOf(0f, 0.56f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
         )
 
-        val hash = cacheIdentity.hashCode()
-        val f0 = ((hash and 0xFF) / 255f) - 0.5f
-        val f1 = (((hash ushr 8) and 0xFF) / 255f) - 0.5f
-        val f2 = (((hash ushr 16) and 0xFF) / 255f) - 0.5f
-        val f3 = (((hash ushr 24) and 0xFF) / 255f) - 0.5f
-
-        val primaryCrack = Path().apply {
-            moveTo(left + w * (0.04f + f0 * 0.14f), top + h * (0.28f + f1 * 0.12f))
-            lineTo(left + w * (0.26f + f2 * 0.08f), top + h * (0.36f + f0 * 0.08f))
-            lineTo(left + w * (0.48f + f1 * 0.10f), top + h * (0.24f + f3 * 0.08f))
-            lineTo(left + w * (0.72f + f0 * 0.08f), top + h * (0.34f + f2 * 0.10f))
-            lineTo(right + 2f, top + h * (0.18f + f1 * 0.12f))
-        }
-        val secondaryCrack = Path().apply {
-            moveTo(left + w * (0.26f + f2 * 0.08f), top + h * (0.36f + f0 * 0.08f))
-            lineTo(left + w * (0.34f + f3 * 0.08f), top + h * (0.64f + f1 * 0.08f))
-            lineTo(left + w * (0.20f + f0 * 0.10f), bottom + 2f)
-        }
-        val lowerCornerCrack = Path().apply {
-            moveTo(left + w * (0.58f + f3 * 0.10f), bottom + 2f)
-            lineTo(left + w * (0.68f + f1 * 0.08f), top + h * (0.76f + f2 * 0.08f))
-            lineTo(left + w * (0.86f + f0 * 0.06f), top + h * (0.68f + f3 * 0.10f))
-            lineTo(right + 2f, top + h * (0.58f + f1 * 0.08f))
-        }
-
-        // Recessed shadow groove behind gold fissure
-        val crackShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2.6f
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            color = Color.argb(190, 4, 4, 6)
-        }
-        canvas.save()
-        canvas.translate(0.9f, 1.1f)
-        canvas.drawPath(primaryCrack, crackShadowPaint)
-        canvas.drawPath(secondaryCrack, crackShadowPaint)
-        canvas.drawPath(lowerCornerCrack, crackShadowPaint)
-        canvas.restore()
-
-        // Liquid Gold (#E6B85C) lacquer line
-        val goldLacquerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.65f
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            shader = LinearGradient(
-                left,
-                top,
-                right,
-                bottom,
-                intArrayOf(
-                    Color.parseColor("#B88930"),
-                    Color.parseColor("#E6B85C"),
-                    Color.parseColor("#FFF4CC"),
-                    Color.parseColor("#E6B85C")
-                ),
-                floatArrayOf(0f, 0.35f, 0.65f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawPath(primaryCrack, goldLacquerPaint)
-        canvas.drawPath(lowerCornerCrack, goldLacquerPaint)
-        goldLacquerPaint.strokeWidth = 1.25f
-        canvas.drawPath(secondaryCrack, goldLacquerPaint)
-
-        // Bright specular center filament along main fissure
-        val goldSpecularPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 0.65f
-            strokeCap = Paint.Cap.ROUND
-            color = Color.argb(195, 255, 246, 214)
-        }
-        canvas.drawPath(primaryCrack, goldSpecularPaint)
-
-        // Tiny gold lacquer mend node where primary and secondary cracks meet
-        canvas.drawCircle(
-            left + w * (0.26f + f2 * 0.08f),
-            top + h * (0.36f + f0 * 0.08f),
-            2.4f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                color = Color.parseColor("#E6B85C")
-            }
+        // 3. 3D Sculpted Lunar Ivory (#F5F2EB) & Molten Liquid Gold (#E6B85C) porcelain inlay symbol
+        drawThemeSculpted3DSymbol(
+            canvas = canvas,
+            size = size,
+            fallback = fallback,
+            glyphSizeRatio = 0.485f,
+            centerOffsetY = centerY - size / 2f,
+            rimWidthPx = 2.7f,
+            rimDarkColor = Color.parseColor("#7D5A18"),
+            rimMidColor = Color.parseColor("#E6B85C"),
+            rimBrightColor = Color.parseColor("#FFF4D2"),
+            rimDualAccentColor = Color.parseColor("#F5F2EB"),
+            perimeterAccentColor = Color.argb(240, 230, 184, 92),
+            surfaceStopsT = floatArrayOf(0f, 0.28f, 0.56f, 0.84f, 1f),
+            surfaceStopsRgb = arrayOf(
+                intArrayOf(62, 54, 42),
+                intArrayOf(154, 138, 114),
+                intArrayOf(224, 214, 196),
+                intArrayOf(245, 242, 235),
+                intArrayOf(255, 250, 236)
+            ),
+            specularBoost = 0.74f,
+            specularPower = 20f,
+            fresnelBoost = 0.24f,
+            specularTintRgb = intArrayOf(255, 236, 186),
+            prismaticHueBleed = 0.0f,
+            isDarkCeramic = false,
+            aoShadowColor = Color.argb(228, 3, 3, 5),
+            aoBlurPx = 4.0f,
+            topLeftBevelColor = Color.argb(232, 245, 242, 235),
+            bottomRightBevelColor = Color.argb(220, 230, 184, 92),
+            innerGlowColor = null,
+            catchlightCoreColor = Color.argb(210, 255, 248, 224),
+            catchlightRayColor = Color.argb(185, 230, 184, 92),
+            catchlightRadiusRatio = 0.056f
         )
-
-        // Delicate recessed inner porcelain frame hairline
-        val innerPad = size * 0.048f
-        val innerRect = RectF(left + innerPad, top + innerPad, right - innerPad, bottom - innerPad)
-        canvas.drawRoundRect(
-            innerRect,
-            (cornerR - innerPad * 0.6f).coerceAtLeast(4f),
-            (cornerR - innerPad * 0.6f).coerceAtLeast(4f),
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 0.9f
-                color = Color.argb(46, 245, 242, 235)
-            }
-        )
-        canvas.restore()
-
-        // 4. Fine metallic Liquid Gold (#E6B85C) border rim
-        val goldRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.85f
-            shader = SweepGradient(
-                cx,
-                cy,
-                intArrayOf(
-                    Color.parseColor("#E6B85C"),
-                    Color.parseColor("#F5F2EB"),
-                    Color.parseColor("#E6B85C"),
-                    Color.parseColor("#8A6522"),
-                    Color.parseColor("#E6B85C"),
-                    Color.parseColor("#F5F2EB"),
-                    Color.parseColor("#E6B85C")
-                ),
-                floatArrayOf(0f, 0.14f, 0.34f, 0.56f, 0.74f, 0.88f, 1f)
-            )
-        }
-        canvas.drawPath(tilePath, goldRimPaint)
-
-        // 5. Inner app glyph in Lunar Ivory (#F5F2EB) with subtle warm gold gleam
-        val rawSilhouette = extractPlasmaChromeSilhouette(fallback, 132)
-        val glyphSize = (size * 0.55f).toInt().coerceAtLeast(32)
-        val scaledGlyph = Bitmap.createScaledBitmap(rawSilhouette, glyphSize, glyphSize, true)
-        if (rawSilhouette !== scaledGlyph && !rawSilhouette.isRecycled) {
-            rawSilhouette.recycle()
-        }
-
-        val gw = scaledGlyph.width
-        val gh = scaledGlyph.height
-        val srcPixels = IntArray(gw * gh)
-        scaledGlyph.getPixels(srcPixels, 0, gw, 0, 0, gw, gh)
-
-        var minLuma = 1f
-        var maxLuma = 0f
-        for (px in srcPixels) {
-            val a = (px ushr 24) and 0xFF
-            if (a < 36) continue
-            val r = ((px ushr 16) and 0xFF) / 255f
-            val g = ((px ushr 8) and 0xFF) / 255f
-            val b = (px and 0xFF) / 255f
-            val l = 0.299f * r + 0.587f * g + 0.114f * b
-            if (l < minLuma) minLuma = l
-            if (l > maxLuma) maxLuma = l
-        }
-        val lumaSpan = (maxLuma - minLuma).coerceAtLeast(0.01f)
-        val hasTonalContrast = lumaSpan >= 0.14f
-
-        val ivoryPixels = IntArray(gw * gh)
-        for (y in 0 until gh) {
-            for (x in 0 until gw) {
-                val idx = y * gw + x
-                val px = srcPixels[idx]
-                val a = (px ushr 24) and 0xFF
-                if (a < 24) {
-                    ivoryPixels[idx] = 0
-                    continue
-                }
-                val isEdge = x <= 1 || y <= 1 || x >= gw - 2 || y >= gh - 2 ||
-                    ((srcPixels[idx - 1] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[idx + 1] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[(y - 1) * gw + x] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[(y + 1) * gw + x] ushr 24) and 0xFF) < 40
-
-                val r = ((px ushr 16) and 0xFF) / 255f
-                val g = ((px ushr 8) and 0xFF) / 255f
-                val b = (px and 0xFF) / 255f
-                val normLuma = ((0.299f * r + 0.587f * g + 0.114f * b - minLuma) / lumaSpan).coerceIn(0f, 1f)
-
-                val outColor = when {
-                    isEdge -> {
-                        // Subtle warm gold-kissed ivory contour
-                        Color.argb(a, 248, 232, 198)
-                    }
-                    hasTonalContrast && normLuma < 0.34f -> {
-                        // Recessed inner detail shaded in muted antique stone-gold so details stay sharp
-                        Color.argb((a * 0.92f).toInt().coerceIn(0, 255), 178, 152, 104)
-                    }
-                    hasTonalContrast && normLuma < 0.60f -> {
-                        // Warm lunar parchment midtone
-                        Color.argb(a, 234, 224, 206)
-                    }
-                    else -> {
-                        // Crisp Lunar Ivory #F5F2EB
-                        Color.argb(a, 245, 242, 235)
-                    }
-                }
-                ivoryPixels[idx] = outColor
-            }
-        }
-
-        val ivoryGlyphBmp = Bitmap.createBitmap(ivoryPixels, gw, gh, Bitmap.Config.ARGB_8888)
-        val glyphLeft = (size - gw) / 2f
-        val glyphTop = (size - gh) / 2f
-
-        val glyphMask = ivoryGlyphBmp.extractAlpha()
-        // Subtle warm golden gleam behind Ivory White symbol
-        canvas.drawBitmap(
-            glyphMask,
-            glyphLeft,
-            glyphTop,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(122, 230, 184, 92)
-                maskFilter = BlurMaskFilter(4.4f, BlurMaskFilter.Blur.NORMAL)
-            }
-        )
-        // Crisp dark obsidian drop shadow for legibility
-        canvas.drawBitmap(
-            glyphMask,
-            glyphLeft + 1.0f,
-            glyphTop + 1.5f,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(170, 5, 5, 7)
-            }
-        )
-        glyphMask.recycle()
-
-        canvas.drawBitmap(
-            ivoryGlyphBmp,
-            glyphLeft,
-            glyphTop,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        )
-
-        if (!ivoryGlyphBmp.isRecycled) ivoryGlyphBmp.recycle()
-        if (!scaledGlyph.isRecycled) scaledGlyph.recycle()
 
         bitmapCache.put(cacheKey, out)
         try {
@@ -9225,17 +8875,17 @@ class IconPackManager(
     }
 
     /**
-     * Renders the exclusive "Astral Horology" icon pack:
-     * Deep midnight-blue circular watch dial (#0B132B) with fine micro degree chapter ticks,
-     * double thin metallic rim in Champagne Gold (#F2D0A9) and Lunar Silver (#D8E2DC),
-     * and crisp inner app glyph sculpted in Lunar Silver (#D8E2DC) without diffuse neon glow.
+     * Renders exclusive 3D CGI "Astral Horology" ("Relojoaria Astral") icons:
+     * Pre-rendered high-res circular Haute Horlogerie skeleton watch case in Champagne Gold (#F2D0A9)
+     * and Lunar Silver (#D8E2DC) with visible layered 3D micro-gears inside a deep Midnight Blue (#0B132B)
+     * dial cavity, paired with a sculpted 3D Lunar Silver & Champagne Gold emblem beneath a sapphire dome arc.
      */
     private fun renderUnifiedAstralHorologyIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
-        val size = 192
-        val cacheKey = "astral_horology_v1:$cacheIdentity#$size"
+        val size = 224
+        val cacheKey = "astral_horology_v2:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -9256,271 +8906,125 @@ class IconPackManager(
 
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-
         val cx = size / 2f
-        val cy = size / 2f
-        val outerR = size * 0.422f
-        val innerSilverR = outerR - 4.4f
-        val dialFaceR = innerSilverR - 2.0f
+        val baseTop = size * 0.015f
+        val baseRect = RectF(size * 0.03f, baseTop, size * 0.97f, baseTop + size * 0.94f)
+        val centerY = baseRect.centerY()
 
-        // 1. Grounded watch-case drop shadow (no diffuse neon glow)
-        canvas.save()
-        canvas.translate(0f, 2.5f)
+        // 1. Pre-rendered 3D CGI Skeleton Watch Case + crisp Midnight Blue contact shadow
+        val baseBitmap = loadThemeArtifactBaseBitmap("base_relojoaria_tourbillon.png", size)
+        drawThemeBaseGroundedShadowAndReflection(
+            canvas = canvas,
+            size = size,
+            baseBitmap = baseBitmap,
+            baseRect = baseRect,
+            contactShadowColor = Color.argb(190, 3, 6, 18),
+            floorReflectionColor = null,
+            floorHorizonColor = null
+        )
+        if (baseBitmap != null && !baseBitmap.isRecycled) {
+            canvas.drawBitmap(
+                baseBitmap,
+                null,
+                baseRect,
+                Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+            )
+        }
+
+        // 2. Sculpted central Midnight Sapphire optical dial well so third-party icons pop sharply over gears
+        val dialWellR = size * 0.295f
         canvas.drawCircle(
             cx,
-            cy,
-            outerR,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-                color = Color.argb(136, 3, 6, 16)
-                maskFilter = BlurMaskFilter(5.0f, BlurMaskFilter.Blur.NORMAL)
-            }
-        )
-        canvas.restore()
-
-        // 2. Deep midnight-blue circular watch dial (#0B132B -> #121D3D)
-        val dialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            shader = RadialGradient(
-                cx - outerR * 0.22f,
-                cy - outerR * 0.24f,
-                outerR * 1.25f,
-                intArrayOf(
-                    Color.parseColor("#162348"),
-                    Color.parseColor("#0B132B"),
-                    Color.parseColor("#070C1D")
-                ),
-                floatArrayOf(0f, 0.56f, 1f),
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawCircle(cx, cy, outerR, dialPaint)
-
-        // 3. Subtle circular dial micro-track, chapter ticks, and delicate coordinate hairlines
-        canvas.save()
-        val dialClip = Path().apply {
-            addCircle(cx, cy, dialFaceR, Path.Direction.CW)
-        }
-        canvas.clipPath(dialClip)
-
-        val faintAxisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 0.7f
-            color = Color.argb(30, 216, 226, 220)
-        }
-        canvas.drawCircle(cx, cy, dialFaceR * 0.66f, faintAxisPaint)
-        canvas.drawLine(cx - dialFaceR * 0.92f, cy, cx + dialFaceR * 0.92f, cy, faintAxisPaint)
-        canvas.drawLine(cx, cy - dialFaceR * 0.92f, cx, cy + dialFaceR * 0.92f, faintAxisPaint)
-
-        val chapterRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 0.85f
-            color = Color.argb(72, 242, 208, 169)
-        }
-        canvas.drawCircle(cx, cy, dialFaceR * 0.90f, chapterRingPaint)
-
-        val majorTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.BUTT
-            strokeWidth = 1.35f
-            color = Color.argb(175, 242, 208, 169)
-        }
-        val minorTickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.BUTT
-            strokeWidth = 0.75f
-            color = Color.argb(82, 216, 226, 220)
-        }
-
-        val hash = cacheIdentity.hashCode()
-        val phaseShiftDeg = ((hash and 0x1F) * 1.5f)
-        for (idx in 0 until 24) {
-            val angleRad = Math.toRadians((idx * 15f + phaseShiftDeg * 0.1f).toDouble())
-            val cosA = kotlin.math.cos(angleRad).toFloat()
-            val sinA = kotlin.math.sin(angleRad).toFloat()
-            val isCardinal = idx % 6 == 0
-            val isHour = idx % 2 == 0
-            val rOuter = dialFaceR * 0.97f
-            val rInner = when {
-                isCardinal -> dialFaceR * 0.82f
-                isHour -> dialFaceR * 0.86f
-                else -> dialFaceR * 0.91f
-            }
-            val p = if (isHour) majorTickPaint else minorTickPaint
-            canvas.drawLine(
-                cx + cosA * rInner,
-                cy + sinA * rInner,
-                cx + cosA * rOuter,
-                cy + sinA * rOuter,
-                p
-            )
-        }
-
-        // Subtle top satin sheen across watch crystal
-        canvas.drawCircle(
-            cx - outerR * 0.24f,
-            cy - outerR * 0.28f,
-            outerR * 0.62f,
+            centerY,
+            dialWellR,
             Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = RadialGradient(
-                    cx - outerR * 0.24f,
-                    cy - outerR * 0.28f,
-                    outerR * 0.62f,
+                    cx,
+                    centerY,
+                    dialWellR,
                     intArrayOf(
-                        Color.argb(26, 216, 226, 220),
-                        Color.argb(10, 242, 208, 169),
+                        Color.argb(214, 7, 13, 32),
+                        Color.argb(175, 11, 19, 43),
+                        Color.argb(95, 11, 19, 43),
                         Color.TRANSPARENT
                     ),
-                    floatArrayOf(0f, 0.45f, 1f),
+                    floatArrayOf(0f, 0.56f, 0.78f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
         )
-        canvas.restore()
-
-        // 4. Double thin metallic rim: outer Champagne Gold (#F2D0A9) + inner Lunar Silver (#D8E2DC)
-        val bezelGroovePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 3.0f
-            color = Color.argb(215, 7, 11, 26)
-        }
-        canvas.drawCircle(cx, cy, (outerR + innerSilverR) * 0.5f, bezelGroovePaint)
-
-        val champagneRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.95f
-            shader = SweepGradient(
-                cx,
-                cy,
-                intArrayOf(
-                    Color.parseColor("#F2D0A9"),
-                    Color.parseColor("#FFF4E6"),
-                    Color.parseColor("#C7A376"),
-                    Color.parseColor("#8D6D47"),
-                    Color.parseColor("#F2D0A9"),
-                    Color.parseColor("#FFF4E6"),
-                    Color.parseColor("#F2D0A9")
-                ),
-                floatArrayOf(0f, 0.14f, 0.34f, 0.56f, 0.74f, 0.88f, 1f)
-            )
-        }
-        canvas.drawCircle(cx, cy, outerR, champagneRimPaint)
-
-        val lunarSilverInnerRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.1f
-            shader = SweepGradient(
-                cx,
-                cy,
-                intArrayOf(
-                    Color.parseColor("#D8E2DC"),
-                    Color.parseColor("#F4F8F5"),
-                    Color.parseColor("#9BA9A4"),
-                    Color.parseColor("#D8E2DC"),
-                    Color.parseColor("#F4F8F5"),
-                    Color.parseColor("#D8E2DC")
-                ),
-                floatArrayOf(0f, 0.22f, 0.50f, 0.72f, 0.88f, 1f)
-            )
-        }
-        canvas.drawCircle(cx, cy, innerSilverR, lunarSilverInnerRimPaint)
-
-        // 5. Crisp inner app glyph sculpted in Lunar Silver (#D8E2DC)
-        val rawSilhouette = extractPlasmaChromeSilhouette(fallback, 132)
-        val glyphSize = (size * 0.50f).toInt().coerceAtLeast(32)
-        val scaledGlyph = Bitmap.createScaledBitmap(rawSilhouette, glyphSize, glyphSize, true)
-        if (rawSilhouette !== scaledGlyph && !rawSilhouette.isRecycled) {
-            rawSilhouette.recycle()
-        }
-
-        val gw = scaledGlyph.width
-        val gh = scaledGlyph.height
-        val srcPixels = IntArray(gw * gh)
-        scaledGlyph.getPixels(srcPixels, 0, gw, 0, 0, gw, gh)
-
-        var minLuma = 1f
-        var maxLuma = 0f
-        for (px in srcPixels) {
-            val a = (px ushr 24) and 0xFF
-            if (a < 36) continue
-            val r = ((px ushr 16) and 0xFF) / 255f
-            val g = ((px ushr 8) and 0xFF) / 255f
-            val b = (px and 0xFF) / 255f
-            val l = 0.299f * r + 0.587f * g + 0.114f * b
-            if (l < minLuma) minLuma = l
-            if (l > maxLuma) maxLuma = l
-        }
-        val lumaSpan = (maxLuma - minLuma).coerceAtLeast(0.01f)
-        val hasTonalContrast = lumaSpan >= 0.14f
-
-        val silverPixels = IntArray(gw * gh)
-        for (y in 0 until gh) {
-            for (x in 0 until gw) {
-                val idx = y * gw + x
-                val px = srcPixels[idx]
-                val a = (px ushr 24) and 0xFF
-                if (a < 24) {
-                    silverPixels[idx] = 0
-                    continue
-                }
-                val isEdge = x <= 1 || y <= 1 || x >= gw - 2 || y >= gh - 2 ||
-                    ((srcPixels[idx - 1] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[idx + 1] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[(y - 1) * gw + x] ushr 24) and 0xFF) < 40 ||
-                    ((srcPixels[(y + 1) * gw + x] ushr 24) and 0xFF) < 40
-
-                val r = ((px ushr 16) and 0xFF) / 255f
-                val g = ((px ushr 8) and 0xFF) / 255f
-                val b = (px and 0xFF) / 255f
-                val normLuma = ((0.299f * r + 0.587f * g + 0.114f * b - minLuma) / lumaSpan).coerceIn(0f, 1f)
-
-                val outColor = when {
-                    isEdge -> {
-                        // Crisp Lunar Silver specular rim
-                        Color.argb(a, 232, 240, 235)
-                    }
-                    hasTonalContrast && normLuma < 0.34f -> {
-                        // Recessed slate-silver internal facet for crisp mechanical detail
-                        Color.argb((a * 0.92f).toInt().coerceIn(0, 255), 146, 162, 166)
-                    }
-                    hasTonalContrast && normLuma < 0.60f -> {
-                        // Brushed silver midtone
-                        Color.argb(a, 198, 210, 206)
-                    }
-                    else -> {
-                        // Primary Lunar Silver #D8E2DC
-                        Color.argb(a, 216, 226, 220)
-                    }
-                }
-                silverPixels[idx] = outColor
-            }
-        }
-
-        val silverGlyphBmp = Bitmap.createBitmap(silverPixels, gw, gh, Bitmap.Config.ARGB_8888)
-        val glyphLeft = (size - gw) / 2f
-        val glyphTop = (size - gh) / 2f
-
-        val glyphMask = silverGlyphBmp.extractAlpha()
-        // Crisp dark midnight shadow beneath Lunar Silver symbol (no diffuse glow)
-        canvas.drawBitmap(
-            glyphMask,
-            glyphLeft + 0.9f,
-            glyphTop + 1.5f,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = Color.argb(185, 4, 7, 18)
+        // Whisper-thin precision Champagne Gold inner dial sub-chapter ring
+        canvas.drawCircle(
+            cx,
+            centerY,
+            size * 0.258f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.05f
+                color = Color.argb(118, 242, 208, 169)
             }
         )
-        glyphMask.recycle()
 
-        canvas.drawBitmap(
-            silverGlyphBmp,
-            glyphLeft,
-            glyphTop,
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        // 3. 3D Sculpted Brushed Lunar Silver (#D8E2DC) & Champagne Gold (#F2D0A9) watchmaker emblem
+        drawThemeSculpted3DSymbol(
+            canvas = canvas,
+            size = size,
+            fallback = fallback,
+            glyphSizeRatio = 0.43f,
+            centerOffsetY = centerY - size / 2f,
+            rimWidthPx = 2.6f,
+            rimDarkColor = Color.parseColor("#755E42"),
+            rimMidColor = Color.parseColor("#F2D0A9"),
+            rimBrightColor = Color.parseColor("#FFF8EE"),
+            rimDualAccentColor = Color.parseColor("#D8E2DC"),
+            perimeterAccentColor = Color.argb(235, 242, 208, 169),
+            surfaceStopsT = floatArrayOf(0f, 0.28f, 0.56f, 0.84f, 1f),
+            surfaceStopsRgb = arrayOf(
+                intArrayOf(62, 74, 92),
+                intArrayOf(132, 146, 156),
+                intArrayOf(196, 208, 206),
+                intArrayOf(216, 226, 220),
+                intArrayOf(248, 252, 250)
+            ),
+            specularBoost = 0.84f,
+            specularPower = 24f,
+            fresnelBoost = 0.28f,
+            specularTintRgb = intArrayOf(255, 244, 228),
+            prismaticHueBleed = 0.0f,
+            isDarkCeramic = false,
+            aoShadowColor = Color.argb(235, 3, 6, 18),
+            aoBlurPx = 3.8f,
+            topLeftBevelColor = Color.argb(235, 216, 226, 220),
+            bottomRightBevelColor = Color.argb(220, 242, 208, 169),
+            innerGlowColor = null,
+            catchlightCoreColor = Color.argb(215, 255, 250, 240),
+            catchlightRayColor = Color.argb(185, 242, 208, 169),
+            catchlightRadiusRatio = 0.056f
         )
 
-        if (!silverGlyphBmp.isRecycled) silverGlyphBmp.recycle()
-        if (!scaledGlyph.isRecycled) scaledGlyph.recycle()
+        // 4. Clean curved sapphire crystal dome specular glass arc across upper-left dial face
+        val glassR = size * 0.305f
+        val glassArcRect = RectF(cx - glassR, centerY - glassR, cx + glassR, centerY + glassR)
+        canvas.drawArc(
+            glassArcRect,
+            198f,
+            78f,
+            false,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 3.2f
+                strokeCap = Paint.Cap.ROUND
+                shader = LinearGradient(
+                    cx - glassR,
+                    centerY - glassR * 0.4f,
+                    cx,
+                    centerY - glassR,
+                    intArrayOf(Color.TRANSPARENT, Color.argb(42, 216, 226, 220), Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
 
         bitmapCache.put(cacheKey, out)
         try {
