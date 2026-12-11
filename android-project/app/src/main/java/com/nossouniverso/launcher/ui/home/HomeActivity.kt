@@ -1782,7 +1782,7 @@ class HomeActivity : AppCompatActivity() {
             style = Paint.Style.FILL
         }
         return object : GradientDrawable(
-            Orientation.TOP_BOTTOM,
+            GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
                 Color.parseColor("#EB16161B"),
                 Color.parseColor("#F2111114")
@@ -1813,7 +1813,7 @@ class HomeActivity : AppCompatActivity() {
                 canvas.drawCircle(r - arm - 2.2f * density, bt, dotR, dotPaint)
             }
         }.apply {
-            shape = RECTANGLE
+            shape = GradientDrawable.RECTANGLE
             cornerRadius = cornerPx
             setStroke(strokePx, Color.parseColor("#E6B85C"))
         }
@@ -1835,7 +1835,7 @@ class HomeActivity : AppCompatActivity() {
             strokeCap = Paint.Cap.SQUARE
         }
         return object : GradientDrawable(
-            Orientation.TOP_BOTTOM,
+            GradientDrawable.Orientation.TOP_BOTTOM,
             intArrayOf(
                 Color.parseColor("#EB0B132B"),
                 Color.parseColor("#F2091024")
@@ -1873,7 +1873,7 @@ class HomeActivity : AppCompatActivity() {
                 }
             }
         }.apply {
-            shape = RECTANGLE
+            shape = GradientDrawable.RECTANGLE
             cornerRadius = cornerPx
             setStroke(strokePx, Color.parseColor("#F2D0A9"))
         }
