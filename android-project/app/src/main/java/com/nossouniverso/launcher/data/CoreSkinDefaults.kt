@@ -415,6 +415,230 @@ object CoreSkinDefaults {
             rimHighlightColor = 0xFF00F59B.toInt()
         )
     )
+
+    fun kintsugiLunarOrbSpecs(): List<CoreOrbVisualSpec> = listOf(
+        // Órbita fina em Ouro Líquido (#E6B85C)
+        CoreOrbVisualSpec(
+            periodMs = 6000f,
+            basePhase = 0.48f,
+            semiMajorRatio = 55.5f / 214f,
+            eccentricity = 0.08f,
+            argPeriapsisRad = 0.92f,
+            inclinationDeg = 64.0f,
+            yawDeg = 9.5f,
+            rollDeg = -22.0f,
+            coreColor = 0xFFF5F2EB.toInt(),
+            midColor = 0xFFE6B85C.toInt(),
+            edgeColor = 0xFF9E7630.toInt(),
+            haloColor = 0xA8E6B85C.toInt(),
+            trailR = 230,
+            trailG = 184,
+            trailB = 92,
+            trailCoreR = 245,
+            trailCoreG = 242,
+            trailCoreB = 235,
+            trailThicknessScale = 0.48f,
+            trailAlphaScale = 0.78f
+        ),
+        // Órbita fina em Branco Marfim Lunar (#F5F2EB)
+        CoreOrbVisualSpec(
+            periodMs = 7400f,
+            basePhase = 2.60f,
+            semiMajorRatio = 59.0f / 214f,
+            eccentricity = 0.10f,
+            argPeriapsisRad = 1.74f,
+            inclinationDeg = -65.0f,
+            yawDeg = 3.8f,
+            rollDeg = 27.0f,
+            coreColor = 0xFFFFFFFF.toInt(),
+            midColor = 0xFFF5F2EB.toInt(),
+            edgeColor = 0xFFC8C2B6.toInt(),
+            haloColor = 0x9EF5F2EB.toInt(),
+            trailR = 245,
+            trailG = 242,
+            trailB = 235,
+            trailCoreR = 230,
+            trailCoreG = 184,
+            trailCoreB = 92,
+            trailThicknessScale = 0.44f,
+            trailAlphaScale = 0.74f
+        ),
+        // Órbita artesanal Ouro Envelhecido & Marfim
+        CoreOrbVisualSpec(
+            periodMs = 8900f,
+            basePhase = 4.72f,
+            semiMajorRatio = 62.5f / 214f,
+            eccentricity = 0.08f,
+            argPeriapsisRad = 2.30f,
+            inclinationDeg = 67.5f,
+            yawDeg = -3.0f,
+            rollDeg = 72.0f,
+            coreColor = 0xFFF5F2EB.toInt(),
+            midColor = 0xFFC99738.toInt(),
+            edgeColor = 0xFF7D5A1E.toInt(),
+            haloColor = 0x9AE6B85C.toInt(),
+            trailR = 201,
+            trailG = 151,
+            trailB = 56,
+            trailCoreR = 245,
+            trailCoreG = 242,
+            trailCoreB = 235,
+            trailThicknessScale = 0.42f,
+            trailAlphaScale = 0.70f
+        )
+    )
+
+    fun kintsugiLunarNativeSpec(): CoreSkinSpec = CoreSkinSpec(
+        skinId = "native_kintsugi_lunar",
+        displayName = "Kintsugi Lunar — Porcelana & Ouro",
+        bodyMode = CoreBodyMode.KINTSUGI_LUNAR,
+        primaryColor = 0xFFE6B85C.toInt(),
+        secondaryColor = 0xFFF5F2EB.toInt(),
+        auraColor = 0xFFE6B85C.toInt(),
+        glowIntensity = 0.86f,
+        auraRadiusRatio = 1.18f,
+        breathPeriodMs = 4800f,
+        breathScaleAmp = 0.020f,
+        orbs = kintsugiLunarOrbSpecs(),
+        particles = CoreParticleSpec(
+            enabled = true,
+            count = 14,
+            primaryColor = 0xFFE6B85C.toInt(),
+            secondaryColor = 0xFFF5F2EB.toInt(),
+            speedScale = 0.40f,
+            minRadiusDp = 0.75f,
+            maxRadiusDp = 1.65f,
+            orbitDriftScale = 0.42f,
+            alphaScale = 0.62f
+        ),
+        telemetry = CoreTelemetryStyle(
+            batteryChargingColor = 0xFFE6B85C.toInt(),
+            batteryLowColor = 0xFFF5F2EB.toInt(),
+            pillBgColor = 0xEB111114.toInt(),
+            pillStrokeColor = 0xFFE6B85C.toInt(),
+            pillDotColor = 0xFFF5F2EB.toInt(),
+            pillTextColor = 0xFFF5F2EB.toInt()
+        ),
+        allowsHudHarmonize = true,
+        bodyConfig = SphereBodyConfig(
+            materialFinish = CoreMaterialFinish.STEALTH_MATTE,
+            coreTintColor = 0xFFE6B85C.toInt(),
+            specularColor = 0xFFF5F2EB.toInt(),
+            rimHighlightColor = 0xFFE6B85C.toInt()
+        )
+    )
+
+    fun relojoariaAstralOrbSpecs(): List<CoreOrbVisualSpec> = listOf(
+        // Órbita de precisão em Ouro Champanhe (#F2D0A9)
+        CoreOrbVisualSpec(
+            periodMs = 5800f,
+            basePhase = 0.40f,
+            semiMajorRatio = 54.0f / 214f,
+            eccentricity = 0.06f,
+            argPeriapsisRad = 0.90f,
+            inclinationDeg = 63.0f,
+            yawDeg = 9.0f,
+            rollDeg = -20.0f,
+            coreColor = 0xFFFFF8EF.toInt(),
+            midColor = 0xFFF2D0A9.toInt(),
+            edgeColor = 0xFFB5946B.toInt(),
+            haloColor = 0xA6F2D0A9.toInt(),
+            trailR = 242,
+            trailG = 208,
+            trailB = 169,
+            trailCoreR = 216,
+            trailCoreG = 226,
+            trailCoreB = 220,
+            trailThicknessScale = 0.44f,
+            trailAlphaScale = 0.78f
+        ),
+        // Órbita de precisão em Prata Lunar (#D8E2DC)
+        CoreOrbVisualSpec(
+            periodMs = 7200f,
+            basePhase = 2.50f,
+            semiMajorRatio = 58.0f / 214f,
+            eccentricity = 0.08f,
+            argPeriapsisRad = 1.72f,
+            inclinationDeg = -64.0f,
+            yawDeg = 4.0f,
+            rollDeg = 26.0f,
+            coreColor = 0xFFFFFFFF.toInt(),
+            midColor = 0xFFD8E2DC.toInt(),
+            edgeColor = 0xFF93A39E.toInt(),
+            haloColor = 0x9CD8E2DC.toInt(),
+            trailR = 216,
+            trailG = 226,
+            trailB = 220,
+            trailCoreR = 242,
+            trailCoreG = 208,
+            trailCoreB = 169,
+            trailThicknessScale = 0.40f,
+            trailAlphaScale = 0.74f
+        ),
+        // Órbita astrolábio Latão Antigo & Champanhe
+        CoreOrbVisualSpec(
+            periodMs = 8600f,
+            basePhase = 4.62f,
+            semiMajorRatio = 61.5f / 214f,
+            eccentricity = 0.06f,
+            argPeriapsisRad = 2.28f,
+            inclinationDeg = 67.0f,
+            yawDeg = -3.0f,
+            rollDeg = 70.0f,
+            coreColor = 0xFFF2D0A9.toInt(),
+            midColor = 0xFFB5946B.toInt(),
+            edgeColor = 0xFF6B5335.toInt(),
+            haloColor = 0x94F2D0A9.toInt(),
+            trailR = 181,
+            trailG = 148,
+            trailB = 107,
+            trailCoreR = 242,
+            trailCoreG = 208,
+            trailCoreB = 169,
+            trailThicknessScale = 0.38f,
+            trailAlphaScale = 0.68f
+        )
+    )
+
+    fun relojoariaAstralNativeSpec(): CoreSkinSpec = CoreSkinSpec(
+        skinId = "native_relojoaria_astral",
+        displayName = "Relojoaria Astral — Astrolábio & Seda Noturna",
+        bodyMode = CoreBodyMode.RELOJOARIA_ASTRAL,
+        primaryColor = 0xFFF2D0A9.toInt(),
+        secondaryColor = 0xFFD8E2DC.toInt(),
+        auraColor = 0xFFF2D0A9.toInt(),
+        glowIntensity = 0.82f,
+        auraRadiusRatio = 1.16f,
+        breathPeriodMs = 4800f,
+        breathScaleAmp = 0.012f,
+        orbs = relojoariaAstralOrbSpecs(),
+        particles = CoreParticleSpec(
+            enabled = true,
+            count = 10,
+            primaryColor = 0xFFF2D0A9.toInt(),
+            secondaryColor = 0xFFD8E2DC.toInt(),
+            speedScale = 0.35f,
+            minRadiusDp = 0.70f,
+            maxRadiusDp = 1.45f,
+            orbitDriftScale = 0.38f,
+            alphaScale = 0.54f
+        ),
+        telemetry = CoreTelemetryStyle(
+            batteryChargingColor = 0xFFF2D0A9.toInt(),
+            batteryLowColor = 0xFFD8E2DC.toInt(),
+            pillBgColor = 0xEB0B132B.toInt(),
+            pillStrokeColor = 0xFFF2D0A9.toInt(),
+            pillDotColor = 0xFFD8E2DC.toInt(),
+            pillTextColor = 0xFFD8E2DC.toInt()
+        ),
+        allowsHudHarmonize = true,
+        bodyConfig = SphereBodyConfig(
+            materialFinish = CoreMaterialFinish.METALLIC_TITANIUM,
+            coreTintColor = 0xFFF2D0A9.toInt(),
+            specularColor = 0xFFD8E2DC.toInt(),
+            rimHighlightColor = 0xFFF2D0A9.toInt()
+        )
+    )
 }
 
 object CoreSkinColorHarmonizer {

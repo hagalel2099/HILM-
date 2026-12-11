@@ -100,6 +100,24 @@ class HudMediaWidgetView @JvmOverloads constructor(
             }
         }
 
+    var kintsugiLunarThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                applyAccentColors()
+                invalidate()
+            }
+        }
+
+    var relojoariaAstralThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                applyAccentColors()
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -370,6 +388,8 @@ class HudMediaWidgetView @JvmOverloads constructor(
         hagalelThemeMode -> Color.parseColor("#FF6B00")
         auraQuartzThemeMode -> Color.parseColor("#F4A2B8")
         floraEtereaThemeMode -> Color.parseColor("#00F59B")
+        kintsugiLunarThemeMode -> Color.parseColor("#E6B85C")
+        relojoariaAstralThemeMode -> Color.parseColor("#F2D0A9")
         lunaThemeMode -> Color.parseColor("#00E5FF")
         mayaThemeMode -> Color.parseColor("#F5B942")
         irisThemeMode -> Color.parseColor("#22D3EE")
@@ -383,6 +403,8 @@ class HudMediaWidgetView @JvmOverloads constructor(
         hagalelThemeMode -> Color.parseColor("#FF2E2E")
         auraQuartzThemeMode -> Color.parseColor("#E0AAFF")
         floraEtereaThemeMode -> Color.parseColor("#FF8A7A")
+        kintsugiLunarThemeMode -> Color.parseColor("#F5F2EB")
+        relojoariaAstralThemeMode -> Color.parseColor("#D8E2DC")
         lunaThemeMode -> Color.parseColor("#8B5CF6")
         mayaThemeMode -> Color.parseColor("#38BDF8")
         irisThemeMode -> Color.parseColor("#FB923C")
@@ -403,6 +425,8 @@ class HudMediaWidgetView @JvmOverloads constructor(
                     hagalelThemeMode -> "#F4F6F9"
                     auraQuartzThemeMode -> "#FFF0F5"
                     floraEtereaThemeMode -> "#FFF8EE"
+                    kintsugiLunarThemeMode -> "#F5F2EB"
+                    relojoariaAstralThemeMode -> "#D8E2DC"
                     else -> "#F8FAFC"
                 }
             )
@@ -413,6 +437,8 @@ class HudMediaWidgetView @JvmOverloads constructor(
                     hagalelThemeMode -> "#B0B7C3"
                     auraQuartzThemeMode -> "#DFC4D6"
                     floraEtereaThemeMode -> "#A8C9BA"
+                    kintsugiLunarThemeMode -> "#C9B282"
+                    relojoariaAstralThemeMode -> "#B5946B"
                     else -> "#94A3B8"
                 }
             )
@@ -423,6 +449,8 @@ class HudMediaWidgetView @JvmOverloads constructor(
                     hagalelThemeMode -> "#161922"
                     auraQuartzThemeMode -> "#211325"
                     floraEtereaThemeMode -> "#0B1D17"
+                    kintsugiLunarThemeMode -> "#18181D"
+                    relojoariaAstralThemeMode -> "#121D3D"
                     else -> "#13233A"
                 }
             )
@@ -479,7 +507,7 @@ class HudMediaWidgetView @JvmOverloads constructor(
         } else {
             baseGlowScale
         }
-        val fillAlpha = if (hagalelThemeMode) {
+        val fillAlpha = if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) {
             ((panelOpacityPercent / 100f) * 226f).toInt().coerceIn(145, 240)
         } else {
             ((panelOpacityPercent / 100f) * 208f).toInt().coerceIn(82, 232)
@@ -487,6 +515,8 @@ class HudMediaWidgetView @JvmOverloads constructor(
         fillPaint.color = when {
             stealthLowPowerMode -> StealthVisualPalette.COLOR_OLED_BLACK
             hagalelThemeMode -> Color.argb(fillAlpha, 13, 14, 18)
+            kintsugiLunarThemeMode -> Color.argb(fillAlpha, 17, 17, 20)
+            relojoariaAstralThemeMode -> Color.argb(fillAlpha, 11, 19, 43)
             auraQuartzThemeMode -> Color.argb(fillAlpha, 22, 13, 24)
             floraEtereaThemeMode -> Color.argb(fillAlpha, 7, 20, 16)
             mayaThemeMode -> Color.argb(fillAlpha, 14, 18, 28)
@@ -496,7 +526,7 @@ class HudMediaWidgetView @JvmOverloads constructor(
         }
         canvas.drawPath(framePath, fillPaint)
 
-        if (!hagalelThemeMode) {
+        if (!hagalelThemeMode && !kintsugiLunarThemeMode && !relojoariaAstralThemeMode) {
             glowPaint.color = withAlpha(pri, (42 * glowScale).toInt().coerceIn(0, 180))
             glowPaint.strokeWidth = 3f * density
             canvas.drawPath(framePath, glowPaint)
@@ -504,14 +534,28 @@ class HudMediaWidgetView @JvmOverloads constructor(
 
         strokePaint.color = withAlpha(
             pri,
-            if (hagalelThemeMode) 228 else StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode)
+            if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) 225 else StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode)
         )
-        strokePaint.strokeWidth = max(1f, (if (hagalelThemeMode) 1.35f else 1.15f) * density)
+        strokePaint.strokeWidth = max(1f, (if (hagalelThemeMode) 1.35f else if (kintsugiLunarThemeMode) 1.2f else if (relojoariaAstralThemeMode) 1.05f else 1.15f) * density)
         canvas.drawPath(framePath, strokePaint)
+
+        if (kintsugiLunarThemeMode && !stealthLowPowerMode) {
+            bracketPaint.color = Color.argb(205, 245, 242, 235)
+            bracketPaint.strokeWidth = 1.05f * density
+            canvas.drawLine(left + cham, top, left, top + cham, bracketPaint)
+            canvas.drawLine(right, bottom - cham, right - cham, bottom, bracketPaint)
+        } else if (relojoariaAstralThemeMode && !stealthLowPowerMode) {
+            bracketPaint.color = Color.argb(205, 216, 226, 220)
+            bracketPaint.strokeWidth = 0.9f * density
+            canvas.drawLine(left + cham, top, left, top + cham, bracketPaint)
+            canvas.drawLine(right, bottom - cham, right - cham, bottom, bracketPaint)
+            canvas.drawLine(right - 14f * density, top + 1.5f * density, right - 14f * density, top + 4.5f * density, bracketPaint)
+            canvas.drawLine(left + 14f * density, bottom - 4.5f * density, left + 14f * density, bottom - 1.5f * density, bracketPaint)
+        }
 
         bracketPaint.color = withAlpha(
             sec,
-            if (hagalelThemeMode) 232 else StealthVisualPalette.scaleAlpha(225, stealthLowPowerMode)
+            if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) 228 else StealthVisualPalette.scaleAlpha(225, stealthLowPowerMode)
         )
         bracketPaint.strokeWidth = max(1.4f, 1.6f * density)
         canvas.drawLine(left + cham * 0.9f, top + 0.5f * density, left + cham * 2.4f, top + 0.5f * density, bracketPaint)

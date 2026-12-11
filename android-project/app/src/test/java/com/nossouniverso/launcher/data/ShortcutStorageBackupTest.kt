@@ -233,4 +233,70 @@ class ShortcutStorageBackupTest {
         assertTrue(aliasTarget.importBackupJson(aliasJson))
         assertEquals(ShortcutStorage.THEME_FLORA_ETEREA, aliasTarget.getLauncherTheme())
     }
+
+    @Test
+    fun kintsugiLunarThemeBackupRoundTripAndAliasImport() {
+        val source = ShortcutStorage(InMemorySharedPreferences())
+        source.setLauncherTheme(ShortcutStorage.THEME_KINTSUGI_LUNAR)
+        source.assignSlot(SlotPosition.DOCK_1, "com.example.kintsugi", null)
+
+        val exported = source.exportBackupJson()
+        val parsed = JSONObject(exported)
+        assertEquals("kintsugi-lunar-porcelain", parsed.getString("themeId"))
+        assertEquals(ShortcutStorage.THEME_KINTSUGI_LUNAR, parsed.getString("launcherTheme"))
+
+        val target = ShortcutStorage(InMemorySharedPreferences())
+        assertTrue(target.importBackupJson(exported))
+        assertEquals(ShortcutStorage.THEME_KINTSUGI_LUNAR, target.getLauncherTheme())
+        assertEquals(ShortcutStorage.THEME_KINTSUGI_LUNAR, target.getEffectiveKeyboardTheme())
+
+        val aliasJson = """
+            {
+              "schema": "nosso_universo_layout_v2",
+              "themeId": "kintsugi-lunar",
+              "slots": {
+                "dock_1": {
+                  "slotId": "dock_1",
+                  "packageName": "com.example.lunar"
+                }
+              }
+            }
+        """.trimIndent()
+        val aliasTarget = ShortcutStorage(InMemorySharedPreferences())
+        assertTrue(aliasTarget.importBackupJson(aliasJson))
+        assertEquals(ShortcutStorage.THEME_KINTSUGI_LUNAR, aliasTarget.getLauncherTheme())
+    }
+
+    @Test
+    fun relojoariaAstralThemeBackupRoundTripAndAliasImport() {
+        val source = ShortcutStorage(InMemorySharedPreferences())
+        source.setLauncherTheme(ShortcutStorage.THEME_RELOJOARIA_ASTRAL)
+        source.assignSlot(SlotPosition.DOCK_1, "com.example.astrolabe", null)
+
+        val exported = source.exportBackupJson()
+        val parsed = JSONObject(exported)
+        assertEquals("relojoaria-astral-horology", parsed.getString("themeId"))
+        assertEquals(ShortcutStorage.THEME_RELOJOARIA_ASTRAL, parsed.getString("launcherTheme"))
+
+        val target = ShortcutStorage(InMemorySharedPreferences())
+        assertTrue(target.importBackupJson(exported))
+        assertEquals(ShortcutStorage.THEME_RELOJOARIA_ASTRAL, target.getLauncherTheme())
+        assertEquals(ShortcutStorage.THEME_RELOJOARIA_ASTRAL, target.getEffectiveKeyboardTheme())
+
+        val aliasJson = """
+            {
+              "schema": "nosso_universo_layout_v2",
+              "themeId": "relojoaria-astral",
+              "slots": {
+                "dock_1": {
+                  "slotId": "dock_1",
+                  "packageName": "com.example.horology"
+                }
+              }
+            }
+        """.trimIndent()
+        val aliasTarget = ShortcutStorage(InMemorySharedPreferences())
+        assertTrue(aliasTarget.importBackupJson(aliasJson))
+        assertEquals(ShortcutStorage.THEME_RELOJOARIA_ASTRAL, aliasTarget.getLauncherTheme())
+    }
 }

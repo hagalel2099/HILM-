@@ -150,6 +150,26 @@ class HudDockSlotView @JvmOverloads constructor(
             }
         }
 
+    var kintsugiLunarThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateIconPadding()
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
+    var relojoariaAstralThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateIconPadding()
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
     var pulsePhaseOffsetFraction: Float = 0f
 
     var customAccentEnabled: Boolean = false
@@ -291,8 +311,8 @@ class HudDockSlotView @JvmOverloads constructor(
         val padDp = when {
             floatingDockMode && isCenterDrawerButton -> 10f
             floatingDockMode -> 4f
-            transparentHudMode || ((lunaThemeMode || irisThemeMode || hagalelThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) && !isCenterDrawerButton) -> 4.5f
-            (lunaThemeMode || irisThemeMode || hagalelThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) && isCenterDrawerButton -> 8.5f
+            transparentHudMode || ((lunaThemeMode || irisThemeMode || hagalelThemeMode || auraQuartzThemeMode || floraEtereaThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) && !isCenterDrawerButton) -> 4.5f
+            (lunaThemeMode || irisThemeMode || hagalelThemeMode || auraQuartzThemeMode || floraEtereaThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) && isCenterDrawerButton -> 8.5f
             mayaThemeMode && !isCenterDrawerButton -> 6.0f
             else -> 9f
         }
@@ -808,6 +828,30 @@ class HudDockSlotView @JvmOverloads constructor(
                 transparentRingPaint.alpha = 205
                 canvas.drawArc(outerRect, 20f, 140f, false, transparentRingPaint)
                 canvas.drawArc(outerRect, 200f, 140f, false, transparentRingPaint)
+            } else if (kintsugiLunarThemeMode) {
+                val gold = if (isEditModeActive && !isCenterDrawerButton) {
+                    Color.parseColor("#F5F2EB")
+                } else if (customAccentEnabled) {
+                    customPrimaryColor
+                } else {
+                    Color.parseColor("#E6B85C")
+                }
+                transparentRingPaint.color = gold
+                transparentRingPaint.alpha = 205
+                canvas.drawArc(outerRect, 20f, 140f, false, transparentRingPaint)
+                canvas.drawArc(outerRect, 200f, 140f, false, transparentRingPaint)
+            } else if (relojoariaAstralThemeMode) {
+                val champagneGold = if (isEditModeActive && !isCenterDrawerButton) {
+                    Color.parseColor("#D8E2DC")
+                } else if (customAccentEnabled) {
+                    customPrimaryColor
+                } else {
+                    Color.parseColor("#F2D0A9")
+                }
+                transparentRingPaint.color = champagneGold
+                transparentRingPaint.alpha = 205
+                canvas.drawArc(outerRect, 20f, 140f, false, transparentRingPaint)
+                canvas.drawArc(outerRect, 200f, 140f, false, transparentRingPaint)
             } else if (mayaThemeMode || lunaThemeMode || irisThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) {
                 val wave = currentPulseWave()
                 val ringScale = 0.985f + 0.025f * wave
@@ -1046,6 +1090,87 @@ class HudDockSlotView @JvmOverloads constructor(
             notifBgPaint.color = coral
             notifBgPaint.alpha = (165 + (65 * wave).toInt()).coerceIn(0, 255)
             canvas.drawCircle(right - pulseR * 0.34f, top + pulseR * 0.34f, 1.55f * density, notifBgPaint)
+
+            super.onDraw(canvas)
+            drawFolderMiniGrid(canvas, cx, cy, r)
+            drawNotificationBadge(canvas, cx, cy, r)
+            return
+        }
+
+        if (kintsugiLunarThemeMode) {
+            val left = cx - r
+            val top = cy - r
+            val right = cx + r
+            val bottom = cy + r
+            val cham = r * 0.34f
+            folderClipPath.reset()
+            folderClipPath.moveTo(left + cham, top)
+            folderClipPath.lineTo(right - cham, top)
+            folderClipPath.lineTo(right, top + cham)
+            folderClipPath.lineTo(right, bottom - cham)
+            folderClipPath.lineTo(right - cham, bottom)
+            folderClipPath.lineTo(left + cham, bottom)
+            folderClipPath.lineTo(left, bottom - cham)
+            folderClipPath.lineTo(left, top + cham)
+            folderClipPath.close()
+
+            bgPaint.color = Color.rgb(17, 17, 20)
+            bgPaint.alpha = if (isCenterDrawerButton) 232 else ((panelOpacityPercent / 100f) * 224f).toInt().coerceIn(140, 238)
+            canvas.drawPath(folderClipPath, bgPaint)
+
+            val liquidGold = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#E6B85C")
+            val lunarIvory = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#F5F2EB")
+            cyanPaint.strokeWidth = (if (isEditModeActive) 1.65f else 1.25f) * density
+            cyanPaint.color = if (isEditModeActive && !isCenterDrawerButton) lunarIvory else liquidGold
+            cyanPaint.alpha = 225
+            canvas.drawPath(folderClipPath, cyanPaint)
+
+            // Artisanal metallic corner joinery seams in Lunar Ivory (zero diffuse neon glow)
+            amberPaint.color = lunarIvory
+            amberPaint.alpha = 215
+            amberPaint.strokeWidth = 1.2f * density
+            canvas.drawLine(left + cham, top, left, top + cham, amberPaint)
+            canvas.drawLine(right, bottom - cham, right - cham, bottom, amberPaint)
+
+            super.onDraw(canvas)
+            drawFolderMiniGrid(canvas, cx, cy, r)
+            drawNotificationBadge(canvas, cx, cy, r)
+            return
+        }
+
+        if (relojoariaAstralThemeMode) {
+            bgPaint.color = Color.rgb(11, 19, 43)
+            bgPaint.alpha = if (isCenterDrawerButton) 232 else ((panelOpacityPercent / 100f) * 224f).toInt().coerceIn(140, 238)
+            canvas.drawCircle(cx, cy, r, bgPaint)
+
+            val champagneGold = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#F2D0A9")
+            val lunarSilver = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#D8E2DC")
+
+            cyanPaint.strokeWidth = (if (isEditModeActive) 1.55f else 1.2f) * density
+            cyanPaint.color = if (isEditModeActive && !isCenterDrawerButton) lunarSilver else champagneGold
+            cyanPaint.alpha = 228
+            canvas.drawCircle(cx, cy, r, cyanPaint)
+
+            val innerR = r * 0.87f
+            amberPaint.color = lunarSilver
+            amberPaint.alpha = 185
+            amberPaint.strokeWidth = 0.9f * density
+            canvas.drawCircle(cx, cy, innerR, amberPaint)
+
+            val tickInner = r * 0.91f
+            val tickOuter = r * 0.99f
+            for (step in 0 until 4) {
+                val angle = (step * PI / 2.0) + (PI / 4.0)
+                val cosA = cos(angle).toFloat()
+                val sinA = sin(angle).toFloat()
+                canvas.drawLine(
+                    cx + cosA * tickInner,
+                    cy + sinA * tickInner,
+                    cx + cosA * tickOuter,
+                    cy + sinA * tickOuter,
+                    amberPaint
+                )
+            }
 
             super.onDraw(canvas)
             drawFolderMiniGrid(canvas, cx, cy, r)
@@ -1394,6 +1519,8 @@ class HudDockSlotView @JvmOverloads constructor(
             hagalelThemeMode -> Color.parseColor("#FF2E2E")
             auraQuartzThemeMode -> Color.parseColor("#F4A2B8")
             floraEtereaThemeMode -> Color.parseColor("#00F59B")
+            kintsugiLunarThemeMode -> Color.parseColor("#E6B85C")
+            relojoariaAstralThemeMode -> Color.parseColor("#F2D0A9")
             mayaThemeMode -> Color.parseColor("#F5B942")
             irisThemeMode -> Color.parseColor("#FB923C")
             lunaThemeMode -> Color.parseColor("#00E5FF")
@@ -1414,6 +1541,8 @@ class HudDockSlotView @JvmOverloads constructor(
         notifBgPaint.color = when {
             stealthLowPowerMode -> Color.BLACK
             hagalelThemeMode -> Color.argb(245, 13, 14, 18)
+            kintsugiLunarThemeMode -> Color.argb(245, 17, 17, 20)
+            relojoariaAstralThemeMode -> Color.argb(245, 11, 19, 43)
             auraQuartzThemeMode -> Color.argb(242, 22, 13, 24)
             floraEtereaThemeMode -> Color.argb(242, 7, 20, 16)
             else -> Color.argb(240, 10, 18, 32)
@@ -1429,6 +1558,8 @@ class HudDockSlotView @JvmOverloads constructor(
             hagalelThemeMode -> Color.parseColor("#F4F6F9")
             auraQuartzThemeMode -> Color.parseColor("#FFF0F5")
             floraEtereaThemeMode -> Color.parseColor("#FFF8EE")
+            kintsugiLunarThemeMode -> Color.parseColor("#F5F2EB")
+            relojoariaAstralThemeMode -> Color.parseColor("#D8E2DC")
             else -> Color.WHITE
         }
         val fm = notifTextPaint.fontMetrics

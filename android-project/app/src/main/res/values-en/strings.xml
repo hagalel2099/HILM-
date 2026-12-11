@@ -52,6 +52,8 @@
     <string name="theme_hagalel_title">Hagalel Theme — Tactical Protocol | IRIUNAYA</string>
     <string name="theme_aura_quartz_title">Aura Quartz Theme — Rose Gold &amp; Crystal | IRIUNAYA</string>
     <string name="theme_flora_eterea_title">Flora Etérea Theme — Bioluminescent Botanical | IRIUNAYA</string>
+    <string name="theme_kintsugi_lunar_title">Kintsugi Lunar Theme — Porcelain &amp; Gold | IRIUNAYA</string>
+    <string name="theme_relojoaria_astral_title">Astral Horology Theme — Astrolabe &amp; Night Silk | IRIUNAYA</string>
     <string name="luna_orbital_core_desc">IRIUNAYA hub and theme settings</string>
     <string name="hagalel_reticle_core_desc">Hagalel tactical reticle: OTA, telemetry and settings</string>
     <string name="keyboard_service_name">IRIUNAYA Keyboard</string>
@@ -60,7 +62,7 @@
     <string name="keyboard_section">IRIUNAYA Custom Keyboard</string>
     <string name="keyboard_enable_system">Enable Keyboard in System</string>
     <string name="keyboard_select_active">Select Active Keyboard</string>
-    <string name="keyboard_status_active">IRIUNAYA Keyboard is active and selected as default. It automatically follows IRIUNAYA, Luna, Maya, Iris Lumen, Hagalel, Aura Quartz, and Flora Etérea themes.</string>
+    <string name="keyboard_status_active">IRIUNAYA Keyboard is active and selected as default. It automatically follows IRIUNAYA, Luna, Maya, Iris Lumen, Hagalel, Aura Quartz, Flora Etérea, Kintsugi Lunar, and Astral Horology themes.</string>
     <string name="keyboard_status_enabled_not_selected">IRIUNAYA Keyboard is enabled in system settings, but another keyboard is active. Tap Select Active Keyboard to use IRIUNAYA.</string>
     <string name="keyboard_status_disabled">IRIUNAYA Keyboard is not enabled in Android yet. Tap Enable Keyboard in System and turn on IRIUNAYA Keyboard.</string>
     <string name="keyboard_note_privacy">Lightweight and 100% local: no typed text is collected or transmitted.</string>
@@ -75,6 +77,8 @@
     <string name="keyboard_style_hagalel">Hagalel Keyboard — Carbon &amp; Ember Orange</string>
     <string name="keyboard_style_aura_quartz">Aura Quartz Keyboard — Rose Gold, Lavender &amp; Crystal</string>
     <string name="keyboard_style_flora_eterea">Flora Etérea Keyboard — Moss, Emerald &amp; Coral</string>
+    <string name="keyboard_style_kintsugi_lunar">Kintsugi Lunar Keyboard — Matte Porcelain &amp; Liquid Gold</string>
+    <string name="keyboard_style_relojoaria_astral">Astral Horology Keyboard — Midnight Silk, Silver &amp; Champagne</string>
     <string name="keyboard_style_iris">Solar Iris (Copper &amp; Warm Amber)</string>
     <string name="keyboard_style_obsidian">Obsidian Stealth (Minimalist AMOLED Black)</string>
     <string name="keyboard_style_tron">Vector HUD / Tron (Neon Outline)</string>
@@ -203,6 +207,8 @@
     <string name="theme_display_hagalel">Hagalel Theme — Tactical Protocol</string>
     <string name="theme_display_aura_quartz">Aura Quartz Theme — Rose Gold &amp; Crystal</string>
     <string name="theme_display_flora_eterea">Flora Etérea Theme — Bioluminescent Botanical</string>
+    <string name="theme_display_kintsugi_lunar">Kintsugi Lunar Theme — Porcelain &amp; Gold</string>
+    <string name="theme_display_relojoaria_astral">Astral Horology Theme — Astrolabe &amp; Night Silk</string>
     <string name="wallpaper_hud_core_guide">IRIUNAYA Core</string>
     <string name="wallpaper_dock_guide">Bottom Dock Area</string>
 
@@ -253,6 +259,10 @@
     <string name="icon_pack_builtin_aura_quartz_subtitle">Translucent dark prismatic crystal frame (#160D18) with fine metallic Rose Gold rim (#F4A2B8) and luminous Pearl White (#FFF0F5) symbol with lavender glow.</string>
     <string name="icon_pack_builtin_flora_bioluminescent_title">Flora Bioluminescent · IRIUNAYA</string>
     <string name="icon_pack_builtin_flora_bioluminescent_subtitle">Dark translucent moss frame (#071410) with thin organic Emerald Green contour (#00F59B) and luminous Coral/Ivory glyph (#FF8A7A / #FFF8EE) with soft bioluminescent glow.</string>
+    <string name="icon_pack_builtin_kintsugi_lunar_title">Kintsugi Obsidian &amp; Gold · IRIUNAYA</string>
+    <string name="icon_pack_builtin_kintsugi_lunar_subtitle">Matte black porcelain base (#111114) mended by fine liquid-gold fissures (#E6B85C), thin gold rim, and Ivory White (#F5F2EB) inner glyph with subtle golden gleam.</string>
+    <string name="icon_pack_builtin_astral_horology_title">Astral Horology · IRIUNAYA</string>
+    <string name="icon_pack_builtin_astral_horology_subtitle">Deep midnight-blue circular dial (#0B132B) with thin double metallic rim in Champagne Gold (#F2D0A9) and Lunar Silver (#D8E2DC), featuring a crisp Lunar Silver inner glyph.</string>
     <string name="icon_pack_error_temp_dir">Could not prepare temporary directory.</string>
     <string name="icon_pack_error_open_zip">Could not open the selected .zip file.</string>
     <string name="icon_pack_error_too_many_files">The .zip pack contains too many files.</string>
@@ -551,6 +561,8 @@
     <string name="ime_badge_hagalel">HAGALEL · TACTICAL CARBON</string>
     <string name="ime_badge_aura_quartz">AURA QUARTZ · CRYSTAL</string>
     <string name="ime_badge_flora_eterea">FLORA ETÉREA · BOTANICAL</string>
+    <string name="ime_badge_kintsugi_lunar">KINTSUGI LUNAR · PORCELAIN &amp; GOLD</string>
+    <string name="ime_badge_relojoaria_astral">ASTRAL HOROLOGY · ASTROLABE</string>
     <string name="ime_badge_iris_solar">IRIS · SOLAR CORE</string>
     <string name="ime_badge_obsidian">OBSIDIAN · STEALTH</string>
     <string name="ime_badge_tron">TRON · VECTOR</string>
@@ -625,6 +637,8 @@
     <string name="keyboard_style_short_hagalel">Hagalel Tactical</string>
     <string name="keyboard_style_short_aura_quartz">Aura Quartz (Crystal &amp; Rose Gold)</string>
     <string name="keyboard_style_short_flora_eterea">Flora Etérea (Emerald &amp; Coral)</string>
+    <string name="keyboard_style_short_kintsugi_lunar">Kintsugi Lunar (Porcelain &amp; Gold)</string>
+    <string name="keyboard_style_short_relojoaria_astral">Astral Horology (Silk &amp; Champagne)</string>
     <string name="keyboard_style_short_iris">Solar Iris</string>
     <string name="keyboard_style_short_obsidian">Obsidian Stealth</string>
     <string name="keyboard_style_short_tron">Vector HUD / Tron</string>
@@ -675,6 +689,8 @@
     <string name="theme_active_icons_hagalel_format">Hagalel theme active (exclusive Carbon Stencil icons) · Saved default: %1$s</string>
     <string name="theme_active_icons_aura_quartz_format">Aura Quartz theme active (exclusive Aura Crystal &amp; Rose Gold icons) · Saved default: %1$s</string>
     <string name="theme_active_icons_flora_eterea_format">Flora Etérea theme active (exclusive Flora Bioluminescent icons) · Saved default: %1$s</string>
+    <string name="theme_active_icons_kintsugi_lunar_format">Kintsugi Lunar theme active (exclusive Kintsugi Obsidian &amp; Gold icons) · Saved default: %1$s</string>
+    <string name="theme_active_icons_relojoaria_astral_format">Astral Horology theme active (exclusive Astral Horology icons) · Saved default: %1$s</string>
 
     <string name="drawer_cmd_locked_format">TARGET: %1$s</string>
     <string name="drawer_cmd_calc_sub_format">%1$s · tap to copy</string>

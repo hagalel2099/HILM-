@@ -100,6 +100,24 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
             }
         }
 
+    var kintsugiLunarThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                rebuildMetalShaderIfReady()
+                invalidate()
+            }
+        }
+
+    var relojoariaAstralThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                rebuildMetalShaderIfReady()
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -321,6 +339,16 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
                 Color.argb(206, 7, 20, 16),
                 Color.argb(220, 16, 42, 33)
             )
+            kintsugiLunarThemeMode -> intArrayOf(
+                Color.argb(232, 24, 24, 29),
+                Color.argb(226, 17, 17, 20),
+                Color.argb(234, 22, 22, 26)
+            )
+            relojoariaAstralThemeMode -> intArrayOf(
+                Color.argb(234, 18, 29, 61),
+                Color.argb(228, 11, 19, 43),
+                Color.argb(234, 15, 24, 52)
+            )
             mayaThemeMode -> intArrayOf(
                 Color.argb(214, 28, 26, 32),
                 Color.argb(198, 12, 13, 18),
@@ -347,6 +375,8 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
         hagalelThemeMode -> Color.parseColor("#FF6B00")
         auraQuartzThemeMode -> Color.parseColor("#F4A2B8")
         floraEtereaThemeMode -> Color.parseColor("#00F59B")
+        kintsugiLunarThemeMode -> Color.parseColor("#E6B85C")
+        relojoariaAstralThemeMode -> Color.parseColor("#F2D0A9")
         lunaThemeMode -> Color.parseColor("#00E5FF")
         mayaThemeMode -> Color.parseColor("#F5B942")
         irisThemeMode -> Color.parseColor("#22D3EE")
@@ -359,6 +389,8 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
         hagalelThemeMode -> Color.parseColor("#FF2E2E")
         auraQuartzThemeMode -> Color.parseColor("#E0AAFF")
         floraEtereaThemeMode -> Color.parseColor("#FF8A7A")
+        kintsugiLunarThemeMode -> Color.parseColor("#F5F2EB")
+        relojoariaAstralThemeMode -> Color.parseColor("#D8E2DC")
         lunaThemeMode -> Color.parseColor("#8B5CF6")
         mayaThemeMode -> Color.parseColor("#38BDF8")
         irisThemeMode -> Color.parseColor("#FB923C")
@@ -629,7 +661,7 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
         canvas.scale(arcScale, arcScale)
         canvas.rotate(arcRotationDeg)
 
-        val arcGlowAlpha = if (hagalelThemeMode && !customAccentEnabled) {
+        val arcGlowAlpha = if ((hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) && !customAccentEnabled) {
             0
         } else {
             ((96f + 115f * energyBoost) * glowScale).toInt().coerceIn(0, 245)
@@ -643,7 +675,7 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
 
         metalFillPaint.alpha = when {
             stealthLowPowerMode -> 210
-            hagalelThemeMode -> 236
+            hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode -> 236
             else -> 225
         }
         canvas.drawPath(arcsPath, metalFillPaint)
@@ -652,6 +684,8 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
             hagalelThemeMode -> Color.parseColor("#F4F6F9")
             auraQuartzThemeMode -> Color.parseColor("#FFF0F5")
             floraEtereaThemeMode -> Color.parseColor("#FFF8EE")
+            kintsugiLunarThemeMode -> Color.parseColor("#F5F2EB")
+            relojoariaAstralThemeMode -> Color.parseColor("#D8E2DC")
             else -> Color.WHITE
         }
         arcEdgePaint.color = lerpColor(primaryColor, edgeBlendTarget, (0.12f + 0.32f * energyBoost).coerceIn(0f, 0.55f))
@@ -666,7 +700,7 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
         canvas.translate(cx, cy)
         canvas.scale(markerScale, markerScale)
 
-        val markerGlowAlpha = if (hagalelThemeMode && !customAccentEnabled) {
+        val markerGlowAlpha = if ((hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) && !customAccentEnabled) {
             0
         } else {
             ((88f + 120f * energyBoost) * glowScale).toInt().coerceIn(0, 240)
@@ -681,7 +715,7 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
         markerFillPaint.color = secondaryColor
         markerFillPaint.alpha = when {
             stealthLowPowerMode -> 170
-            hagalelThemeMode -> (220f + 35f * energyBoost.coerceAtMost(1f)).toInt().coerceIn(0, 255)
+            hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode -> (220f + 35f * energyBoost.coerceAtMost(1f)).toInt().coerceIn(0, 255)
             else -> (205f + 50f * energyBoost.coerceAtMost(1f)).toInt().coerceIn(0, 255)
         }
         canvas.drawPath(markersPath, markerFillPaint)

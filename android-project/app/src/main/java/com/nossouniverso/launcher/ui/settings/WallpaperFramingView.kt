@@ -96,6 +96,36 @@ class WallpaperFramingView @JvmOverloads constructor(
         style = Paint.Style.FILL
         color = Color.argb(26, 0, 245, 155)
     }
+    private val guideGoldStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * resources.displayMetrics.density
+        color = Color.argb(185, 230, 184, 92)
+        pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
+    }
+    private val guideIvoryStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.25f * resources.displayMetrics.density
+        color = Color.argb(165, 245, 242, 235)
+    }
+    private val guideKintsugiFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(28, 230, 184, 92)
+    }
+    private val guideChampagneStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * resources.displayMetrics.density
+        color = Color.argb(190, 242, 208, 169)
+        pathEffect = DashPathEffect(floatArrayOf(12f, 8f), 0f)
+    }
+    private val guideLunarSilverStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.25f * resources.displayMetrics.density
+        color = Color.argb(175, 216, 226, 220)
+    }
+    private val guideAstralFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = Color.argb(30, 11, 19, 43)
+    }
     private val guideFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         color = Color.argb(24, 34, 211, 238)
@@ -357,6 +387,32 @@ class WallpaperFramingView @JvmOverloads constructor(
                 canvas.drawCircle(cx, cy, radius, guideEmeraldStroke)
                 canvas.drawText(context.getString(R.string.wallpaper_hud_core_guide), cx, cy + 4f * density, guideLabelPaint)
             }
+            ShortcutStorage.THEME_KINTSUGI_LUNAR -> {
+                val dW = 864f
+                val dH = 1152f
+                val s = kotlin.math.min(vw / dW, vh / dH)
+                val dx = (vw - dW * s) * 0.5f
+                val dy = (vh - dH * s) * 0.5f
+                val cx = dx + 0.4959f * dW * s
+                val cy = dy + 0.5030f * dH * s
+                val radius = (0.185f * dW * s).coerceIn(66f * density, 104f * density)
+                canvas.drawCircle(cx, cy, radius, guideKintsugiFillPaint)
+                canvas.drawCircle(cx, cy, radius, guideGoldStroke)
+                canvas.drawText(context.getString(R.string.wallpaper_hud_core_guide), cx, cy + 4f * density, guideLabelPaint)
+            }
+            ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> {
+                val dW = 756f
+                val dH = 1344f
+                val s = kotlin.math.min(vw / dW, vh / dH)
+                val dx = (vw - dW * s) * 0.5f
+                val dy = (vh - dH * s) * 0.5f
+                val cx = dx + 0.4987f * dW * s
+                val cy = dy + 0.4598f * dH * s
+                val radius = (0.175f * dW * s).coerceIn(64f * density, 102f * density)
+                canvas.drawCircle(cx, cy, radius, guideAstralFillPaint)
+                canvas.drawCircle(cx, cy, radius, guideChampagneStroke)
+                canvas.drawText(context.getString(R.string.wallpaper_hud_core_guide), cx, cy + 4f * density, guideLabelPaint)
+            }
             else -> {
                 val cx = vw * 0.5f
                 val cy = vh * 0.40f
@@ -373,14 +429,20 @@ class WallpaperFramingView @JvmOverloads constructor(
         val dockRect = RectF(18f * density, dockBottom - dockH, vw - 18f * density, dockBottom)
         val isAuraQuartz = themeId == ShortcutStorage.THEME_AURA_QUARTZ
         val isFloraEterea = themeId == ShortcutStorage.THEME_FLORA_ETEREA
+        val isKintsugiLunar = themeId == ShortcutStorage.THEME_KINTSUGI_LUNAR
+        val isRelojoariaAstral = themeId == ShortcutStorage.THEME_RELOJOARIA_ASTRAL
         val dockFill = when {
             isAuraQuartz -> guideRoseFillPaint
             isFloraEterea -> guideFloraFillPaint
+            isKintsugiLunar -> guideKintsugiFillPaint
+            isRelojoariaAstral -> guideAstralFillPaint
             else -> guideFillPaint
         }
         val dockStroke = when {
             isAuraQuartz -> guideLavenderStroke
             isFloraEterea -> guideCoralStroke
+            isKintsugiLunar -> guideIvoryStroke
+            isRelojoariaAstral -> guideLunarSilverStroke
             else -> guideAmberStroke
         }
         canvas.drawRoundRect(dockRect, 18f * density, 18f * density, dockFill)

@@ -414,6 +414,8 @@ class ShortcutStorage internal constructor(
                     THEME_HAGALEL -> "hagalel-protocolo-tatico"
                     THEME_AURA_QUARTZ -> "aura-quartz-rose-crystal"
                     THEME_FLORA_ETEREA -> "flora-eterea-bioluminescent"
+                    THEME_KINTSUGI_LUNAR -> "kintsugi-lunar-porcelain"
+                    THEME_RELOJOARIA_ASTRAL -> "relojoaria-astral-horology"
                     else -> "default"
                 }
             )
@@ -548,6 +550,8 @@ class ShortcutStorage internal constructor(
                     "hagalel-protocolo-tatico", "hagalel_protocolo_tatico", "hagalel-tatico", "hagalel", THEME_HAGALEL -> THEME_HAGALEL
                     "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz", "aura quartz", THEME_AURA_QUARTZ -> THEME_AURA_QUARTZ
                     "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora eterea", "flora", THEME_FLORA_ETEREA -> THEME_FLORA_ETEREA
+                    "kintsugi-lunar-porcelain", "kintsugi_lunar_porcelain", "kintsugi-lunar", "kintsugi_lunar", "kintsugi lunar", "kintsugi", THEME_KINTSUGI_LUNAR -> THEME_KINTSUGI_LUNAR
+                    "relojoaria-astral-horology", "relojoaria_astral_horology", "relojoaria-astral", "relojoaria_astral", "relojoaria astral", "astral-horology", "astral_horology", THEME_RELOJOARIA_ASTRAL -> THEME_RELOJOARIA_ASTRAL
                     else -> THEME_DEFAULT
                 }
                 setLauncherTheme(mappedTheme)
@@ -584,6 +588,8 @@ class ShortcutStorage internal constructor(
                     "heartbeat-pulse", "heartbeat_pulse", IconPackInfo.STYLE_HEARTBEAT_PULSE -> IconPackInfo.STYLE_HEARTBEAT_PULSE
                     "aura-quartz", "aura_quartz", "aura-crystal", "aura_crystal", IconPackInfo.STYLE_AURA_QUARTZ -> IconPackInfo.STYLE_AURA_QUARTZ
                     "flora-bioluminescent", "flora_bioluminescent", "flora-eterea", "flora_eterea", IconPackInfo.STYLE_FLORA_BIOLUMINESCENT -> IconPackInfo.STYLE_FLORA_BIOLUMINESCENT
+                    "kintsugi-lunar", "kintsugi_lunar", "kintsugi-obsidian-gold", "kintsugi_obsidian_gold", IconPackInfo.STYLE_KINTSUGI_LUNAR -> IconPackInfo.STYLE_KINTSUGI_LUNAR
+                    "astral-horology", "astral_horology", "relojoaria-astral", "relojoaria_astral", IconPackInfo.STYLE_ASTRAL_HOROLOGY -> IconPackInfo.STYLE_ASTRAL_HOROLOGY
                     "luna-holographic", "luna_holographic", IconPackInfo.STYLE_LUNA_HOLOGRAPHIC -> IconPackInfo.STYLE_HILM_ARTIFACTS
                     "maya-ceramic-gold", "maya_ceramic_gold", IconPackInfo.STYLE_MAYA_CERAMIC_GOLD -> IconPackInfo.STYLE_HILM_ARTIFACTS
                     "titanium-liquid" -> IconPackInfo.ASSET_PACK_PREFIX + "titanium_liquid"
@@ -695,6 +701,8 @@ class ShortcutStorage internal constructor(
             THEME_HAGALEL, "hagalel-protocolo-tatico", "hagalel-tatico", "hagalel" -> THEME_HAGALEL
             THEME_AURA_QUARTZ, "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz" -> THEME_AURA_QUARTZ
             THEME_FLORA_ETEREA, "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora eterea", "flora" -> THEME_FLORA_ETEREA
+            THEME_KINTSUGI_LUNAR, "kintsugi-lunar-porcelain", "kintsugi_lunar_porcelain", "kintsugi-lunar", "kintsugi_lunar", "kintsugi lunar", "kintsugi" -> THEME_KINTSUGI_LUNAR
+            THEME_RELOJOARIA_ASTRAL, "relojoaria-astral-horology", "relojoaria_astral_horology", "relojoaria-astral", "relojoaria_astral", "relojoaria astral", "astral-horology", "astral_horology" -> THEME_RELOJOARIA_ASTRAL
             else -> THEME_DEFAULT
         }
     }
@@ -707,6 +715,8 @@ class ShortcutStorage internal constructor(
             THEME_HAGALEL, "hagalel-protocolo-tatico", "hagalel-tatico", "hagalel" -> THEME_HAGALEL
             THEME_AURA_QUARTZ, "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz" -> THEME_AURA_QUARTZ
             THEME_FLORA_ETEREA, "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora eterea", "flora" -> THEME_FLORA_ETEREA
+            THEME_KINTSUGI_LUNAR, "kintsugi-lunar-porcelain", "kintsugi_lunar_porcelain", "kintsugi-lunar", "kintsugi_lunar", "kintsugi lunar", "kintsugi" -> THEME_KINTSUGI_LUNAR
+            THEME_RELOJOARIA_ASTRAL, "relojoaria-astral-horology", "relojoaria_astral_horology", "relojoaria-astral", "relojoaria_astral", "relojoaria astral", "astral-horology", "astral_horology" -> THEME_RELOJOARIA_ASTRAL
             else -> THEME_DEFAULT
         }
         prefs.edit().putString(KEY_LAUNCHER_THEME, clean).apply()
@@ -884,6 +894,8 @@ class ShortcutStorage internal constructor(
             THEME_HAGALEL,
             THEME_AURA_QUARTZ,
             THEME_FLORA_ETEREA,
+            THEME_KINTSUGI_LUNAR,
+            THEME_RELOJOARIA_ASTRAL,
             KEYBOARD_STYLE_IRIS,
             KEYBOARD_STYLE_OBSIDIAN,
             KEYBOARD_STYLE_TRON,
@@ -898,6 +910,8 @@ class ShortcutStorage internal constructor(
             "hagalel-protocolo-tatico", "hagalel-tatico", "hagalel" -> THEME_HAGALEL
             "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz" -> THEME_AURA_QUARTZ
             "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora" -> THEME_FLORA_ETEREA
+            "kintsugi-lunar-porcelain", "kintsugi_lunar_porcelain", "kintsugi-lunar", "kintsugi_lunar", "kintsugi lunar", "kintsugi" -> THEME_KINTSUGI_LUNAR
+            "relojoaria-astral-horology", "relojoaria_astral_horology", "relojoaria-astral", "relojoaria_astral", "relojoaria astral", "astral-horology", "astral_horology" -> THEME_RELOJOARIA_ASTRAL
             "iris-solar" -> KEYBOARD_STYLE_IRIS
             "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
             "hud-tron" -> KEYBOARD_STYLE_TRON
@@ -918,6 +932,8 @@ class ShortcutStorage internal constructor(
             THEME_HAGALEL, "hagalel-protocolo-tatico", "hagalel-tatico", "hagalel" -> THEME_HAGALEL
             THEME_AURA_QUARTZ, "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz" -> THEME_AURA_QUARTZ
             THEME_FLORA_ETEREA, "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora" -> THEME_FLORA_ETEREA
+            THEME_KINTSUGI_LUNAR, "kintsugi-lunar-porcelain", "kintsugi_lunar_porcelain", "kintsugi-lunar", "kintsugi_lunar", "kintsugi lunar", "kintsugi" -> THEME_KINTSUGI_LUNAR
+            THEME_RELOJOARIA_ASTRAL, "relojoaria-astral-horology", "relojoaria_astral_horology", "relojoaria-astral", "relojoaria_astral", "relojoaria astral", "astral-horology", "astral_horology" -> THEME_RELOJOARIA_ASTRAL
             KEYBOARD_STYLE_IRIS, "iris-solar" -> KEYBOARD_STYLE_IRIS
             KEYBOARD_STYLE_OBSIDIAN, "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
             KEYBOARD_STYLE_TRON, "hud-tron" -> KEYBOARD_STYLE_TRON
@@ -1118,6 +1134,8 @@ class ShortcutStorage internal constructor(
             THEME_HAGALEL, "hagalel-protocolo-tatico", "hagalel-tatico", "hagalel" -> THEME_HAGALEL
             THEME_AURA_QUARTZ, "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz", "aura quartz" -> THEME_AURA_QUARTZ
             THEME_FLORA_ETEREA, "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora eterea", "flora" -> THEME_FLORA_ETEREA
+            THEME_KINTSUGI_LUNAR, "kintsugi-lunar-porcelain", "kintsugi_lunar_porcelain", "kintsugi-lunar", "kintsugi_lunar", "kintsugi lunar", "kintsugi" -> THEME_KINTSUGI_LUNAR
+            THEME_RELOJOARIA_ASTRAL, "relojoaria-astral-horology", "relojoaria_astral_horology", "relojoaria-astral", "relojoaria_astral", "relojoaria astral", "astral-horology", "astral_horology" -> THEME_RELOJOARIA_ASTRAL
             KEYBOARD_STYLE_IRIS, "iris-solar" -> KEYBOARD_STYLE_IRIS
             KEYBOARD_STYLE_OBSIDIAN, "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
             KEYBOARD_STYLE_TRON, "hud-tron" -> KEYBOARD_STYLE_TRON
@@ -1412,6 +1430,8 @@ class ShortcutStorage internal constructor(
         const val THEME_HAGALEL = "hagalel_protocolo_tatico"
         const val THEME_AURA_QUARTZ = "aura_quartz_rose_crystal"
         const val THEME_FLORA_ETEREA = "flora_eterea_bioluminescent"
+        const val THEME_KINTSUGI_LUNAR = "kintsugi_lunar_porcelain"
+        const val THEME_RELOJOARIA_ASTRAL = "relojoaria_astral_horology"
         const val KEYBOARD_STYLE_AUTO = "auto"
         const val KEYBOARD_STYLE_IRIS_LUMEN = "iris_lumen"
         const val KEYBOARD_STYLE_IRIS = "iris_solar"

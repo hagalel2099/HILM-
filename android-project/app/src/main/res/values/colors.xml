@@ -45,4 +45,14 @@
     <color name="flora_emerald_glow">#00F59B</color>
     <color name="flora_coral_glow">#FF8A7A</color>
     <color name="flora_ivory_petal">#FFF8EE</color>
+    <color name="kintsugi_obsidian_dark">#111114</color>
+    <color name="kintsugi_porcelain_surface">#18181D</color>
+    <color name="kintsugi_liquid_gold">#E6B85C</color>
+    <color name="kintsugi_ivory_lunar">#F5F2EB</color>
+    <color name="kintsugi_antique_bronze">#9E7630</color>
+    <color name="relojoaria_midnight_silk">#0B132B</color>
+    <color name="relojoaria_velvet_navy">#121D3D</color>
+    <color name="relojoaria_champagne_gold">#F2D0A9</color>
+    <color name="relojoaria_lunar_silver">#D8E2DC</color>
+    <color name="relojoaria_antique_brass">#B5946B</color>
 </resources>

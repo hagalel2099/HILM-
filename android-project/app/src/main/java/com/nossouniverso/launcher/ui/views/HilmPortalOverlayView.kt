@@ -115,6 +115,26 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             }
         }
 
+    var kintsugiLunarThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                wellShader = null
+                wellShaderRadius = -1f
+                applyThemePaletteToPaints()
+            }
+        }
+
+    var relojoariaAstralThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                wellShader = null
+                wellShaderRadius = -1f
+                applyThemePaletteToPaints()
+            }
+        }
+
     var stealthLowPowerMode: Boolean = false
 
     private var onLaunchTrigger: (() -> Unit)? = null
@@ -140,6 +160,18 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                 cyanFinePaint.color = Color.parseColor("#FFF8EE")
                 orangeRingPaint.color = Color.parseColor("#FF8A7A")
                 amberTickPaint.color = Color.parseColor("#34D399")
+            }
+            kintsugiLunarThemeMode -> {
+                cyanRingPaint.color = Color.parseColor("#E6B85C")
+                cyanFinePaint.color = Color.parseColor("#F5F2EB")
+                orangeRingPaint.color = Color.parseColor("#F5F2EB")
+                amberTickPaint.color = Color.parseColor("#9E7630")
+            }
+            relojoariaAstralThemeMode -> {
+                cyanRingPaint.color = Color.parseColor("#F2D0A9")
+                cyanFinePaint.color = Color.parseColor("#D8E2DC")
+                orangeRingPaint.color = Color.parseColor("#D8E2DC")
+                amberTickPaint.color = Color.parseColor("#B5946B")
             }
             lunaThemeMode -> {
                 cyanRingPaint.color = Color.parseColor("#00E5FF")
@@ -434,11 +466,13 @@ class HilmPortalOverlayView @JvmOverloads constructor(
         drawWell(canvas, wellRadius, fadeOut)
 
         val rimRadius = baseRadius * 0.78f + maxExpandRadius * 0.78f * eased
-        glowRimPaint.strokeWidth = (if (hagalelThemeMode) 1.4f else 2.4f - 1.2f * eased) * density
+        glowRimPaint.strokeWidth = (if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) 1.3f else 2.4f - 1.2f * eased) * density
         glowRimPaint.color = when {
             hagalelThemeMode -> Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 255, 107, 0)
             auraQuartzThemeMode -> Color.argb((135 * fadeOut).toInt().coerceIn(0, 255), 244, 162, 184)
             floraEtereaThemeMode -> Color.argb((140 * fadeOut).toInt().coerceIn(0, 255), 0, 245, 155)
+            kintsugiLunarThemeMode -> Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 230, 184, 92)
+            relojoariaAstralThemeMode -> Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 242, 208, 169)
             mayaThemeMode -> Color.argb((135 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
             else -> Color.argb((125 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
         }
@@ -475,7 +509,7 @@ class HilmPortalOverlayView @JvmOverloads constructor(
         canvas.drawArc(arcRect, ccwAngle + 108f, 30f, false, amberTickPaint)
         canvas.drawArc(arcRect, ccwAngle + 288f, 30f, false, amberTickPaint)
 
-        if (mayaThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) {
+        if (mayaThemeMode || auraQuartzThemeMode || floraEtereaThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) {
             val moteSpread = baseRadius * 0.75f + maxExpandRadius * 0.76f * eased
             digitalMotes.take(12).forEachIndexed { idx, mote ->
                 val mr = moteSpread * (0.45f + mote.distanceFactor * 0.55f)
@@ -491,6 +525,16 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                         0 -> Color.parseColor("#00F59B")
                         1 -> Color.parseColor("#FF8A7A")
                         else -> Color.parseColor("#FFF8EE")
+                    }
+                    kintsugiLunarThemeMode -> when (idx % 3) {
+                        0 -> Color.parseColor("#E6B85C")
+                        1 -> Color.parseColor("#F5F2EB")
+                        else -> Color.parseColor("#9E7630")
+                    }
+                    relojoariaAstralThemeMode -> when (idx % 3) {
+                        0 -> Color.parseColor("#F2D0A9")
+                        1 -> Color.parseColor("#D8E2DC")
+                        else -> Color.parseColor("#B5946B")
                     }
                     else -> when (idx % 3) {
                         0 -> Color.parseColor("#F5B942")
@@ -511,6 +555,8 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                 hagalelThemeMode -> Color.argb((145 * flareFade).toInt().coerceIn(0, 255), 255, 107, 0)
                 auraQuartzThemeMode -> Color.argb((130 * flareFade).toInt().coerceIn(0, 255), 244, 162, 184)
                 floraEtereaThemeMode -> Color.argb((135 * flareFade).toInt().coerceIn(0, 255), 0, 245, 155)
+                kintsugiLunarThemeMode -> Color.argb((140 * flareFade).toInt().coerceIn(0, 255), 230, 184, 92)
+                relojoariaAstralThemeMode -> Color.argb((140 * flareFade).toInt().coerceIn(0, 255), 242, 208, 169)
                 mayaThemeMode -> Color.argb((125 * flareFade).toInt().coerceIn(0, 255), 245, 185, 66)
                 else -> Color.argb((115 * flareFade).toInt().coerceIn(0, 255), 34, 211, 238)
             }
@@ -519,6 +565,8 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                 hagalelThemeMode -> Color.argb((145 * flareFade).toInt().coerceIn(0, 255), 255, 46, 46)
                 auraQuartzThemeMode -> Color.argb((130 * flareFade).toInt().coerceIn(0, 255), 224, 170, 255)
                 floraEtereaThemeMode -> Color.argb((135 * flareFade).toInt().coerceIn(0, 255), 255, 138, 122)
+                kintsugiLunarThemeMode -> Color.argb((135 * flareFade).toInt().coerceIn(0, 255), 245, 242, 235)
+                relojoariaAstralThemeMode -> Color.argb((135 * flareFade).toInt().coerceIn(0, 255), 216, 226, 220)
                 mayaThemeMode -> Color.argb((125 * flareFade).toInt().coerceIn(0, 255), 56, 189, 248)
                 else -> Color.argb((115 * flareFade).toInt().coerceIn(0, 255), 251, 146, 60)
             }
@@ -555,6 +603,18 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                     1 -> Color.parseColor("#FF8A7A")
                     2 -> Color.parseColor("#FFF8EE")
                     else -> Color.parseColor("#34D399")
+                }
+                kintsugiLunarThemeMode -> when (idx % 4) {
+                    0 -> Color.parseColor("#E6B85C")
+                    1 -> Color.parseColor("#F5F2EB")
+                    2 -> Color.parseColor("#9E7630")
+                    else -> Color.parseColor("#E6B85C")
+                }
+                relojoariaAstralThemeMode -> when (idx % 4) {
+                    0 -> Color.parseColor("#F2D0A9")
+                    1 -> Color.parseColor("#D8E2DC")
+                    2 -> Color.parseColor("#B5946B")
+                    else -> Color.parseColor("#F2D0A9")
                 }
                 lunaThemeMode -> when (idx % 4) {
                     0 -> Color.parseColor("#00E5FF")
@@ -614,6 +674,18 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                     Color.argb((140 * fadeOut).toInt().coerceIn(0, 255), 255, 138, 122),
                     Color.TRANSPARENT
                 )
+                kintsugiLunarThemeMode -> intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.argb((175 * fadeOut).toInt().coerceIn(0, 255), 230, 184, 92),
+                    Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 245, 242, 235),
+                    Color.TRANSPARENT
+                )
+                relojoariaAstralThemeMode -> intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.argb((175 * fadeOut).toInt().coerceIn(0, 255), 242, 208, 169),
+                    Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 216, 226, 220),
+                    Color.TRANSPARENT
+                )
                 mayaThemeMode -> intArrayOf(
                     Color.TRANSPARENT,
                     Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66),
@@ -638,6 +710,8 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             hagalelThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 255, 107, 0)
             auraQuartzThemeMode -> Color.argb((155 * fadeOut).toInt().coerceIn(0, 255), 244, 162, 184)
             floraEtereaThemeMode -> Color.argb((160 * fadeOut).toInt().coerceIn(0, 255), 0, 245, 155)
+            kintsugiLunarThemeMode -> Color.argb((160 * fadeOut).toInt().coerceIn(0, 255), 230, 184, 92)
+            relojoariaAstralThemeMode -> Color.argb((160 * fadeOut).toInt().coerceIn(0, 255), 242, 208, 169)
             mayaThemeMode -> Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
             else -> Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
         }
@@ -662,10 +736,12 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             hagalelThemeMode -> Color.argb((210 * fadeOut).toInt().coerceIn(0, 255), 255, 107, 0)
             auraQuartzThemeMode -> Color.argb((195 * fadeOut).toInt().coerceIn(0, 255), 244, 162, 184)
             floraEtereaThemeMode -> Color.argb((198 * fadeOut).toInt().coerceIn(0, 255), 0, 245, 155)
+            kintsugiLunarThemeMode -> Color.argb((205 * fadeOut).toInt().coerceIn(0, 255), 230, 184, 92)
+            relojoariaAstralThemeMode -> Color.argb((205 * fadeOut).toInt().coerceIn(0, 255), 242, 208, 169)
             mayaThemeMode -> Color.argb((195 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
             else -> Color.argb((190 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
         }
-        if (hagalelThemeMode) {
+        if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) {
             canvas.drawRect(frameRect, framePaint)
         } else {
             canvas.drawRoundRect(frameRect, 18f * density, 18f * density, framePaint)
@@ -677,10 +753,12 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             hagalelThemeMode -> Color.argb((175 * fadeOut).toInt().coerceIn(0, 255), 255, 46, 46)
             auraQuartzThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 224, 170, 255)
             floraEtereaThemeMode -> Color.argb((168 * fadeOut).toInt().coerceIn(0, 255), 255, 138, 122)
+            kintsugiLunarThemeMode -> Color.argb((170 * fadeOut).toInt().coerceIn(0, 255), 245, 242, 235)
+            relojoariaAstralThemeMode -> Color.argb((170 * fadeOut).toInt().coerceIn(0, 255), 216, 226, 220)
             mayaThemeMode -> Color.argb((160 * fadeOut).toInt().coerceIn(0, 255), 56, 189, 248)
             else -> Color.argb((150 * fadeOut).toInt().coerceIn(0, 255), 251, 146, 60)
         }
-        if (hagalelThemeMode) {
+        if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) {
             canvas.drawRect(frameRect, framePaint)
         } else {
             canvas.drawRoundRect(frameRect, 14f * density, 14f * density, framePaint)
@@ -694,11 +772,13 @@ class HilmPortalOverlayView @JvmOverloads constructor(
         drawWell(canvas, wellRadius, fadeOut * 0.85f)
 
         val waveR = baseRadius * 0.85f + maxExpandRadius * 0.82f * eased
-        glowRimPaint.strokeWidth = (if (hagalelThemeMode) 1.8f else 2.6f) * density
+        glowRimPaint.strokeWidth = (if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) 1.5f else 2.6f) * density
         glowRimPaint.color = when {
             hagalelThemeMode -> Color.argb((180 * fadeOut).toInt().coerceIn(0, 255), 255, 107, 0)
             auraQuartzThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 244, 162, 184)
             floraEtereaThemeMode -> Color.argb((170 * fadeOut).toInt().coerceIn(0, 255), 0, 245, 155)
+            kintsugiLunarThemeMode -> Color.argb((175 * fadeOut).toInt().coerceIn(0, 255), 230, 184, 92)
+            relojoariaAstralThemeMode -> Color.argb((175 * fadeOut).toInt().coerceIn(0, 255), 242, 208, 169)
             mayaThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
             else -> Color.argb((155 * fadeOut).toInt().coerceIn(0, 255), 139, 92, 246)
         }
@@ -709,6 +789,8 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             hagalelThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 255, 46, 46)
             auraQuartzThemeMode -> Color.argb((155 * fadeOut).toInt().coerceIn(0, 255), 224, 170, 255)
             floraEtereaThemeMode -> Color.argb((158 * fadeOut).toInt().coerceIn(0, 255), 255, 138, 122)
+            kintsugiLunarThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 245, 242, 235)
+            relojoariaAstralThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 216, 226, 220)
             mayaThemeMode -> Color.argb((155 * fadeOut).toInt().coerceIn(0, 255), 56, 189, 248)
             else -> Color.argb((150 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
         }
@@ -723,6 +805,8 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             hagalelThemeMode -> Color.argb(((1f - eased) * 140f).toInt().coerceIn(0, 255), 255, 107, 0)
             auraQuartzThemeMode -> Color.argb(((1f - eased) * 130f).toInt().coerceIn(0, 255), 244, 162, 184)
             floraEtereaThemeMode -> Color.argb(((1f - eased) * 135f).toInt().coerceIn(0, 255), 0, 245, 155)
+            kintsugiLunarThemeMode -> Color.argb(((1f - eased) * 135f).toInt().coerceIn(0, 255), 230, 184, 92)
+            relojoariaAstralThemeMode -> Color.argb(((1f - eased) * 135f).toInt().coerceIn(0, 255), 242, 208, 169)
             mayaThemeMode -> Color.argb(((1f - eased) * 120f).toInt().coerceIn(0, 255), 245, 185, 66)
             else -> Color.argb(((1f - eased) * 110f).toInt().coerceIn(0, 255), 34, 211, 238)
         }
@@ -820,6 +904,8 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                     hagalelThemeMode -> Color.argb((245 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 255, 107, 0)
                     auraQuartzThemeMode -> Color.argb((245 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 244, 162, 184)
                     floraEtereaThemeMode -> Color.argb((245 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 0, 245, 155)
+                    kintsugiLunarThemeMode -> Color.argb((245 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 230, 184, 92)
+                    relojoariaAstralThemeMode -> Color.argb((245 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 242, 208, 169)
                     else -> Color.argb((245 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 165, 243, 252)
                 }
                 canvas.drawLine(wipeX, top - 6f * density, wipeX, bottom + 6f * density, flarePaint)
@@ -828,6 +914,8 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                     hagalelThemeMode -> Color.argb((220 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 255, 46, 46)
                     auraQuartzThemeMode -> Color.argb((215 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 224, 170, 255)
                     floraEtereaThemeMode -> Color.argb((215 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 255, 138, 122)
+                    kintsugiLunarThemeMode -> Color.argb((215 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 245, 242, 235)
+                    relojoariaAstralThemeMode -> Color.argb((215 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 216, 226, 220)
                     else -> Color.argb((210 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 251, 146, 60)
                 }
                 canvas.drawLine(wipeX + 2.5f * density, top - 4f * density, wipeX + 2.5f * density, bottom + 4f * density, flarePaint)
@@ -848,20 +936,24 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                 canvas.restore()
             }
             HilmTransitionEffect.ENERGY_DISSOLVE -> {
-                glowRimPaint.strokeWidth = (if (hagalelThemeMode) 2.0f else 3.4f) * density
+                glowRimPaint.strokeWidth = (if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) 1.7f else 3.4f) * density
                 glowRimPaint.color = when {
                     hagalelThemeMode -> Color.argb((225 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 255, 107, 0)
                     auraQuartzThemeMode -> Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 244, 162, 184)
                     floraEtereaThemeMode -> Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 0, 245, 155)
+                    kintsugiLunarThemeMode -> Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 230, 184, 92)
+                    relojoariaAstralThemeMode -> Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 242, 208, 169)
                     mayaThemeMode -> Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 245, 185, 66)
                     else -> Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 34, 211, 238)
                 }
                 canvas.drawCircle(originX, originY, half * 1.14f, glowRimPaint)
-                glowRimPaint.strokeWidth = (if (hagalelThemeMode) 1.5f else 2.2f) * density
+                glowRimPaint.strokeWidth = (if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) 1.3f else 2.2f) * density
                 glowRimPaint.color = when {
                     hagalelThemeMode -> Color.argb((205 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 255, 46, 46)
                     auraQuartzThemeMode -> Color.argb((200 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 224, 170, 255)
                     floraEtereaThemeMode -> Color.argb((200 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 255, 138, 122)
+                    kintsugiLunarThemeMode -> Color.argb((200 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 245, 242, 235)
+                    relojoariaAstralThemeMode -> Color.argb((200 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 216, 226, 220)
                     mayaThemeMode -> Color.argb((195 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 56, 189, 248)
                     else -> Color.argb((195 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 168, 85, 247)
                 }
@@ -920,6 +1012,34 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                     Color.argb(192, 13, 34, 27),
                     Color.argb(88, 0, 245, 155),
                     Color.argb(54, 255, 138, 122),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.42f, 0.68f, 0.85f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            kintsugiLunarThemeMode -> RadialGradient(
+                0f,
+                0f,
+                unitR,
+                intArrayOf(
+                    Color.argb(235, 17, 17, 20),
+                    Color.argb(200, 24, 24, 29),
+                    Color.argb(84, 230, 184, 92),
+                    Color.argb(50, 245, 242, 235),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.42f, 0.68f, 0.85f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            relojoariaAstralThemeMode -> RadialGradient(
+                0f,
+                0f,
+                unitR,
+                intArrayOf(
+                    Color.argb(236, 11, 19, 43),
+                    Color.argb(202, 18, 29, 61),
+                    Color.argb(84, 242, 208, 169),
+                    Color.argb(52, 216, 226, 220),
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f, 0.42f, 0.68f, 0.85f, 1f),

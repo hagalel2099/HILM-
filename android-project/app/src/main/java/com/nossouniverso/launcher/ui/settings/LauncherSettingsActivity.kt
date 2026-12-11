@@ -784,6 +784,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 ShortcutStorage.THEME_HAGALEL -> R.id.rbKeyboardHagalel
                 ShortcutStorage.THEME_AURA_QUARTZ -> R.id.rbKeyboardAuraQuartz
                 ShortcutStorage.THEME_FLORA_ETEREA -> R.id.rbKeyboardFloraEterea
+                ShortcutStorage.THEME_KINTSUGI_LUNAR -> R.id.rbKeyboardKintsugiLunar
+                ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> R.id.rbKeyboardRelojoariaAstral
                 ShortcutStorage.KEYBOARD_STYLE_IRIS_LUMEN -> R.id.rbKeyboardIrisLumen
                 ShortcutStorage.KEYBOARD_STYLE_IRIS -> R.id.rbKeyboardIris
                 ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN -> R.id.rbKeyboardObsidian
@@ -803,6 +805,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 R.id.rbKeyboardHagalel -> ShortcutStorage.THEME_HAGALEL
                 R.id.rbKeyboardAuraQuartz -> ShortcutStorage.THEME_AURA_QUARTZ
                 R.id.rbKeyboardFloraEterea -> ShortcutStorage.THEME_FLORA_ETEREA
+                R.id.rbKeyboardKintsugiLunar -> ShortcutStorage.THEME_KINTSUGI_LUNAR
+                R.id.rbKeyboardRelojoariaAstral -> ShortcutStorage.THEME_RELOJOARIA_ASTRAL
                 R.id.rbKeyboardIrisLumen -> ShortcutStorage.KEYBOARD_STYLE_IRIS_LUMEN
                 R.id.rbKeyboardIris -> ShortcutStorage.KEYBOARD_STYLE_IRIS
                 R.id.rbKeyboardObsidian -> ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN
@@ -863,6 +867,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 ShortcutStorage.THEME_HAGALEL -> R.id.rbThemeHagalel
                 ShortcutStorage.THEME_AURA_QUARTZ -> R.id.rbThemeAuraQuartz
                 ShortcutStorage.THEME_FLORA_ETEREA -> R.id.rbThemeFloraEterea
+                ShortcutStorage.THEME_KINTSUGI_LUNAR -> R.id.rbThemeKintsugiLunar
+                ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> R.id.rbThemeRelojoariaAstral
                 else -> R.id.rbThemeDefault
             }
         )
@@ -874,6 +880,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 R.id.rbThemeHagalel -> ShortcutStorage.THEME_HAGALEL
                 R.id.rbThemeAuraQuartz -> ShortcutStorage.THEME_AURA_QUARTZ
                 R.id.rbThemeFloraEterea -> ShortcutStorage.THEME_FLORA_ETEREA
+                R.id.rbThemeKintsugiLunar -> ShortcutStorage.THEME_KINTSUGI_LUNAR
+                R.id.rbThemeRelojoariaAstral -> ShortcutStorage.THEME_RELOJOARIA_ASTRAL
                 else -> ShortcutStorage.THEME_DEFAULT
             }
             if (targetTheme == app.shortcutStorage.getLauncherTheme()) return@setOnCheckedChangeListener
@@ -905,6 +913,14 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 ShortcutStorage.THEME_FLORA_ETEREA -> {
                     app.shortcutStorage.setPanelOpacityPercent(58)
                     seekOpacity.progress = 33
+                }
+                ShortcutStorage.THEME_KINTSUGI_LUNAR -> {
+                    app.shortcutStorage.setPanelOpacityPercent(78)
+                    seekOpacity.progress = 53
+                }
+                ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> {
+                    app.shortcutStorage.setPanelOpacityPercent(78)
+                    seekOpacity.progress = 53
                 }
                 else -> {
                     if (app.shortcutStorage.getPanelOpacityPercent() <= 45) {
@@ -1073,6 +1089,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
             ShortcutStorage.THEME_HAGALEL -> R.drawable.wallpaper_hagalel_tactical
             ShortcutStorage.THEME_AURA_QUARTZ -> R.drawable.wallpaper_aura_quartz
             ShortcutStorage.THEME_FLORA_ETEREA -> R.drawable.wallpaper_flora_eterea
+            ShortcutStorage.THEME_KINTSUGI_LUNAR -> R.drawable.wallpaper_kintsugi_lunar
+            ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> R.drawable.wallpaper_relojoaria_astral
             else -> R.drawable.wallpaper_hilm_command_core
         }
     }
@@ -1156,6 +1174,10 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 getString(R.string.theme_active_icons_aura_quartz_format, activeTitle)
             ShortcutStorage.THEME_FLORA_ETEREA ->
                 getString(R.string.theme_active_icons_flora_eterea_format, activeTitle)
+            ShortcutStorage.THEME_KINTSUGI_LUNAR ->
+                getString(R.string.theme_active_icons_kintsugi_lunar_format, activeTitle)
+            ShortcutStorage.THEME_RELOJOARIA_ASTRAL ->
+                getString(R.string.theme_active_icons_relojoaria_astral_format, activeTitle)
             else -> getString(R.string.active_icon_pack_format, activeTitle)
         }
 
@@ -1192,6 +1214,10 @@ class LauncherSettingsActivity : AppCompatActivity() {
                     getString(R.string.theme_active_icons_aura_quartz_format, updatedTitle)
                 ShortcutStorage.THEME_FLORA_ETEREA ->
                     getString(R.string.theme_active_icons_flora_eterea_format, updatedTitle)
+                ShortcutStorage.THEME_KINTSUGI_LUNAR ->
+                    getString(R.string.theme_active_icons_kintsugi_lunar_format, updatedTitle)
+                ShortcutStorage.THEME_RELOJOARIA_ASTRAL ->
+                    getString(R.string.theme_active_icons_relojoaria_astral_format, updatedTitle)
                 else -> getString(R.string.active_icon_pack_format, updatedTitle)
             }
             refreshFolderSummaries()
@@ -1349,6 +1375,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
         ShortcutStorage.THEME_HAGALEL to getString(R.string.keyboard_style_short_hagalel),
         ShortcutStorage.THEME_AURA_QUARTZ to getString(R.string.keyboard_style_short_aura_quartz),
         ShortcutStorage.THEME_FLORA_ETEREA to getString(R.string.keyboard_style_short_flora_eterea),
+        ShortcutStorage.THEME_KINTSUGI_LUNAR to getString(R.string.keyboard_style_short_kintsugi_lunar),
+        ShortcutStorage.THEME_RELOJOARIA_ASTRAL to getString(R.string.keyboard_style_short_relojoaria_astral),
         ShortcutStorage.KEYBOARD_STYLE_IRIS_LUMEN to getString(R.string.keyboard_style_short_iris_lumen),
         ShortcutStorage.KEYBOARD_STYLE_IRIS to getString(R.string.keyboard_style_short_iris),
         ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN to getString(R.string.keyboard_style_short_obsidian),

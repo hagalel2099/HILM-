@@ -115,6 +115,24 @@ enum class IconTouchPalette(
         coreColor = Color.parseColor("#FFF8EE"),
         drawSharpRays = false,
         drawSparks = true
+    ),
+    KINTSUGI_LUNAR(
+        primaryColor = Color.parseColor("#E6B85C"),
+        midColor = Color.parseColor("#C99738"),
+        rimColor = Color.parseColor("#F5F2EB"),
+        ignitionMidColor = Color.parseColor("#E6B85C"),
+        coreColor = Color.parseColor("#FFF9E6"),
+        drawSharpRays = false,
+        drawSparks = true
+    ),
+    ASTRAL_HOROLOGY(
+        primaryColor = Color.parseColor("#F2D0A9"),
+        midColor = Color.parseColor("#D8E2DC"),
+        rimColor = Color.parseColor("#F2D0A9"),
+        ignitionMidColor = Color.parseColor("#D8E2DC"),
+        coreColor = Color.parseColor("#F2F6F4"),
+        drawSharpRays = false,
+        drawSparks = true
     );
 
     companion object {
@@ -127,6 +145,8 @@ enum class IconTouchPalette(
                 IconPackInfo.STYLE_HAGALEL_CARBON_STENCIL -> HAGALEL_TACTICAL
                 IconPackInfo.STYLE_AURA_QUARTZ -> AURA_QUARTZ
                 IconPackInfo.STYLE_FLORA_BIOLUMINESCENT -> FLORA_ETEREA
+                IconPackInfo.STYLE_KINTSUGI_LUNAR -> KINTSUGI_LUNAR
+                IconPackInfo.STYLE_ASTRAL_HOROLOGY -> ASTRAL_HOROLOGY
                 else -> ELECTRIC_BLUE
             }
         }
@@ -921,6 +941,8 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             IconTouchPalette.PEARL_IVORY -> 0.82f
             IconTouchPalette.AURA_QUARTZ -> 0.92f
             IconTouchPalette.FLORA_ETEREA -> 0.90f
+            IconTouchPalette.KINTSUGI_LUNAR -> 0.86f
+            IconTouchPalette.ASTRAL_HOROLOGY -> 0.84f
             else -> 1f
         }
 
@@ -1045,6 +1067,8 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                         IconTouchPalette.AURA_ROSE -> if (i % 4 == 0) touchPalette.rimColor else touchPalette.midColor
                         IconTouchPalette.AURA_QUARTZ -> if (i % 4 == 0) touchPalette.rimColor else touchPalette.midColor
                         IconTouchPalette.FLORA_ETEREA -> if (i % 4 == 0) touchPalette.primaryColor else touchPalette.midColor
+                        IconTouchPalette.KINTSUGI_LUNAR -> if (i % 4 == 0) touchPalette.rimColor else touchPalette.primaryColor
+                        IconTouchPalette.ASTRAL_HOROLOGY -> if (i % 4 == 0) touchPalette.midColor else touchPalette.primaryColor
                         IconTouchPalette.CYBER_SAKURA -> if (i % 4 == 0) touchPalette.midColor else touchPalette.primaryColor
                         IconTouchPalette.HAGALEL_TACTICAL -> if (i % 4 == 0) touchPalette.midColor else touchPalette.primaryColor
                         else -> if (i % 4 == 0) Color.WHITE else touchPalette.rimColor
@@ -1187,6 +1211,8 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             IconTouchPalette.PEARL_IVORY -> 0.82f
             IconTouchPalette.AURA_QUARTZ -> 0.92f
             IconTouchPalette.FLORA_ETEREA -> 0.90f
+            IconTouchPalette.KINTSUGI_LUNAR -> 0.86f
+            IconTouchPalette.ASTRAL_HOROLOGY -> 0.84f
             else -> 1f
         }
 
@@ -1250,6 +1276,16 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                         else -> touchPalette.midColor
                     }
                     IconTouchPalette.FLORA_ETEREA -> when (i % 3) {
+                        0 -> touchPalette.coreColor
+                        1 -> touchPalette.primaryColor
+                        else -> touchPalette.midColor
+                    }
+                    IconTouchPalette.KINTSUGI_LUNAR -> when (i % 3) {
+                        0 -> touchPalette.rimColor
+                        1 -> touchPalette.primaryColor
+                        else -> touchPalette.midColor
+                    }
+                    IconTouchPalette.ASTRAL_HOROLOGY -> when (i % 3) {
                         0 -> touchPalette.coreColor
                         1 -> touchPalette.primaryColor
                         else -> touchPalette.midColor
@@ -1576,6 +1612,14 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
             val alpha = (((i + 1).toFloat() / 12f) * 115f).toInt().coerceIn(0, 120)
             PorterDuffColorFilter(Color.argb(alpha, 0, 245, 155), PorterDuff.Mode.SRC_ATOP)
         }
+        private val FLASH_FILTER_BUCKETS_KINTSUGI = Array(12) { i ->
+            val alpha = (((i + 1).toFloat() / 12f) * 112f).toInt().coerceIn(0, 118)
+            PorterDuffColorFilter(Color.argb(alpha, 230, 184, 92), PorterDuff.Mode.SRC_ATOP)
+        }
+        private val FLASH_FILTER_BUCKETS_ASTRAL = Array(12) { i ->
+            val alpha = (((i + 1).toFloat() / 12f) * 108f).toInt().coerceIn(0, 114)
+            PorterDuffColorFilter(Color.argb(alpha, 242, 208, 169), PorterDuff.Mode.SRC_ATOP)
+        }
 
         private fun flashBucketsForPalette(palette: IconTouchPalette): Array<PorterDuffColorFilter> {
             return when (palette) {
@@ -1586,6 +1630,8 @@ class ElectricIconTouchFrame @JvmOverloads constructor(
                 IconTouchPalette.HAGALEL_TACTICAL -> FLASH_FILTER_BUCKETS_HAGALEL
                 IconTouchPalette.AURA_QUARTZ -> FLASH_FILTER_BUCKETS_QUARTZ
                 IconTouchPalette.FLORA_ETEREA -> FLASH_FILTER_BUCKETS_FLORA
+                IconTouchPalette.KINTSUGI_LUNAR -> FLASH_FILTER_BUCKETS_KINTSUGI
+                IconTouchPalette.ASTRAL_HOROLOGY -> FLASH_FILTER_BUCKETS_ASTRAL
                 IconTouchPalette.ELECTRIC_BLUE -> FLASH_FILTER_BUCKETS_BLUE
             }
         }

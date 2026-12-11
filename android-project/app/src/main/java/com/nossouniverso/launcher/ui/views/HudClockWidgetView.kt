@@ -81,6 +81,22 @@ class HudClockWidgetView @JvmOverloads constructor(
             }
         }
 
+    var kintsugiLunarThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var relojoariaAstralThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -285,6 +301,8 @@ class HudClockWidgetView @JvmOverloads constructor(
         hagalelThemeMode -> Color.parseColor("#FF6B00")
         auraQuartzThemeMode -> Color.parseColor("#F4A2B8")
         floraEtereaThemeMode -> Color.parseColor("#00F59B")
+        kintsugiLunarThemeMode -> Color.parseColor("#E6B85C")
+        relojoariaAstralThemeMode -> Color.parseColor("#F2D0A9")
         lunaThemeMode -> Color.parseColor("#00E5FF")
         mayaThemeMode -> Color.parseColor("#F5B942")
         irisThemeMode -> Color.parseColor("#22D3EE")
@@ -298,6 +316,8 @@ class HudClockWidgetView @JvmOverloads constructor(
         hagalelThemeMode -> Color.parseColor("#FF2E2E")
         auraQuartzThemeMode -> Color.parseColor("#E0AAFF")
         floraEtereaThemeMode -> Color.parseColor("#FF8A7A")
+        kintsugiLunarThemeMode -> Color.parseColor("#F5F2EB")
+        relojoariaAstralThemeMode -> Color.parseColor("#D8E2DC")
         lunaThemeMode -> Color.parseColor("#8B5CF6")
         mayaThemeMode -> Color.parseColor("#38BDF8")
         irisThemeMode -> Color.parseColor("#FB923C")
@@ -355,7 +375,7 @@ class HudClockWidgetView @JvmOverloads constructor(
         } else {
             baseGlowScale
         }
-        val fillAlpha = if (hagalelThemeMode) {
+        val fillAlpha = if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) {
             ((panelOpacityPercent / 100f) * 224f).toInt().coerceIn(135, 238)
         } else {
             ((panelOpacityPercent / 100f) * 195f).toInt().coerceIn(72, 225)
@@ -363,6 +383,8 @@ class HudClockWidgetView @JvmOverloads constructor(
         fillPaint.color = when {
             stealthLowPowerMode -> StealthVisualPalette.COLOR_OLED_BLACK
             hagalelThemeMode -> Color.argb(fillAlpha, 13, 14, 18)
+            kintsugiLunarThemeMode -> Color.argb(fillAlpha, 17, 17, 20)
+            relojoariaAstralThemeMode -> Color.argb(fillAlpha, 11, 19, 43)
             auraQuartzThemeMode -> Color.argb(fillAlpha, 22, 13, 24)
             floraEtereaThemeMode -> Color.argb(fillAlpha, 7, 20, 16)
             mayaThemeMode -> Color.argb(fillAlpha, 14, 18, 28)
@@ -372,8 +394,8 @@ class HudClockWidgetView @JvmOverloads constructor(
         }
         canvas.drawPath(framePath, fillPaint)
 
-        // Subtle outer HUD glow (suppressed on Hagalel helmet visor)
-        if (!hagalelThemeMode) {
+        // Subtle outer HUD glow (suppressed on Hagalel visor, Kintsugi porcelain, and Relojoaria Astral dial)
+        if (!hagalelThemeMode && !kintsugiLunarThemeMode && !relojoariaAstralThemeMode) {
             glowPaint.color = withAlpha(pri, (42 * glowScale).toInt().coerceIn(0, 180))
             glowPaint.strokeWidth = 3.2f * density
             canvas.drawPath(framePath, glowPaint)
@@ -382,9 +404,9 @@ class HudClockWidgetView @JvmOverloads constructor(
         // Crisp tactical polygon stroke
         strokePaint.color = withAlpha(
             pri,
-            if (hagalelThemeMode) 228 else StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode)
+            if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) 225 else StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode)
         )
-        strokePaint.strokeWidth = max(1f, (if (hagalelThemeMode) 1.35f else 1.15f) * density)
+        strokePaint.strokeWidth = max(1f, (if (hagalelThemeMode) 1.35f else if (kintsugiLunarThemeMode) 1.2f else if (relojoariaAstralThemeMode) 1.05f else 1.15f) * density)
         canvas.drawPath(framePath, strokePaint)
 
         if (auraQuartzThemeMode && !stealthLowPowerMode) {
@@ -395,6 +417,18 @@ class HudClockWidgetView @JvmOverloads constructor(
             accentPaint.color = Color.argb(95, 255, 138, 122)
             accentPaint.strokeWidth = 0.9f * density
             canvas.drawLine(left + cham * 1.3f, top + 1.5f * density, right - cham * 0.9f, top + 1.5f * density, accentPaint)
+        } else if (kintsugiLunarThemeMode && !stealthLowPowerMode) {
+            accentPaint.color = Color.argb(205, 245, 242, 235)
+            accentPaint.strokeWidth = 1.05f * density
+            canvas.drawLine(left + cham, top, left, top + cham, accentPaint)
+            canvas.drawLine(right, bottom - cham, right - cham, bottom, accentPaint)
+        } else if (relojoariaAstralThemeMode && !stealthLowPowerMode) {
+            accentPaint.color = Color.argb(205, 216, 226, 220)
+            accentPaint.strokeWidth = 0.9f * density
+            canvas.drawLine(left + cham, top, left, top + cham, accentPaint)
+            canvas.drawLine(right, bottom - cham, right - cham, bottom, accentPaint)
+            canvas.drawLine(right - 14f * density, top + 1.5f * density, right - 14f * density, top + 4.5f * density, accentPaint)
+            canvas.drawLine(left + 14f * density, bottom - 4.5f * density, left + 14f * density, bottom - 1.5f * density, accentPaint)
         }
 
         // Top-left & bottom-right secondary accent telemetry brackets
@@ -409,6 +443,8 @@ class HudClockWidgetView @JvmOverloads constructor(
             hagalelThemeMode -> Color.parseColor("#F4F6F9")
             auraQuartzThemeMode -> Color.parseColor("#FFF0F5")
             floraEtereaThemeMode -> Color.parseColor("#FFF8EE")
+            kintsugiLunarThemeMode -> Color.parseColor("#F5F2EB")
+            relojoariaAstralThemeMode -> Color.parseColor("#D8E2DC")
             else -> Color.parseColor("#F8FAFC")
         }
         timePaint.textSize = min(21f * density, h * 0.41f)
@@ -422,7 +458,7 @@ class HudClockWidgetView @JvmOverloads constructor(
 
         // Slanted tactical separator
         val sepX = innerLeft + hmWidth + 21f * density
-        accentPaint.color = withAlpha(pri, if (hagalelThemeMode) 165 else 115)
+        accentPaint.color = withAlpha(pri, if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) 165 else 115)
         accentPaint.strokeWidth = 1.1f * density
         canvas.drawLine(sepX + 4f * density, top + 10f * density, sepX - 3f * density, bottom - 12f * density, accentPaint)
 
@@ -436,6 +472,8 @@ class HudClockWidgetView @JvmOverloads constructor(
             hagalelThemeMode -> Color.parseColor("#B0B7C3")
             auraQuartzThemeMode -> Color.parseColor("#DFC4D6")
             floraEtereaThemeMode -> Color.parseColor("#A8C9BA")
+            kintsugiLunarThemeMode -> Color.parseColor("#C9B282")
+            relojoariaAstralThemeMode -> Color.parseColor("#B5946B")
             else -> Color.parseColor("#94A3B8")
         }
         subTagPaint.textSize = 10f * density

@@ -11,8 +11,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -643,6 +645,8 @@ class HomeActivity : AppCompatActivity() {
                 when (app.shortcutStorage.getLauncherTheme()) {
                     ShortcutStorage.THEME_IRIS -> positionHilmCoreOverIrisPalm()
                     ShortcutStorage.THEME_FLORA_ETEREA -> positionHilmCoreOverFloraRing()
+                    ShortcutStorage.THEME_KINTSUGI_LUNAR -> positionHilmCoreOverKintsugiMoon()
+                    ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> positionHilmCoreOverAstrolabe()
                 }
             }
         }
@@ -653,12 +657,16 @@ class HomeActivity : AppCompatActivity() {
                 val activeTheme = app.shortcutStorage.getLauncherTheme()
                 if (activeTheme == ShortcutStorage.THEME_HAGALEL ||
                     activeTheme == ShortcutStorage.THEME_AURA_QUARTZ ||
-                    activeTheme == ShortcutStorage.THEME_FLORA_ETEREA
+                    activeTheme == ShortcutStorage.THEME_FLORA_ETEREA ||
+                    activeTheme == ShortcutStorage.THEME_KINTSUGI_LUNAR ||
+                    activeTheme == ShortcutStorage.THEME_RELOJOARIA_ASTRAL
                 ) {
                     updateThemeScrimHeights(
                         isHagalel = activeTheme == ShortcutStorage.THEME_HAGALEL,
                         isAuraQuartz = activeTheme == ShortcutStorage.THEME_AURA_QUARTZ,
-                        isFloraEterea = activeTheme == ShortcutStorage.THEME_FLORA_ETEREA
+                        isFloraEterea = activeTheme == ShortcutStorage.THEME_FLORA_ETEREA,
+                        isKintsugiLunar = activeTheme == ShortcutStorage.THEME_KINTSUGI_LUNAR,
+                        isRelojoariaAstral = activeTheme == ShortcutStorage.THEME_RELOJOARIA_ASTRAL
                     )
                 }
             }
@@ -923,6 +931,8 @@ class HomeActivity : AppCompatActivity() {
         val isHagalel = activeTheme == ShortcutStorage.THEME_HAGALEL
         val isAuraQuartz = activeTheme == ShortcutStorage.THEME_AURA_QUARTZ
         val isFloraEterea = activeTheme == ShortcutStorage.THEME_FLORA_ETEREA
+        val isKintsugiLunar = activeTheme == ShortcutStorage.THEME_KINTSUGI_LUNAR
+        val isRelojoariaAstral = activeTheme == ShortcutStorage.THEME_RELOJOARIA_ASTRAL
         val showMainCore = app.shortcutStorage.isMainCoreVisible()
         val showCentralCore = !isLuna && !isHagalel && showMainCore
         val usesCornerOrbitalButton = isLuna || isHagalel || !showMainCore
@@ -936,6 +946,8 @@ class HomeActivity : AppCompatActivity() {
                 isHagalel -> Color.parseColor("#0D0E12")
                 isAuraQuartz -> Color.parseColor("#160D18")
                 isFloraEterea -> Color.parseColor("#071410")
+                isKintsugiLunar -> Color.parseColor("#111114")
+                isRelojoariaAstral -> Color.parseColor("#0B132B")
                 else -> Color.parseColor("#080A10")
             }
         )
@@ -943,9 +955,12 @@ class HomeActivity : AppCompatActivity() {
             isHagalel -> Color.parseColor("#0D0E12")
             isAuraQuartz -> Color.parseColor("#160D18")
             isFloraEterea -> Color.parseColor("#071410")
+            isKintsugiLunar -> Color.parseColor("#111114")
+            isRelojoariaAstral -> Color.parseColor("#0B132B")
             else -> Color.parseColor("#080A10")
         }
-        val useCenteredProportionWallpaper = isHagalel || isAuraQuartz || isFloraEterea
+        val useCenteredProportionWallpaper =
+            isHagalel || isAuraQuartz || isFloraEterea || isKintsugiLunar || isRelojoariaAstral
         irisHologramAmbient.stealthLowPowerMode = false
         val customWp = app.shortcutStorage.getThemeWallpaperConfig(activeTheme)
         activeCustomWallpaperConfig = customWp
@@ -1008,7 +1023,9 @@ class HomeActivity : AppCompatActivity() {
         updateThemeScrimHeights(
             isHagalel = isHagalel,
             isAuraQuartz = isAuraQuartz,
-            isFloraEterea = isFloraEterea
+            isFloraEterea = isFloraEterea,
+            isKintsugiLunar = isKintsugiLunar,
+            isRelojoariaAstral = isRelojoariaAstral
         )
         scrimLunaTop.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
@@ -1026,6 +1043,16 @@ class HomeActivity : AppCompatActivity() {
                 isFloraEterea -> intArrayOf(
                     Color.parseColor("#D6071410"),
                     Color.parseColor("#59071410"),
+                    Color.TRANSPARENT
+                )
+                isKintsugiLunar -> intArrayOf(
+                    Color.parseColor("#DB111114"),
+                    Color.parseColor("#59111114"),
+                    Color.TRANSPARENT
+                )
+                isRelojoariaAstral -> intArrayOf(
+                    Color.parseColor("#DB0B132B"),
+                    Color.parseColor("#590B132B"),
                     Color.TRANSPARENT
                 )
                 isIris -> intArrayOf(
@@ -1056,6 +1083,16 @@ class HomeActivity : AppCompatActivity() {
                 isFloraEterea -> intArrayOf(
                     Color.parseColor("#ED071410"),
                     Color.parseColor("#8C071410"),
+                    Color.TRANSPARENT
+                )
+                isKintsugiLunar -> intArrayOf(
+                    Color.parseColor("#EE111114"),
+                    Color.parseColor("#8A111114"),
+                    Color.TRANSPARENT
+                )
+                isRelojoariaAstral -> intArrayOf(
+                    Color.parseColor("#EE0B132B"),
+                    Color.parseColor("#8A0B132B"),
                     Color.TRANSPARENT
                 )
                 isIris -> intArrayOf(
@@ -1092,6 +1129,8 @@ class HomeActivity : AppCompatActivity() {
         hilmCoreView.mayaThemeMode = isMaya
         hilmCoreView.auraQuartzThemeMode = isAuraQuartz
         hilmCoreView.floraEtereaThemeMode = isFloraEterea
+        hilmCoreView.kintsugiLunarThemeMode = isKintsugiLunar
+        hilmCoreView.relojoariaAstralThemeMode = isRelojoariaAstral
         hilmCoreView.customAccentEnabled = customAccentEnabled
         hilmCoreView.customPrimaryColor = primaryAccentColor
         hilmCoreView.customSecondaryColor = secondaryAccentColor
@@ -1128,6 +1167,24 @@ class HomeActivity : AppCompatActivity() {
                     positionHilmCoreOverFloraRing()
                 }
             }
+        } else if (showCentralCore && isKintsugiLunar) {
+            positionHilmCoreOverKintsugiMoon()
+            hilmCoreView.post {
+                if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_KINTSUGI_LUNAR &&
+                    app.shortcutStorage.isMainCoreVisible()
+                ) {
+                    positionHilmCoreOverKintsugiMoon()
+                }
+            }
+        } else if (showCentralCore && isRelojoariaAstral) {
+            positionHilmCoreOverAstrolabe()
+            hilmCoreView.post {
+                if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_RELOJOARIA_ASTRAL &&
+                    app.shortcutStorage.isMainCoreVisible()
+                ) {
+                    positionHilmCoreOverAstrolabe()
+                }
+            }
         } else {
             resetHilmCoreDefaultPlacement()
         }
@@ -1138,6 +1195,8 @@ class HomeActivity : AppCompatActivity() {
         hudFrameView.hagalelThemeMode = isHagalel
         hudFrameView.auraQuartzThemeMode = isAuraQuartz
         hudFrameView.floraEtereaThemeMode = isFloraEterea
+        hudFrameView.kintsugiLunarThemeMode = isKintsugiLunar
+        hudFrameView.relojoariaAstralThemeMode = isRelojoariaAstral
         hudFrameView.customAccentEnabled = customAccentEnabled
         hudFrameView.customPrimaryColor = primaryAccentColor
         hudFrameView.customSecondaryColor = secondaryAccentColor
@@ -1150,6 +1209,8 @@ class HomeActivity : AppCompatActivity() {
         hilmPortalOverlay.hagalelThemeMode = isHagalel
         hilmPortalOverlay.auraQuartzThemeMode = isAuraQuartz
         hilmPortalOverlay.floraEtereaThemeMode = isFloraEterea
+        hilmPortalOverlay.kintsugiLunarThemeMode = isKintsugiLunar
+        hilmPortalOverlay.relojoariaAstralThemeMode = isRelojoariaAstral
         hilmPortalOverlay.stealthLowPowerMode = false
         dockViews.values.forEach {
             it.lunaThemeMode = isLuna
@@ -1158,6 +1219,8 @@ class HomeActivity : AppCompatActivity() {
             it.hagalelThemeMode = isHagalel
             it.auraQuartzThemeMode = isAuraQuartz
             it.floraEtereaThemeMode = isFloraEterea
+            it.kintsugiLunarThemeMode = isKintsugiLunar
+            it.relojoariaAstralThemeMode = isRelojoariaAstral
             it.customAccentEnabled = customAccentEnabled
             it.customPrimaryColor = primaryAccentColor
             it.customSecondaryColor = secondaryAccentColor
@@ -1170,6 +1233,8 @@ class HomeActivity : AppCompatActivity() {
         dockCenterDrawer.hagalelThemeMode = isHagalel
         dockCenterDrawer.auraQuartzThemeMode = isAuraQuartz
         dockCenterDrawer.floraEtereaThemeMode = isFloraEterea
+        dockCenterDrawer.kintsugiLunarThemeMode = isKintsugiLunar
+        dockCenterDrawer.relojoariaAstralThemeMode = isRelojoariaAstral
         dockCenterDrawer.customAccentEnabled = customAccentEnabled
         dockCenterDrawer.customPrimaryColor = primaryAccentColor
         dockCenterDrawer.customSecondaryColor = secondaryAccentColor
@@ -1185,6 +1250,8 @@ class HomeActivity : AppCompatActivity() {
                     widget.hagalelThemeMode = isHagalel
                     widget.auraQuartzThemeMode = isAuraQuartz
                     widget.floraEtereaThemeMode = isFloraEterea
+                    widget.kintsugiLunarThemeMode = isKintsugiLunar
+                    widget.relojoariaAstralThemeMode = isRelojoariaAstral
                     widget.customAccentEnabled = customAccentEnabled
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
@@ -1198,6 +1265,8 @@ class HomeActivity : AppCompatActivity() {
                     widget.hagalelThemeMode = isHagalel
                     widget.auraQuartzThemeMode = isAuraQuartz
                     widget.floraEtereaThemeMode = isFloraEterea
+                    widget.kintsugiLunarThemeMode = isKintsugiLunar
+                    widget.relojoariaAstralThemeMode = isRelojoariaAstral
                     widget.customAccentEnabled = customAccentEnabled
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
@@ -1211,6 +1280,8 @@ class HomeActivity : AppCompatActivity() {
                     widget.hagalelThemeMode = isHagalel
                     widget.auraQuartzThemeMode = isAuraQuartz
                     widget.floraEtereaThemeMode = isFloraEterea
+                    widget.kintsugiLunarThemeMode = isKintsugiLunar
+                    widget.relojoariaAstralThemeMode = isRelojoariaAstral
                     widget.customAccentEnabled = customAccentEnabled
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
@@ -1243,6 +1314,8 @@ class HomeActivity : AppCompatActivity() {
                     isIris -> Color.parseColor("#99071022")
                     isAuraQuartz -> Color.parseColor("#AD160D18")
                     isFloraEterea -> Color.parseColor("#AD071410")
+                    isKintsugiLunar -> Color.parseColor("#CC111114")
+                    isRelojoariaAstral -> Color.parseColor("#CC0B132B")
                     else -> Color.parseColor("#9909101A")
                 }
                 val orbTintColor = when {
@@ -1251,6 +1324,8 @@ class HomeActivity : AppCompatActivity() {
                     isMaya -> Color.parseColor("#F5B942")
                     isAuraQuartz -> Color.parseColor("#F4A2B8")
                     isFloraEterea -> Color.parseColor("#00F59B")
+                    isKintsugiLunar -> Color.parseColor("#E6B85C")
+                    isRelojoariaAstral -> Color.parseColor("#F2D0A9")
                     else -> Color.parseColor("#22D3EE")
                 }
                 val strokePx = (1.2f * density).toInt().coerceAtLeast(1)
@@ -1260,7 +1335,7 @@ class HomeActivity : AppCompatActivity() {
                 lunaOrbitalDrawable?.setStroke(
                     strokePx,
                     Color.argb(
-                        136,
+                        if (isKintsugiLunar || isRelojoariaAstral) 200 else 136,
                         Color.red(orbTintColor),
                         Color.green(orbTintColor),
                         Color.blue(orbTintColor)
@@ -1278,6 +1353,8 @@ class HomeActivity : AppCompatActivity() {
             isHagalel = isHagalel,
             isAuraQuartz = isAuraQuartz,
             isFloraEterea = isFloraEterea,
+            isKintsugiLunar = isKintsugiLunar,
+            isRelojoariaAstral = isRelojoariaAstral,
             usesCornerOrbitalButton = usesCornerOrbitalButton,
             customAccentEnabled = customAccentEnabled,
             primaryAccentColor = primaryAccentColor,
@@ -1288,7 +1365,9 @@ class HomeActivity : AppCompatActivity() {
             isIris = isIris,
             isHagalel = isHagalel,
             isAuraQuartz = isAuraQuartz,
-            isFloraEterea = isFloraEterea
+            isFloraEterea = isFloraEterea,
+            isKintsugiLunar = isKintsugiLunar,
+            isRelojoariaAstral = isRelojoariaAstral
         )
 
         val rootLayout = homeRoot as? ConstraintLayout ?: return
@@ -1354,6 +1433,8 @@ class HomeActivity : AppCompatActivity() {
             isHagalel = isHagalel,
             isAuraQuartz = isAuraQuartz,
             isFloraEterea = isFloraEterea,
+            isKintsugiLunar = isKintsugiLunar,
+            isRelojoariaAstral = isRelojoariaAstral,
             customAccentEnabled = customAccentEnabled,
             primaryAccentColor = primaryAccentColor,
             secondaryAccentColor = secondaryAccentColor
@@ -1363,7 +1444,9 @@ class HomeActivity : AppCompatActivity() {
     private fun updateThemeScrimHeights(
         isHagalel: Boolean,
         isAuraQuartz: Boolean = false,
-        isFloraEterea: Boolean = false
+        isFloraEterea: Boolean = false,
+        isKintsugiLunar: Boolean = false,
+        isRelojoariaAstral: Boolean = false
     ) {
         if (!::scrimLunaTop.isInitialized || !::scrimLunaBottom.isInitialized) return
         val density = resources.displayMetrics.density
@@ -1373,12 +1456,12 @@ class HomeActivity : AppCompatActivity() {
             resources.displayMetrics.heightPixels
         }
         val topTargetH = when {
-            isHagalel -> (containerH * 0.10f).toInt().coerceAtLeast(1)
+            isHagalel || isKintsugiLunar || isRelojoariaAstral -> (containerH * 0.10f).toInt().coerceAtLeast(1)
             isAuraQuartz || isFloraEterea -> (containerH * 0.11f).toInt().coerceAtLeast(1)
             else -> (140f * density).toInt()
         }
         val bottomTargetH = when {
-            isHagalel -> (containerH * 0.14f).toInt().coerceAtLeast(1)
+            isHagalel || isKintsugiLunar || isRelojoariaAstral -> (containerH * 0.14f).toInt().coerceAtLeast(1)
             isAuraQuartz -> (containerH * 0.16f).toInt().coerceAtLeast(1)
             isFloraEterea -> (containerH * 0.15f).toInt().coerceAtLeast(1)
             else -> (290f * density).toInt()
@@ -1477,6 +1560,78 @@ class HomeActivity : AppCompatActivity() {
         hilmCoreView.translationY = targetCenterY - layoutCenterY
     }
 
+    private fun positionHilmCoreOverKintsugiMoon() {
+        if (!::imgThemeWallpaper.isInitialized || !::hilmCoreView.isInitialized) return
+        if (activeCustomWallpaperConfig != null) {
+            resetHilmCoreDefaultPlacement()
+            return
+        }
+        val iw = imgThemeWallpaper.width
+        val ih = imgThemeWallpaper.height
+        if (iw <= 0 || ih <= 0) return
+
+        val dWidth = imgThemeWallpaper.drawable?.intrinsicWidth?.takeIf { it > 0 } ?: 864
+        val dHeight = imgThemeWallpaper.drawable?.intrinsicHeight?.takeIf { it > 0 } ?: 1152
+        val density = resources.displayMetrics.density
+        val scale = kotlin.math.min(iw.toFloat() / dWidth, ih.toFloat() / dHeight)
+        val dx = (iw - dWidth * scale) * 0.5f
+        val dy = (ih - dHeight * scale) * 0.5f
+
+        val targetCenterX = dx + (0.4959f * dWidth) * scale
+        val targetCenterY = dy + (0.5030f * dHeight) * scale
+        val targetSizePx = (0.375f * dWidth * scale).toInt()
+            .coerceIn((132f * density).toInt(), (208f * density).toInt())
+
+        val lp = hilmCoreView.layoutParams
+        if (lp.width != targetSizePx || lp.height != targetSizePx) {
+            lp.width = targetSizePx
+            lp.height = targetSizePx
+            hilmCoreView.layoutParams = lp
+        }
+
+        if (hilmCoreView.width <= 0 || hilmCoreView.height <= 0) return
+        val layoutCenterX = hilmCoreView.left + hilmCoreView.width * 0.5f
+        val layoutCenterY = hilmCoreView.top + hilmCoreView.height * 0.5f
+        hilmCoreView.translationX = targetCenterX - layoutCenterX
+        hilmCoreView.translationY = targetCenterY - layoutCenterY
+    }
+
+    private fun positionHilmCoreOverAstrolabe() {
+        if (!::imgThemeWallpaper.isInitialized || !::hilmCoreView.isInitialized) return
+        if (activeCustomWallpaperConfig != null) {
+            resetHilmCoreDefaultPlacement()
+            return
+        }
+        val iw = imgThemeWallpaper.width
+        val ih = imgThemeWallpaper.height
+        if (iw <= 0 || ih <= 0) return
+
+        val dWidth = imgThemeWallpaper.drawable?.intrinsicWidth?.takeIf { it > 0 } ?: 756
+        val dHeight = imgThemeWallpaper.drawable?.intrinsicHeight?.takeIf { it > 0 } ?: 1344
+        val density = resources.displayMetrics.density
+        val scale = kotlin.math.min(iw.toFloat() / dWidth, ih.toFloat() / dHeight)
+        val dx = (iw - dWidth * scale) * 0.5f
+        val dy = (ih - dHeight * scale) * 0.5f
+
+        val targetCenterX = dx + (0.4987f * dWidth) * scale
+        val targetCenterY = dy + (0.4598f * dHeight) * scale
+        val targetSizePx = (0.360f * dWidth * scale).toInt()
+            .coerceIn((128f * density).toInt(), (204f * density).toInt())
+
+        val lp = hilmCoreView.layoutParams
+        if (lp.width != targetSizePx || lp.height != targetSizePx) {
+            lp.width = targetSizePx
+            lp.height = targetSizePx
+            hilmCoreView.layoutParams = lp
+        }
+
+        if (hilmCoreView.width <= 0 || hilmCoreView.height <= 0) return
+        val layoutCenterX = hilmCoreView.left + hilmCoreView.width * 0.5f
+        val layoutCenterY = hilmCoreView.top + hilmCoreView.height * 0.5f
+        hilmCoreView.translationX = targetCenterX - layoutCenterX
+        hilmCoreView.translationY = targetCenterY - layoutCenterY
+    }
+
     private fun resetHilmCoreDefaultPlacement() {
         if (!::hilmCoreView.isInitialized) return
         val defaultSizePx = (220f * resources.displayMetrics.density).toInt()
@@ -1498,6 +1653,8 @@ class HomeActivity : AppCompatActivity() {
             ShortcutStorage.THEME_HAGALEL -> R.drawable.wallpaper_hagalel_tactical
             ShortcutStorage.THEME_AURA_QUARTZ -> R.drawable.wallpaper_aura_quartz
             ShortcutStorage.THEME_FLORA_ETEREA -> R.drawable.wallpaper_flora_eterea
+            ShortcutStorage.THEME_KINTSUGI_LUNAR -> R.drawable.wallpaper_kintsugi_lunar
+            ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> R.drawable.wallpaper_relojoaria_astral
             else -> R.drawable.wallpaper_hilm_command_core
         }
     }
@@ -1611,15 +1768,129 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildKintsugiLunarDrawerBackdropDrawable(density: Float): GradientDrawable {
+        val cornerPx = 5f * density
+        val strokePx = (1.1f * density).toInt().coerceAtLeast(1)
+        val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#F5F2EB")
+            style = Paint.Style.STROKE
+            strokeWidth = 1.15f * density
+            strokeCap = Paint.Cap.SQUARE
+        }
+        val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#E6B85C")
+            style = Paint.Style.FILL
+        }
+        return object : GradientDrawable(
+            Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor("#EB16161B"),
+                Color.parseColor("#F2111114")
+            )
+        ) {
+            override fun draw(canvas: Canvas) {
+                super.draw(canvas)
+                val b = bounds
+                if (b.width() <= 0 || b.height() <= 0) return
+                val inset = 2.6f * density
+                val arm = 6.5f * density
+                val l = b.left + inset
+                val t = b.top + inset
+                val r = b.right - inset
+                val bt = b.bottom - inset
+                canvas.drawLine(l, t + arm, l, t, cornerPaint)
+                canvas.drawLine(l, t, l + arm, t, cornerPaint)
+                canvas.drawLine(r - arm, t, r, t, cornerPaint)
+                canvas.drawLine(r, t, r, t + arm, cornerPaint)
+                canvas.drawLine(l, bt - arm, l, bt, cornerPaint)
+                canvas.drawLine(l, bt, l + arm, bt, cornerPaint)
+                canvas.drawLine(r - arm, bt, r, bt, cornerPaint)
+                canvas.drawLine(r, bt, r, bt - arm, cornerPaint)
+                val dotR = 1.15f * density
+                canvas.drawCircle(l + arm + 2.2f * density, t, dotR, dotPaint)
+                canvas.drawCircle(r - arm - 2.2f * density, t, dotR, dotPaint)
+                canvas.drawCircle(l + arm + 2.2f * density, bt, dotR, dotPaint)
+                canvas.drawCircle(r - arm - 2.2f * density, bt, dotR, dotPaint)
+            }
+        }.apply {
+            shape = RECTANGLE
+            cornerRadius = cornerPx
+            setStroke(strokePx, Color.parseColor("#E6B85C"))
+        }
+    }
+
+    private fun buildRelojoariaAstralDrawerBackdropDrawable(density: Float): GradientDrawable {
+        val cornerPx = 8f * density
+        val strokePx = (1.0f * density).toInt().coerceAtLeast(1)
+        val goldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#F2D0A9")
+            style = Paint.Style.STROKE
+            strokeWidth = 0.95f * density
+            strokeCap = Paint.Cap.SQUARE
+        }
+        val silverPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#D8E2DC")
+            style = Paint.Style.STROKE
+            strokeWidth = 0.85f * density
+            strokeCap = Paint.Cap.SQUARE
+        }
+        return object : GradientDrawable(
+            Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.parseColor("#EB0B132B"),
+                Color.parseColor("#F2091024")
+            )
+        ) {
+            override fun draw(canvas: Canvas) {
+                super.draw(canvas)
+                val b = bounds
+                if (b.width() <= 0 || b.height() <= 0) return
+                val inset = 2.8f * density
+                val arm = 6.5f * density
+                val l = b.left + inset
+                val t = b.top + inset
+                val r = b.right - inset
+                val bt = b.bottom - inset
+                canvas.drawLine(l, t + arm, l, t, goldPaint)
+                canvas.drawLine(l, t, l + arm, t, goldPaint)
+                canvas.drawLine(r - arm, t, r, t, goldPaint)
+                canvas.drawLine(r, t, r, t + arm, goldPaint)
+                canvas.drawLine(l, bt - arm, l, bt, goldPaint)
+                canvas.drawLine(l, bt, l + arm, bt, goldPaint)
+                canvas.drawLine(r - arm, bt, r, bt, goldPaint)
+                canvas.drawLine(r, bt, r, bt - arm, goldPaint)
+
+                // Precision astronomical degree graduation ticks on corners
+                for (i in 1..3) {
+                    val off = arm + i * 3.4f * density
+                    val tickLen = if (i == 2) 2.8f * density else 1.8f * density
+                    if (l + off < r - off) {
+                        canvas.drawLine(l + off, t, l + off, t + tickLen, silverPaint)
+                        canvas.drawLine(r - off, t, r - off, t + tickLen, silverPaint)
+                        canvas.drawLine(l + off, bt - tickLen, l + off, bt, silverPaint)
+                        canvas.drawLine(r - off, bt - tickLen, r - off, bt, silverPaint)
+                    }
+                }
+            }
+        }.apply {
+            shape = RECTANGLE
+            cornerRadius = cornerPx
+            setStroke(strokePx, Color.parseColor("#F2D0A9"))
+        }
+    }
+
     private fun applyLunaSideDrawerBackdrop(
         isLuna: Boolean,
         isIris: Boolean = false,
         isHagalel: Boolean = false,
         isAuraQuartz: Boolean = false,
-        isFloraEterea: Boolean = false
+        isFloraEterea: Boolean = false,
+        isKintsugiLunar: Boolean = false,
+        isRelojoariaAstral: Boolean = false
     ) {
         val usesGlassBackdrop = isLuna || isIris
-        val usesPanelBackdrop = usesGlassBackdrop || isHagalel || isAuraQuartz || isFloraEterea
+        val usesPanelBackdrop =
+            usesGlassBackdrop || isHagalel || isAuraQuartz || isFloraEterea || isKintsugiLunar || isRelojoariaAstral
         val density = resources.displayMetrics.density
         val padH = if (usesPanelBackdrop) (6f * density).toInt() else 0
         val padV = if (usesPanelBackdrop) (8f * density).toInt() else 0
@@ -1638,6 +1909,14 @@ class HomeActivity : AppCompatActivity() {
                 }
                 isFloraEterea -> {
                     drawer.background = buildFloraEtereaDrawerBackdropDrawable(density)
+                    drawer.setPadding(padH, padV, padH, padV)
+                }
+                isKintsugiLunar -> {
+                    drawer.background = buildKintsugiLunarDrawerBackdropDrawable(density)
+                    drawer.setPadding(padH, padV, padH, padV)
+                }
+                isRelojoariaAstral -> {
+                    drawer.background = buildRelojoariaAstralDrawerBackdropDrawable(density)
                     drawer.setPadding(padH, padV, padH, padV)
                 }
                 usesGlassBackdrop -> {
@@ -1665,6 +1944,16 @@ class HomeActivity : AppCompatActivity() {
             lunaTopDrawerHaloDrawable = null
             lunaTopDrawerPanelDrawable = null
             topSideDrawer.background = buildHagalelDrawerBackdropDrawable(density)
+            topSideDrawer.setPadding(padV, padH, padV, padH)
+        } else if (isKintsugiLunar) {
+            lunaTopDrawerHaloDrawable = null
+            lunaTopDrawerPanelDrawable = null
+            topSideDrawer.background = buildKintsugiLunarDrawerBackdropDrawable(density)
+            topSideDrawer.setPadding(padV, padH, padV, padH)
+        } else if (isRelojoariaAstral) {
+            lunaTopDrawerHaloDrawable = null
+            lunaTopDrawerPanelDrawable = null
+            topSideDrawer.background = buildRelojoariaAstralDrawerBackdropDrawable(density)
             topSideDrawer.setPadding(padV, padH, padV, padH)
         } else if (isAuraQuartz) {
             val layered = buildAuraQuartzDrawerBackdropDrawable(density)
@@ -1729,6 +2018,8 @@ class HomeActivity : AppCompatActivity() {
         isHagalel: Boolean = false,
         isAuraQuartz: Boolean = false,
         isFloraEterea: Boolean = false,
+        isKintsugiLunar: Boolean = false,
+        isRelojoariaAstral: Boolean = false,
         usesCornerOrbitalButton: Boolean = isLuna,
         customAccentEnabled: Boolean = false,
         primaryAccentColor: Int = Color.parseColor("#22D3EE"),
@@ -1757,7 +2048,7 @@ class HomeActivity : AppCompatActivity() {
         btnLunaOrbitalCore.scaleY = 1f
         btnLunaOrbitalCore.alpha = 1f
 
-        if (isHagalel || (!usesCornerOrbitalButton && !isIris && !isAuraQuartz && !isFloraEterea) || reducedMotion) {
+        if (isHagalel || isKintsugiLunar || isRelojoariaAstral || (!usesCornerOrbitalButton && !isIris && !isAuraQuartz && !isFloraEterea) || reducedMotion) {
             return
         }
 
@@ -2093,6 +2384,8 @@ class HomeActivity : AppCompatActivity() {
             isHagalelFolder -> ContextCompat.getColor(this, R.color.hagalel_ember_orange)
             activeTheme == ShortcutStorage.THEME_AURA_QUARTZ -> ContextCompat.getColor(this, R.color.aura_quartz_rose_gold)
             activeTheme == ShortcutStorage.THEME_FLORA_ETEREA -> ContextCompat.getColor(this, R.color.flora_emerald_glow)
+            activeTheme == ShortcutStorage.THEME_KINTSUGI_LUNAR -> ContextCompat.getColor(this, R.color.kintsugi_liquid_gold)
+            activeTheme == ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> ContextCompat.getColor(this, R.color.relojoaria_champagne_gold)
             else -> ContextCompat.getColor(this, R.color.hud_cyan)
         }
         val badgesEnabled = app.shortcutStorage.isNotificationBadgesEnabled()
@@ -2117,11 +2410,15 @@ class HomeActivity : AppCompatActivity() {
                         ShortcutStorage.THEME_HAGALEL -> Color.parseColor("#F20D0E12")
                         ShortcutStorage.THEME_AURA_QUARTZ -> Color.parseColor("#EE160D18")
                         ShortcutStorage.THEME_FLORA_ETEREA -> Color.parseColor("#EE071410")
+                        ShortcutStorage.THEME_KINTSUGI_LUNAR -> Color.parseColor("#F2111114")
+                        ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> Color.parseColor("#F20B132B")
                         else -> Color.parseColor("#F00A111D")
                     }
                 )
                 cornerRadius = when (activeTheme) {
                     ShortcutStorage.THEME_HAGALEL -> 4f * density
+                    ShortcutStorage.THEME_KINTSUGI_LUNAR -> 6f * density
+                    ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> 8f * density
                     ShortcutStorage.THEME_FLORA_ETEREA -> 20f * density
                     else -> 18f * density
                 }
@@ -2168,6 +2465,8 @@ class HomeActivity : AppCompatActivity() {
             ShortcutStorage.THEME_HAGALEL -> IconPackInfo.STYLE_HAGALEL_CARBON_STENCIL
             ShortcutStorage.THEME_AURA_QUARTZ -> IconPackInfo.STYLE_AURA_QUARTZ
             ShortcutStorage.THEME_FLORA_ETEREA -> IconPackInfo.STYLE_FLORA_BIOLUMINESCENT
+            ShortcutStorage.THEME_KINTSUGI_LUNAR -> IconPackInfo.STYLE_KINTSUGI_LUNAR
+            ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> IconPackInfo.STYLE_ASTRAL_HOROLOGY
             else -> ""
         }
         var folderLaunchTriggered = false
@@ -2906,6 +3205,8 @@ class HomeActivity : AppCompatActivity() {
             ShortcutStorage.THEME_HAGALEL -> IconPackInfo.STYLE_HAGALEL_CARBON_STENCIL
             ShortcutStorage.THEME_AURA_QUARTZ -> IconPackInfo.STYLE_AURA_QUARTZ
             ShortcutStorage.THEME_FLORA_ETEREA -> IconPackInfo.STYLE_FLORA_BIOLUMINESCENT
+            ShortcutStorage.THEME_KINTSUGI_LUNAR -> IconPackInfo.STYLE_KINTSUGI_LUNAR
+            ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> IconPackInfo.STYLE_ASTRAL_HOROLOGY
             else -> ""
         }
         val activeDockPalette = IconTouchPalette.forIconPack(effectiveDockPackId)
@@ -3537,6 +3838,8 @@ class HomeActivity : AppCompatActivity() {
         isHagalel: Boolean = false,
         isAuraQuartz: Boolean = false,
         isFloraEterea: Boolean = false,
+        isKintsugiLunar: Boolean = false,
+        isRelojoariaAstral: Boolean = false,
         customAccentEnabled: Boolean,
         primaryAccentColor: Int,
         secondaryAccentColor: Int
@@ -3550,6 +3853,8 @@ class HomeActivity : AppCompatActivity() {
             isHagalel -> ContextCompat.getColor(this, R.color.hagalel_ember_orange)
             isAuraQuartz -> ContextCompat.getColor(this, R.color.aura_quartz_rose_gold)
             isFloraEterea -> ContextCompat.getColor(this, R.color.flora_emerald_glow)
+            isKintsugiLunar -> ContextCompat.getColor(this, R.color.kintsugi_liquid_gold)
+            isRelojoariaAstral -> ContextCompat.getColor(this, R.color.relojoaria_champagne_gold)
             else -> ContextCompat.getColor(this, R.color.hud_cyan)
         }
         val accentSecondary = when {
@@ -3560,6 +3865,8 @@ class HomeActivity : AppCompatActivity() {
             isHagalel -> ContextCompat.getColor(this, R.color.hagalel_tactical_red)
             isAuraQuartz -> ContextCompat.getColor(this, R.color.aura_quartz_lavender)
             isFloraEterea -> ContextCompat.getColor(this, R.color.flora_coral_glow)
+            isKintsugiLunar -> ContextCompat.getColor(this, R.color.kintsugi_ivory_lunar)
+            isRelojoariaAstral -> ContextCompat.getColor(this, R.color.relojoaria_lunar_silver)
             else -> ContextCompat.getColor(this, R.color.hud_amber)
         }
 
@@ -3573,10 +3880,14 @@ class HomeActivity : AppCompatActivity() {
             isHagalel -> Color.argb(fillAlpha.coerceAtLeast(215), 13, 14, 18)
             isAuraQuartz -> Color.argb(fillAlpha.coerceAtLeast(188), 22, 13, 24)
             isFloraEterea -> Color.argb(fillAlpha.coerceAtLeast(188), 7, 20, 16)
+            isKintsugiLunar -> Color.argb(fillAlpha.coerceAtLeast(212), 17, 17, 20)
+            isRelojoariaAstral -> Color.argb(fillAlpha.coerceAtLeast(212), 11, 19, 43)
             else -> Color.argb(fillAlpha, 7, 12, 21)
         }
         val panelCornerRadius = when {
             isHagalel -> 4f * density
+            isKintsugiLunar -> 6f * density
+            isRelojoariaAstral -> 8f * density
             isFloraEterea -> 18f * density
             else -> 14f * density
         }
@@ -3633,6 +3944,32 @@ class HomeActivity : AppCompatActivity() {
                 btnUpdateAction.backgroundTintList =
                     android.content.res.ColorStateList.valueOf(Color.parseColor("#0D221B"))
                 btnUpdateAction.setTextColor(ContextCompat.getColor(this, R.color.flora_ivory_petal))
+            } else if (isKintsugiLunar) {
+                coreUpdatePopover.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 6f * density
+                    setColor(fillColor)
+                    setStroke((1.15f * density).toInt().coerceAtLeast(1), accentPrimary)
+                }
+                findViewById<TextView?>(R.id.tvUpdateTitle)?.setTextColor(accentPrimary)
+                progressUpdateDownload.progressTintList =
+                    android.content.res.ColorStateList.valueOf(accentPrimary)
+                btnUpdateAction.backgroundTintList =
+                    android.content.res.ColorStateList.valueOf(Color.parseColor("#18181D"))
+                btnUpdateAction.setTextColor(ContextCompat.getColor(this, R.color.kintsugi_ivory_lunar))
+            } else if (isRelojoariaAstral) {
+                coreUpdatePopover.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 8f * density
+                    setColor(fillColor)
+                    setStroke((1.1f * density).toInt().coerceAtLeast(1), accentPrimary)
+                }
+                findViewById<TextView?>(R.id.tvUpdateTitle)?.setTextColor(accentPrimary)
+                progressUpdateDownload.progressTintList =
+                    android.content.res.ColorStateList.valueOf(accentPrimary)
+                btnUpdateAction.backgroundTintList =
+                    android.content.res.ColorStateList.valueOf(Color.parseColor("#121D3D"))
+                btnUpdateAction.setTextColor(ContextCompat.getColor(this, R.color.relojoaria_lunar_silver))
             } else {
                 coreUpdatePopover.setBackgroundResource(R.drawable.bg_hud_popover)
                 findViewById<TextView?>(R.id.tvUpdateTitle)

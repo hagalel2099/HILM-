@@ -210,6 +210,8 @@ class AppDrawerBottomSheet(
                     hagalelThemeMode = activeTheme == ShortcutStorage.THEME_HAGALEL
                     auraQuartzThemeMode = activeTheme == ShortcutStorage.THEME_AURA_QUARTZ
                     floraEtereaThemeMode = activeTheme == ShortcutStorage.THEME_FLORA_ETEREA
+                    kintsugiLunarThemeMode = activeTheme == ShortcutStorage.THEME_KINTSUGI_LUNAR
+                    relojoariaAstralThemeMode = activeTheme == ShortcutStorage.THEME_RELOJOARIA_ASTRAL
                     stealthLowPowerMode = false
                 }
                 decorGroup.addView(
@@ -346,6 +348,8 @@ class AppDrawerBottomSheet(
             ShortcutStorage.THEME_HAGALEL -> IconPackInfo.STYLE_HAGALEL_CARBON_STENCIL
             ShortcutStorage.THEME_AURA_QUARTZ -> IconPackInfo.STYLE_AURA_QUARTZ
             ShortcutStorage.THEME_FLORA_ETEREA -> IconPackInfo.STYLE_FLORA_BIOLUMINESCENT
+            ShortcutStorage.THEME_KINTSUGI_LUNAR -> IconPackInfo.STYLE_KINTSUGI_LUNAR
+            ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> IconPackInfo.STYLE_ASTRAL_HOROLOGY
             else -> ""
         }
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
@@ -354,6 +358,8 @@ class AppDrawerBottomSheet(
         val isHagalel = activeTheme == ShortcutStorage.THEME_HAGALEL
         val isAuraQuartz = activeTheme == ShortcutStorage.THEME_AURA_QUARTZ
         val isFloraEterea = activeTheme == ShortcutStorage.THEME_FLORA_ETEREA
+        val isKintsugiLunar = activeTheme == ShortcutStorage.THEME_KINTSUGI_LUNAR
+        val isRelojoariaAstral = activeTheme == ShortcutStorage.THEME_RELOJOARIA_ASTRAL
 
         val themePrimaryAccent = when {
             isLuna -> ContextCompat.getColor(requireContext(), R.color.luna_cyan)
@@ -362,6 +368,8 @@ class AppDrawerBottomSheet(
             isHagalel -> ContextCompat.getColor(requireContext(), R.color.hagalel_ember_orange)
             isAuraQuartz -> ContextCompat.getColor(requireContext(), R.color.aura_quartz_rose_gold)
             isFloraEterea -> ContextCompat.getColor(requireContext(), R.color.flora_emerald_glow)
+            isKintsugiLunar -> ContextCompat.getColor(requireContext(), R.color.kintsugi_liquid_gold)
+            isRelojoariaAstral -> ContextCompat.getColor(requireContext(), R.color.relojoaria_champagne_gold)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_cyan)
         }
         val themeSecondaryAccent = when {
@@ -371,6 +379,8 @@ class AppDrawerBottomSheet(
             isHagalel -> ContextCompat.getColor(requireContext(), R.color.hagalel_tactical_red)
             isAuraQuartz -> ContextCompat.getColor(requireContext(), R.color.aura_quartz_lavender)
             isFloraEterea -> ContextCompat.getColor(requireContext(), R.color.flora_coral_glow)
+            isKintsugiLunar -> ContextCompat.getColor(requireContext(), R.color.kintsugi_ivory_lunar)
+            isRelojoariaAstral -> ContextCompat.getColor(requireContext(), R.color.relojoaria_lunar_silver)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_amber)
         }
         val themePrimaryTextColor = when {
@@ -380,6 +390,8 @@ class AppDrawerBottomSheet(
             isHagalel -> ContextCompat.getColor(requireContext(), R.color.hagalel_titanium_white)
             isAuraQuartz -> ContextCompat.getColor(requireContext(), R.color.aura_quartz_pearl_white)
             isFloraEterea -> ContextCompat.getColor(requireContext(), R.color.flora_ivory_petal)
+            isKintsugiLunar -> ContextCompat.getColor(requireContext(), R.color.kintsugi_ivory_lunar)
+            isRelojoariaAstral -> ContextCompat.getColor(requireContext(), R.color.relojoaria_lunar_silver)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_text_primary)
         }
         val themeCardSurfaceColor = when {
@@ -389,6 +401,8 @@ class AppDrawerBottomSheet(
             isHagalel -> Color.parseColor("#E6161922")
             isAuraQuartz -> Color.parseColor("#D6211325")
             isFloraEterea -> Color.parseColor("#D60D221B")
+            isKintsugiLunar -> Color.parseColor("#EB18181D")
+            isRelojoariaAstral -> Color.parseColor("#EB121D3D")
             else -> Color.parseColor("#E60B121F")
         }
         val themeSheetBgColor = when {
@@ -398,6 +412,8 @@ class AppDrawerBottomSheet(
             isHagalel -> Color.parseColor("#F50D0E12")
             isAuraQuartz -> Color.parseColor("#ED160D18")
             isFloraEterea -> Color.parseColor("#ED071410")
+            isKintsugiLunar -> Color.parseColor("#F5111114")
+            isRelojoariaAstral -> Color.parseColor("#F50B132B")
             else -> Color.parseColor("#F0070B12")
         }
 
@@ -428,6 +444,8 @@ class AppDrawerBottomSheet(
             restingStrokeColor = withAlpha(primaryAccent, 128),
             cornerRadiusDp = when {
                 isHagalel -> 4f
+                isKintsugiLunar -> 6f
+                isRelojoariaAstral -> 8f
                 isFloraEterea -> 14f
                 else -> 11f
             },
@@ -436,7 +454,7 @@ class AppDrawerBottomSheet(
             activePrimaryColor = primaryAccent,
             activeSecondaryColor = secondaryAccent,
             activeCoreColor = primaryTextColor,
-            tacticalNoGlow = isHagalel
+            tacticalNoGlow = isHagalel || isKintsugiLunar || isRelojoariaAstral
         )
         searchEdit.stealthLowPowerMode = false
         searchEdit.setTextColor(primaryTextColor)
@@ -447,6 +465,8 @@ class AppDrawerBottomSheet(
             setColor(withAlpha(primaryAccent, 38))
             cornerRadius = (when {
                 isHagalel -> 4f
+                isKintsugiLunar -> 6f
+                isRelojoariaAstral -> 8f
                 isFloraEterea -> 10f
                 else -> 8f
             }) * density
@@ -456,6 +476,8 @@ class AppDrawerBottomSheet(
             setColor(withAlpha(secondaryAccent, 32))
             cornerRadius = (when {
                 isHagalel -> 4f
+                isKintsugiLunar -> 5f
+                isRelojoariaAstral -> 6f
                 isFloraEterea -> 9f
                 else -> 7f
             }) * density
@@ -686,7 +708,12 @@ class AppDrawerBottomSheet(
                     setPadding(padH, padV, padH, padV)
                     background = GradientDrawable().apply {
                         setColor(if (emphasized) withAlpha(primaryAccent, 30) else cardSurfaceColor)
-                        cornerRadius = (if (isHagalel) 4f else 10f) * density
+                        cornerRadius = (when {
+                            isHagalel -> 4f
+                            isKintsugiLunar -> 6f
+                            isRelojoariaAstral -> 8f
+                            else -> 10f
+                        }) * density
                         setStroke(
                             strokePx,
                             if (emphasized) primaryAccent else withAlpha(primaryAccent, 72)
@@ -709,7 +736,12 @@ class AppDrawerBottomSheet(
                     setPadding((6f * density).toInt(), (2f * density).toInt(), (6f * density).toInt(), (2f * density).toInt())
                     background = GradientDrawable().apply {
                         setColor(withAlpha(badgeColor, 34))
-                        cornerRadius = (if (isHagalel) 3f else 6f) * density
+                        cornerRadius = (when {
+                            isHagalel -> 3f
+                            isKintsugiLunar -> 4f
+                            isRelojoariaAstral -> 5f
+                            else -> 6f
+                        }) * density
                         setStroke(strokePx, withAlpha(badgeColor, 120))
                     }
                 }
@@ -847,7 +879,12 @@ class AppDrawerBottomSheet(
                     setPadding(chipPadH, chipPadV, chipPadH, chipPadV)
                     background = GradientDrawable().apply {
                         setColor(if (selected) withAlpha(accentTint, 40) else cardSurfaceColor)
-                        cornerRadius = (if (isHagalel) 4f else 8f) * density
+                        cornerRadius = (when {
+                            isHagalel -> 4f
+                            isKintsugiLunar -> 6f
+                            isRelojoariaAstral -> 7f
+                            else -> 8f
+                        }) * density
                         setStroke(
                             strokePx,
                             if (selected) accentTint else withAlpha(primaryTextColor, 54)

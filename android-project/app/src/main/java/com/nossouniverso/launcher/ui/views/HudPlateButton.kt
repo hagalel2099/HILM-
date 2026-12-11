@@ -109,6 +109,26 @@ class HudPlateButton @JvmOverloads constructor(
             }
         }
 
+    var kintsugiLunarThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateLabelThemeStyle()
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
+    var relojoariaAstralThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateLabelThemeStyle()
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
     var pulsePhaseOffsetFraction: Float = 0f
 
     private var pulsePhase: Float = 0f
@@ -119,13 +139,15 @@ class HudPlateButton @JvmOverloads constructor(
             hagalelThemeMode -> R.color.hagalel_titanium_white
             auraQuartzThemeMode -> R.color.aura_quartz_pearl_white
             floraEtereaThemeMode -> R.color.flora_ivory_petal
+            kintsugiLunarThemeMode -> R.color.kintsugi_ivory_lunar
+            relojoariaAstralThemeMode -> R.color.relojoaria_lunar_silver
             lunaThemeMode -> R.color.luna_white_blue
             mayaThemeMode -> R.color.maya_gold_light
             else -> R.color.hud_text_primary
         }
         labelView.setTextColor(ContextCompat.getColor(context, textColorRes))
         labelView.setShadowLayer(
-            if ((lunaThemeMode || mayaThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) && !hagalelThemeMode) 5f else 0f,
+            if ((lunaThemeMode || mayaThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) && !hagalelThemeMode && !kintsugiLunarThemeMode && !relojoariaAstralThemeMode) 5f else 0f,
             0f,
             1.5f,
             Color.parseColor("#E605070B")
@@ -338,6 +360,16 @@ class HudPlateButton @JvmOverloads constructor(
         }
         if (floraEtereaThemeMode) {
             drawFloraBotanicalPlate(canvas, w, h)
+            super.onDraw(canvas)
+            return
+        }
+        if (kintsugiLunarThemeMode) {
+            drawKintsugiLunarPlate(canvas, w, h)
+            super.onDraw(canvas)
+            return
+        }
+        if (relojoariaAstralThemeMode) {
+            drawRelojoariaAstralPlate(canvas, w, h)
             super.onDraw(canvas)
             return
         }
@@ -697,5 +729,92 @@ class HudPlateButton @JvmOverloads constructor(
         amberAccentPaint.strokeWidth = 1.3f * density
         amberAccentPaint.alpha = (140 + (75 * wave).toInt()).coerceIn(0, 255)
         canvas.drawLine(w * 0.5f - trimHalfSpan, h - inset - 1.2f * density, w * 0.5f + trimHalfSpan, h - inset - 1.2f * density, amberAccentPaint)
+    }
+
+    private fun drawKintsugiLunarPlate(canvas: Canvas, w: Float, h: Float) {
+        val inset = 3f * density
+        val chamfer = 10f * density
+        val path = Path().apply {
+            moveTo(inset + chamfer, inset)
+            lineTo(w - inset - chamfer, inset)
+            lineTo(w - inset, inset + chamfer)
+            lineTo(w - inset, h - inset - chamfer)
+            lineTo(w - inset - chamfer, h - inset)
+            lineTo(inset + chamfer, h - inset)
+            lineTo(inset, h - inset - chamfer)
+            lineTo(inset, inset + chamfer)
+            close()
+        }
+
+        val alphaRatio = if (isSlotEmpty) 0.68f else (panelOpacityPercent / 100f).coerceIn(0.72f, 0.94f)
+        fillPaint.shader = null
+        fillPaint.color = Color.argb((alphaRatio * 255f).toInt().coerceIn(145, 238), 17, 17, 20)
+        canvas.drawPath(path, fillPaint)
+
+        val liquidGold = Color.parseColor("#E6B85C")
+        val lunarIvory = Color.parseColor("#F5F2EB")
+        cyanStrokePaint.strokeWidth = (if (isEditModeActive) 1.6f else 1.2f) * density
+        cyanStrokePaint.color = when {
+            isEditModeActive -> lunarIvory
+            isSlotEmpty -> Color.argb(145, 230, 184, 92)
+            else -> liquidGold
+        }
+        canvas.drawPath(path, cyanStrokePaint)
+
+        // Artisanal metallic corner joinery seams (no diffuse glow)
+        amberAccentPaint.color = lunarIvory
+        amberAccentPaint.alpha = 215
+        amberAccentPaint.strokeWidth = 1.2f * density
+        canvas.drawLine(inset + chamfer, inset, inset, inset + chamfer, amberAccentPaint)
+        canvas.drawLine(w - inset, h - inset - chamfer, w - inset - chamfer, h - inset, amberAccentPaint)
+
+        // Crisp subtle gold bottom joinery bar
+        silverStrokePaint.color = liquidGold
+        silverStrokePaint.alpha = 185
+        silverStrokePaint.strokeWidth = 1.1f * density
+        canvas.drawLine(w * 0.28f, h - inset - 1.2f * density, w * 0.72f, h - inset - 1.2f * density, silverStrokePaint)
+    }
+
+    private fun drawRelojoariaAstralPlate(canvas: Canvas, w: Float, h: Float) {
+        val inset = 3f * density
+        val chamfer = 10f * density
+        val path = Path().apply {
+            moveTo(inset + chamfer, inset)
+            lineTo(w - inset - chamfer, inset)
+            lineTo(w - inset, inset + chamfer)
+            lineTo(w - inset, h - inset - chamfer)
+            lineTo(w - inset - chamfer, h - inset)
+            lineTo(inset + chamfer, h - inset)
+            lineTo(inset, h - inset - chamfer)
+            lineTo(inset, inset + chamfer)
+            close()
+        }
+
+        val alphaRatio = if (isSlotEmpty) 0.68f else (panelOpacityPercent / 100f).coerceIn(0.72f, 0.94f)
+        fillPaint.shader = null
+        fillPaint.color = Color.argb((alphaRatio * 255f).toInt().coerceIn(145, 238), 11, 19, 43)
+        canvas.drawPath(path, fillPaint)
+
+        val champagneGold = Color.parseColor("#F2D0A9")
+        val lunarSilver = Color.parseColor("#D8E2DC")
+        cyanStrokePaint.strokeWidth = (if (isEditModeActive) 1.45f else 1.05f) * density
+        cyanStrokePaint.color = when {
+            isEditModeActive -> lunarSilver
+            isSlotEmpty -> Color.argb(145, 242, 208, 169)
+            else -> champagneGold
+        }
+        canvas.drawPath(path, cyanStrokePaint)
+
+        // Precision astronomical degree corner ticks in Lunar Silver (no diffuse glow)
+        amberAccentPaint.color = lunarSilver
+        amberAccentPaint.alpha = 210
+        amberAccentPaint.strokeWidth = 0.95f * density
+        canvas.drawLine(inset + chamfer, inset, inset, inset + chamfer, amberAccentPaint)
+        canvas.drawLine(w - inset, h - inset - chamfer, w - inset - chamfer, h - inset, amberAccentPaint)
+
+        silverStrokePaint.color = champagneGold
+        silverStrokePaint.alpha = 185
+        silverStrokePaint.strokeWidth = 0.9f * density
+        canvas.drawLine(w * 0.30f, h - inset - 1.2f * density, w * 0.70f, h - inset - 1.2f * density, silverStrokePaint)
     }
 }

@@ -7,6 +7,8 @@ enum class CoreBodyMode {
     MAYA_HOLOGRAM,
     AURA_QUARTZ,
     FLORA_ETEREA,
+    KINTSUGI_LUNAR,
+    RELOJOARIA_ASTRAL,
     SKIN_PACKAGE
 }
 
@@ -89,6 +91,8 @@ object CoreRendererIds {
     const val MAYA_HOLOGRAM = "maya_hologram_v1"
     const val AURA_QUARTZ_CRYSTAL = "aura_quartz_crystal_v1"
     const val FLORA_ETEREA_SEED = "flora_eterea_seed_v1"
+    const val KINTSUGI_LUNAR_ORB = "kintsugi_lunar_orb_v1"
+    const val RELOJOARIA_ASTRAL_ORB = "relojoaria_astral_orb_v1"
     const val SPHERE_PACKAGE = "sphere_package_v1"
 
     fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
@@ -102,6 +106,8 @@ object CoreRendererIds {
             CoreBodyMode.MAYA_HOLOGRAM -> MAYA_HOLOGRAM
             CoreBodyMode.AURA_QUARTZ -> AURA_QUARTZ_CRYSTAL
             CoreBodyMode.FLORA_ETEREA -> FLORA_ETEREA_SEED
+            CoreBodyMode.KINTSUGI_LUNAR -> KINTSUGI_LUNAR_ORB
+            CoreBodyMode.RELOJOARIA_ASTRAL -> RELOJOARIA_ASTRAL_ORB
             CoreBodyMode.SKIN_PACKAGE -> SPHERE_PACKAGE
         }
     }

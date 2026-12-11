@@ -195,6 +195,10 @@ class IconPackManagerActivity : AppCompatActivity() {
                 getString(R.string.theme_active_icons_aura_quartz_format, activeTitle)
             ShortcutStorage.THEME_FLORA_ETEREA ->
                 getString(R.string.theme_active_icons_flora_eterea_format, activeTitle)
+            ShortcutStorage.THEME_KINTSUGI_LUNAR ->
+                getString(R.string.theme_active_icons_kintsugi_lunar_format, activeTitle)
+            ShortcutStorage.THEME_RELOJOARIA_ASTRAL ->
+                getString(R.string.theme_active_icons_relojoaria_astral_format, activeTitle)
             else -> getString(R.string.active_icon_pack_format, activeTitle)
         }
         btnRestoreOriginalIcons.isEnabled = selectedId != IconPackInfo.STYLE_SYSTEM_DEFAULT

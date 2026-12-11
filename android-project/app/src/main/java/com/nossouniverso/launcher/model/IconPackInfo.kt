@@ -48,6 +48,8 @@ data class IconPackInfo(
         const val STYLE_HAGALEL_CARBON_STENCIL = "builtin_hagalel_carbon_stencil"
         const val STYLE_AURA_QUARTZ = "builtin_aura_quartz"
         const val STYLE_FLORA_BIOLUMINESCENT = "builtin_flora_bioluminescent"
+        const val STYLE_KINTSUGI_LUNAR = "builtin_kintsugi_lunar"
+        const val STYLE_ASTRAL_HOROLOGY = "builtin_astral_horology"
         const val STYLE_NOSSO_UNIVERSO = "builtin_nosso_universo"
         const val STYLE_MONOCHROME_HUD = "builtin_monochrome_hud"
         const val STYLE_SYSTEM_DEFAULT = "builtin_system_default"

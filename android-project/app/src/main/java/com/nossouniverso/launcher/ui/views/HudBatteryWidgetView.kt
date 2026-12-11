@@ -79,6 +79,22 @@ class HudBatteryWidgetView @JvmOverloads constructor(
             }
         }
 
+    var kintsugiLunarThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var relojoariaAstralThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -228,6 +244,8 @@ class HudBatteryWidgetView @JvmOverloads constructor(
         hagalelThemeMode -> Color.parseColor("#FF6B00")
         auraQuartzThemeMode -> Color.parseColor("#F4A2B8")
         floraEtereaThemeMode -> Color.parseColor("#00F59B")
+        kintsugiLunarThemeMode -> Color.parseColor("#E6B85C")
+        relojoariaAstralThemeMode -> Color.parseColor("#F2D0A9")
         lunaThemeMode -> Color.parseColor("#00E5FF")
         mayaThemeMode -> Color.parseColor("#F5B942")
         irisThemeMode -> Color.parseColor("#22D3EE")
@@ -239,6 +257,8 @@ class HudBatteryWidgetView @JvmOverloads constructor(
         hagalelThemeMode -> Color.parseColor("#FF2E2E")
         auraQuartzThemeMode -> Color.parseColor("#E0AAFF")
         floraEtereaThemeMode -> Color.parseColor("#FF8A7A")
+        kintsugiLunarThemeMode -> Color.parseColor("#F5F2EB")
+        relojoariaAstralThemeMode -> Color.parseColor("#D8E2DC")
         lunaThemeMode -> Color.parseColor("#8B5CF6")
         mayaThemeMode -> Color.parseColor("#38BDF8")
         irisThemeMode -> Color.parseColor("#FB923C")
@@ -301,7 +321,7 @@ class HudBatteryWidgetView @JvmOverloads constructor(
         }
         val glowScale = (if (customAccentEnabled) (glowIntensityPercent / 68f).coerceIn(0f, 1.55f) else 1f) *
             if (stealthLowPowerMode) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
-        val fillAlpha = if (hagalelThemeMode) {
+        val fillAlpha = if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) {
             ((panelOpacityPercent / 100f) * 224f).toInt().coerceIn(135, 238)
         } else {
             ((panelOpacityPercent / 100f) * 195f).toInt().coerceIn(72, 225)
@@ -309,6 +329,8 @@ class HudBatteryWidgetView @JvmOverloads constructor(
         fillPaint.color = when {
             stealthLowPowerMode -> Color.argb(242, 0, 0, 0)
             hagalelThemeMode -> Color.argb(fillAlpha, 13, 14, 18)
+            kintsugiLunarThemeMode -> Color.argb(fillAlpha, 17, 17, 20)
+            relojoariaAstralThemeMode -> Color.argb(fillAlpha, 11, 19, 43)
             auraQuartzThemeMode -> Color.argb(fillAlpha, 22, 13, 24)
             floraEtereaThemeMode -> Color.argb(fillAlpha, 7, 20, 16)
             mayaThemeMode -> Color.argb(fillAlpha, 14, 18, 28)
@@ -318,7 +340,7 @@ class HudBatteryWidgetView @JvmOverloads constructor(
         }
         canvas.drawPath(framePath, fillPaint)
 
-        if (!hagalelThemeMode) {
+        if (!hagalelThemeMode && !kintsugiLunarThemeMode && !relojoariaAstralThemeMode) {
             glowPaint.color = withAlpha(stateColor, (42 * glowScale).toInt().coerceIn(0, 180))
             glowPaint.strokeWidth = 3f * density
             canvas.drawPath(framePath, glowPaint)
@@ -326,9 +348,9 @@ class HudBatteryWidgetView @JvmOverloads constructor(
 
         strokePaint.color = withAlpha(
             stateColor,
-            if (hagalelThemeMode) 228 else StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode)
+            if (hagalelThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) 225 else StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode)
         )
-        strokePaint.strokeWidth = max(1f, (if (hagalelThemeMode) 1.35f else 1.15f) * density)
+        strokePaint.strokeWidth = max(1f, (if (hagalelThemeMode) 1.35f else if (kintsugiLunarThemeMode) 1.2f else if (relojoariaAstralThemeMode) 1.05f else 1.15f) * density)
         canvas.drawPath(framePath, strokePaint)
 
         if (auraQuartzThemeMode && !stealthLowPowerMode) {
@@ -339,6 +361,20 @@ class HudBatteryWidgetView @JvmOverloads constructor(
             glowPaint.color = Color.argb(95, 255, 138, 122)
             glowPaint.strokeWidth = 0.9f * density
             canvas.drawLine(left + cham * 0.85f, top + 1.5f * density, right - cham * 1.4f, top + 1.5f * density, glowPaint)
+        } else if (kintsugiLunarThemeMode && !stealthLowPowerMode) {
+            // Crisp metallic kintsugi corner joinery seam ticks (no diffuse glow)
+            glowPaint.color = Color.argb(205, 245, 242, 235)
+            glowPaint.strokeWidth = 1.05f * density
+            canvas.drawLine(right - cham, top, right, top + cham, glowPaint)
+            canvas.drawLine(left, bottom - cham, left + cham, bottom, glowPaint)
+        } else if (relojoariaAstralThemeMode && !stealthLowPowerMode) {
+            // Precision degree chamfer & dial scale ticks in Lunar Silver (no diffuse glow)
+            glowPaint.color = Color.argb(200, 216, 226, 220)
+            glowPaint.strokeWidth = 0.9f * density
+            canvas.drawLine(right - cham, top, right, top + cham, glowPaint)
+            canvas.drawLine(left, bottom - cham, left + cham, bottom, glowPaint)
+            canvas.drawLine(left + 10f * density, top + 1.5f * density, left + 10f * density, top + 4.5f * density, glowPaint)
+            canvas.drawLine(right - 10f * density, bottom - 4.5f * density, right - 10f * density, bottom - 1.5f * density, glowPaint)
         }
 
         // Percentage + status tag at top
@@ -349,6 +385,8 @@ class HudBatteryWidgetView @JvmOverloads constructor(
             hagalelThemeMode -> Color.parseColor("#F4F6F9")
             auraQuartzThemeMode -> Color.parseColor("#FFF0F5")
             floraEtereaThemeMode -> Color.parseColor("#FFF8EE")
+            kintsugiLunarThemeMode -> Color.parseColor("#F5F2EB")
+            relojoariaAstralThemeMode -> Color.parseColor("#D8E2DC")
             else -> Color.parseColor("#F8FAFC")
         }
         pctPaint.textSize = 15.5f * density
@@ -362,6 +400,8 @@ class HudBatteryWidgetView @JvmOverloads constructor(
             hagalelThemeMode -> Color.parseColor("#B0B7C3")
             auraQuartzThemeMode -> Color.parseColor("#DFC4D6")
             floraEtereaThemeMode -> Color.parseColor("#A8C9BA")
+            kintsugiLunarThemeMode -> Color.parseColor("#C9B282")
+            relojoariaAstralThemeMode -> Color.parseColor("#B5946B")
             else -> Color.parseColor("#94A3B8")
         }
         val statusTag = when {

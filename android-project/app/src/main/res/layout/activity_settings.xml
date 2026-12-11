@@ -548,6 +548,24 @@
                         android:paddingVertical="8dp"
                         android:text="@string/theme_flora_eterea_title"
                         android:textColor="@color/flora_emerald_glow" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemeKintsugiLunar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/theme_kintsugi_lunar_title"
+                        android:textColor="@color/kintsugi_liquid_gold" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemeRelojoariaAstral"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/theme_relojoaria_astral_title"
+                        android:textColor="@color/relojoaria_champagne_gold" />
                 </RadioGroup>
 
                 <LinearLayout
@@ -832,6 +850,24 @@
                         android:paddingVertical="7dp"
                         android:text="@string/keyboard_style_flora_eterea"
                         android:textColor="@color/flora_emerald_glow" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardKintsugiLunar"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_kintsugi_lunar"
+                        android:textColor="@color/kintsugi_liquid_gold" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardRelojoariaAstral"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_relojoaria_astral"
+                        android:textColor="@color/relojoaria_champagne_gold" />
 
                     <RadioButton
                         android:id="@+id/rbKeyboardIris"

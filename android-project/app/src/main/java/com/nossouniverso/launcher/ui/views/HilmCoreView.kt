@@ -117,6 +117,28 @@ class HilmCoreView @JvmOverloads constructor(
             }
         }
 
+    var kintsugiLunarThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (explicitSkinSpec == null) {
+                    applyEffectiveSpec(resolveFallbackNativeSpec())
+                }
+                invalidate()
+            }
+        }
+
+    var relojoariaAstralThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (explicitSkinSpec == null) {
+                    applyEffectiveSpec(resolveFallbackNativeSpec())
+                }
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -173,6 +195,8 @@ class HilmCoreView @JvmOverloads constructor(
 
     private fun resolveFallbackNativeSpec(): CoreSkinSpec {
         return when {
+            relojoariaAstralThemeMode -> CoreSkinDefaults.relojoariaAstralNativeSpec()
+            kintsugiLunarThemeMode -> CoreSkinDefaults.kintsugiLunarNativeSpec()
             floraEtereaThemeMode -> CoreSkinDefaults.floraEtereaNativeSpec()
             auraQuartzThemeMode -> CoreSkinDefaults.auraQuartzNativeSpec()
             mayaThemeMode -> CoreSkinDefaults.mayaNativeSpec()
@@ -185,6 +209,8 @@ class HilmCoreView @JvmOverloads constructor(
         registerRenderer(CoreRendererIds.MAYA_HOLOGRAM) { MayaCoreRenderer(context) }
         registerRenderer(CoreRendererIds.AURA_QUARTZ_CRYSTAL) { AuraQuartzCoreRenderer() }
         registerRenderer(CoreRendererIds.FLORA_ETEREA_SEED) { FloraEtereaCoreRenderer() }
+        registerRenderer(CoreRendererIds.KINTSUGI_LUNAR_ORB) { KintsugiLunarCoreRenderer() }
+        registerRenderer(CoreRendererIds.RELOJOARIA_ASTRAL_ORB) { RelojoariaAstralCoreRenderer() }
         registerRenderer(CoreRendererIds.SPHERE_PACKAGE) { SpherePackageCoreRenderer() }
     }
 

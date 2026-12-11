@@ -41,6 +41,10 @@ object ThemeWallpaperManager {
                 ShortcutStorage.THEME_AURA_QUARTZ
             ShortcutStorage.THEME_FLORA_ETEREA, "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora eterea", "flora" ->
                 ShortcutStorage.THEME_FLORA_ETEREA
+            ShortcutStorage.THEME_KINTSUGI_LUNAR, "kintsugi-lunar-porcelain", "kintsugi_lunar_porcelain", "kintsugi-lunar", "kintsugi_lunar", "kintsugi lunar", "kintsugi" ->
+                ShortcutStorage.THEME_KINTSUGI_LUNAR
+            ShortcutStorage.THEME_RELOJOARIA_ASTRAL, "relojoaria-astral-horology", "relojoaria_astral_horology", "relojoaria-astral", "relojoaria_astral", "relojoaria astral", "astral-horology", "astral_horology" ->
+                ShortcutStorage.THEME_RELOJOARIA_ASTRAL
             else -> ShortcutStorage.THEME_DEFAULT
         }
     }
@@ -54,6 +58,8 @@ object ThemeWallpaperManager {
             ShortcutStorage.THEME_HAGALEL -> R.string.theme_display_hagalel
             ShortcutStorage.THEME_AURA_QUARTZ -> R.string.theme_display_aura_quartz
             ShortcutStorage.THEME_FLORA_ETEREA -> R.string.theme_display_flora_eterea
+            ShortcutStorage.THEME_KINTSUGI_LUNAR -> R.string.theme_display_kintsugi_lunar
+            ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> R.string.theme_display_relojoaria_astral
             else -> R.string.theme_display_default
         }
     }

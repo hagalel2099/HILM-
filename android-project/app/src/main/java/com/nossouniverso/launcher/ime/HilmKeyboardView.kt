@@ -1429,10 +1429,12 @@ class HilmKeyboardView @JvmOverloads constructor(
                 canvas.drawRect(faceRect, depthPaint)
             }
         } else {
-            // Subtle upper dome/metallic sheen band (skipped for stealth OLED, wireframe & matte carbon tactical)
+            // Subtle upper dome/metallic sheen band (skipped for stealth OLED, wireframe, matte carbon & kintsugi porcelain)
             if (finish != HilmMaterialFinish.STEALTH_OLED &&
                 finish != HilmMaterialFinish.VECTOR_WIREFRAME &&
-                finish != HilmMaterialFinish.CARBON_TACTICAL
+                finish != HilmMaterialFinish.CARBON_TACTICAL &&
+                finish != HilmMaterialFinish.KINTSUGI_PORCELAIN &&
+                finish != HilmMaterialFinish.ASTRAL_HOROLOGY
             ) {
                 val sheenRatio = when (finish) {
                     HilmMaterialFinish.BRUSHED_METAL -> 0.52f
@@ -1515,13 +1517,19 @@ class HilmKeyboardView @JvmOverloads constructor(
             }
         }
 
-        // Vector Wireframe, Holo Glass, Prism Glass & Botanical Glass inner second-frame trace
+        // Vector Wireframe, Holo Glass, Prism Glass, Botanical Glass, Kintsugi Porcelain & Astral Horology inner trace
         if (finish == HilmMaterialFinish.VECTOR_WIREFRAME ||
             finish == HilmMaterialFinish.HOLO_GLASS ||
             finish == HilmMaterialFinish.PRISM_GLASS ||
-            finish == HilmMaterialFinish.BOTANICAL_GLASS
+            finish == HilmMaterialFinish.BOTANICAL_GLASS ||
+            finish == HilmMaterialFinish.KINTSUGI_PORCELAIN ||
+            finish == HilmMaterialFinish.ASTRAL_HOROLOGY
         ) {
-            val insetAmt = if (finish == HilmMaterialFinish.PRISM_GLASS || finish == HilmMaterialFinish.BOTANICAL_GLASS) {
+            val insetAmt = if (finish == HilmMaterialFinish.PRISM_GLASS ||
+                finish == HilmMaterialFinish.BOTANICAL_GLASS ||
+                finish == HilmMaterialFinish.KINTSUGI_PORCELAIN ||
+                finish == HilmMaterialFinish.ASTRAL_HOROLOGY
+            ) {
                 1.9f * density
             } else {
                 2.4f * density
@@ -1532,13 +1540,25 @@ class HilmKeyboardView @JvmOverloads constructor(
                 faceRect.right - insetAmt,
                 faceRect.bottom - insetAmt
             )
-            innerRimPaint.strokeWidth = if (finish == HilmMaterialFinish.PRISM_GLASS || finish == HilmMaterialFinish.BOTANICAL_GLASS) {
-                0.75f * density
+            innerRimPaint.strokeWidth = if (finish == HilmMaterialFinish.PRISM_GLASS ||
+                finish == HilmMaterialFinish.BOTANICAL_GLASS ||
+                finish == HilmMaterialFinish.KINTSUGI_PORCELAIN ||
+                finish == HilmMaterialFinish.ASTRAL_HOROLOGY
+            ) {
+                0.7f * density
             } else {
                 0.85f * density
             }
             innerRimPaint.color = when (finish) {
                 HilmMaterialFinish.VECTOR_WIREFRAME -> withAlpha(strokeColor, if (isPressed) 200 else 108)
+                HilmMaterialFinish.KINTSUGI_PORCELAIN -> withAlpha(
+                    if (isPressed) palette.keyPressedBorder else palette.accentPrimary,
+                    if (isPressed) 185 else 48
+                )
+                HilmMaterialFinish.ASTRAL_HOROLOGY -> withAlpha(
+                    if (isPressed) palette.keyPressedBorder else palette.accentPrimary,
+                    if (isPressed) 195 else 72
+                )
                 HilmMaterialFinish.PRISM_GLASS,
                 HilmMaterialFinish.BOTANICAL_GLASS -> withAlpha(
                     if (isPressed) palette.surfaceHighlight else palette.secondaryGlowColor,
@@ -1566,6 +1586,8 @@ class HilmKeyboardView @JvmOverloads constructor(
         keyStrokePaint.strokeWidth = when (finish) {
             HilmMaterialFinish.STEALTH_OLED -> if (isPressed || isActionKey) 1.05f * density else 0.75f * density
             HilmMaterialFinish.CARBON_TACTICAL -> if (isPressed || isActionKey) 1.35f * density else 1.1f * density
+            HilmMaterialFinish.KINTSUGI_PORCELAIN -> if (isPressed || isActionKey) 1.25f * density else 0.95f * density
+            HilmMaterialFinish.ASTRAL_HOROLOGY -> if (isPressed || isActionKey) 1.2f * density else 0.9f * density
             HilmMaterialFinish.HONEYCOMB_WAX -> 1.4f * density
             HilmMaterialFinish.HARD_PIXEL -> 1.45f * density
             HilmMaterialFinish.VECTOR_WIREFRAME -> 1.25f * density
@@ -1619,7 +1641,8 @@ class HilmKeyboardView @JvmOverloads constructor(
 
         if (glowStrength > 0.02f &&
             finish != HilmMaterialFinish.HARD_PIXEL &&
-            finish != HilmMaterialFinish.CARBON_TACTICAL
+            finish != HilmMaterialFinish.CARBON_TACTICAL &&
+            finish != HilmMaterialFinish.ASTRAL_HOROLOGY
         ) {
             pressHaloPaint.color = withAlpha(palette.pressGlowColor, (glowStrength * 165).toInt())
             pressHaloPaint.strokeWidth = (3.4f + glowStrength * 1.6f) * density
@@ -1671,6 +1694,25 @@ class HilmKeyboardView @JvmOverloads constructor(
                 tickPaint.color = strokeColor
                 tickPaint.strokeWidth = 1.6f * density
                 canvas.drawLine(barLeft, barY, barRight, barY, tickPaint)
+            }
+            HilmMaterialFinish.KINTSUGI_PORCELAIN -> {
+                tickPaint.strokeCap = Paint.Cap.BUTT
+                tickPaint.color = strokeColor
+                tickPaint.strokeWidth = if (isPressed || isActionKey) 1.6f * density else 1.1f * density
+                canvas.drawLine(barLeft, barY, barRight, barY, tickPaint)
+                keyFillPaint.color = palette.accentSecondary
+                canvas.drawCircle(barLeft + 1.5f * density, barY, 1.0f * density, keyFillPaint)
+                canvas.drawCircle(barRight - 1.5f * density, barY, 1.0f * density, keyFillPaint)
+            }
+            HilmMaterialFinish.ASTRAL_HOROLOGY -> {
+                tickPaint.strokeCap = Paint.Cap.BUTT
+                tickPaint.color = strokeColor
+                tickPaint.strokeWidth = if (isPressed || isActionKey) 1.5f * density else 1.0f * density
+                canvas.drawLine(barLeft, barY, barRight, barY, tickPaint)
+                tickPaint.color = palette.accentSecondary
+                tickPaint.strokeWidth = 0.85f * density
+                canvas.drawLine(barLeft, barY - 2.2f * density, barLeft, barY + 1.2f * density, tickPaint)
+                canvas.drawLine(barRight, barY - 2.2f * density, barRight, barY + 1.2f * density, tickPaint)
             }
             HilmMaterialFinish.STEALTH_OLED -> {
                 tickPaint.strokeCap = Paint.Cap.ROUND
@@ -1762,7 +1804,8 @@ class HilmKeyboardView @JvmOverloads constructor(
         glowStrength: Float
     ) {
         if (palette.materialFinish == HilmMaterialFinish.HARD_PIXEL ||
-            palette.materialFinish == HilmMaterialFinish.CARBON_TACTICAL
+            palette.materialFinish == HilmMaterialFinish.CARBON_TACTICAL ||
+            palette.materialFinish == HilmMaterialFinish.ASTRAL_HOROLOGY
         ) return
         val expand = when (palette.pressEffectKind) {
             HilmPressEffectKind.SOLAR_PULSE -> (1.0f + (1f - glowStrength) * 2.4f) * density
@@ -1924,6 +1967,8 @@ class HilmKeyboardView @JvmOverloads constructor(
             HilmMaterialFinish.VECTOR_WIREFRAME,
             HilmMaterialFinish.CRT_PHOSPHOR,
             HilmMaterialFinish.CARBON_TACTICAL,
+            HilmMaterialFinish.KINTSUGI_PORCELAIN,
+            HilmMaterialFinish.ASTRAL_HOROLOGY,
             HilmMaterialFinish.STEALTH_OLED -> LinearGradient(
                 0f, 0f, 0f, 1f,
                 intArrayOf(center, mid, bottom),
@@ -2131,6 +2176,54 @@ class HilmKeyboardView @JvmOverloads constructor(
                 c.drawCircle(s * 0.5f, s * 0.5f, max(1f, 1.1f * density), sporePaint)
                 bgPatternPaint.shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
             }
+            HilmMaterialFinish.KINTSUGI_PORCELAIN -> {
+                val sz = (28f * density).toInt().coerceAtLeast(22)
+                val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                val seamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    color = palette.bgPatternColor
+                    strokeWidth = max(0.8f, 0.75f * density)
+                }
+                val s = sz.toFloat()
+                val crackPath = Path().apply {
+                    moveTo(0f, s * 0.68f)
+                    lineTo(s * 0.28f, s * 0.52f)
+                    lineTo(s * 0.44f, s * 0.28f)
+                    lineTo(s * 0.74f, s * 0.36f)
+                    lineTo(s, s * 0.16f)
+                    moveTo(s * 0.44f, s * 0.28f)
+                    lineTo(s * 0.56f, s * 0.76f)
+                    lineTo(s, s * 0.88f)
+                }
+                c.drawPath(crackPath, seamPaint)
+                val fleckPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(palette.accentPrimary, 56)
+                }
+                c.drawCircle(s * 0.44f, s * 0.28f, max(1f, 1.15f * density), fleckPaint)
+                c.drawCircle(s * 0.56f, s * 0.76f, max(0.9f, 0.9f * density), fleckPaint)
+                bgPatternPaint.shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+            }
+            HilmMaterialFinish.ASTRAL_HOROLOGY -> {
+                val sz = (30f * density).toInt().coerceAtLeast(24)
+                val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
+                val c = Canvas(bmp)
+                val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    color = palette.bgPatternColor
+                    strokeWidth = max(0.75f, 0.68f * density)
+                }
+                val s = sz.toFloat()
+                c.drawCircle(s * 0.5f, s * 0.5f, s * 0.42f, arcPaint)
+                c.drawLine(0f, s * 0.5f, s * 0.16f, s * 0.5f, arcPaint)
+                c.drawLine(s * 0.84f, s * 0.5f, s, s * 0.5f, arcPaint)
+                val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = withAlpha(palette.accentSecondary, 42)
+                }
+                c.drawCircle(s * 0.5f, s * 0.08f, max(0.85f, 0.85f * density), starPaint)
+                c.drawCircle(s * 0.5f, s * 0.92f, max(0.85f, 0.85f * density), starPaint)
+                bgPatternPaint.shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+            }
             else -> Unit
         }
     }
@@ -2161,6 +2254,28 @@ class HilmKeyboardView @JvmOverloads constructor(
                 topLinePaint.color = withAlpha(palette.surfaceHighlight, 200)
                 topLinePaint.strokeWidth = 0.9f * density
                 canvas.drawLine(w * 0.41f, 2.2f * density, w * 0.59f, 2.2f * density, topLinePaint)
+            }
+            HilmMaterialFinish.KINTSUGI_PORCELAIN -> {
+                topLinePaint.color = withAlpha(palette.accentSecondary, 185)
+                topLinePaint.strokeWidth = 0.9f * density
+                canvas.drawLine(w * 0.32f, 1f * density, w * 0.68f, 1f * density, topLinePaint)
+                topLinePaint.color = withAlpha(palette.accentPrimary, 210)
+                topLinePaint.strokeWidth = 0.85f * density
+                canvas.drawLine(10f * density, 2.5f * density, 28f * density, 2.5f * density, topLinePaint)
+                canvas.drawLine(w - 28f * density, 2.5f * density, w - 10f * density, 2.5f * density, topLinePaint)
+            }
+            HilmMaterialFinish.ASTRAL_HOROLOGY -> {
+                topLinePaint.color = withAlpha(palette.accentSecondary, 185)
+                topLinePaint.strokeWidth = 0.85f * density
+                canvas.drawLine(w * 0.30f, 1f * density, w * 0.70f, 1f * density, topLinePaint)
+                topLinePaint.color = withAlpha(palette.accentPrimary, 210)
+                topLinePaint.strokeWidth = 0.85f * density
+                for (i in 0..3) {
+                    val tx = (12f + i * 5f) * density
+                    val tickH = if (i == 0 || i == 3) 4.0f * density else 2.6f * density
+                    canvas.drawLine(tx, 1f * density, tx, 1f * density + tickH, topLinePaint)
+                    canvas.drawLine(w - tx, 1f * density, w - tx, 1f * density + tickH, topLinePaint)
+                }
             }
             HilmMaterialFinish.BRUSHED_METAL -> {
                 topLinePaint.color = palette.surfaceHighlight

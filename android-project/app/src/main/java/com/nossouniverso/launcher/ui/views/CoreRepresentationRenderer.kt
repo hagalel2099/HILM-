@@ -1470,3 +1470,590 @@ internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
         canvas.restore() // end breathScale
     }
 }
+
+internal class KintsugiLunarCoreRenderer : CoreRepresentationRenderer {
+    override val rendererId: String = CoreRendererIds.KINTSUGI_LUNAR_ORB
+
+    private val orbClipPath = Path()
+    private val crackUpperPath = Path()
+    private val crackLowerPath = Path()
+    private val crackSidePath = Path()
+    private val ringRectOuter = RectF()
+    private val ringRectInner = RectF()
+    private val sweepMatrix = Matrix()
+
+    private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val seamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val lunarSheenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val orbitalRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val joineryPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val batteryAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+
+    private var cachedCx = -1f
+    private var cachedCy = -1f
+    private var cachedCoreR = -1f
+    private var cachedGold = 0
+    private var cachedIvory = 0
+    private var translucentPorcelainShader: RadialGradient? = null
+    private var lunarCrestSheenShader: RadialGradient? = null
+    private var goldRimShader: SweepGradient? = null
+    private var ivoryShimmerShader: SweepGradient? = null
+
+    override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
+        cachedCoreR = -1f
+    }
+
+    override fun onSpecChanged(spec: CoreSkinSpec, coreRect: RectF) {
+        cachedGold = 0
+    }
+
+    private fun ensureGeometryAndShaders(
+        cx: Float,
+        cy: Float,
+        coreR: Float,
+        gold: Int,
+        ivory: Int
+    ) {
+        if (cachedCx == cx && cachedCy == cy && cachedCoreR == coreR &&
+            cachedGold == gold && cachedIvory == ivory
+        ) {
+            return
+        }
+        cachedCx = cx
+        cachedCy = cy
+        cachedCoreR = coreR
+        cachedGold = gold
+        cachedIvory = ivory
+
+        orbClipPath.reset()
+        orbClipPath.addCircle(cx, cy, coreR, Path.Direction.CW)
+
+        // Artisanal gold kintsugi hairline seams near the outer porcelain meniscus
+        crackUpperPath.reset()
+        crackUpperPath.moveTo(cx - coreR * 0.72f, cy - coreR * 0.46f)
+        crackUpperPath.lineTo(cx - coreR * 0.36f, cy - coreR * 0.56f)
+        crackUpperPath.lineTo(cx - coreR * 0.14f, cy - coreR * 0.38f)
+        crackUpperPath.lineTo(cx + coreR * 0.24f, cy - coreR * 0.62f)
+        crackUpperPath.lineTo(cx + coreR * 0.74f, cy - coreR * 0.40f)
+
+        crackLowerPath.reset()
+        crackLowerPath.moveTo(cx - coreR * 0.68f, cy + coreR * 0.44f)
+        crackLowerPath.lineTo(cx - coreR * 0.28f, cy + coreR * 0.54f)
+        crackLowerPath.lineTo(cx + coreR * 0.08f, cy + coreR * 0.42f)
+        crackLowerPath.lineTo(cx + coreR * 0.42f, cy + coreR * 0.60f)
+        crackLowerPath.lineTo(cx + coreR * 0.78f, cy + coreR * 0.32f)
+
+        crackSidePath.reset()
+        crackSidePath.moveTo(cx + coreR * 0.36f, cy - coreR * 0.52f)
+        crackSidePath.lineTo(cx + coreR * 0.54f, cy - coreR * 0.16f)
+        crackSidePath.lineTo(cx + coreR * 0.46f, cy + coreR * 0.24f)
+
+        val obsidianDeep = Color.parseColor("#111114")
+        val porcelainRim = Color.parseColor("#1B1B20")
+        // Translucent center (~42% opacity) so the central full moon remains softly visible underneath
+        translucentPorcelainShader = RadialGradient(
+            cx,
+            cy,
+            max(1f, coreR * 1.02f),
+            intArrayOf(
+                withColorAlpha(obsidianDeep, 86),
+                withColorAlpha(obsidianDeep, 128),
+                withColorAlpha(porcelainRim, 186),
+                withColorAlpha(obsidianDeep, 224)
+            ),
+            floatArrayOf(0f, 0.44f, 0.78f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        lunarCrestSheenShader = RadialGradient(
+            cx - coreR * 0.30f,
+            cy - coreR * 0.32f,
+            max(1f, coreR * 0.76f),
+            intArrayOf(
+                withColorAlpha(ivory, 68),
+                withColorAlpha(gold, 26),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.48f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        val bronzeDark = Color.parseColor("#6E501E")
+        goldRimShader = SweepGradient(
+            cx,
+            cy,
+            intArrayOf(
+                gold,
+                ivory,
+                gold,
+                bronzeDark,
+                gold,
+                ivory,
+                gold
+            ),
+            floatArrayOf(0f, 0.15f, 0.34f, 0.56f, 0.74f, 0.89f, 1f)
+        )
+
+        ivoryShimmerShader = SweepGradient(
+            cx,
+            cy,
+            intArrayOf(
+                Color.TRANSPARENT,
+                withColorAlpha(ivory, 155),
+                withColorAlpha(gold, 130),
+                Color.TRANSPARENT,
+                Color.TRANSPARENT,
+                withColorAlpha(ivory, 145),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.10f, 0.22f, 0.36f, 0.64f, 0.82f, 1f)
+        )
+    }
+
+    override fun drawBody(canvas: Canvas, state: CoreRenderState, spec: CoreSkinSpec) {
+        val coreR = state.coreRect.width() * 0.50f
+        if (coreR <= 0f) return
+        val cx = state.cx
+        val cy = state.cy
+        val minDim = state.minDim
+        val pulse = state.pulse
+        val elapsedMs = state.elapsedMs
+        val stealth = state.isStealthLowPowerMode
+
+        val gold = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
+            state.customAccentEnabled -> state.customPrimaryColor
+            else -> spec.primaryColor
+        }
+        val ivory = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN_SOFT
+            state.customAccentEnabled -> state.customSecondaryColor
+            else -> spec.secondaryColor
+        }
+
+        ensureGeometryAndShaders(cx, cy, coreR, gold, ivory)
+
+        val breathScale = 1f + spec.breathScaleAmp * pulse
+        canvas.save()
+        canvas.scale(breathScale, breathScale, cx, cy)
+
+        // 1. Thin orbital rings in Liquid Gold (#E6B85C) and Lunar Ivory (#F5F2EB)
+        if (!stealth) {
+            val tiltAngle = (elapsedMs * 0.009f) % 360f
+            orbitalRingPaint.shader = null
+            orbitalRingPaint.strokeWidth = max(1.0f, minDim * 0.0042f)
+            orbitalRingPaint.color = withColorAlpha(gold, 195)
+            ringRectOuter.set(cx - coreR * 1.24f, cy - coreR * 0.42f, cx + coreR * 1.24f, cy + coreR * 0.42f)
+            ringRectInner.set(cx - coreR * 1.16f, cy - coreR * 0.35f, cx + coreR * 1.16f, cy + coreR * 0.35f)
+
+            canvas.save()
+            canvas.rotate(-24f + tiltAngle * 0.22f, cx, cy)
+            canvas.drawOval(ringRectOuter, orbitalRingPaint)
+            canvas.restore()
+
+            canvas.save()
+            canvas.rotate(28f - tiltAngle * 0.18f, cx, cy)
+            orbitalRingPaint.color = withColorAlpha(ivory, 170)
+            orbitalRingPaint.strokeWidth = max(0.85f, minDim * 0.0034f)
+            canvas.drawOval(ringRectInner, orbitalRingPaint)
+            canvas.restore()
+        }
+
+        // 2. Dark translucent obsidian-porcelain lens gently overlaying the central full moon
+        canvas.save()
+        canvas.clipPath(orbClipPath)
+
+        bodyPaint.shader = translucentPorcelainShader
+        bodyPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
+        bodyPaint.alpha = if (stealth) 205 else 230
+        canvas.drawCircle(cx, cy, coreR, bodyPaint)
+        bodyPaint.shader = null
+        bodyPaint.colorFilter = null
+
+        // Subtle kintsugi liquid gold seams near the rim without obscuring the central moon
+        seamPaint.strokeWidth = max(0.95f, coreR * 0.018f)
+        seamPaint.color = withColorAlpha(gold, StealthVisualPalette.scaleAlpha(168 + (38 * pulse).toInt(), stealth))
+        canvas.drawPath(crackUpperPath, seamPaint)
+        canvas.drawPath(crackLowerPath, seamPaint)
+        seamPaint.strokeWidth = max(0.75f, coreR * 0.013f)
+        seamPaint.color = withColorAlpha(ivory, StealthVisualPalette.scaleAlpha(112 + (24 * pulse).toInt(), stealth))
+        canvas.drawPath(crackSidePath, seamPaint)
+
+        // Subtle curved lunar porcelain sheen (no bright neon bloom)
+        if (!stealth) {
+            lunarSheenPaint.shader = lunarCrestSheenShader
+            lunarSheenPaint.alpha = (118 + (32 * pulse).toInt()).coerceIn(0, 180)
+            canvas.drawCircle(cx, cy, coreR * 0.94f, lunarSheenPaint)
+            lunarSheenPaint.shader = null
+        }
+
+        canvas.restore() // end orbClipPath
+
+        // 3. Crisp thin Liquid Gold & Ivory bezel + artisanal cardinal joinery ticks
+        val rimW = max(1.4f, minDim * 0.0072f)
+        rimPaint.strokeWidth = rimW
+        if (stealth) {
+            rimPaint.shader = null
+            rimPaint.color = withColorAlpha(StealthVisualPalette.COLOR_STEALTH_CYAN_DIM, 150)
+        } else {
+            rimPaint.shader = goldRimShader
+            rimPaint.alpha = 242
+        }
+        canvas.drawCircle(cx, cy, coreR - rimW * 0.45f, rimPaint)
+        rimPaint.shader = null
+
+        if (!stealth) {
+            val sweepDeg = (elapsedMs * 0.015f) % 360f
+            sweepMatrix.setRotate(sweepDeg, cx, cy)
+            ivoryShimmerShader?.setLocalMatrix(sweepMatrix)
+            rimPaint.shader = ivoryShimmerShader
+            rimPaint.strokeWidth = max(0.9f, rimW * 0.72f)
+            rimPaint.alpha = (128 + (42 * pulse).toInt()).coerceIn(0, 195)
+            canvas.drawCircle(cx, cy, coreR * 0.925f, rimPaint)
+            rimPaint.shader = null
+
+            // Artisanal cardinal gold & ivory kintsugi joinery points on the rim
+            val dotR = max(1.3f, coreR * 0.024f)
+            joineryPaint.color = withColorAlpha(gold, 225)
+            canvas.drawCircle(cx, cy - coreR + rimW * 0.45f, dotR, joineryPaint)
+            canvas.drawCircle(cx, cy + coreR - rimW * 0.45f, dotR, joineryPaint)
+            joineryPaint.color = withColorAlpha(ivory, 210)
+            canvas.drawCircle(cx - coreR + rimW * 0.45f, cy, dotR * 0.85f, joineryPaint)
+            canvas.drawCircle(cx + coreR - rimW * 0.45f, cy, dotR * 0.85f, joineryPaint)
+        }
+
+        // 4. Integrated crisp battery telemetry ring
+        if (state.isCharging || state.batteryLevelPercent <= 15) {
+            batteryAuraPaint.strokeWidth = max(1.1f, minDim * 0.0072f)
+            val baseA = if (state.isCharging) 64 + (44 * pulse).toInt() else 68 + (42 * pulse).toInt()
+            val bColor = when {
+                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
+                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
+                state.isCharging -> gold
+                else -> ivory
+            }
+            batteryAuraPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
+            canvas.drawCircle(cx, cy, coreR * 1.10f, batteryAuraPaint)
+        }
+
+        canvas.restore() // end breathScale
+    }
+}
+
+internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
+    override val rendererId: String = CoreRendererIds.RELOJOARIA_ASTRAL_ORB
+
+    private val dialClipPath = Path()
+    private val ringRectOuter = RectF()
+    private val ringRectInner = RectF()
+    private val balanceArcRect = RectF()
+    private val escapementArcRect = RectF()
+    private val sweepMatrix = Matrix()
+
+    private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dialTrackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val bridgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val orbitalRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val jewelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val batteryAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+
+    private var cachedCx = -1f
+    private var cachedCy = -1f
+    private var cachedCoreR = -1f
+    private var cachedChampagne = 0
+    private var cachedSilver = 0
+    private var midnightDialShader: RadialGradient? = null
+    private var champagneBevelShader: SweepGradient? = null
+    private var silverSweepShader: SweepGradient? = null
+
+    override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
+        cachedCoreR = -1f
+    }
+
+    override fun onSpecChanged(spec: CoreSkinSpec, coreRect: RectF) {
+        cachedChampagne = 0
+    }
+
+    private fun ensureShaders(
+        cx: Float,
+        cy: Float,
+        coreR: Float,
+        champagne: Int,
+        silver: Int
+    ) {
+        if (cachedCx == cx && cachedCy == cy && cachedCoreR == coreR &&
+            cachedChampagne == champagne && cachedSilver == silver
+        ) {
+            return
+        }
+        cachedCx = cx
+        cachedCy = cy
+        cachedCoreR = coreR
+        cachedChampagne = champagne
+        cachedSilver = silver
+
+        dialClipPath.reset()
+        dialClipPath.addCircle(cx, cy, coreR, Path.Direction.CW)
+
+        val midnight = Color.parseColor("#0B132B")
+        val velvet = Color.parseColor("#121D3D")
+        midnightDialShader = RadialGradient(
+            cx,
+            cy,
+            max(1f, coreR * 1.02f),
+            intArrayOf(
+                withColorAlpha(velvet, 165),
+                withColorAlpha(midnight, 210),
+                withColorAlpha(midnight, 242)
+            ),
+            floatArrayOf(0f, 0.58f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        val antiqueBrass = Color.parseColor("#7A5F3D")
+        champagneBevelShader = SweepGradient(
+            cx,
+            cy,
+            intArrayOf(
+                champagne,
+                silver,
+                champagne,
+                antiqueBrass,
+                champagne,
+                silver,
+                champagne
+            ),
+            floatArrayOf(0f, 0.16f, 0.34f, 0.55f, 0.75f, 0.90f, 1f)
+        )
+
+        silverSweepShader = SweepGradient(
+            cx,
+            cy,
+            intArrayOf(
+                Color.TRANSPARENT,
+                withColorAlpha(silver, 165),
+                withColorAlpha(champagne, 145),
+                Color.TRANSPARENT,
+                Color.TRANSPARENT,
+                withColorAlpha(silver, 150),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.10f, 0.22f, 0.38f, 0.66f, 0.82f, 1f)
+        )
+    }
+
+    override fun drawBody(canvas: Canvas, state: CoreRenderState, spec: CoreSkinSpec) {
+        val coreR = state.coreRect.width() * 0.50f
+        if (coreR <= 0f) return
+        val cx = state.cx
+        val cy = state.cy
+        val minDim = state.minDim
+        val pulse = state.pulse
+        val elapsedMs = state.elapsedMs
+        val stealth = state.isStealthLowPowerMode
+
+        val champagne = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
+            state.customAccentEnabled -> state.customPrimaryColor
+            else -> spec.primaryColor
+        }
+        val silver = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN_SOFT
+            state.customAccentEnabled -> state.customSecondaryColor
+            else -> spec.secondaryColor
+        }
+
+        ensureShaders(cx, cy, coreR, champagne, silver)
+
+        val breathScale = 1f + spec.breathScaleAmp * pulse
+        canvas.save()
+        canvas.scale(breathScale, breathScale, cx, cy)
+
+        // 1. Precision tilted astrolabe armillary rings in Champagne Gold & Lunar Silver
+        if (!stealth) {
+            val tiltAngle = (elapsedMs * 0.011f) % 360f
+            orbitalRingPaint.shader = null
+            orbitalRingPaint.strokeWidth = max(1.0f, minDim * 0.0040f)
+            orbitalRingPaint.color = withColorAlpha(champagne, 210)
+            ringRectOuter.set(cx - coreR * 1.20f, cy - coreR * 0.40f, cx + coreR * 1.20f, cy + coreR * 0.40f)
+            ringRectInner.set(cx - coreR * 1.12f, cy - coreR * 0.34f, cx + coreR * 1.12f, cy + coreR * 0.34f)
+
+            canvas.save()
+            canvas.rotate(-22f + tiltAngle * 0.24f, cx, cy)
+            canvas.drawOval(ringRectOuter, orbitalRingPaint)
+            canvas.restore()
+
+            canvas.save()
+            canvas.rotate(26f - tiltAngle * 0.19f, cx, cy)
+            orbitalRingPaint.color = withColorAlpha(silver, 185)
+            orbitalRingPaint.strokeWidth = max(0.85f, minDim * 0.0033f)
+            canvas.drawOval(ringRectInner, orbitalRingPaint)
+            canvas.restore()
+        }
+
+        // 2. Deep midnight-silk horology dial plate
+        canvas.save()
+        canvas.clipPath(dialClipPath)
+
+        bodyPaint.shader = midnightDialShader
+        bodyPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
+        bodyPaint.alpha = if (stealth) 215 else 242
+        canvas.drawCircle(cx, cy, coreR, bodyPaint)
+        bodyPaint.shader = null
+        bodyPaint.colorFilter = null
+
+        // Concentric degree/chapter tracks
+        val chapterOuterR = coreR * 0.87f
+        val chapterInnerR = coreR * 0.72f
+        dialTrackPaint.strokeWidth = max(0.85f, coreR * 0.014f)
+        dialTrackPaint.color = withColorAlpha(silver, StealthVisualPalette.scaleAlpha(135, stealth))
+        canvas.drawCircle(cx, cy, chapterOuterR, dialTrackPaint)
+        dialTrackPaint.color = withColorAlpha(champagne, StealthVisualPalette.scaleAlpha(155, stealth))
+        canvas.drawCircle(cx, cy, chapterInnerR, dialTrackPaint)
+
+        // 24 astronomical degree ticks around perimeter
+        for (i in 0 until 24) {
+            val angleRad = (i * 15.0) * Math.PI / 180.0
+            val cosA = kotlin.math.cos(angleRad).toFloat()
+            val sinA = kotlin.math.sin(angleRad).toFloat()
+            val isMajor = i % 2 == 0
+            val tickInner = if (isMajor) coreR * 0.77f else coreR * 0.82f
+            val tickOuter = coreR * 0.90f
+            dialTrackPaint.strokeWidth = if (isMajor) max(1.1f, coreR * 0.018f) else max(0.7f, coreR * 0.010f)
+            dialTrackPaint.color = withColorAlpha(
+                if (isMajor) champagne else silver,
+                StealthVisualPalette.scaleAlpha(if (isMajor) 215 else 140, stealth)
+            )
+            canvas.drawLine(
+                cx + cosA * tickInner,
+                cy + sinA * tickInner,
+                cx + cosA * tickOuter,
+                cy + sinA * tickOuter,
+                dialTrackPaint
+            )
+        }
+
+        // 3. Mechanical Tourbillon Carriage & Oscillating Balance Wheel
+        val cageAngle = if (stealth) 0f else (elapsedMs * 0.022f) % 360f
+        val oscillation = if (stealth) 0f else kotlin.math.sin(elapsedMs * 0.0052f) * 42f
+
+        // Counter-rotating Lunar Silver escapement sub-ring
+        val escR = coreR * 0.58f
+        escapementArcRect.set(cx - escR, cy - escR, cx + escR, cy + escR)
+        canvas.save()
+        canvas.rotate(-cageAngle * 1.35f + oscillation * 0.45f, cx, cy)
+        bridgePaint.strokeWidth = max(1.05f, coreR * 0.022f)
+        bridgePaint.color = withColorAlpha(silver, StealthVisualPalette.scaleAlpha(205, stealth))
+        canvas.drawArc(escapementArcRect, 15f, 130f, false, bridgePaint)
+        canvas.drawArc(escapementArcRect, 195f, 130f, false, bridgePaint)
+        for (sIdx in 0 until 4) {
+            val sa = (sIdx * 90.0) * Math.PI / 180.0
+            val sx = kotlin.math.cos(sa).toFloat()
+            val sy = kotlin.math.sin(sa).toFloat()
+            canvas.drawLine(cx + sx * coreR * 0.22f, cy + sy * coreR * 0.22f, cx + sx * escR, cy + sy * escR, bridgePaint)
+        }
+        canvas.restore()
+
+        // Rotating Champagne Gold Tourbillon balance bridge (3-arm lyre carriage)
+        val balR = coreR * 0.44f
+        balanceArcRect.set(cx - balR, cy - balR, cx + balR, cy + balR)
+        canvas.save()
+        canvas.rotate(cageAngle + oscillation, cx, cy)
+        bridgePaint.strokeWidth = max(1.35f, coreR * 0.030f)
+        bridgePaint.color = withColorAlpha(champagne, StealthVisualPalette.scaleAlpha(235, stealth))
+        canvas.drawCircle(cx, cy, balR, bridgePaint)
+        for (bIdx in 0 until 3) {
+            val ba = (bIdx * 120.0 - 90.0) * Math.PI / 180.0
+            val bx = kotlin.math.cos(ba).toFloat()
+            val by = kotlin.math.sin(ba).toFloat()
+            canvas.drawLine(cx + bx * coreR * 0.12f, cy + by * coreR * 0.12f, cx + bx * balR, cy + by * balR, bridgePaint)
+            // Balance wheel poise screw highlight
+            jewelPaint.color = withColorAlpha(silver, StealthVisualPalette.scaleAlpha(230, stealth))
+            canvas.drawCircle(cx + bx * balR, cy + by * balR, max(1.2f, coreR * 0.028f), jewelPaint)
+        }
+        canvas.restore()
+
+        // Central Tourbillon Collet & Horology Ruby Jewel Pivot
+        jewelPaint.color = withColorAlpha(champagne, StealthVisualPalette.scaleAlpha(240, stealth))
+        canvas.drawCircle(cx, cy, max(3.2f, coreR * 0.125f), jewelPaint)
+        jewelPaint.color = if (stealth) {
+            StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
+        } else {
+            Color.parseColor("#9B2C4D")
+        }
+        canvas.drawCircle(cx, cy, max(2.0f, coreR * 0.072f), jewelPaint)
+        jewelPaint.color = withColorAlpha(silver, StealthVisualPalette.scaleAlpha(235, stealth))
+        canvas.drawCircle(cx - coreR * 0.022f, cy - coreR * 0.022f, max(0.9f, coreR * 0.024f), jewelPaint)
+
+        canvas.restore() // end dialClipPath
+
+        // 4. Crisp double metallic outer bezel (Champagne Gold outer, Lunar Silver inner hairline)
+        val rimW = max(1.35f, minDim * 0.0070f)
+        rimPaint.strokeWidth = rimW
+        if (stealth) {
+            rimPaint.shader = null
+            rimPaint.color = withColorAlpha(StealthVisualPalette.COLOR_STEALTH_CYAN_DIM, 160)
+        } else {
+            rimPaint.shader = champagneBevelShader
+            rimPaint.alpha = 244
+        }
+        canvas.drawCircle(cx, cy, coreR - rimW * 0.45f, rimPaint)
+        rimPaint.shader = null
+
+        if (!stealth) {
+            val sweepDeg = (elapsedMs * 0.016f) % 360f
+            sweepMatrix.setRotate(sweepDeg, cx, cy)
+            silverSweepShader?.setLocalMatrix(sweepMatrix)
+            rimPaint.shader = silverSweepShader
+            rimPaint.strokeWidth = max(0.9f, rimW * 0.72f)
+            rimPaint.alpha = 205
+            canvas.drawCircle(cx, cy, coreR * 0.935f, rimPaint)
+            rimPaint.shader = null
+        }
+
+        // 5. Crisp battery telemetry ring
+        if (state.isCharging || state.batteryLevelPercent <= 15) {
+            batteryAuraPaint.strokeWidth = max(1.1f, minDim * 0.0070f)
+            val baseA = if (state.isCharging) 70 + (42 * pulse).toInt() else 74 + (40 * pulse).toInt()
+            val bColor = when {
+                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
+                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
+                state.isCharging -> champagne
+                else -> silver
+            }
+            batteryAuraPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
+            canvas.drawCircle(cx, cy, coreR * 1.09f, batteryAuraPaint)
+        }
+
+        canvas.restore() // end breathScale
+    }
+}

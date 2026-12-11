@@ -52,6 +52,8 @@
     <string name="theme_hagalel_title">Tema Hagalel — Protocolo Tático | IRIUNAYA</string>
     <string name="theme_aura_quartz_title">Tema Aura Quartz — Ouro Rosé &amp; Cristal | IRIUNAYA</string>
     <string name="theme_flora_eterea_title">Tema Flora Etérea — Botânica Bioluminescente | IRIUNAYA</string>
+    <string name="theme_kintsugi_lunar_title">Tema Kintsugi Lunar — Porcelana &amp; Ouro | IRIUNAYA</string>
+    <string name="theme_relojoaria_astral_title">Tema Relojoaria Astral — Astrolábio &amp; Seda Noturna | IRIUNAYA</string>
     <string name="luna_orbital_core_desc">Central IRIUNAYA e configurações do tema</string>
     <string name="hagalel_reticle_core_desc">Retículo tático Hagalel: OTA, telemetria e configurações</string>
     <string name="keyboard_service_name">Teclado IRIUNAYA</string>
@@ -60,7 +62,7 @@
     <string name="keyboard_section">Teclado Personalizado IRIUNAYA</string>
     <string name="keyboard_enable_system">Ativar Teclado no Sistema</string>
     <string name="keyboard_select_active">Selecionar Teclado Ativo</string>
-    <string name="keyboard_status_active">Teclado IRIUNAYA ativo e selecionado como padrão. Ele acompanha automaticamente os temas IRIUNAYA, Luna, Maya, Íris Lumen, Hagalel, Aura Quartz e Flora Etérea.</string>
+    <string name="keyboard_status_active">Teclado IRIUNAYA ativo e selecionado como padrão. Ele acompanha automaticamente os temas IRIUNAYA, Luna, Maya, Íris Lumen, Hagalel, Aura Quartz, Flora Etérea, Kintsugi Lunar e Relojoaria Astral.</string>
     <string name="keyboard_status_enabled_not_selected">Teclado IRIUNAYA habilitado no sistema, mas outro teclado está em uso. Toque em Selecionar Teclado Ativo para usar o IRIUNAYA.</string>
     <string name="keyboard_status_disabled">Teclado IRIUNAYA ainda não está habilitado no Android. Toque em Ativar Teclado no Sistema e ligue o Teclado IRIUNAYA.</string>
     <string name="keyboard_note_privacy">Leve e 100% local: sem coleta ou envio de texto digitado.</string>
@@ -75,6 +77,8 @@
     <string name="keyboard_style_hagalel">Teclado Hagalel — Carbono &amp; Laranja Brasa</string>
     <string name="keyboard_style_aura_quartz">Teclado Aura Quartz — Ouro Rosé, Lavanda &amp; Cristal</string>
     <string name="keyboard_style_flora_eterea">Teclado Flora Etérea — Musgo, Esmeralda &amp; Coral</string>
+    <string name="keyboard_style_kintsugi_lunar">Teclado Kintsugi Lunar — Porcelana Negra &amp; Ouro Líquido</string>
+    <string name="keyboard_style_relojoaria_astral">Teclado Relojoaria Astral — Seda Meia-Noite, Prata &amp; Champanhe</string>
     <string name="keyboard_style_iris">Íris Solar (Cobre &amp; Âmbar Quente)</string>
     <string name="keyboard_style_obsidian">Obsidiana Stealth (Preto AMOLED Minimalista)</string>
     <string name="keyboard_style_tron">HUD Vetorial / Tron (Contorno Neon)</string>
@@ -203,6 +207,8 @@
     <string name="theme_display_hagalel">Tema Hagalel — Protocolo Tático</string>
     <string name="theme_display_aura_quartz">Tema Aura Quartz — Ouro Rosé &amp; Cristal</string>
     <string name="theme_display_flora_eterea">Tema Flora Etérea — Botânica Bioluminescente</string>
+    <string name="theme_display_kintsugi_lunar">Tema Kintsugi Lunar — Porcelana &amp; Ouro</string>
+    <string name="theme_display_relojoaria_astral">Tema Relojoaria Astral — Astrolábio &amp; Seda Noturna</string>
     <string name="wallpaper_hud_core_guide">Núcleo IRIUNAYA</string>
     <string name="wallpaper_dock_guide">Área da Dock Inferior</string>
 
@@ -253,6 +259,10 @@
     <string name="icon_pack_builtin_aura_quartz_subtitle">Moldura translúcida em cristal prismático escuro (#160D18) com aro metálico em Ouro Rosé (#F4A2B8) e símbolo interno em Branco Pérola (#FFF0F5) com brilho lavanda.</string>
     <string name="icon_pack_builtin_flora_bioluminescent_title">Flora Bioluminescent · IRIUNAYA</string>
     <string name="icon_pack_builtin_flora_bioluminescent_subtitle">Moldura translúcida musgo (#071410) com contorno orgânico fino em Verde Esmeralda (#00F59B) e símbolo interno Coral/Marfim (#FF8A7A / #FFF8EE) com brilho bioluminescente.</string>
+    <string name="icon_pack_builtin_kintsugi_lunar_title">Kintsugi Obsidian &amp; Gold · IRIUNAYA</string>
+    <string name="icon_pack_builtin_kintsugi_lunar_subtitle">Base em porcelana negra fosca (#111114) reparada por finas fissuras de ouro líquido (#E6B85C), borda fina dourada e símbolo interno em Branco Marfim (#F5F2EB) com leve brilho dourado.</string>
+    <string name="icon_pack_builtin_astral_horology_title">Astral Horology · IRIUNAYA</string>
+    <string name="icon_pack_builtin_astral_horology_subtitle">Mostrador circular em azul meia-noite profundo (#0B132B) com aro metálico duplo fino em Ouro Champanhe (#F2D0A9) e Prata Lunar (#D8E2DC), trazendo símbolo interno em Prata Lunar nítido.</string>
     <string name="icon_pack_error_temp_dir">Não foi possível preparar pasta temporária.</string>
     <string name="icon_pack_error_open_zip">Não foi possível abrir o arquivo .zip selecionado.</string>
     <string name="icon_pack_error_too_many_files">O pacote .zip possui arquivos demais.</string>
@@ -551,6 +561,8 @@
     <string name="ime_badge_hagalel">HAGALEL · CARBONO TÁTICO</string>
     <string name="ime_badge_aura_quartz">AURA QUARTZ · CRISTAL</string>
     <string name="ime_badge_flora_eterea">FLORA ETÉREA · BOTÂNICA</string>
+    <string name="ime_badge_kintsugi_lunar">KINTSUGI LUNAR · PORCELANA &amp; OURO</string>
+    <string name="ime_badge_relojoaria_astral">RELOJOARIA ASTRAL · ASTROLÁBIO</string>
     <string name="ime_badge_iris_solar">ÍRIS · NÚCLEO SOLAR</string>
     <string name="ime_badge_obsidian">OBSIDIANA · STEALTH</string>
     <string name="ime_badge_tron">TRON · VETORIAL</string>
@@ -625,6 +637,8 @@
     <string name="keyboard_style_short_hagalel">Hagalel Tático</string>
     <string name="keyboard_style_short_aura_quartz">Aura Quartz (Cristal &amp; Ouro Rosé)</string>
     <string name="keyboard_style_short_flora_eterea">Flora Etérea (Esmeralda &amp; Coral)</string>
+    <string name="keyboard_style_short_kintsugi_lunar">Kintsugi Lunar (Porcelana &amp; Ouro)</string>
+    <string name="keyboard_style_short_relojoaria_astral">Relojoaria Astral (Seda &amp; Champanhe)</string>
     <string name="keyboard_style_short_iris">Íris Solar</string>
     <string name="keyboard_style_short_obsidian">Obsidiana Stealth</string>
     <string name="keyboard_style_short_tron">HUD Vetorial / Tron</string>
@@ -675,6 +689,8 @@
     <string name="theme_active_icons_hagalel_format">Tema Hagalel ativo (ícones Carbon Stencil exclusivos) · Padrão salvo: %1$s</string>
     <string name="theme_active_icons_aura_quartz_format">Tema Aura Quartz ativo (ícones Aura Crystal &amp; Rose Gold exclusivos) · Padrão salvo: %1$s</string>
     <string name="theme_active_icons_flora_eterea_format">Tema Flora Etérea ativo (ícones Flora Bioluminescent exclusivos) · Padrão salvo: %1$s</string>
+    <string name="theme_active_icons_kintsugi_lunar_format">Tema Kintsugi Lunar ativo (ícones Kintsugi Obsidian &amp; Gold exclusivos) · Padrão salvo: %1$s</string>
+    <string name="theme_active_icons_relojoaria_astral_format">Tema Relojoaria Astral ativo (ícones Astral Horology exclusivos) · Padrão salvo: %1$s</string>
 
     <string name="drawer_cmd_locked_format">ALVO: %1$s</string>
     <string name="drawer_cmd_calc_sub_format">%1$s · toque para copiar</string>

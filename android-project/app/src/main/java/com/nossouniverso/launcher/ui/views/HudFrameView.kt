@@ -87,6 +87,24 @@ class HudFrameView @JvmOverloads constructor(
             }
         }
 
+    var kintsugiLunarThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
+    var relojoariaAstralThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -308,6 +326,14 @@ class HudFrameView @JvmOverloads constructor(
         }
         if (floraEtereaThemeMode) {
             drawFloraBotanicalFrame(canvas, w, h)
+            return
+        }
+        if (kintsugiLunarThemeMode) {
+            drawKintsugiLunarFrame(canvas, w, h)
+            return
+        }
+        if (relojoariaAstralThemeMode) {
+            drawRelojoariaAstralFrame(canvas, w, h)
             return
         }
         if (lunaThemeMode) {
@@ -663,6 +689,278 @@ class HudFrameView @JvmOverloads constructor(
         canvas.drawCircle(margin + 17f * density, bottomY, 1.5f * density, cyanFillPaint)
         canvas.drawCircle(w - margin - 17f * density, bottomY, 1.5f * density, cyanFillPaint)
         cyanPaint.strokeCap = Paint.Cap.SQUARE
+    }
+
+    private fun drawKintsugiLunarFrame(canvas: Canvas, w: Float, h: Float) {
+        val margin = 13f * density
+        val topY = paddingTop + 5.5f * density
+        val bottomY = h - paddingBottom - 8.5f * density
+        val cx = w / 2f
+
+        val liquidGold = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#E6B85C")
+        val lunarIvory = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#F5F2EB")
+        val antiqueBronze = Color.parseColor("#9E7630")
+
+        // Crisp chamfered Kintsugi corner joinery brackets (zero diffuse neon glow)
+        val armW = 24f * density
+        val armH = 14f * density
+        val bevel = 5.5f * density
+
+        cyanPaint.color = liquidGold
+        cyanPaint.strokeCap = Paint.Cap.SQUARE
+        cyanPaint.strokeWidth = 1.2f * density
+        cyanPaint.alpha = 225
+
+        // Top-left & top-right joinery corner brackets
+        val topLeftJoint = Path().apply {
+            moveTo(margin, topY + armH)
+            lineTo(margin, topY + bevel)
+            lineTo(margin + bevel, topY)
+            lineTo(margin + armW, topY)
+        }
+        val topRightJoint = Path().apply {
+            moveTo(w - margin - armW, topY)
+            lineTo(w - margin - bevel, topY)
+            lineTo(w - margin, topY + bevel)
+            lineTo(w - margin, topY + armH)
+        }
+        canvas.drawPath(topLeftJoint, cyanPaint)
+        canvas.drawPath(topRightJoint, cyanPaint)
+
+        // Bottom-left & bottom-right joinery corner brackets
+        val botLeftJoint = Path().apply {
+            moveTo(margin, bottomY - armH * 0.85f)
+            lineTo(margin, bottomY - bevel)
+            lineTo(margin + bevel, bottomY)
+            lineTo(margin + armW, bottomY)
+        }
+        val botRightJoint = Path().apply {
+            moveTo(w - margin - armW, bottomY)
+            lineTo(w - margin - bevel, bottomY)
+            lineTo(w - margin, bottomY - bevel)
+            lineTo(w - margin, bottomY - armH * 0.85f)
+        }
+        canvas.drawPath(botLeftJoint, cyanPaint)
+        canvas.drawPath(botRightJoint, cyanPaint)
+
+        // Small metallic kintsugi corner rivets & inner joinery stitches in Lunar Ivory / Gold
+        cyanFillPaint.color = lunarIvory
+        cyanFillPaint.alpha = 215
+        val rivetR = 1.45f * density
+        canvas.drawCircle(margin + bevel * 0.9f, topY + bevel * 0.9f, rivetR, cyanFillPaint)
+        canvas.drawCircle(w - margin - bevel * 0.9f, topY + bevel * 0.9f, rivetR, cyanFillPaint)
+        canvas.drawCircle(margin + bevel * 0.9f, bottomY - bevel * 0.9f, rivetR, cyanFillPaint)
+        canvas.drawCircle(w - margin - bevel * 0.9f, bottomY - bevel * 0.9f, rivetR, cyanFillPaint)
+
+        silverPaint.color = antiqueBronze
+        silverPaint.strokeWidth = 0.95f * density
+        silverPaint.alpha = 180
+        canvas.drawLine(margin + armW + 5f * density, topY + 3f * density, margin + armW + 17f * density, topY + 3f * density, silverPaint)
+        canvas.drawLine(w - margin - armW - 17f * density, topY + 3f * density, w - margin - armW - 5f * density, topY + 3f * density, silverPaint)
+
+        // Top hairline bridge & center Kintsugi seam chevron
+        cyanPaint.strokeWidth = 0.95f * density
+        cyanPaint.alpha = 135
+        val bridgeStart = margin + armW + 22f * density
+        val bridgeEnd = cx - 28f * density
+        if (bridgeEnd > bridgeStart) {
+            canvas.drawLine(bridgeStart, topY + 1.5f * density, bridgeEnd, topY + 1.5f * density, cyanPaint)
+            canvas.drawLine(w - bridgeEnd, topY + 1.5f * density, w - bridgeStart, topY + 1.5f * density, cyanPaint)
+        }
+
+        val seamChevron = Path().apply {
+            moveTo(cx - 14f * density, topY + 6f * density)
+            lineTo(cx, topY + 13.5f * density)
+            lineTo(cx + 14f * density, topY + 6f * density)
+        }
+        cyanPaint.strokeWidth = 1.25f * density
+        cyanPaint.alpha = 220
+        canvas.drawPath(seamChevron, cyanPaint)
+
+        // Three lunar-gold indicator pips below chevron
+        val pipR = 1.55f * density
+        val pipGap = 6.5f * density
+        val pipY = topY + 19.5f * density
+        cyanFillPaint.color = liquidGold
+        cyanFillPaint.alpha = 210
+        canvas.drawCircle(cx - pipGap, pipY, pipR, cyanFillPaint)
+        canvas.drawCircle(cx + pipGap, pipY, pipR, cyanFillPaint)
+        cyanFillPaint.color = lunarIvory
+        cyanFillPaint.alpha = 235
+        canvas.drawCircle(cx, pipY, pipR * 1.1f, cyanFillPaint)
+
+        // Side drawer rails with gold seam & metallic joinery notches
+        val midY = h * 0.40f
+        val railSpan = 38f * density
+        val leftX = 5.5f * density
+        val rightX = w - 5.5f * density
+
+        cyanPaint.color = liquidGold
+        cyanPaint.strokeWidth = 1.2f * density
+        cyanPaint.alpha = 195
+        canvas.drawLine(leftX, midY - railSpan, leftX, midY + railSpan, cyanPaint)
+        canvas.drawLine(rightX, midY - railSpan, rightX, midY + railSpan, cyanPaint)
+
+        amberPaint.color = lunarIvory
+        amberPaint.strokeWidth = 1.15f * density
+        amberPaint.alpha = 185
+        canvas.drawLine(leftX + 3.8f * density, midY - 12f * density, leftX + 3.8f * density, midY - 2f * density, amberPaint)
+        canvas.drawLine(rightX - 3.8f * density, midY + 2f * density, rightX - 3.8f * density, midY + 12f * density, amberPaint)
+
+        cyanFillPaint.color = liquidGold
+        cyanFillPaint.alpha = 225
+        canvas.drawCircle(leftX, midY - railSpan, 1.3f * density, cyanFillPaint)
+        canvas.drawCircle(leftX, midY + railSpan, 1.3f * density, cyanFillPaint)
+        canvas.drawCircle(rightX, midY - railSpan, 1.3f * density, cyanFillPaint)
+        canvas.drawCircle(rightX, midY + railSpan, 1.3f * density, cyanFillPaint)
+
+        // Bottom crisp gold horizon line
+        cyanPaint.color = liquidGold
+        cyanPaint.strokeWidth = 0.95f * density
+        cyanPaint.alpha = 140
+        canvas.drawLine(margin + armW + 10f * density, bottomY, cx - 14f * density, bottomY, cyanPaint)
+        canvas.drawLine(cx + 14f * density, bottomY, w - margin - armW - 10f * density, bottomY, cyanPaint)
+
+        amberPaint.color = lunarIvory
+        amberPaint.strokeWidth = 1.2f * density
+        amberPaint.alpha = 200
+        canvas.drawLine(cx - 8f * density, bottomY, cx + 8f * density, bottomY, amberPaint)
+    }
+
+    private fun drawRelojoariaAstralFrame(canvas: Canvas, w: Float, h: Float) {
+        val margin = 13f * density
+        val topY = paddingTop + 5.5f * density
+        val bottomY = h - paddingBottom - 8.5f * density
+        val cx = w / 2f
+
+        val champagneGold = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#F2D0A9")
+        val lunarSilver = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#D8E2DC")
+
+        // Razor-thin precision astronomical dial corner brackets with degree/vernier ticks (zero neon glow)
+        val armW = 26f * density
+        val armH = 15f * density
+        val bevel = 4.5f * density
+
+        cyanPaint.color = champagneGold
+        cyanPaint.strokeCap = Paint.Cap.SQUARE
+        cyanPaint.strokeWidth = 1.05f * density
+        cyanPaint.alpha = 225
+
+        // Top-left & top-right astrolabe dial corner arms
+        val topLeftDial = Path().apply {
+            moveTo(margin, topY + armH)
+            lineTo(margin, topY + bevel)
+            lineTo(margin + bevel, topY)
+            lineTo(margin + armW, topY)
+        }
+        val topRightDial = Path().apply {
+            moveTo(w - margin - armW, topY)
+            lineTo(w - margin - bevel, topY)
+            lineTo(w - margin, topY + bevel)
+            lineTo(w - margin, topY + armH)
+        }
+        canvas.drawPath(topLeftDial, cyanPaint)
+        canvas.drawPath(topRightDial, cyanPaint)
+
+        // Bottom-left & bottom-right astrolabe dial corner arms
+        val botLeftDial = Path().apply {
+            moveTo(margin, bottomY - armH * 0.85f)
+            lineTo(margin, bottomY - bevel)
+            lineTo(margin + bevel, bottomY)
+            lineTo(margin + armW, bottomY)
+        }
+        val botRightDial = Path().apply {
+            moveTo(w - margin - armW, bottomY)
+            lineTo(w - margin - bevel, bottomY)
+            lineTo(w - margin, bottomY - bevel)
+            lineTo(w - margin, bottomY - armH * 0.85f)
+        }
+        canvas.drawPath(botLeftDial, cyanPaint)
+        canvas.drawPath(botRightDial, cyanPaint)
+
+        // Fine Lunar Silver inner corner hairline + degree tick marks along horizontal and vertical legs
+        silverPaint.color = lunarSilver
+        silverPaint.strokeWidth = 0.85f * density
+        silverPaint.alpha = 185
+        for (t in 0..3) {
+            val offset = (7f + t * 5f) * density
+            val tickLen = if (t % 2 == 0) 3.4f * density else 2.0f * density
+            canvas.drawLine(margin + offset, topY, margin + offset, topY + tickLen, silverPaint)
+            canvas.drawLine(w - margin - offset, topY, w - margin - offset, topY + tickLen, silverPaint)
+            canvas.drawLine(margin + offset, bottomY - tickLen, margin + offset, bottomY, silverPaint)
+            canvas.drawLine(w - margin - offset, bottomY - tickLen, w - margin - offset, bottomY, silverPaint)
+        }
+        for (t in 0..2) {
+            val vOff = (6f + t * 3.8f) * density
+            val tickLen = if (t == 0) 3.2f * density else 2.0f * density
+            canvas.drawLine(margin, topY + vOff, margin + tickLen, topY + vOff, silverPaint)
+            canvas.drawLine(w - margin - tickLen, topY + vOff, w - margin, topY + vOff, silverPaint)
+        }
+
+        // Precision degree crosshairs & astrolabe vernier top bridge
+        cyanPaint.strokeWidth = 0.8f * density
+        cyanPaint.alpha = 130
+        val bridgeStart = margin + armW + 10f * density
+        val bridgeEnd = cx - 26f * density
+        if (bridgeEnd > bridgeStart) {
+            canvas.drawLine(bridgeStart, topY + 1.5f * density, bridgeEnd, topY + 1.5f * density, cyanPaint)
+            canvas.drawLine(w - bridgeEnd, topY + 1.5f * density, w - bridgeStart, topY + 1.5f * density, cyanPaint)
+        }
+
+        // Top astronomical reticle pointer & cardinal dial pips
+        val dialChevron = Path().apply {
+            moveTo(cx - 13f * density, topY + 6f * density)
+            lineTo(cx, topY + 13f * density)
+            lineTo(cx + 13f * density, topY + 6f * density)
+        }
+        cyanPaint.strokeWidth = 1.05f * density
+        cyanPaint.alpha = 220
+        canvas.drawPath(dialChevron, cyanPaint)
+
+        val pipR = 1.35f * density
+        val pipGap = 6.5f * density
+        val pipY = topY + 19f * density
+        cyanFillPaint.color = champagneGold
+        cyanFillPaint.alpha = 215
+        canvas.drawCircle(cx - pipGap, pipY, pipR, cyanFillPaint)
+        canvas.drawCircle(cx + pipGap, pipY, pipR, cyanFillPaint)
+        cyanFillPaint.color = lunarSilver
+        cyanFillPaint.alpha = 240
+        canvas.drawCircle(cx, pipY, pipR * 1.15f, cyanFillPaint)
+
+        // Lateral vernier degree scale along left & right drawer edges
+        val midY = h * 0.40f
+        val railSpan = 42f * density
+        val leftX = 5.5f * density
+        val rightX = w - 5.5f * density
+
+        cyanPaint.color = champagneGold
+        cyanPaint.strokeWidth = 1.0f * density
+        cyanPaint.alpha = 195
+        canvas.drawLine(leftX, midY - railSpan, leftX, midY + railSpan, cyanPaint)
+        canvas.drawLine(rightX, midY - railSpan, rightX, midY + railSpan, cyanPaint)
+
+        silverPaint.color = lunarSilver
+        silverPaint.strokeWidth = 0.85f * density
+        silverPaint.alpha = 180
+        for (step in -3..3) {
+            val ty = midY + step * 11f * density
+            val len = if (step == 0) 5.5f * density else if (step % 2 == 0) 4.0f * density else 2.5f * density
+            canvas.drawLine(leftX, ty, leftX + len, ty, silverPaint)
+            canvas.drawLine(rightX - len, ty, rightX, ty, silverPaint)
+        }
+
+        // Bottom horology meridian line with Lunar Silver index tick
+        cyanPaint.color = champagneGold
+        cyanPaint.strokeWidth = 0.85f * density
+        cyanPaint.alpha = 140
+        canvas.drawLine(margin + armW + 10f * density, bottomY, cx - 14f * density, bottomY, cyanPaint)
+        canvas.drawLine(cx + 14f * density, bottomY, w - margin - armW - 10f * density, bottomY, cyanPaint)
+
+        amberPaint.color = lunarSilver
+        amberPaint.strokeWidth = 1.05f * density
+        amberPaint.alpha = 210
+        canvas.drawLine(cx - 8f * density, bottomY, cx + 8f * density, bottomY, amberPaint)
     }
 
     private fun drawStealthFrame(canvas: Canvas, w: Float, h: Float) {
