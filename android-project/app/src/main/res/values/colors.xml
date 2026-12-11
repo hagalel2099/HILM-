@@ -30,4 +30,19 @@
     <color name="iris_copper">#FB923C</color>
     <color name="iris_copper_light">#FDBA74</color>
     <color name="iris_text_light">#ECFEFF</color>
+    <color name="hagalel_carbon_dark">#0D0E12</color>
+    <color name="hagalel_graphite">#161922</color>
+    <color name="hagalel_ember_orange">#FF6B00</color>
+    <color name="hagalel_tactical_red">#FF2E2E</color>
+    <color name="hagalel_titanium_white">#F4F6F9</color>
+    <color name="aura_quartz_plum_dark">#160D18</color>
+    <color name="aura_quartz_plum_surface">#211325</color>
+    <color name="aura_quartz_rose_gold">#F4A2B8</color>
+    <color name="aura_quartz_lavender">#E0AAFF</color>
+    <color name="aura_quartz_pearl_white">#FFF0F5</color>
+    <color name="flora_moss_dark">#071410</color>
+    <color name="flora_moss_surface">#0D221B</color>
+    <color name="flora_emerald_glow">#00F59B</color>
+    <color name="flora_coral_glow">#FF8A7A</color>
+    <color name="flora_ivory_petal">#FFF8EE</color>
 </resources>

@@ -777,3 +777,696 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         canvas.restore() // end breathScale
     }
 }
+
+internal class AuraQuartzCoreRenderer : CoreRepresentationRenderer {
+    override val rendererId: String = CoreRendererIds.AURA_QUARTZ_CRYSTAL
+
+    private val orbClipPath = Path()
+    private val facetPathA = Path()
+    private val facetPathB = Path()
+    private val facetPathCenter = Path()
+    private val ringRectOuter = RectF()
+    private val ringRectInner = RectF()
+    private val sweepMatrix = Matrix()
+
+    private val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val facetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val facetLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val domeGlossPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val orbitalRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val sparklePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val batteryAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+
+    private var cachedCx = -1f
+    private var cachedCy = -1f
+    private var cachedCoreR = -1f
+    private var cachedPri = 0
+    private var cachedSec = 0
+    private var auraShader: RadialGradient? = null
+    private var quartzBodyShader: RadialGradient? = null
+    private var quartzCoreGlowShader: RadialGradient? = null
+    private var domeGlossShader: RadialGradient? = null
+    private var roseGoldBevelShader: SweepGradient? = null
+    private var prismSweepShader: SweepGradient? = null
+
+    override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
+        cachedCoreR = -1f
+    }
+
+    override fun onSpecChanged(spec: CoreSkinSpec, coreRect: RectF) {
+        cachedPri = 0
+    }
+
+    private fun ensureGeometryAndShaders(
+        cx: Float,
+        cy: Float,
+        coreR: Float,
+        roseGold: Int,
+        lavender: Int,
+        pearlWhite: Int
+    ) {
+        if (cachedCx == cx && cachedCy == cy && cachedCoreR == coreR &&
+            cachedPri == roseGold && cachedSec == lavender
+        ) {
+            return
+        }
+        cachedCx = cx
+        cachedCy = cy
+        cachedCoreR = coreR
+        cachedPri = roseGold
+        cachedSec = lavender
+
+        orbClipPath.reset()
+        orbClipPath.addCircle(cx, cy, coreR, Path.Direction.CW)
+
+        // Internal crystalline facets inside the translucent rose-quartz orb
+        facetPathA.reset()
+        facetPathA.moveTo(cx, cy - coreR * 0.88f)
+        facetPathA.lineTo(cx + coreR * 0.62f, cy - coreR * 0.14f)
+        facetPathA.lineTo(cx + coreR * 0.24f, cy + coreR * 0.72f)
+        facetPathA.lineTo(cx - coreR * 0.44f, cy + coreR * 0.36f)
+        facetPathA.close()
+
+        facetPathB.reset()
+        facetPathB.moveTo(cx - coreR * 0.72f, cy - coreR * 0.12f)
+        facetPathB.lineTo(cx + coreR * 0.12f, cy - coreR * 0.74f)
+        facetPathB.lineTo(cx + coreR * 0.68f, cy + coreR * 0.22f)
+        facetPathB.lineTo(cx - coreR * 0.16f, cy + coreR * 0.82f)
+        facetPathB.close()
+
+        facetPathCenter.reset()
+        facetPathCenter.moveTo(cx, cy - coreR * 0.44f)
+        facetPathCenter.lineTo(cx + coreR * 0.36f, cy)
+        facetPathCenter.lineTo(cx, cy + coreR * 0.44f)
+        facetPathCenter.lineTo(cx - coreR * 0.36f, cy)
+        facetPathCenter.close()
+
+        auraShader = RadialGradient(
+            cx,
+            cy,
+            max(1f, coreR * 1.38f),
+            intArrayOf(
+                withColorAlpha(pearlWhite, 92),
+                withColorAlpha(roseGold, 118),
+                withColorAlpha(lavender, 68),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0.28f, 0.56f, 0.78f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        val roseTranslucentMid = lerpRgb(roseGold, pearlWhite, 0.56f)
+        val plumQuartzEdge = Color.parseColor("#3B1B36")
+        quartzBodyShader = RadialGradient(
+            cx - coreR * 0.24f,
+            cy - coreR * 0.28f,
+            max(1f, coreR * 1.15f),
+            intArrayOf(
+                withColorAlpha(pearlWhite, 232),
+                withColorAlpha(roseTranslucentMid, 212),
+                withColorAlpha(lerpRgb(roseGold, lavender, 0.35f), 192),
+                withColorAlpha(plumQuartzEdge, 224)
+            ),
+            floatArrayOf(0f, 0.36f, 0.74f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        quartzCoreGlowShader = RadialGradient(
+            cx,
+            cy,
+            max(1f, coreR * 0.68f),
+            intArrayOf(
+                withColorAlpha(pearlWhite, 215),
+                withColorAlpha(roseGold, 128),
+                withColorAlpha(lavender, 62),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.34f, 0.72f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        domeGlossShader = RadialGradient(
+            cx - coreR * 0.30f,
+            cy - coreR * 0.34f,
+            max(1f, coreR * 0.80f),
+            intArrayOf(
+                withColorAlpha(pearlWhite, 148),
+                withColorAlpha(pearlWhite, 38),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.44f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        val roseShadow = lerpRgb(roseGold, Color.parseColor("#2A1224"), 0.48f)
+        roseGoldBevelShader = SweepGradient(
+            cx,
+            cy,
+            intArrayOf(
+                roseGold,
+                pearlWhite,
+                lerpRgb(roseGold, lavender, 0.28f),
+                roseShadow,
+                roseGold,
+                pearlWhite,
+                roseGold
+            ),
+            floatArrayOf(0f, 0.16f, 0.36f, 0.56f, 0.72f, 0.88f, 1f)
+        )
+
+        prismSweepShader = SweepGradient(
+            cx,
+            cy,
+            intArrayOf(
+                Color.TRANSPARENT,
+                withColorAlpha(pearlWhite, 155),
+                withColorAlpha(lavender, 115),
+                Color.TRANSPARENT,
+                Color.TRANSPARENT,
+                withColorAlpha(roseGold, 120),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.10f, 0.22f, 0.38f, 0.66f, 0.80f, 1f)
+        )
+    }
+
+    override fun drawBody(canvas: Canvas, state: CoreRenderState, spec: CoreSkinSpec) {
+        val coreR = state.coreRect.width() * 0.50f
+        if (coreR <= 0f) return
+        val cx = state.cx
+        val cy = state.cy
+        val minDim = state.minDim
+        val pulse = state.pulse
+        val elapsedMs = state.elapsedMs
+        val stealth = state.isStealthLowPowerMode
+
+        val roseGold = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
+            state.customAccentEnabled -> state.customPrimaryColor
+            else -> spec.primaryColor
+        }
+        val lavender = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
+            state.customAccentEnabled -> state.customSecondaryColor
+            else -> spec.secondaryColor
+        }
+        val pearlWhite = if (stealth) StealthVisualPalette.COLOR_STEALTH_CYAN_SOFT else Color.parseColor("#FFF0F5")
+
+        ensureGeometryAndShaders(cx, cy, coreR, roseGold, lavender, pearlWhite)
+
+        val stealthMul = if (stealth) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
+        val glowFactor = spec.glowIntensity * state.customGlowFactor * stealthMul
+        val breathScale = 1f + spec.breathScaleAmp * pulse
+
+        // 1. Soft rose-quartz & lavender halo
+        if (!state.customAccentEnabled || state.glowIntensityPercent > 0) {
+            auraPaint.shader = auraShader
+            auraPaint.alpha = ((112f + 56f * pulse) * glowFactor).toInt().coerceIn(0, 210)
+            canvas.drawCircle(cx, cy, coreR * 1.34f, auraPaint)
+            auraPaint.shader = null
+        }
+
+        canvas.save()
+        canvas.scale(breathScale, breathScale, cx, cy)
+
+        // 2. Thin tilted metallic Rose Gold astrolabe rings behind orb rim
+        if (!stealth) {
+            val tiltAngle = (elapsedMs * 0.012f) % 360f
+            orbitalRingPaint.strokeWidth = max(1.1f, minDim * 0.0055f)
+            orbitalRingPaint.shader = roseGoldBevelShader
+            orbitalRingPaint.alpha = 215
+            ringRectOuter.set(cx - coreR * 1.24f, cy - coreR * 0.44f, cx + coreR * 1.24f, cy + coreR * 0.44f)
+            ringRectInner.set(cx - coreR * 1.18f, cy - coreR * 0.38f, cx + coreR * 1.18f, cy + coreR * 0.38f)
+
+            canvas.save()
+            canvas.rotate(-24f + tiltAngle * 0.25f, cx, cy)
+            canvas.drawOval(ringRectOuter, orbitalRingPaint)
+            canvas.restore()
+
+            canvas.save()
+            canvas.rotate(26f - tiltAngle * 0.18f, cx, cy)
+            orbitalRingPaint.shader = null
+            orbitalRingPaint.color = withColorAlpha(lavender, 165)
+            orbitalRingPaint.strokeWidth = max(0.95f, minDim * 0.0042f)
+            canvas.drawOval(ringRectInner, orbitalRingPaint)
+            canvas.restore()
+            orbitalRingPaint.shader = null
+        }
+
+        // 3. Translucent pearl / rose-quartz crystal sphere
+        canvas.save()
+        canvas.clipPath(orbClipPath)
+
+        bodyPaint.shader = quartzBodyShader
+        bodyPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
+        bodyPaint.alpha = if (stealth) 205 else 242
+        canvas.drawCircle(cx, cy, coreR, bodyPaint)
+        bodyPaint.shader = null
+        bodyPaint.colorFilter = null
+
+        // Internal soft-faceted crystal planes
+        facetPaint.color = withColorAlpha(pearlWhite, StealthVisualPalette.scaleAlpha(40 + (20 * pulse).toInt(), stealth))
+        canvas.drawPath(facetPathA, facetPaint)
+
+        facetPaint.color = withColorAlpha(lavender, StealthVisualPalette.scaleAlpha(36 + (18 * pulse).toInt(), stealth))
+        canvas.drawPath(facetPathB, facetPaint)
+
+        facetPaint.color = withColorAlpha(roseGold, StealthVisualPalette.scaleAlpha(44 + (22 * pulse).toInt(), stealth))
+        canvas.drawPath(facetPathCenter, facetPaint)
+
+        // Inner luminous pearl core glow
+        bodyPaint.shader = quartzCoreGlowShader
+        bodyPaint.alpha = ((150f + 70f * pulse) * glowFactor).toInt().coerceIn(0, 245)
+        canvas.drawCircle(cx, cy, coreR * 0.68f, bodyPaint)
+        bodyPaint.shader = null
+
+        // Delicate facet hairline edges
+        facetLinePaint.strokeWidth = max(0.9f, coreR * 0.015f)
+        facetLinePaint.color = withColorAlpha(pearlWhite, StealthVisualPalette.scaleAlpha(115, stealth))
+        canvas.drawPath(facetPathCenter, facetLinePaint)
+        facetLinePaint.color = withColorAlpha(roseGold, StealthVisualPalette.scaleAlpha(78, stealth))
+        canvas.drawPath(facetPathA, facetLinePaint)
+
+        // Translucent pearl specular dome sheen
+        if (!stealth) {
+            domeGlossPaint.shader = domeGlossShader
+            domeGlossPaint.alpha = (165 + (45 * pulse).toInt()).coerceIn(0, 230)
+            canvas.drawCircle(cx, cy, coreR * 0.94f, domeGlossPaint)
+            domeGlossPaint.shader = null
+        }
+
+        canvas.restore() // end orbClipPath
+
+        // 4. Fine metallic Rose Gold crystal bezel + prismatic shimmer sweep
+        val rimW = max(1.6f, minDim * 0.009f)
+        rimPaint.strokeWidth = rimW
+        if (stealth) {
+            rimPaint.shader = null
+            rimPaint.color = withColorAlpha(StealthVisualPalette.COLOR_STEALTH_CYAN_DIM, 150)
+        } else {
+            rimPaint.shader = roseGoldBevelShader
+            rimPaint.alpha = 238
+        }
+        canvas.drawCircle(cx, cy, coreR - rimW * 0.45f, rimPaint)
+        rimPaint.shader = null
+
+        if (!stealth) {
+            val sweepDeg = (elapsedMs * 0.022f) % 360f
+            sweepMatrix.setRotate(sweepDeg, cx, cy)
+            prismSweepShader?.setLocalMatrix(sweepMatrix)
+            rimPaint.shader = prismSweepShader
+            rimPaint.strokeWidth = max(1.2f, rimW * 1.1f)
+            rimPaint.alpha = (145 + (55 * pulse).toInt()).coerceIn(0, 225)
+            canvas.drawCircle(cx, cy, coreR * 0.93f, rimPaint)
+            rimPaint.shader = null
+
+            // Discrete crystal facet pinpoint highlights
+            val glintAlpha = (140 + (95 * pulse).toInt()).coerceIn(0, 255)
+            sparklePaint.color = withColorAlpha(pearlWhite, glintAlpha)
+            canvas.drawCircle(cx - coreR * 0.34f, cy - coreR * 0.38f, max(1.4f, coreR * 0.028f), sparklePaint)
+            sparklePaint.color = withColorAlpha(lavender, (glintAlpha * 0.8f).toInt())
+            canvas.drawCircle(cx + coreR * 0.38f, cy + coreR * 0.28f, max(1.1f, coreR * 0.021f), sparklePaint)
+        }
+
+        // 5. Integrated battery telemetry ring
+        if (state.isCharging || state.batteryLevelPercent <= 15) {
+            batteryAuraPaint.strokeWidth = max(1.2f, minDim * 0.008f)
+            val baseA = if (state.isCharging) 50 + (42 * pulse).toInt() else 54 + (40 * pulse).toInt()
+            val bColor = when {
+                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
+                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
+                state.isCharging -> lavender
+                else -> roseGold
+            }
+            batteryAuraPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
+            canvas.drawCircle(cx, cy, coreR * 1.11f, batteryAuraPaint)
+        }
+
+        canvas.restore() // end breathScale
+    }
+}
+
+internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
+    override val rendererId: String = CoreRendererIds.FLORA_ETEREA_SEED
+
+    private val orbClipPath = Path()
+    private val leafVeinTop = Path()
+    private val leafVeinBottom = Path()
+    private val leafVeinLeft = Path()
+    private val leafVeinRight = Path()
+    private val seedHeartPath = Path()
+    private val ringRectOuter = RectF()
+    private val ringRectInner = RectF()
+    private val sweepMatrix = Matrix()
+
+    private val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val veinPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val petalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val domeGlossPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val orbitalRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+    private val pollenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val batteryAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+    }
+
+    private var cachedCx = -1f
+    private var cachedCy = -1f
+    private var cachedCoreR = -1f
+    private var cachedPri = 0
+    private var cachedSec = 0
+    private var auraShader: RadialGradient? = null
+    private var seedBodyShader: RadialGradient? = null
+    private var seedKernelShader: RadialGradient? = null
+    private var dewGlossShader: RadialGradient? = null
+    private var emeraldRimShader: SweepGradient? = null
+    private var coralShimmerShader: SweepGradient? = null
+
+    override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
+        cachedCoreR = -1f
+    }
+
+    override fun onSpecChanged(spec: CoreSkinSpec, coreRect: RectF) {
+        cachedPri = 0
+    }
+
+    private fun ensureGeometryAndShaders(
+        cx: Float,
+        cy: Float,
+        coreR: Float,
+        emerald: Int,
+        coral: Int,
+        ivoryPetal: Int
+    ) {
+        if (cachedCx == cx && cachedCy == cy && cachedCoreR == coreR &&
+            cachedPri == emerald && cachedSec == coral
+        ) {
+            return
+        }
+        cachedCx = cx
+        cachedCy = cy
+        cachedCoreR = coreR
+        cachedPri = emerald
+        cachedSec = coral
+
+        orbClipPath.reset()
+        orbClipPath.addCircle(cx, cy, coreR, Path.Direction.CW)
+
+        // Botanical energy veins radiating through the living seed
+        leafVeinTop.reset()
+        leafVeinTop.moveTo(cx, cy)
+        leafVeinTop.quadTo(cx - coreR * 0.24f, cy - coreR * 0.44f, cx + coreR * 0.08f, cy - coreR * 0.90f)
+
+        leafVeinBottom.reset()
+        leafVeinBottom.moveTo(cx, cy)
+        leafVeinBottom.quadTo(cx + coreR * 0.26f, cy + coreR * 0.42f, cx - coreR * 0.10f, cy + coreR * 0.90f)
+
+        leafVeinLeft.reset()
+        leafVeinLeft.moveTo(cx, cy)
+        leafVeinLeft.quadTo(cx - coreR * 0.44f, cy + coreR * 0.22f, cx - coreR * 0.88f, cy - coreR * 0.14f)
+
+        leafVeinRight.reset()
+        leafVeinRight.moveTo(cx, cy)
+        leafVeinRight.quadTo(cx + coreR * 0.42f, cy - coreR * 0.22f, cx + coreR * 0.88f, cy + coreR * 0.16f)
+
+        // Symmetrical living seed diamond-leaf kernel in the center
+        seedHeartPath.reset()
+        seedHeartPath.moveTo(cx, cy - coreR * 0.42f)
+        seedHeartPath.quadTo(cx + coreR * 0.34f, cy - coreR * 0.06f, cx, cy + coreR * 0.42f)
+        seedHeartPath.quadTo(cx - coreR * 0.34f, cy - coreR * 0.06f, cx, cy - coreR * 0.42f)
+        seedHeartPath.close()
+
+        auraShader = RadialGradient(
+            cx,
+            cy,
+            max(1f, coreR * 1.44f),
+            intArrayOf(
+                withColorAlpha(emerald, 128),
+                withColorAlpha(coral, 74),
+                withColorAlpha(emerald, 36),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0.24f, 0.54f, 0.78f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        val deepMossEdge = Color.parseColor("#071410")
+        val mossMid = Color.parseColor("#0E3629")
+        seedBodyShader = RadialGradient(
+            cx - coreR * 0.18f,
+            cy - coreR * 0.22f,
+            max(1f, coreR * 1.12f),
+            intArrayOf(
+                withColorAlpha(ivoryPetal, 232),
+                withColorAlpha(emerald, 224),
+                withColorAlpha(mossMid, 228),
+                withColorAlpha(deepMossEdge, 240)
+            ),
+            floatArrayOf(0f, 0.34f, 0.72f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        seedKernelShader = RadialGradient(
+            cx,
+            cy,
+            max(1f, coreR * 0.62f),
+            intArrayOf(
+                withColorAlpha(ivoryPetal, 230),
+                withColorAlpha(emerald, 175),
+                withColorAlpha(coral, 108),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.38f, 0.72f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        dewGlossShader = RadialGradient(
+            cx - coreR * 0.28f,
+            cy - coreR * 0.32f,
+            max(1f, coreR * 0.76f),
+            intArrayOf(
+                withColorAlpha(ivoryPetal, 138),
+                withColorAlpha(emerald, 44),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.46f, 1f),
+            Shader.TileMode.CLAMP
+        )
+
+        val deepShadow = Color.parseColor("#06261C")
+        emeraldRimShader = SweepGradient(
+            cx,
+            cy,
+            intArrayOf(
+                emerald,
+                ivoryPetal,
+                coral,
+                deepShadow,
+                emerald,
+                ivoryPetal,
+                emerald
+            ),
+            floatArrayOf(0f, 0.14f, 0.34f, 0.56f, 0.74f, 0.88f, 1f)
+        )
+
+        coralShimmerShader = SweepGradient(
+            cx,
+            cy,
+            intArrayOf(
+                Color.TRANSPARENT,
+                withColorAlpha(coral, 170),
+                withColorAlpha(ivoryPetal, 150),
+                Color.TRANSPARENT,
+                Color.TRANSPARENT,
+                withColorAlpha(emerald, 165),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.10f, 0.22f, 0.38f, 0.64f, 0.80f, 1f)
+        )
+    }
+
+    override fun drawBody(canvas: Canvas, state: CoreRenderState, spec: CoreSkinSpec) {
+        val coreR = state.coreRect.width() * 0.50f
+        if (coreR <= 0f) return
+        val cx = state.cx
+        val cy = state.cy
+        val minDim = state.minDim
+        val pulse = state.pulse
+        val elapsedMs = state.elapsedMs
+        val stealth = state.isStealthLowPowerMode
+
+        val emerald = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
+            state.customAccentEnabled -> state.customPrimaryColor
+            else -> spec.primaryColor
+        }
+        val coral = when {
+            stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
+            state.customAccentEnabled -> state.customSecondaryColor
+            else -> spec.secondaryColor
+        }
+        val ivoryPetal = if (stealth) StealthVisualPalette.COLOR_STEALTH_CYAN_SOFT else Color.parseColor("#FFF8EE")
+
+        ensureGeometryAndShaders(cx, cy, coreR, emerald, coral, ivoryPetal)
+
+        val stealthMul = if (stealth) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
+        val glowFactor = spec.glowIntensity * state.customGlowFactor * stealthMul
+        val breathScale = 1f + spec.breathScaleAmp * pulse
+
+        // 1. Soft bioluminescent emerald & coral halo around the seed
+        if (!state.customAccentEnabled || state.glowIntensityPercent > 0) {
+            auraPaint.shader = auraShader
+            auraPaint.alpha = ((122f + 58f * pulse) * glowFactor).toInt().coerceIn(0, 220)
+            canvas.drawCircle(cx, cy, coreR * 1.40f, auraPaint)
+            auraPaint.shader = null
+        }
+
+        canvas.save()
+        canvas.scale(breathScale, breathScale, cx, cy)
+
+        // 2. Delicate coral & emerald botanical tendril rings around the seed
+        if (!stealth) {
+            val tiltAngle = (elapsedMs * 0.011f) % 360f
+            orbitalRingPaint.strokeWidth = max(1.05f, minDim * 0.0048f)
+            orbitalRingPaint.shader = null
+            orbitalRingPaint.color = withColorAlpha(coral, 185)
+            ringRectOuter.set(cx - coreR * 1.24f, cy - coreR * 0.45f, cx + coreR * 1.24f, cy + coreR * 0.45f)
+            ringRectInner.set(cx - coreR * 1.16f, cy - coreR * 0.38f, cx + coreR * 1.16f, cy + coreR * 0.38f)
+
+            canvas.save()
+            canvas.rotate(-22f + tiltAngle * 0.24f, cx, cy)
+            canvas.drawOval(ringRectOuter, orbitalRingPaint)
+            canvas.restore()
+
+            canvas.save()
+            canvas.rotate(28f - tiltAngle * 0.19f, cx, cy)
+            orbitalRingPaint.color = withColorAlpha(emerald, 175)
+            orbitalRingPaint.strokeWidth = max(0.95f, minDim * 0.0040f)
+            canvas.drawOval(ringRectInner, orbitalRingPaint)
+            canvas.restore()
+        }
+
+        // 3. Living bioluminescent emerald seed sphere
+        canvas.save()
+        canvas.clipPath(orbClipPath)
+
+        bodyPaint.shader = seedBodyShader
+        bodyPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
+        bodyPaint.alpha = if (stealth) 205 else 244
+        canvas.drawCircle(cx, cy, coreR, bodyPaint)
+        bodyPaint.shader = null
+        bodyPaint.colorFilter = null
+
+        // Inner living energy core
+        bodyPaint.shader = seedKernelShader
+        bodyPaint.alpha = ((162f + 68f * pulse) * glowFactor).toInt().coerceIn(0, 245)
+        canvas.drawCircle(cx, cy, coreR * 0.62f, bodyPaint)
+        bodyPaint.shader = null
+
+        // Organic luminous botanical veins inside the seed
+        val veinRotation = if (stealth) 0f else (elapsedMs * 0.004f) % 360f
+        canvas.save()
+        canvas.rotate(veinRotation, cx, cy)
+        veinPaint.strokeWidth = max(1.1f, coreR * 0.022f)
+        veinPaint.color = withColorAlpha(emerald, StealthVisualPalette.scaleAlpha(135 + (45 * pulse).toInt(), stealth))
+        canvas.drawPath(leafVeinTop, veinPaint)
+        canvas.drawPath(leafVeinBottom, veinPaint)
+        veinPaint.color = withColorAlpha(coral, StealthVisualPalette.scaleAlpha(115 + (45 * pulse).toInt(), stealth))
+        canvas.drawPath(leafVeinLeft, veinPaint)
+        canvas.drawPath(leafVeinRight, veinPaint)
+        canvas.restore()
+
+        // Inner living seed heart silhouette
+        petalPaint.color = withColorAlpha(ivoryPetal, StealthVisualPalette.scaleAlpha(76 + (38 * pulse).toInt(), stealth))
+        canvas.drawPath(seedHeartPath, petalPaint)
+        veinPaint.strokeWidth = max(1.0f, coreR * 0.018f)
+        veinPaint.color = withColorAlpha(coral, StealthVisualPalette.scaleAlpha(148, stealth))
+        canvas.drawPath(seedHeartPath, veinPaint)
+
+        // Dewdrop organic sheen
+        if (!stealth) {
+            domeGlossPaint.shader = dewGlossShader
+            domeGlossPaint.alpha = (155 + (42 * pulse).toInt()).coerceIn(0, 220)
+            canvas.drawCircle(cx, cy, coreR * 0.92f, domeGlossPaint)
+            domeGlossPaint.shader = null
+        }
+
+        canvas.restore() // end orbClipPath
+
+        // 4. Bioluminescent emerald rim + warm coral sap shimmer
+        val rimW = max(1.5f, minDim * 0.0085f)
+        rimPaint.strokeWidth = rimW
+        if (stealth) {
+            rimPaint.shader = null
+            rimPaint.color = withColorAlpha(StealthVisualPalette.COLOR_STEALTH_CYAN_DIM, 150)
+        } else {
+            rimPaint.shader = emeraldRimShader
+            rimPaint.alpha = 240
+        }
+        canvas.drawCircle(cx, cy, coreR - rimW * 0.45f, rimPaint)
+        rimPaint.shader = null
+
+        if (!stealth) {
+            val sweepDeg = (elapsedMs * 0.019f) % 360f
+            sweepMatrix.setRotate(sweepDeg, cx, cy)
+            coralShimmerShader?.setLocalMatrix(sweepMatrix)
+            rimPaint.shader = coralShimmerShader
+            rimPaint.strokeWidth = max(1.1f, rimW * 1.05f)
+            rimPaint.alpha = (145 + (55 * pulse).toInt()).coerceIn(0, 225)
+            canvas.drawCircle(cx, cy, coreR * 0.92f, rimPaint)
+            rimPaint.shader = null
+
+            // Delicate pollen highlight motes at orbital intersections
+            val moteAlpha = (145 + (95 * pulse).toInt()).coerceIn(0, 255)
+            pollenPaint.color = withColorAlpha(ivoryPetal, moteAlpha)
+            canvas.drawCircle(cx - coreR * 0.30f, cy - coreR * 0.34f, max(1.3f, coreR * 0.026f), pollenPaint)
+            pollenPaint.color = withColorAlpha(coral, (moteAlpha * 0.85f).toInt())
+            canvas.drawCircle(cx + coreR * 0.34f, cy + coreR * 0.24f, max(1.2f, coreR * 0.024f), pollenPaint)
+        }
+
+        // 5. Integrated battery telemetry ring
+        if (state.isCharging || state.batteryLevelPercent <= 15) {
+            batteryAuraPaint.strokeWidth = max(1.2f, minDim * 0.008f)
+            val baseA = if (state.isCharging) 52 + (42 * pulse).toInt() else 56 + (40 * pulse).toInt()
+            val bColor = when {
+                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
+                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
+                state.isCharging -> emerald
+                else -> coral
+            }
+            batteryAuraPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
+            canvas.drawCircle(cx, cy, coreR * 1.11f, batteryAuraPaint)
+        }
+
+        canvas.restore() // end breathScale
+    }
+}

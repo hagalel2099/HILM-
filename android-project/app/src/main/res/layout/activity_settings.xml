@@ -521,6 +521,33 @@
                         android:paddingVertical="8dp"
                         android:text="@string/theme_iris_title"
                         android:textColor="@color/iris_text_light" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemeHagalel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/theme_hagalel_title"
+                        android:textColor="@color/hagalel_ember_orange" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemeAuraQuartz"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/theme_aura_quartz_title"
+                        android:textColor="@color/aura_quartz_rose_gold" />
+
+                    <RadioButton
+                        android:id="@+id/rbThemeFloraEterea"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/theme_flora_eterea_title"
+                        android:textColor="@color/flora_emerald_glow" />
                 </RadioGroup>
 
                 <LinearLayout
@@ -778,6 +805,33 @@
                         android:paddingVertical="7dp"
                         android:text="@string/keyboard_style_iris_lumen"
                         android:textColor="@color/iris_cyan" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardHagalel"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_hagalel"
+                        android:textColor="@color/hagalel_ember_orange" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardAuraQuartz"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_aura_quartz"
+                        android:textColor="@color/aura_quartz_rose_gold" />
+
+                    <RadioButton
+                        android:id="@+id/rbKeyboardFloraEterea"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="7dp"
+                        android:text="@string/keyboard_style_flora_eterea"
+                        android:textColor="@color/flora_emerald_glow" />
 
                     <RadioButton
                         android:id="@+id/rbKeyboardIris"

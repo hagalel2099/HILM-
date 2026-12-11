@@ -191,6 +191,230 @@ object CoreSkinDefaults {
             materialFinish = CoreMaterialFinish.METALLIC_TITANIUM
         )
     )
+
+    fun auraQuartzOrbSpecs(): List<CoreOrbVisualSpec> = listOf(
+        // Anel Ouro Rosé com trilha Lavanda suave
+        CoreOrbVisualSpec(
+            periodMs = 5400f,
+            basePhase = 0.42f,
+            semiMajorRatio = 55.0f / 214f,
+            eccentricity = 0.11f,
+            argPeriapsisRad = 0.98f,
+            inclinationDeg = 62.5f,
+            yawDeg = 11.2f,
+            rollDeg = -25.0f,
+            coreColor = 0xFFFFF0F5.toInt(),
+            midColor = 0xFFF4A2B8.toInt(),
+            edgeColor = 0xFFBA6885.toInt(),
+            haloColor = 0xB8F4A2B8.toInt(),
+            trailR = 224,
+            trailG = 170,
+            trailB = 255,
+            trailCoreR = 255,
+            trailCoreG = 240,
+            trailCoreB = 245,
+            trailThicknessScale = 0.66f,
+            trailAlphaScale = 0.88f
+        ),
+        // Órbita Lavanda etérea
+        CoreOrbVisualSpec(
+            periodMs = 6800f,
+            basePhase = 2.52f,
+            semiMajorRatio = 59.0f / 214f,
+            eccentricity = 0.13f,
+            argPeriapsisRad = 1.68f,
+            inclinationDeg = -64.0f,
+            yawDeg = 4.5f,
+            rollDeg = 27.0f,
+            coreColor = 0xFFFFF0F5.toInt(),
+            midColor = 0xFFE0AAFF.toInt(),
+            edgeColor = 0xFF9D4EDD.toInt(),
+            haloColor = 0xB6E0AAFF.toInt(),
+            trailR = 224,
+            trailG = 170,
+            trailB = 255,
+            trailCoreR = 244,
+            trailCoreG = 162,
+            trailCoreB = 184,
+            trailThicknessScale = 0.62f,
+            trailAlphaScale = 0.84f
+        ),
+        // Órbita Pérola & Quartzo Rosa
+        CoreOrbVisualSpec(
+            periodMs = 8300f,
+            basePhase = 4.68f,
+            semiMajorRatio = 62.5f / 214f,
+            eccentricity = 0.10f,
+            argPeriapsisRad = 2.28f,
+            inclinationDeg = 67.5f,
+            yawDeg = -3.2f,
+            rollDeg = 71.0f,
+            coreColor = 0xFFFFFFFF.toInt(),
+            midColor = 0xFFFFD6E4.toInt(),
+            edgeColor = 0xFFF4A2B8.toInt(),
+            haloColor = 0xB0FFF0F5.toInt(),
+            trailR = 244,
+            trailG = 162,
+            trailB = 184,
+            trailCoreR = 255,
+            trailCoreG = 240,
+            trailCoreB = 245,
+            trailThicknessScale = 0.58f,
+            trailAlphaScale = 0.80f
+        )
+    )
+
+    fun auraQuartzNativeSpec(): CoreSkinSpec = CoreSkinSpec(
+        skinId = "native_aura_quartz",
+        displayName = "Aura Quartz — Ouro Rosé & Cristal",
+        bodyMode = CoreBodyMode.AURA_QUARTZ,
+        primaryColor = 0xFFF4A2B8.toInt(),
+        secondaryColor = 0xFFE0AAFF.toInt(),
+        auraColor = 0xFFF4A2B8.toInt(),
+        glowIntensity = 1.04f,
+        auraRadiusRatio = 1.28f,
+        breathPeriodMs = 4400f,
+        breathScaleAmp = 0.028f,
+        orbs = auraQuartzOrbSpecs(),
+        particles = CoreParticleSpec(
+            enabled = true,
+            count = 16,
+            primaryColor = 0xFFFFF0F5.toInt(),
+            secondaryColor = 0xFFE0AAFF.toInt(),
+            speedScale = 0.58f,
+            minRadiusDp = 0.8f,
+            maxRadiusDp = 1.85f,
+            orbitDriftScale = 0.62f,
+            alphaScale = 0.68f
+        ),
+        telemetry = CoreTelemetryStyle(
+            batteryChargingColor = 0xFFE0AAFF.toInt(),
+            batteryLowColor = 0xFFF4A2B8.toInt(),
+            pillBgColor = 0xE8160D18.toInt(),
+            pillStrokeColor = 0xFFF4A2B8.toInt(),
+            pillDotColor = 0xFFE0AAFF.toInt(),
+            pillTextColor = 0xFFFFF0F5.toInt()
+        ),
+        allowsHudHarmonize = true,
+        bodyConfig = SphereBodyConfig(
+            materialFinish = CoreMaterialFinish.ENERGY_CRYSTAL,
+            coreTintColor = 0xFFFFF0F5.toInt(),
+            specularColor = 0xFFF4A2B8.toInt(),
+            rimHighlightColor = 0xFFFFF0F5.toInt()
+        )
+    )
+
+    fun floraEtereaOrbSpecs(): List<CoreOrbVisualSpec> = listOf(
+        // Órbita delicada em Coral Luminoso (#FF8A7A)
+        CoreOrbVisualSpec(
+            periodMs = 5600f,
+            basePhase = 0.52f,
+            semiMajorRatio = 53.5f / 214f,
+            eccentricity = 0.10f,
+            argPeriapsisRad = 0.94f,
+            inclinationDeg = 63.0f,
+            yawDeg = 10.0f,
+            rollDeg = -24.0f,
+            coreColor = 0xFFFFF8EE.toInt(),
+            midColor = 0xFFFF8A7A.toInt(),
+            edgeColor = 0xFFC94B3E.toInt(),
+            haloColor = 0xBCFF8A7A.toInt(),
+            trailR = 255,
+            trailG = 138,
+            trailB = 122,
+            trailCoreR = 255,
+            trailCoreG = 248,
+            trailCoreB = 238,
+            trailThicknessScale = 0.56f,
+            trailAlphaScale = 0.84f
+        ),
+        // Órbita em Verde Esmeralda Bioluminescente (#00F59B)
+        CoreOrbVisualSpec(
+            periodMs = 7000f,
+            basePhase = 2.62f,
+            semiMajorRatio = 57.0f / 214f,
+            eccentricity = 0.12f,
+            argPeriapsisRad = 1.72f,
+            inclinationDeg = -64.5f,
+            yawDeg = 4.0f,
+            rollDeg = 28.0f,
+            coreColor = 0xFFFFF8EE.toInt(),
+            midColor = 0xFF00F59B.toInt(),
+            edgeColor = 0xFF068F60.toInt(),
+            haloColor = 0xBA00F59B.toInt(),
+            trailR = 0,
+            trailG = 245,
+            trailB = 155,
+            trailCoreR = 255,
+            trailCoreG = 248,
+            trailCoreB = 238,
+            trailThicknessScale = 0.54f,
+            trailAlphaScale = 0.82f
+        ),
+        // Órbita de Pólen Coral & Marfim
+        CoreOrbVisualSpec(
+            periodMs = 8500f,
+            basePhase = 4.74f,
+            semiMajorRatio = 60.5f / 214f,
+            eccentricity = 0.09f,
+            argPeriapsisRad = 2.34f,
+            inclinationDeg = 68.0f,
+            yawDeg = -3.0f,
+            rollDeg = 70.0f,
+            coreColor = 0xFFFFF8EE.toInt(),
+            midColor = 0xFFFFB2A6.toInt(),
+            edgeColor = 0xFFFF8A7A.toInt(),
+            haloColor = 0xB0FFF8EE.toInt(),
+            trailR = 255,
+            trailG = 138,
+            trailB = 122,
+            trailCoreR = 0,
+            trailCoreG = 245,
+            trailCoreB = 155,
+            trailThicknessScale = 0.50f,
+            trailAlphaScale = 0.78f
+        )
+    )
+
+    fun floraEtereaNativeSpec(): CoreSkinSpec = CoreSkinSpec(
+        skinId = "native_flora_eterea",
+        displayName = "Flora Etérea — Botânica Bioluminescente",
+        bodyMode = CoreBodyMode.FLORA_ETEREA,
+        primaryColor = 0xFF00F59B.toInt(),
+        secondaryColor = 0xFFFF8A7A.toInt(),
+        auraColor = 0xFF00F59B.toInt(),
+        glowIntensity = 1.06f,
+        auraRadiusRatio = 1.26f,
+        breathPeriodMs = 4200f,
+        breathScaleAmp = 0.030f,
+        orbs = floraEtereaOrbSpecs(),
+        particles = CoreParticleSpec(
+            enabled = true,
+            count = 20,
+            primaryColor = 0xFF00F59B.toInt(),
+            secondaryColor = 0xFFFF8A7A.toInt(),
+            speedScale = 0.44f,
+            minRadiusDp = 0.85f,
+            maxRadiusDp = 2.0f,
+            orbitDriftScale = 0.48f,
+            alphaScale = 0.74f
+        ),
+        telemetry = CoreTelemetryStyle(
+            batteryChargingColor = 0xFF00F59B.toInt(),
+            batteryLowColor = 0xFFFF8A7A.toInt(),
+            pillBgColor = 0xEB071410.toInt(),
+            pillStrokeColor = 0xFF00F59B.toInt(),
+            pillDotColor = 0xFFFF8A7A.toInt(),
+            pillTextColor = 0xFFFFF8EE.toInt()
+        ),
+        allowsHudHarmonize = true,
+        bodyConfig = SphereBodyConfig(
+            materialFinish = CoreMaterialFinish.ENERGY_CRYSTAL,
+            coreTintColor = 0xFF00F59B.toInt(),
+            specularColor = 0xFFFF8A7A.toInt(),
+            rimHighlightColor = 0xFF00F59B.toInt()
+        )
+    )
 }
 
 object CoreSkinColorHarmonizer {

@@ -46,6 +46,10 @@ class LaserSearchBarContainer @JvmOverloads constructor(
 
     private var promptView: TextView? = null
     private var restingPromptColor: Int = Color.parseColor("#22D3EE")
+    private var tacticalNoGlowMode: Boolean = false
+    private var activePrimaryColor: Int = COLOR_ELECTRIC_BLUE
+    private var activeSecondaryColor: Int = COLOR_ELECTRIC_CYAN
+    private var activeCoreColor: Int = COLOR_LASER_CORE
 
     var stealthLowPowerMode: Boolean = false
         set(value) {
@@ -147,13 +151,32 @@ class LaserSearchBarContainer @JvmOverloads constructor(
         restingStrokeColor: Int,
         cornerRadiusDp: Float = 11f,
         promptView: TextView? = null,
-        restingPromptColor: Int = Color.parseColor("#22D3EE")
+        restingPromptColor: Int = Color.parseColor("#22D3EE"),
+        tacticalNoGlow: Boolean = false,
+        activePrimaryColor: Int = COLOR_ELECTRIC_BLUE,
+        activeSecondaryColor: Int = COLOR_ELECTRIC_CYAN,
+        activeCoreColor: Int = COLOR_LASER_CORE
     ) {
         this.surfaceColor = surfaceColor
         this.restingStrokeColor = restingStrokeColor
         this.cornerRadiusPx = cornerRadiusDp * density
         this.promptView = promptView
         this.restingPromptColor = restingPromptColor
+        this.tacticalNoGlowMode = tacticalNoGlow
+        if (this.activePrimaryColor != activePrimaryColor ||
+            this.activeSecondaryColor != activeSecondaryColor ||
+            this.activeCoreColor != activeCoreColor
+        ) {
+            this.activePrimaryColor = activePrimaryColor
+            this.activeSecondaryColor = activeSecondaryColor
+            this.activeCoreColor = activeCoreColor
+            headGlowShader = null
+        }
+        outerGlowPaint.color = activePrimaryColor
+        midGlowPaint.color = activeSecondaryColor
+        coreLaserPaint.color = activeCoreColor
+        plasmaOuterPaint.color = activePrimaryColor
+        plasmaCorePaint.color = activeCoreColor
         background = null
         rebuildPathsIfReady()
         invalidate()
@@ -345,9 +368,9 @@ class LaserSearchBarContainer @JvmOverloads constructor(
             headGlowShader = RadialGradient(
                 0f, 0f, 1f,
                 intArrayOf(
-                    Color.argb(255, 255, 255, 255),
-                    Color.argb(230, 102, 204, 255),
-                    Color.argb(150, 0, 136, 255),
+                    activeCoreColor,
+                    Color.argb(230, Color.red(activeSecondaryColor), Color.green(activeSecondaryColor), Color.blue(activeSecondaryColor)),
+                    Color.argb(150, Color.red(activePrimaryColor), Color.green(activePrimaryColor), Color.blue(activePrimaryColor)),
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f, 0.28f, 0.62f, 1f),
@@ -423,19 +446,32 @@ class LaserSearchBarContainer @JvmOverloads constructor(
             tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
             return
         }
+        if (tacticalNoGlowMode) {
+            val boostedWave = (wave * 0.72f + typingEnergy * 0.28f).coerceIn(0f, 1f)
+            tv.scaleX = 1f + 0.08f * boostedWave
+            tv.scaleY = 1f + 0.08f * boostedWave
+            tv.setTextColor(if (boostedWave > 0.55f) activeSecondaryColor else activePrimaryColor)
+            tv.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+            return
+        }
         val boostedWave = (wave * 0.72f + typingEnergy * 0.28f).coerceIn(0f, 1f)
         val scale = 1f + 0.11f * boostedWave
         tv.scaleX = scale
         tv.scaleY = scale
-        val r = lerpInt(0, 140, boostedWave)
-        val g = lerpInt(136, 224, boostedWave)
-        val b = 255
+        val r = lerpInt(Color.red(activePrimaryColor), Color.red(activeSecondaryColor), boostedWave)
+        val g = lerpInt(Color.green(activePrimaryColor), Color.green(activeSecondaryColor), boostedWave)
+        val b = lerpInt(Color.blue(activePrimaryColor), Color.blue(activeSecondaryColor), boostedWave)
         tv.setTextColor(Color.rgb(r, g, b))
         tv.setShadowLayer(
             (4f + 5f * boostedWave) * density,
             0f,
             0f,
-            Color.argb((150 + 90 * boostedWave).toInt(), 0, 136, 255)
+            Color.argb(
+                (150 + 90 * boostedWave).toInt(),
+                Color.red(activePrimaryColor),
+                Color.green(activePrimaryColor),
+                Color.blue(activePrimaryColor)
+            )
         )
     }
 
@@ -485,26 +521,28 @@ class LaserSearchBarContainer @JvmOverloads constructor(
             val glowStrength = scan.pow(0.75f)
             val energyBoost = 1f + 0.30f * typingEnergy
 
-            // Outer electric blue neon halo (#0088FF)
-            outerGlowPaint.strokeWidth = (5.4f + 1.4f * typingEnergy) * density
-            outerGlowPaint.alpha = (115f * glowStrength * energyBoost).toInt().coerceIn(0, 175)
-            canvas.drawPath(activeLeftPath, outerGlowPaint)
-            canvas.drawPath(activeRightPath, outerGlowPaint)
+            if (!tacticalNoGlowMode) {
+                // Outer neon halo
+                outerGlowPaint.strokeWidth = (5.4f + 1.4f * typingEnergy) * density
+                outerGlowPaint.alpha = (115f * glowStrength * energyBoost).toInt().coerceIn(0, 175)
+                canvas.drawPath(activeLeftPath, outerGlowPaint)
+                canvas.drawPath(activeRightPath, outerGlowPaint)
+            }
 
-            // Crisp mid neon (#66CCFF)
-            midGlowPaint.strokeWidth = 2.4f * density
+            // Crisp mid line
+            midGlowPaint.strokeWidth = (if (tacticalNoGlowMode) 1.75f else 2.4f) * density
             midGlowPaint.alpha = (210f * glowStrength).toInt().coerceIn(0, 245)
             canvas.drawPath(activeLeftPath, midGlowPaint)
             canvas.drawPath(activeRightPath, midGlowPaint)
 
-            // Fine white-cyan laser core
-            coreLaserPaint.strokeWidth = 1.1f * density
-            coreLaserPaint.alpha = (225f * glowStrength).toInt().coerceIn(0, 255)
+            // Fine technical core
+            coreLaserPaint.strokeWidth = 1.05f * density
+            coreLaserPaint.alpha = (if (tacticalNoGlowMode) 190f else 225f * glowStrength).toInt().coerceIn(0, 255)
             canvas.drawPath(activeLeftPath, coreLaserPaint)
             canvas.drawPath(activeRightPath, coreLaserPaint)
 
             // Racing scanline laser heads (while expanding outward or retracting to center)
-            if (scan < 0.99f) {
+            if (!tacticalNoGlowMode && scan < 0.99f) {
                 leftMeasure.getPosTan(leftDist, leftHeadPos, null)
                 rightMeasure.getPosTan(rightDist, rightHeadPos, null)
                 val headRadius = (7.5f + 3.0f * (1f - scan)) * density
@@ -514,7 +552,7 @@ class LaserSearchBarContainer @JvmOverloads constructor(
             }
 
             // Bottom-center origin flare during initial burst / final retract convergence
-            if (scan < 0.42f) {
+            if (!tacticalNoGlowMode && scan < 0.42f) {
                 val originStrength = (1f - scan / 0.42f).coerceIn(0f, 1f)
                 drawLaserNode(
                     canvas,
@@ -525,7 +563,7 @@ class LaserSearchBarContainer @JvmOverloads constructor(
                 )
             }
 
-            // Flowing plasma energy along perimeter while actively typing (smoothly decelerates on pause)
+            // Flowing plasma / telemetry sweep along perimeter while actively typing
             val plasmaVisibility = (scan * (0.28f + 0.72f * typingEnergy)).coerceIn(0f, 1f)
             if (scan > 0.85f && fullLen > 0f && plasmaVisibility > 0.04f) {
                 val segLen = fullLen * (0.12f + 0.10f * typingEnergy)
@@ -535,17 +573,19 @@ class LaserSearchBarContainer @JvmOverloads constructor(
                 extractWrappedSegment(start1, segLen, flowSegmentPath1)
                 extractWrappedSegment(start2, segLen, flowSegmentPath2)
 
-                plasmaOuterPaint.strokeWidth = (4.6f + 1.8f * typingEnergy) * density
-                plasmaOuterPaint.alpha = (120f * plasmaVisibility).toInt().coerceIn(0, 175)
-                canvas.drawPath(flowSegmentPath1, plasmaOuterPaint)
-                canvas.drawPath(flowSegmentPath2, plasmaOuterPaint)
+                if (!tacticalNoGlowMode) {
+                    plasmaOuterPaint.strokeWidth = (4.6f + 1.8f * typingEnergy) * density
+                    plasmaOuterPaint.alpha = (120f * plasmaVisibility).toInt().coerceIn(0, 175)
+                    canvas.drawPath(flowSegmentPath1, plasmaOuterPaint)
+                    canvas.drawPath(flowSegmentPath2, plasmaOuterPaint)
+                }
 
                 plasmaCorePaint.strokeWidth = 1.55f * density
                 plasmaCorePaint.alpha = (235f * plasmaVisibility).toInt().coerceIn(0, 255)
                 canvas.drawPath(flowSegmentPath1, plasmaCorePaint)
                 canvas.drawPath(flowSegmentPath2, plasmaCorePaint)
 
-                if (typingEnergy > 0.08f) {
+                if (!tacticalNoGlowMode && typingEnergy > 0.08f) {
                     val headDist1 = (start1 + segLen) % fullLen
                     val headDist2 = (start2 + segLen) % fullLen
                     fullMeasure.getPosTan(headDist1, flowHeadPos, null)

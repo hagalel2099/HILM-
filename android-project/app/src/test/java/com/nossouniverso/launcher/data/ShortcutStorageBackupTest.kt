@@ -150,4 +150,87 @@ class ShortcutStorageBackupTest {
         assertEquals(82, storage.getPanelOpacityPercent())
         assertEquals("com.whatsapp", storage.loadSlots()[SlotPosition.DOCK_1]?.packageName)
     }
+
+    @Test
+    fun hagalelThemeBackupRoundTripAndAliasImport() {
+        val source = ShortcutStorage(InMemorySharedPreferences())
+        source.setLauncherTheme(ShortcutStorage.THEME_HAGALEL)
+        source.assignSlot(SlotPosition.DOCK_1, "com.example.tactical", null)
+
+        val exported = source.exportBackupJson()
+        val parsed = JSONObject(exported)
+        assertEquals("hagalel-protocolo-tatico", parsed.getString("themeId"))
+        assertEquals(ShortcutStorage.THEME_HAGALEL, parsed.getString("launcherTheme"))
+
+        val target = ShortcutStorage(InMemorySharedPreferences())
+        assertTrue(target.importBackupJson(exported))
+        assertEquals(ShortcutStorage.THEME_HAGALEL, target.getLauncherTheme())
+        assertEquals(ShortcutStorage.THEME_HAGALEL, target.getEffectiveKeyboardTheme())
+    }
+
+    @Test
+    fun auraQuartzThemeBackupRoundTripAndAliasImport() {
+        val source = ShortcutStorage(InMemorySharedPreferences())
+        source.setLauncherTheme(ShortcutStorage.THEME_AURA_QUARTZ)
+        source.assignSlot(SlotPosition.DOCK_1, "com.example.crystal", null)
+
+        val exported = source.exportBackupJson()
+        val parsed = JSONObject(exported)
+        assertEquals("aura-quartz-rose-crystal", parsed.getString("themeId"))
+        assertEquals(ShortcutStorage.THEME_AURA_QUARTZ, parsed.getString("launcherTheme"))
+
+        val target = ShortcutStorage(InMemorySharedPreferences())
+        assertTrue(target.importBackupJson(exported))
+        assertEquals(ShortcutStorage.THEME_AURA_QUARTZ, target.getLauncherTheme())
+        assertEquals(ShortcutStorage.THEME_AURA_QUARTZ, target.getEffectiveKeyboardTheme())
+
+        val aliasJson = """
+            {
+              "schema": "nosso_universo_layout_v2",
+              "themeId": "aura-quartz",
+              "slots": {
+                "dock_1": {
+                  "slotId": "dock_1",
+                  "packageName": "com.example.quartz"
+                }
+              }
+            }
+        """.trimIndent()
+        val aliasTarget = ShortcutStorage(InMemorySharedPreferences())
+        assertTrue(aliasTarget.importBackupJson(aliasJson))
+        assertEquals(ShortcutStorage.THEME_AURA_QUARTZ, aliasTarget.getLauncherTheme())
+    }
+
+    @Test
+    fun floraEtereaThemeBackupRoundTripAndAliasImport() {
+        val source = ShortcutStorage(InMemorySharedPreferences())
+        source.setLauncherTheme(ShortcutStorage.THEME_FLORA_ETEREA)
+        source.assignSlot(SlotPosition.DOCK_1, "com.example.botanical", null)
+
+        val exported = source.exportBackupJson()
+        val parsed = JSONObject(exported)
+        assertEquals("flora-eterea-bioluminescent", parsed.getString("themeId"))
+        assertEquals(ShortcutStorage.THEME_FLORA_ETEREA, parsed.getString("launcherTheme"))
+
+        val target = ShortcutStorage(InMemorySharedPreferences())
+        assertTrue(target.importBackupJson(exported))
+        assertEquals(ShortcutStorage.THEME_FLORA_ETEREA, target.getLauncherTheme())
+        assertEquals(ShortcutStorage.THEME_FLORA_ETEREA, target.getEffectiveKeyboardTheme())
+
+        val aliasJson = """
+            {
+              "schema": "nosso_universo_layout_v2",
+              "themeId": "flora-eterea",
+              "slots": {
+                "dock_1": {
+                  "slotId": "dock_1",
+                  "packageName": "com.example.flora"
+                }
+              }
+            }
+        """.trimIndent()
+        val aliasTarget = ShortcutStorage(InMemorySharedPreferences())
+        assertTrue(aliasTarget.importBackupJson(aliasJson))
+        assertEquals(ShortcutStorage.THEME_FLORA_ETEREA, aliasTarget.getLauncherTheme())
+    }
 }

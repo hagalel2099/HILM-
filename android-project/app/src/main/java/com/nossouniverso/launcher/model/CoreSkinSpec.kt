@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 enum class CoreBodyMode {
     CLASSIC_BITMAP,
     MAYA_HOLOGRAM,
+    AURA_QUARTZ,
+    FLORA_ETEREA,
     SKIN_PACKAGE
 }
 
@@ -85,6 +87,8 @@ data class CoreTelemetryStyle(
 object CoreRendererIds {
     const val CLASSIC_SPHERE = "classic_sphere_v1"
     const val MAYA_HOLOGRAM = "maya_hologram_v1"
+    const val AURA_QUARTZ_CRYSTAL = "aura_quartz_crystal_v1"
+    const val FLORA_ETEREA_SEED = "flora_eterea_seed_v1"
     const val SPHERE_PACKAGE = "sphere_package_v1"
 
     fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
@@ -96,6 +100,8 @@ object CoreRendererIds {
         return when (bodyMode) {
             CoreBodyMode.CLASSIC_BITMAP -> CLASSIC_SPHERE
             CoreBodyMode.MAYA_HOLOGRAM -> MAYA_HOLOGRAM
+            CoreBodyMode.AURA_QUARTZ -> AURA_QUARTZ_CRYSTAL
+            CoreBodyMode.FLORA_ETEREA -> FLORA_ETEREA_SEED
             CoreBodyMode.SKIN_PACKAGE -> SPHERE_PACKAGE
         }
     }

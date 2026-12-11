@@ -57,6 +57,30 @@ class HudClockWidgetView @JvmOverloads constructor(
             }
         }
 
+    var hagalelThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var auraQuartzThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
+    var floraEtereaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -258,6 +282,9 @@ class HudClockWidgetView @JvmOverloads constructor(
         StealthVisualPalette.COLOR_STEALTH_CYAN
     } else when {
         customAccentEnabled -> customPrimaryColor
+        hagalelThemeMode -> Color.parseColor("#FF6B00")
+        auraQuartzThemeMode -> Color.parseColor("#F4A2B8")
+        floraEtereaThemeMode -> Color.parseColor("#00F59B")
         lunaThemeMode -> Color.parseColor("#00E5FF")
         mayaThemeMode -> Color.parseColor("#F5B942")
         irisThemeMode -> Color.parseColor("#22D3EE")
@@ -268,6 +295,9 @@ class HudClockWidgetView @JvmOverloads constructor(
         StealthVisualPalette.COLOR_STEALTH_AMBER
     } else when {
         customAccentEnabled -> customSecondaryColor
+        hagalelThemeMode -> Color.parseColor("#FF2E2E")
+        auraQuartzThemeMode -> Color.parseColor("#E0AAFF")
+        floraEtereaThemeMode -> Color.parseColor("#FF8A7A")
         lunaThemeMode -> Color.parseColor("#8B5CF6")
         mayaThemeMode -> Color.parseColor("#38BDF8")
         irisThemeMode -> Color.parseColor("#FB923C")
@@ -292,15 +322,30 @@ class HudClockWidgetView @JvmOverloads constructor(
         val cham = min(11f * density, (bottom - top) * 0.28f)
 
         framePath.reset()
-        framePath.moveTo(left + cham, top)
-        framePath.lineTo(right - cham * 0.45f, top)
-        framePath.lineTo(right, top + cham * 0.45f)
-        framePath.lineTo(right, bottom - cham)
-        framePath.lineTo(right - cham, bottom)
-        framePath.lineTo(left + cham * 0.45f, bottom)
-        framePath.lineTo(left, bottom - cham * 0.45f)
-        framePath.lineTo(left, top + cham)
-        framePath.close()
+        if (floraEtereaThemeMode) {
+            val majorR = min(15f * density, (bottom - top) * 0.42f)
+            val minorR = min(7.5f * density, (bottom - top) * 0.22f)
+            framePath.moveTo(left + majorR, top)
+            framePath.lineTo(right - minorR, top)
+            framePath.quadTo(right, top, right, top + minorR)
+            framePath.lineTo(right, bottom - majorR)
+            framePath.quadTo(right, bottom, right - majorR, bottom)
+            framePath.lineTo(left + minorR, bottom)
+            framePath.quadTo(left, bottom, left, bottom - minorR)
+            framePath.lineTo(left, top + majorR)
+            framePath.quadTo(left, top, left + majorR, top)
+            framePath.close()
+        } else {
+            framePath.moveTo(left + cham, top)
+            framePath.lineTo(right - cham * 0.45f, top)
+            framePath.lineTo(right, top + cham * 0.45f)
+            framePath.lineTo(right, bottom - cham)
+            framePath.lineTo(right - cham, bottom)
+            framePath.lineTo(left + cham * 0.45f, bottom)
+            framePath.lineTo(left, bottom - cham * 0.45f)
+            framePath.lineTo(left, top + cham)
+            framePath.close()
+        }
 
         val pri = primaryAccent()
         val sec = secondaryAccent()
@@ -310,9 +355,16 @@ class HudClockWidgetView @JvmOverloads constructor(
         } else {
             baseGlowScale
         }
-        val fillAlpha = ((panelOpacityPercent / 100f) * 195f).toInt().coerceIn(72, 225)
+        val fillAlpha = if (hagalelThemeMode) {
+            ((panelOpacityPercent / 100f) * 224f).toInt().coerceIn(135, 238)
+        } else {
+            ((panelOpacityPercent / 100f) * 195f).toInt().coerceIn(72, 225)
+        }
         fillPaint.color = when {
             stealthLowPowerMode -> StealthVisualPalette.COLOR_OLED_BLACK
+            hagalelThemeMode -> Color.argb(fillAlpha, 13, 14, 18)
+            auraQuartzThemeMode -> Color.argb(fillAlpha, 22, 13, 24)
+            floraEtereaThemeMode -> Color.argb(fillAlpha, 7, 20, 16)
             mayaThemeMode -> Color.argb(fillAlpha, 14, 18, 28)
             irisThemeMode -> Color.argb(fillAlpha, 7, 16, 34)
             lunaThemeMode -> Color.argb(fillAlpha, 8, 14, 26)
@@ -320,24 +372,45 @@ class HudClockWidgetView @JvmOverloads constructor(
         }
         canvas.drawPath(framePath, fillPaint)
 
-        // Subtle outer HUD glow
-        glowPaint.color = withAlpha(pri, (42 * glowScale).toInt().coerceIn(0, 180))
-        glowPaint.strokeWidth = 3.2f * density
-        canvas.drawPath(framePath, glowPaint)
+        // Subtle outer HUD glow (suppressed on Hagalel helmet visor)
+        if (!hagalelThemeMode) {
+            glowPaint.color = withAlpha(pri, (42 * glowScale).toInt().coerceIn(0, 180))
+            glowPaint.strokeWidth = 3.2f * density
+            canvas.drawPath(framePath, glowPaint)
+        }
 
         // Crisp tactical polygon stroke
-        strokePaint.color = withAlpha(pri, StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode))
-        strokePaint.strokeWidth = max(1f, 1.15f * density)
+        strokePaint.color = withAlpha(
+            pri,
+            if (hagalelThemeMode) 228 else StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode)
+        )
+        strokePaint.strokeWidth = max(1f, (if (hagalelThemeMode) 1.35f else 1.15f) * density)
         canvas.drawPath(framePath, strokePaint)
 
+        if (auraQuartzThemeMode && !stealthLowPowerMode) {
+            accentPaint.color = Color.argb(92, 255, 240, 245)
+            accentPaint.strokeWidth = 0.85f * density
+            canvas.drawLine(left + cham * 1.1f, top + 1.5f * density, right - cham * 0.7f, top + 1.5f * density, accentPaint)
+        } else if (floraEtereaThemeMode && !stealthLowPowerMode) {
+            accentPaint.color = Color.argb(95, 255, 138, 122)
+            accentPaint.strokeWidth = 0.9f * density
+            canvas.drawLine(left + cham * 1.3f, top + 1.5f * density, right - cham * 0.9f, top + 1.5f * density, accentPaint)
+        }
+
         // Top-left & bottom-right secondary accent telemetry brackets
-        accentPaint.color = withAlpha(sec, 220)
+        accentPaint.color = withAlpha(sec, 230)
         accentPaint.strokeWidth = max(1.4f, 1.7f * density)
         canvas.drawLine(left + cham * 0.9f, top + 0.5f * density, left + cham * 2.1f, top + 0.5f * density, accentPaint)
         canvas.drawLine(right - cham * 2.2f, bottom - 0.5f * density, right - cham * 0.9f, bottom - 0.5f * density, accentPaint)
 
         // Time readout on left
         val innerLeft = left + 12f * density
+        timePaint.color = when {
+            hagalelThemeMode -> Color.parseColor("#F4F6F9")
+            auraQuartzThemeMode -> Color.parseColor("#FFF0F5")
+            floraEtereaThemeMode -> Color.parseColor("#FFF8EE")
+            else -> Color.parseColor("#F8FAFC")
+        }
         timePaint.textSize = min(21f * density, h * 0.41f)
         val timeBaseline = top + (bottom - top) * 0.56f
         canvas.drawText(cachedHm, innerLeft, timeBaseline, timePaint)
@@ -349,7 +422,7 @@ class HudClockWidgetView @JvmOverloads constructor(
 
         // Slanted tactical separator
         val sepX = innerLeft + hmWidth + 21f * density
-        accentPaint.color = withAlpha(pri, 115)
+        accentPaint.color = withAlpha(pri, if (hagalelThemeMode) 165 else 115)
         accentPaint.strokeWidth = 1.1f * density
         canvas.drawLine(sepX + 4f * density, top + 10f * density, sepX - 3f * density, bottom - 12f * density, accentPaint)
 
@@ -359,6 +432,12 @@ class HudClockWidgetView @JvmOverloads constructor(
         datePaint.color = sec
         canvas.drawText(cachedDayTag, dateLeft, timeBaseline - 8.5f * density, datePaint)
 
+        subTagPaint.color = when {
+            hagalelThemeMode -> Color.parseColor("#B0B7C3")
+            auraQuartzThemeMode -> Color.parseColor("#DFC4D6")
+            floraEtereaThemeMode -> Color.parseColor("#A8C9BA")
+            else -> Color.parseColor("#94A3B8")
+        }
         subTagPaint.textSize = 10f * density
         canvas.drawText(cachedDateTag, dateLeft, timeBaseline + 3.5f * density, subTagPaint)
 

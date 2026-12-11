@@ -60,6 +60,7 @@ import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.model.AppCategory
 import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.HilmTransitionConfig
+import com.nossouniverso.launcher.model.IconPackInfo
 import com.nossouniverso.launcher.notifications.HilmNotificationHub
 import com.nossouniverso.launcher.system.StealthPowerState
 import com.nossouniverso.launcher.ui.views.ElectricIconTouchFrame
@@ -206,6 +207,9 @@ class AppDrawerBottomSheet(
                     lunaThemeMode = activeTheme == ShortcutStorage.THEME_LUNA
                     mayaThemeMode = activeTheme == ShortcutStorage.THEME_MAYA
                     irisThemeMode = activeTheme == ShortcutStorage.THEME_IRIS
+                    hagalelThemeMode = activeTheme == ShortcutStorage.THEME_HAGALEL
+                    auraQuartzThemeMode = activeTheme == ShortcutStorage.THEME_AURA_QUARTZ
+                    floraEtereaThemeMode = activeTheme == ShortcutStorage.THEME_FLORA_ETEREA
                     stealthLowPowerMode = false
                 }
                 decorGroup.addView(
@@ -337,43 +341,63 @@ class AppDrawerBottomSheet(
 
         val density = resources.displayMetrics.density
         val activeTheme = storage.getLauncherTheme()
-        val effectiveIconPackId = if (activeTheme == ShortcutStorage.THEME_DEFAULT) {
-            storage.getSelectedIconPackId()
-        } else {
-            ""
+        val effectiveIconPackId = when (activeTheme) {
+            ShortcutStorage.THEME_DEFAULT -> storage.getSelectedIconPackId()
+            ShortcutStorage.THEME_HAGALEL -> IconPackInfo.STYLE_HAGALEL_CARBON_STENCIL
+            ShortcutStorage.THEME_AURA_QUARTZ -> IconPackInfo.STYLE_AURA_QUARTZ
+            ShortcutStorage.THEME_FLORA_ETEREA -> IconPackInfo.STYLE_FLORA_BIOLUMINESCENT
+            else -> ""
         }
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
         val isMaya = activeTheme == ShortcutStorage.THEME_MAYA
         val isIris = activeTheme == ShortcutStorage.THEME_IRIS
+        val isHagalel = activeTheme == ShortcutStorage.THEME_HAGALEL
+        val isAuraQuartz = activeTheme == ShortcutStorage.THEME_AURA_QUARTZ
+        val isFloraEterea = activeTheme == ShortcutStorage.THEME_FLORA_ETEREA
 
         val themePrimaryAccent = when {
             isLuna -> ContextCompat.getColor(requireContext(), R.color.luna_cyan)
             isMaya -> ContextCompat.getColor(requireContext(), R.color.maya_gold_honey)
             isIris -> ContextCompat.getColor(requireContext(), R.color.iris_cyan)
+            isHagalel -> ContextCompat.getColor(requireContext(), R.color.hagalel_ember_orange)
+            isAuraQuartz -> ContextCompat.getColor(requireContext(), R.color.aura_quartz_rose_gold)
+            isFloraEterea -> ContextCompat.getColor(requireContext(), R.color.flora_emerald_glow)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_cyan)
         }
         val themeSecondaryAccent = when {
             isLuna -> Color.parseColor("#8B5CF6")
             isMaya -> ContextCompat.getColor(requireContext(), R.color.maya_copper)
             isIris -> ContextCompat.getColor(requireContext(), R.color.iris_copper)
+            isHagalel -> ContextCompat.getColor(requireContext(), R.color.hagalel_tactical_red)
+            isAuraQuartz -> ContextCompat.getColor(requireContext(), R.color.aura_quartz_lavender)
+            isFloraEterea -> ContextCompat.getColor(requireContext(), R.color.flora_coral_glow)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_amber)
         }
         val themePrimaryTextColor = when {
             isLuna -> ContextCompat.getColor(requireContext(), R.color.luna_white_blue)
             isMaya -> ContextCompat.getColor(requireContext(), R.color.maya_gold_light)
             isIris -> ContextCompat.getColor(requireContext(), R.color.iris_text_light)
+            isHagalel -> ContextCompat.getColor(requireContext(), R.color.hagalel_titanium_white)
+            isAuraQuartz -> ContextCompat.getColor(requireContext(), R.color.aura_quartz_pearl_white)
+            isFloraEterea -> ContextCompat.getColor(requireContext(), R.color.flora_ivory_petal)
             else -> ContextCompat.getColor(requireContext(), R.color.hud_text_primary)
         }
         val themeCardSurfaceColor = when {
             isLuna -> Color.parseColor("#CC0A1424")
             isMaya -> Color.parseColor("#E6141923")
             isIris -> Color.parseColor("#CC071226")
+            isHagalel -> Color.parseColor("#E6161922")
+            isAuraQuartz -> Color.parseColor("#D6211325")
+            isFloraEterea -> Color.parseColor("#D60D221B")
             else -> Color.parseColor("#E60B121F")
         }
         val themeSheetBgColor = when {
             isLuna -> Color.parseColor("#F205070B")
             isMaya -> Color.parseColor("#F20B0E14")
             isIris -> Color.parseColor("#EE040814")
+            isHagalel -> Color.parseColor("#F50D0E12")
+            isAuraQuartz -> Color.parseColor("#ED160D18")
+            isFloraEterea -> Color.parseColor("#ED071410")
             else -> Color.parseColor("#F0070B12")
         }
 
@@ -402,9 +426,17 @@ class AppDrawerBottomSheet(
         commandBarContainer.configureStyle(
             surfaceColor = cardSurfaceColor,
             restingStrokeColor = withAlpha(primaryAccent, 128),
-            cornerRadiusDp = 11f,
+            cornerRadiusDp = when {
+                isHagalel -> 4f
+                isFloraEterea -> 14f
+                else -> 11f
+            },
             promptView = commandPrompt,
-            restingPromptColor = primaryAccent
+            restingPromptColor = primaryAccent,
+            activePrimaryColor = primaryAccent,
+            activeSecondaryColor = secondaryAccent,
+            activeCoreColor = primaryTextColor,
+            tacticalNoGlow = isHagalel
         )
         searchEdit.stealthLowPowerMode = false
         searchEdit.setTextColor(primaryTextColor)
@@ -413,12 +445,20 @@ class AppDrawerBottomSheet(
 
         btnExecute.background = GradientDrawable().apply {
             setColor(withAlpha(primaryAccent, 38))
-            cornerRadius = 8f * density
+            cornerRadius = (when {
+                isHagalel -> 4f
+                isFloraEterea -> 10f
+                else -> 8f
+            }) * density
             setStroke(strokePx, withAlpha(primaryAccent, 160))
         }
         lockedBadge.background = GradientDrawable().apply {
             setColor(withAlpha(secondaryAccent, 32))
-            cornerRadius = 7f * density
+            cornerRadius = (when {
+                isHagalel -> 4f
+                isFloraEterea -> 9f
+                else -> 7f
+            }) * density
             setStroke(strokePx, withAlpha(secondaryAccent, 140))
         }
 
@@ -646,7 +686,7 @@ class AppDrawerBottomSheet(
                     setPadding(padH, padV, padH, padV)
                     background = GradientDrawable().apply {
                         setColor(if (emphasized) withAlpha(primaryAccent, 30) else cardSurfaceColor)
-                        cornerRadius = 10f * density
+                        cornerRadius = (if (isHagalel) 4f else 10f) * density
                         setStroke(
                             strokePx,
                             if (emphasized) primaryAccent else withAlpha(primaryAccent, 72)
@@ -669,7 +709,7 @@ class AppDrawerBottomSheet(
                     setPadding((6f * density).toInt(), (2f * density).toInt(), (6f * density).toInt(), (2f * density).toInt())
                     background = GradientDrawable().apply {
                         setColor(withAlpha(badgeColor, 34))
-                        cornerRadius = 6f * density
+                        cornerRadius = (if (isHagalel) 3f else 6f) * density
                         setStroke(strokePx, withAlpha(badgeColor, 120))
                     }
                 }
@@ -807,7 +847,7 @@ class AppDrawerBottomSheet(
                     setPadding(chipPadH, chipPadV, chipPadH, chipPadV)
                     background = GradientDrawable().apply {
                         setColor(if (selected) withAlpha(accentTint, 40) else cardSurfaceColor)
-                        cornerRadius = 8f * density
+                        cornerRadius = (if (isHagalel) 4f else 8f) * density
                         setStroke(
                             strokePx,
                             if (selected) accentTint else withAlpha(primaryTextColor, 54)

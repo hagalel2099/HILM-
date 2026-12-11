@@ -60,6 +60,33 @@ class HudFrameView @JvmOverloads constructor(
             }
         }
 
+    var hagalelThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
+    var auraQuartzThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
+    var floraEtereaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -189,7 +216,7 @@ class HudFrameView @JvmOverloads constructor(
 
     private fun updatePulseAnimatorState() {
         val shouldAnimate = !stealthLowPowerMode &&
-            (lunaThemeMode || mayaThemeMode || irisThemeMode) &&
+            (lunaThemeMode || mayaThemeMode || irisThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) &&
             isAttachedToWindow &&
             windowVisibility == VISIBLE &&
             visibility == VISIBLE &&
@@ -202,7 +229,7 @@ class HudFrameView @JvmOverloads constructor(
             return
         }
 
-        val targetDuration = if (lunaThemeMode || irisThemeMode) 5200L else 4200L
+        val targetDuration = if (lunaThemeMode || irisThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) 5200L else 4200L
         val existing = pulseAnimator
         if (existing != null && existing.duration == targetDuration) {
             if (!existing.isStarted) existing.start()
@@ -245,7 +272,7 @@ class HudFrameView @JvmOverloads constructor(
     }
 
     private fun wave(offsetFraction: Float = 0f): Float {
-        if (!lunaThemeMode && !mayaThemeMode && !irisThemeMode) return 0f
+        if (!lunaThemeMode && !mayaThemeMode && !irisThemeMode && !auraQuartzThemeMode && !floraEtereaThemeMode) return 0f
         if (stealthLowPowerMode) return 0f
         if (isReducedMotionEnabled()) return 0.5f
         val angle = ((pulsePhase + offsetFraction) % 1f) * (2f * PI.toFloat())
@@ -271,6 +298,18 @@ class HudFrameView @JvmOverloads constructor(
             drawStealthFrame(canvas, w, h)
             return
         }
+        if (hagalelThemeMode) {
+            drawHagalelTacticalVisorFrame(canvas, w, h)
+            return
+        }
+        if (auraQuartzThemeMode) {
+            drawAuraQuartzCrystalFrame(canvas, w, h)
+            return
+        }
+        if (floraEtereaThemeMode) {
+            drawFloraBotanicalFrame(canvas, w, h)
+            return
+        }
         if (lunaThemeMode) {
             drawLunaHoloFrame(canvas, w, h)
             return
@@ -287,6 +326,343 @@ class HudFrameView @JvmOverloads constructor(
         drawTopOrnamentalHeader(canvas, w)
         drawSideRails(canvas, w, h)
         drawBottomSpectrumMatrix(canvas, w, h)
+    }
+
+    private fun drawHagalelTacticalVisorFrame(canvas: Canvas, w: Float, h: Float) {
+        val margin = 12f * density
+        val topY = paddingTop + 5.5f * density
+        val bottomY = h - paddingBottom - 8f * density
+        val cx = w / 2f
+
+        val emberOrange = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#FF6B00")
+        val tacticalRed = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#FF2E2E")
+        val titaniumDim = Color.parseColor("#F4F6F9")
+
+        // Dry angular helmet-visor corner brackets (top & bottom, zero diffuse glow)
+        val armW = 24f * density
+        val armH = 15f * density
+        cyanPaint.color = emberOrange
+        cyanPaint.strokeWidth = 1.6f * density
+        cyanPaint.alpha = 232
+
+        // Top-left & top-right sharp right-angle brackets
+        canvas.drawLine(margin, topY + armH, margin, topY, cyanPaint)
+        canvas.drawLine(margin, topY, margin + armW, topY, cyanPaint)
+        canvas.drawLine(w - margin - armW, topY, w - margin, topY, cyanPaint)
+        canvas.drawLine(w - margin, topY, w - margin, topY + armH, cyanPaint)
+
+        // Inner corner notch lines in Tactical Red
+        amberPaint.color = tacticalRed
+        amberPaint.strokeWidth = 1.4f * density
+        amberPaint.alpha = 228
+        canvas.drawLine(margin + 4f * density, topY + 4f * density, margin + 10f * density, topY + 4f * density, amberPaint)
+        canvas.drawLine(w - margin - 10f * density, topY + 4f * density, w - margin - 4f * density, topY + 4f * density, amberPaint)
+
+        // Bottom-left & bottom-right visor brackets
+        canvas.drawLine(margin, bottomY - armH * 0.85f, margin, bottomY, cyanPaint)
+        canvas.drawLine(margin, bottomY, margin + armW, bottomY, cyanPaint)
+        canvas.drawLine(w - margin - armW, bottomY, w - margin, bottomY, cyanPaint)
+        canvas.drawLine(w - margin, bottomY, w - margin, bottomY - armH * 0.85f, cyanPaint)
+
+        // Top split tactical rangefinder hairline + crisp center targeting chevron
+        cyanPaint.strokeWidth = 1.05f * density
+        cyanPaint.alpha = 150
+        val topBridgeStart = margin + armW + 10f * density
+        val topBridgeEnd = cx - 34f * density
+        if (topBridgeEnd > topBridgeStart) {
+            canvas.drawLine(topBridgeStart, topY + 2f * density, topBridgeEnd, topY + 2f * density, cyanPaint)
+            canvas.drawLine(w - topBridgeEnd, topY + 2f * density, w - topBridgeStart, topY + 2f * density, cyanPaint)
+        }
+
+        val visorChevron = Path().apply {
+            moveTo(cx - 14f * density, topY + 5f * density)
+            lineTo(cx, topY + 12.5f * density)
+            lineTo(cx + 14f * density, topY + 5f * density)
+        }
+        cyanPaint.strokeWidth = 1.45f * density
+        cyanPaint.alpha = 225
+        canvas.drawPath(visorChevron, cyanPaint)
+
+        // 3 angular tactical aiming pips (Ember outer, Tactical Red center)
+        val pipHalf = 1.6f * density
+        val pipGap = 7f * density
+        val pipY = topY + 19.5f * density
+        cyanFillPaint.color = emberOrange
+        cyanFillPaint.alpha = 215
+        canvas.drawRect(cx - pipGap - pipHalf, pipY - pipHalf, cx - pipGap + pipHalf, pipY + pipHalf, cyanFillPaint)
+        canvas.drawRect(cx + pipGap - pipHalf, pipY - pipHalf, cx + pipGap + pipHalf, pipY + pipHalf, cyanFillPaint)
+        cyanFillPaint.color = tacticalRed
+        cyanFillPaint.alpha = 240
+        canvas.drawRect(cx - pipHalf * 1.15f, pipY - pipHalf * 1.15f, cx + pipHalf * 1.15f, pipY + pipHalf * 1.15f, cyanFillPaint)
+
+        // Lateral altimeter / pitch scale tick ladders (left & right visor edges)
+        val midY = h * 0.42f
+        val tickStep = 12f * density
+        val railSpan = 60f * density
+        val leftX = 5f * density
+        val rightX = w - 5f * density
+
+        silverPaint.color = emberOrange
+        silverPaint.strokeWidth = 1.0f * density
+        silverPaint.alpha = 145
+        canvas.drawLine(leftX, midY - railSpan, leftX, midY + railSpan, silverPaint)
+        canvas.drawLine(rightX, midY - railSpan, rightX, midY + railSpan, silverPaint)
+
+        for (i in -5..5) {
+            val y = midY + i * tickStep
+            val isHorizon = i == 0
+            val isMajor = i % 2 == 0
+            val tickLen = when {
+                isHorizon -> 10.5f * density
+                isMajor -> 7.5f * density
+                else -> 4.2f * density
+            }
+            if (isHorizon) {
+                amberPaint.color = tacticalRed
+                amberPaint.strokeWidth = 1.75f * density
+                amberPaint.alpha = 240
+                canvas.drawLine(leftX, y, leftX + tickLen, y, amberPaint)
+                canvas.drawLine(rightX - tickLen, y, rightX, y, amberPaint)
+            } else {
+                cyanPaint.color = if (isMajor) emberOrange else titaniumDim
+                cyanPaint.strokeWidth = if (isMajor) 1.3f * density else 0.95f * density
+                cyanPaint.alpha = if (isMajor) 205 else 115
+                canvas.drawLine(leftX, y, leftX + tickLen, y, cyanPaint)
+                canvas.drawLine(rightX - tickLen, y, rightX, y, cyanPaint)
+            }
+        }
+
+        // Crisp bottom tactical horizon line with Tactical Red center reticle mark
+        cyanPaint.color = emberOrange
+        cyanPaint.strokeWidth = 1.05f * density
+        cyanPaint.alpha = 135
+        canvas.drawLine(margin + armW + 10f * density, bottomY, cx - 16f * density, bottomY, cyanPaint)
+        canvas.drawLine(cx + 16f * density, bottomY, w - margin - armW - 10f * density, bottomY, cyanPaint)
+
+        amberPaint.color = tacticalRed
+        amberPaint.strokeWidth = 1.5f * density
+        amberPaint.alpha = 225
+        canvas.drawLine(cx - 10f * density, bottomY, cx + 10f * density, bottomY, amberPaint)
+    }
+
+    private fun drawAuraQuartzCrystalFrame(canvas: Canvas, w: Float, h: Float) {
+        val margin = 13f * density
+        val topY = paddingTop + 5.5f * density
+        val bottomY = h - paddingBottom - 8f * density
+        val facet = 14f * density
+        val armW = 24f * density
+        val cx = w / 2f
+
+        val topWave = wave(0f)
+        val railWave = wave(0.24f)
+        val horizonWave = wave(0.46f)
+
+        val roseGold = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#F4A2B8")
+        val lavender = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#E0AAFF")
+        val pearlWhite = Color.parseColor("#FFF0F5")
+
+        val topTint = lerpColor(roseGold, lavender, topWave * 0.45f)
+        val topLeftFacet = Path().apply {
+            moveTo(margin, topY + facet * 0.72f)
+            lineTo(margin + facet * 0.52f, topY)
+            lineTo(margin + armW, topY)
+        }
+        val topRightFacet = Path().apply {
+            moveTo(w - margin - armW, topY)
+            lineTo(w - margin - facet * 0.52f, topY)
+            lineTo(w - margin, topY + facet * 0.72f)
+        }
+        val crystalChevron = Path().apply {
+            moveTo(cx - 14f * density, topY + 6.5f * density)
+            lineTo(cx, topY + 13.5f * density)
+            lineTo(cx + 14f * density, topY + 6.5f * density)
+        }
+
+        glowStrokePaint.color = topTint
+        glowStrokePaint.strokeWidth = 3.3f * density
+        glowStrokePaint.alpha = scaledGlowAlpha(20 + (34 * topWave).toInt())
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawPath(topLeftFacet, glowStrokePaint)
+            canvas.drawPath(topRightFacet, glowStrokePaint)
+            canvas.drawPath(crystalChevron, glowStrokePaint)
+        }
+
+        cyanPaint.color = topTint
+        cyanPaint.strokeWidth = 1.25f * density
+        cyanPaint.alpha = (165 + (68 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawPath(topLeftFacet, cyanPaint)
+        canvas.drawPath(topRightFacet, cyanPaint)
+        canvas.drawPath(crystalChevron, cyanPaint)
+
+        // Subtle Pearl White inner crystal facet highlights
+        silverPaint.color = pearlWhite
+        silverPaint.strokeWidth = 0.95f * density
+        silverPaint.alpha = (135 + (65 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawLine(margin + armW + 6f * density, topY + 2.5f * density, margin + armW + 24f * density, topY + 2.5f * density, silverPaint)
+        canvas.drawLine(w - margin - armW - 24f * density, topY + 2.5f * density, w - margin - armW - 6f * density, topY + 2.5f * density, silverPaint)
+
+        // Three crystalline indicator dots below chevron (Rose Gold outer, Pearl White center)
+        val dotR = 1.65f * density
+        val dotGap = 6.5f * density
+        val dotY = topY + 20f * density
+        cyanFillPaint.color = lavender
+        cyanFillPaint.alpha = (155 + (70 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawCircle(cx - dotGap, dotY, dotR, cyanFillPaint)
+        canvas.drawCircle(cx + dotGap, dotY, dotR, cyanFillPaint)
+        cyanFillPaint.color = pearlWhite
+        cyanFillPaint.alpha = (195 + (55 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawCircle(cx, dotY, dotR * 1.1f, cyanFillPaint)
+
+        // Faceted prismatic side drawer rails
+        val midY = h * 0.40f
+        val railSpan = 38f * density
+        val railColor = lerpColor(roseGold, lavender, railWave * 0.55f)
+        glowStrokePaint.color = railColor
+        glowStrokePaint.strokeWidth = 3.5f * density
+        glowStrokePaint.alpha = scaledGlowAlpha(20 + (34 * railWave).toInt())
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawLine(5.5f * density, midY - railSpan, 5.5f * density, midY + railSpan, glowStrokePaint)
+            canvas.drawLine(w - 5.5f * density, midY - railSpan, w - 5.5f * density, midY + railSpan, glowStrokePaint)
+        }
+
+        electricBluePaint.color = railColor
+        electricBluePaint.strokeWidth = 1.4f * density
+        electricBluePaint.alpha = (155 + (78 * railWave).toInt()).coerceIn(0, 255)
+        canvas.drawLine(5.5f * density, midY - railSpan, 5.5f * density, midY + railSpan, electricBluePaint)
+        canvas.drawLine(w - 5.5f * density, midY - railSpan, w - 5.5f * density, midY + railSpan, electricBluePaint)
+
+        amberPaint.color = pearlWhite
+        amberPaint.strokeWidth = 1.35f * density
+        amberPaint.alpha = (155 + (68 * railWave).toInt()).coerceIn(0, 255)
+        canvas.drawLine(9.2f * density, midY - 12f * density, 9.2f * density, midY - 2f * density, amberPaint)
+        canvas.drawLine(w - 9.2f * density, midY + 2f * density, w - 9.2f * density, midY + 12f * density, amberPaint)
+
+        // Delicate bottom crystal horizon line in Rose Gold & Pearl caps
+        cyanPaint.color = lerpColor(roseGold, lavender, horizonWave * 0.45f)
+        cyanPaint.alpha = (80 + (62 * horizonWave).toInt()).coerceIn(0, 255)
+        cyanPaint.strokeWidth = 1.0f * density
+        canvas.drawLine(margin + 22f * density, bottomY, w - margin - 22f * density, bottomY, cyanPaint)
+
+        amberPaint.color = pearlWhite
+        amberPaint.alpha = (120 + (68 * horizonWave).toInt()).coerceIn(0, 255)
+        amberPaint.strokeWidth = 1.25f * density
+        canvas.drawLine(margin + 14f * density, bottomY, margin + 20f * density, bottomY, amberPaint)
+        canvas.drawLine(w - margin - 20f * density, bottomY, w - margin - 14f * density, bottomY, amberPaint)
+    }
+
+    private fun drawFloraBotanicalFrame(canvas: Canvas, w: Float, h: Float) {
+        val margin = 13f * density
+        val topY = paddingTop + 6f * density
+        val bottomY = h - paddingBottom - 8.5f * density
+        val curveR = 16f * density
+        val armW = 28f * density
+        val cx = w / 2f
+
+        val topWave = wave(0f)
+        val railWave = wave(0.24f)
+        val horizonWave = wave(0.46f)
+
+        val emerald = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#00F59B")
+        val coral = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#FF8A7A")
+        val ivoryPetal = Color.parseColor("#FFF8EE")
+
+        // Organic sweeping leaf-arch corner vines
+        val topTint = lerpColor(emerald, coral, topWave * 0.25f)
+        val topLeftVine = Path().apply {
+            moveTo(margin, topY + curveR)
+            quadTo(margin, topY, margin + curveR, topY)
+            lineTo(margin + armW, topY)
+        }
+        val topRightVine = Path().apply {
+            moveTo(w - margin - armW, topY)
+            lineTo(w - margin - curveR, topY)
+            quadTo(w - margin, topY, w - margin, topY + curveR)
+        }
+        val leafArchChevron = Path().apply {
+            moveTo(cx - 15f * density, topY + 6.5f * density)
+            quadTo(cx, topY + 14.5f * density, cx + 15f * density, topY + 6.5f * density)
+        }
+
+        glowStrokePaint.color = emerald
+        glowStrokePaint.strokeWidth = 3.4f * density
+        glowStrokePaint.alpha = scaledGlowAlpha(22 + (36 * topWave).toInt())
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawPath(topLeftVine, glowStrokePaint)
+            canvas.drawPath(topRightVine, glowStrokePaint)
+            canvas.drawPath(leafArchChevron, glowStrokePaint)
+        }
+
+        cyanPaint.color = topTint
+        cyanPaint.strokeCap = Paint.Cap.ROUND
+        cyanPaint.strokeWidth = 1.25f * density
+        cyanPaint.alpha = (165 + (68 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawPath(topLeftVine, cyanPaint)
+        canvas.drawPath(topRightVine, cyanPaint)
+        canvas.drawPath(leafArchChevron, cyanPaint)
+
+        // Subtle coral inner botanical tendrils
+        amberPaint.color = coral
+        amberPaint.strokeCap = Paint.Cap.ROUND
+        amberPaint.strokeWidth = 1.0f * density
+        amberPaint.alpha = (135 + (68 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawLine(margin + armW + 6f * density, topY + 2.5f * density, margin + armW + 22f * density, topY + 2.5f * density, amberPaint)
+        canvas.drawLine(w - margin - armW - 22f * density, topY + 2.5f * density, w - margin - armW - 6f * density, topY + 2.5f * density, amberPaint)
+
+        // Three floating pollen spores under leaf arch
+        val dotR = 1.65f * density
+        val dotGap = 6.5f * density
+        val dotY = topY + 20f * density
+        cyanFillPaint.color = coral
+        cyanFillPaint.alpha = (165 + (65 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawCircle(cx - dotGap, dotY, dotR, cyanFillPaint)
+        canvas.drawCircle(cx + dotGap, dotY, dotR, cyanFillPaint)
+        cyanFillPaint.color = ivoryPetal
+        cyanFillPaint.alpha = (195 + (55 * topWave).toInt()).coerceIn(0, 255)
+        canvas.drawCircle(cx, dotY, dotR * 1.12f, cyanFillPaint)
+
+        // Gently curved side drawer vine handles
+        val midY = h * 0.40f
+        val railSpan = 38f * density
+        val leftRailVine = Path().apply {
+            moveTo(6.5f * density, midY - railSpan)
+            quadTo(4.0f * density, midY, 6.5f * density, midY + railSpan)
+        }
+        val rightRailVine = Path().apply {
+            moveTo(w - 6.5f * density, midY - railSpan)
+            quadTo(w - 4.0f * density, midY, w - 6.5f * density, midY + railSpan)
+        }
+        val railColor = lerpColor(emerald, coral, railWave * 0.30f)
+        glowStrokePaint.color = railColor
+        glowStrokePaint.strokeWidth = 3.5f * density
+        glowStrokePaint.alpha = scaledGlowAlpha(20 + (34 * railWave).toInt())
+        if (glowStrokePaint.alpha > 0) {
+            canvas.drawPath(leftRailVine, glowStrokePaint)
+            canvas.drawPath(rightRailVine, glowStrokePaint)
+        }
+
+        electricBluePaint.color = railColor
+        electricBluePaint.strokeWidth = 1.4f * density
+        electricBluePaint.alpha = (158 + (76 * railWave).toInt()).coerceIn(0, 255)
+        canvas.drawPath(leftRailVine, electricBluePaint)
+        canvas.drawPath(rightRailVine, electricBluePaint)
+
+        // Small coral blossom nodes alongside rails
+        cyanFillPaint.color = coral
+        cyanFillPaint.alpha = (175 + (65 * railWave).toInt()).coerceIn(0, 255)
+        canvas.drawCircle(9.5f * density, midY - 7f * density, 1.55f * density, cyanFillPaint)
+        canvas.drawCircle(w - 9.5f * density, midY + 7f * density, 1.55f * density, cyanFillPaint)
+
+        // Flowing bottom emerald horizon with coral dew caps
+        cyanPaint.color = lerpColor(emerald, coral, horizonWave * 0.28f)
+        cyanPaint.alpha = (85 + (60 * horizonWave).toInt()).coerceIn(0, 255)
+        cyanPaint.strokeWidth = 1.0f * density
+        canvas.drawLine(margin + 24f * density, bottomY, w - margin - 24f * density, bottomY, cyanPaint)
+
+        cyanFillPaint.color = coral
+        cyanFillPaint.alpha = (155 + (70 * horizonWave).toInt()).coerceIn(0, 255)
+        canvas.drawCircle(margin + 17f * density, bottomY, 1.5f * density, cyanFillPaint)
+        canvas.drawCircle(w - margin - 17f * density, bottomY, 1.5f * density, cyanFillPaint)
+        cyanPaint.strokeCap = Paint.Cap.SQUARE
     }
 
     private fun drawStealthFrame(canvas: Canvas, w: Float, h: Float) {

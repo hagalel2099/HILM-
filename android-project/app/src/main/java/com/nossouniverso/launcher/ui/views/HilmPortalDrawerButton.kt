@@ -73,6 +73,33 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
             }
         }
 
+    var hagalelThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                rebuildMetalShaderIfReady()
+                invalidate()
+            }
+        }
+
+    var auraQuartzThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                rebuildMetalShaderIfReady()
+                invalidate()
+            }
+        }
+
+    var floraEtereaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                rebuildMetalShaderIfReady()
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -279,6 +306,21 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
                 Color.argb(206, 2, 4, 8),
                 Color.argb(216, 8, 14, 22)
             )
+            hagalelThemeMode -> intArrayOf(
+                Color.argb(232, 22, 25, 34),
+                Color.argb(226, 13, 14, 18),
+                Color.argb(234, 18, 21, 28)
+            )
+            auraQuartzThemeMode -> intArrayOf(
+                Color.argb(224, 42, 23, 49),
+                Color.argb(204, 22, 13, 24),
+                Color.argb(220, 52, 27, 58)
+            )
+            floraEtereaThemeMode -> intArrayOf(
+                Color.argb(224, 13, 34, 27),
+                Color.argb(206, 7, 20, 16),
+                Color.argb(220, 16, 42, 33)
+            )
             mayaThemeMode -> intArrayOf(
                 Color.argb(214, 28, 26, 32),
                 Color.argb(198, 12, 13, 18),
@@ -302,6 +344,9 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
     private fun resolvePrimaryColor(): Int = when {
         stealthLowPowerMode -> StealthVisualPalette.COLOR_STEALTH_CYAN
         customAccentEnabled -> customPrimaryColor
+        hagalelThemeMode -> Color.parseColor("#FF6B00")
+        auraQuartzThemeMode -> Color.parseColor("#F4A2B8")
+        floraEtereaThemeMode -> Color.parseColor("#00F59B")
         lunaThemeMode -> Color.parseColor("#00E5FF")
         mayaThemeMode -> Color.parseColor("#F5B942")
         irisThemeMode -> Color.parseColor("#22D3EE")
@@ -311,6 +356,9 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
     private fun resolveSecondaryColor(): Int = when {
         stealthLowPowerMode -> StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
         customAccentEnabled -> customSecondaryColor
+        hagalelThemeMode -> Color.parseColor("#FF2E2E")
+        auraQuartzThemeMode -> Color.parseColor("#E0AAFF")
+        floraEtereaThemeMode -> Color.parseColor("#FF8A7A")
         lunaThemeMode -> Color.parseColor("#8B5CF6")
         mayaThemeMode -> Color.parseColor("#38BDF8")
         irisThemeMode -> Color.parseColor("#FB923C")
@@ -581,7 +629,11 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
         canvas.scale(arcScale, arcScale)
         canvas.rotate(arcRotationDeg)
 
-        val arcGlowAlpha = ((96f + 115f * energyBoost) * glowScale).toInt().coerceIn(0, 245)
+        val arcGlowAlpha = if (hagalelThemeMode && !customAccentEnabled) {
+            0
+        } else {
+            ((96f + 115f * energyBoost) * glowScale).toInt().coerceIn(0, 245)
+        }
         if (arcGlowAlpha > 0) {
             arcGlowPaint.color = primaryColor
             arcGlowPaint.alpha = arcGlowAlpha
@@ -589,10 +641,20 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
             canvas.drawPath(arcsPath, arcGlowPaint)
         }
 
-        metalFillPaint.alpha = if (stealthLowPowerMode) 210 else 225
+        metalFillPaint.alpha = when {
+            stealthLowPowerMode -> 210
+            hagalelThemeMode -> 236
+            else -> 225
+        }
         canvas.drawPath(arcsPath, metalFillPaint)
 
-        arcEdgePaint.color = lerpColor(primaryColor, Color.WHITE, (0.12f + 0.32f * energyBoost).coerceIn(0f, 0.55f))
+        val edgeBlendTarget = when {
+            hagalelThemeMode -> Color.parseColor("#F4F6F9")
+            auraQuartzThemeMode -> Color.parseColor("#FFF0F5")
+            floraEtereaThemeMode -> Color.parseColor("#FFF8EE")
+            else -> Color.WHITE
+        }
+        arcEdgePaint.color = lerpColor(primaryColor, edgeBlendTarget, (0.12f + 0.32f * energyBoost).coerceIn(0f, 0.55f))
         arcEdgePaint.alpha = (212f + 43f * energyBoost.coerceAtMost(1f)).toInt().coerceIn(0, 255)
         arcEdgePaint.strokeWidth = (1.30f + 0.35f * energyBoost.coerceAtMost(1f)) * density
         canvas.drawPath(arcsPath, arcEdgePaint)
@@ -604,7 +666,11 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
         canvas.translate(cx, cy)
         canvas.scale(markerScale, markerScale)
 
-        val markerGlowAlpha = ((88f + 120f * energyBoost) * glowScale).toInt().coerceIn(0, 240)
+        val markerGlowAlpha = if (hagalelThemeMode && !customAccentEnabled) {
+            0
+        } else {
+            ((88f + 120f * energyBoost) * glowScale).toInt().coerceIn(0, 240)
+        }
         if (markerGlowAlpha > 0) {
             markerGlowPaint.color = secondaryColor
             markerGlowPaint.alpha = markerGlowAlpha
@@ -613,10 +679,14 @@ class HilmPortalDrawerButton @JvmOverloads constructor(
         }
 
         markerFillPaint.color = secondaryColor
-        markerFillPaint.alpha = if (stealthLowPowerMode) 170 else (205f + 50f * energyBoost.coerceAtMost(1f)).toInt().coerceIn(0, 255)
+        markerFillPaint.alpha = when {
+            stealthLowPowerMode -> 170
+            hagalelThemeMode -> (220f + 35f * energyBoost.coerceAtMost(1f)).toInt().coerceIn(0, 255)
+            else -> (205f + 50f * energyBoost.coerceAtMost(1f)).toInt().coerceIn(0, 255)
+        }
         canvas.drawPath(markersPath, markerFillPaint)
 
-        markerEdgePaint.color = lerpColor(secondaryColor, Color.WHITE, (0.28f + 0.30f * energyBoost).coerceIn(0f, 0.65f))
+        markerEdgePaint.color = lerpColor(secondaryColor, edgeBlendTarget, (0.28f + 0.30f * energyBoost).coerceIn(0f, 0.65f))
         markerEdgePaint.alpha = if (stealthLowPowerMode) 190 else 240
         markerEdgePaint.strokeWidth = 0.85f * density
         canvas.drawPath(markersPath, markerEdgePaint)

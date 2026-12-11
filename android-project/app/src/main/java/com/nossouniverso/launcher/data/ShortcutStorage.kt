@@ -411,6 +411,9 @@ class ShortcutStorage internal constructor(
                     THEME_LUNA -> "luna-entre-luz-e-sombra"
                     THEME_MAYA -> "maya-holographic-presence"
                     THEME_IRIS -> "iris-lumen"
+                    THEME_HAGALEL -> "hagalel-protocolo-tatico"
+                    THEME_AURA_QUARTZ -> "aura-quartz-rose-crystal"
+                    THEME_FLORA_ETEREA -> "flora-eterea-bioluminescent"
                     else -> "default"
                 }
             )
@@ -542,6 +545,9 @@ class ShortcutStorage internal constructor(
                     "luna-entre-luz-e-sombra", "luna_entre_luz_e_sombra", THEME_LUNA -> THEME_LUNA
                     "maya-holographic-presence", "maya_holographic_presence", THEME_MAYA -> THEME_MAYA
                     "iris-lumen", "iris-lumen-holographic-presence", "iris_lumen_holographic_presence", "iris", THEME_IRIS -> THEME_IRIS
+                    "hagalel-protocolo-tatico", "hagalel_protocolo_tatico", "hagalel-tatico", "hagalel", THEME_HAGALEL -> THEME_HAGALEL
+                    "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz", "aura quartz", THEME_AURA_QUARTZ -> THEME_AURA_QUARTZ
+                    "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora eterea", "flora", THEME_FLORA_ETEREA -> THEME_FLORA_ETEREA
                     else -> THEME_DEFAULT
                 }
                 setLauncherTheme(mappedTheme)
@@ -576,6 +582,8 @@ class ShortcutStorage internal constructor(
                     "cyber-sakura", "cyber_sakura", IconPackInfo.STYLE_CYBER_SAKURA -> IconPackInfo.STYLE_CYBER_SAKURA
                     "pearl-ivory", "pearl_ivory", IconPackInfo.STYLE_PEARL_IVORY -> IconPackInfo.STYLE_PEARL_IVORY
                     "heartbeat-pulse", "heartbeat_pulse", IconPackInfo.STYLE_HEARTBEAT_PULSE -> IconPackInfo.STYLE_HEARTBEAT_PULSE
+                    "aura-quartz", "aura_quartz", "aura-crystal", "aura_crystal", IconPackInfo.STYLE_AURA_QUARTZ -> IconPackInfo.STYLE_AURA_QUARTZ
+                    "flora-bioluminescent", "flora_bioluminescent", "flora-eterea", "flora_eterea", IconPackInfo.STYLE_FLORA_BIOLUMINESCENT -> IconPackInfo.STYLE_FLORA_BIOLUMINESCENT
                     "luna-holographic", "luna_holographic", IconPackInfo.STYLE_LUNA_HOLOGRAPHIC -> IconPackInfo.STYLE_HILM_ARTIFACTS
                     "maya-ceramic-gold", "maya_ceramic_gold", IconPackInfo.STYLE_MAYA_CERAMIC_GOLD -> IconPackInfo.STYLE_HILM_ARTIFACTS
                     "titanium-liquid" -> IconPackInfo.ASSET_PACK_PREFIX + "titanium_liquid"
@@ -684,6 +692,9 @@ class ShortcutStorage internal constructor(
             THEME_LUNA, "luna-entre-luz-e-sombra" -> THEME_LUNA
             THEME_MAYA, "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
             THEME_IRIS, "iris-lumen", "iris-lumen-holographic-presence", "iris_lumen_holographic_presence" -> THEME_IRIS
+            THEME_HAGALEL, "hagalel-protocolo-tatico", "hagalel-tatico", "hagalel" -> THEME_HAGALEL
+            THEME_AURA_QUARTZ, "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz" -> THEME_AURA_QUARTZ
+            THEME_FLORA_ETEREA, "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora eterea", "flora" -> THEME_FLORA_ETEREA
             else -> THEME_DEFAULT
         }
     }
@@ -693,6 +704,9 @@ class ShortcutStorage internal constructor(
             THEME_LUNA, "luna-entre-luz-e-sombra" -> THEME_LUNA
             THEME_MAYA, "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
             THEME_IRIS, "iris-lumen", "iris-lumen-holographic-presence", "iris_lumen_holographic_presence" -> THEME_IRIS
+            THEME_HAGALEL, "hagalel-protocolo-tatico", "hagalel-tatico", "hagalel" -> THEME_HAGALEL
+            THEME_AURA_QUARTZ, "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz" -> THEME_AURA_QUARTZ
+            THEME_FLORA_ETEREA, "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora eterea", "flora" -> THEME_FLORA_ETEREA
             else -> THEME_DEFAULT
         }
         prefs.edit().putString(KEY_LAUNCHER_THEME, clean).apply()
@@ -867,6 +881,9 @@ class ShortcutStorage internal constructor(
             THEME_LUNA,
             THEME_MAYA,
             THEME_IRIS,
+            THEME_HAGALEL,
+            THEME_AURA_QUARTZ,
+            THEME_FLORA_ETEREA,
             KEYBOARD_STYLE_IRIS,
             KEYBOARD_STYLE_OBSIDIAN,
             KEYBOARD_STYLE_TRON,
@@ -878,6 +895,9 @@ class ShortcutStorage internal constructor(
             "luna-entre-luz-e-sombra" -> THEME_LUNA
             "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
             "iris-lumen", "iris-lumen-holographic-presence" -> KEYBOARD_STYLE_IRIS_LUMEN
+            "hagalel-protocolo-tatico", "hagalel-tatico", "hagalel" -> THEME_HAGALEL
+            "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz" -> THEME_AURA_QUARTZ
+            "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora" -> THEME_FLORA_ETEREA
             "iris-solar" -> KEYBOARD_STYLE_IRIS
             "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
             "hud-tron" -> KEYBOARD_STYLE_TRON
@@ -895,6 +915,9 @@ class ShortcutStorage internal constructor(
             THEME_LUNA, "luna-entre-luz-e-sombra" -> THEME_LUNA
             THEME_MAYA, "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
             KEYBOARD_STYLE_IRIS_LUMEN, "iris-lumen", "iris-lumen-holographic-presence" -> KEYBOARD_STYLE_IRIS_LUMEN
+            THEME_HAGALEL, "hagalel-protocolo-tatico", "hagalel-tatico", "hagalel" -> THEME_HAGALEL
+            THEME_AURA_QUARTZ, "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz" -> THEME_AURA_QUARTZ
+            THEME_FLORA_ETEREA, "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora" -> THEME_FLORA_ETEREA
             KEYBOARD_STYLE_IRIS, "iris-solar" -> KEYBOARD_STYLE_IRIS
             KEYBOARD_STYLE_OBSIDIAN, "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
             KEYBOARD_STYLE_TRON, "hud-tron" -> KEYBOARD_STYLE_TRON
@@ -1091,7 +1114,10 @@ class ShortcutStorage internal constructor(
             THEME_DEFAULT, "default" -> THEME_DEFAULT
             THEME_LUNA, "luna-entre-luz-e-sombra", "luna_entre_luz_e_sombra" -> THEME_LUNA
             THEME_MAYA, "maya-holographic-presence", "maya_holographic_presence" -> THEME_MAYA
-            KEYBOARD_STYLE_IRIS_LUMEN, "iris-lumen", "iris-lumen-holographic-presence", "iris_lumen_holographic_presence" -> KEYBOARD_STYLE_IRIS_LUMEN
+            THEME_IRIS, KEYBOARD_STYLE_IRIS_LUMEN, "iris-lumen", "iris-lumen-holographic-presence", "iris_lumen_holographic_presence" -> KEYBOARD_STYLE_IRIS_LUMEN
+            THEME_HAGALEL, "hagalel-protocolo-tatico", "hagalel-tatico", "hagalel" -> THEME_HAGALEL
+            THEME_AURA_QUARTZ, "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz", "aura quartz" -> THEME_AURA_QUARTZ
+            THEME_FLORA_ETEREA, "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora eterea", "flora" -> THEME_FLORA_ETEREA
             KEYBOARD_STYLE_IRIS, "iris-solar" -> KEYBOARD_STYLE_IRIS
             KEYBOARD_STYLE_OBSIDIAN, "obsidiana-stealth" -> KEYBOARD_STYLE_OBSIDIAN
             KEYBOARD_STYLE_TRON, "hud-tron" -> KEYBOARD_STYLE_TRON
@@ -1383,6 +1409,9 @@ class ShortcutStorage internal constructor(
         const val THEME_LUNA = "luna_entre_luz_e_sombra"
         const val THEME_MAYA = "maya_holographic_presence"
         const val THEME_IRIS = "iris_lumen"
+        const val THEME_HAGALEL = "hagalel_protocolo_tatico"
+        const val THEME_AURA_QUARTZ = "aura_quartz_rose_crystal"
+        const val THEME_FLORA_ETEREA = "flora_eterea_bioluminescent"
         const val KEYBOARD_STYLE_AUTO = "auto"
         const val KEYBOARD_STYLE_IRIS_LUMEN = "iris_lumen"
         const val KEYBOARD_STYLE_IRIS = "iris_solar"

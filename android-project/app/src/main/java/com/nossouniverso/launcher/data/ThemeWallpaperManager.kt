@@ -35,6 +35,12 @@ object ThemeWallpaperManager {
                 ShortcutStorage.THEME_MAYA
             ShortcutStorage.THEME_IRIS, "iris-lumen", "iris-lumen-holographic-presence", "iris_lumen_holographic_presence" ->
                 ShortcutStorage.THEME_IRIS
+            ShortcutStorage.THEME_HAGALEL, "hagalel-protocolo-tatico", "hagalel-tatico", "hagalel" ->
+                ShortcutStorage.THEME_HAGALEL
+            ShortcutStorage.THEME_AURA_QUARTZ, "aura-quartz-rose-crystal", "aura_quartz_rose_crystal", "aura-quartz", "aura_quartz" ->
+                ShortcutStorage.THEME_AURA_QUARTZ
+            ShortcutStorage.THEME_FLORA_ETEREA, "flora-eterea-bioluminescent", "flora_eterea_bioluminescent", "flora-eterea", "flora_eterea", "flora eterea", "flora" ->
+                ShortcutStorage.THEME_FLORA_ETEREA
             else -> ShortcutStorage.THEME_DEFAULT
         }
     }
@@ -45,6 +51,9 @@ object ThemeWallpaperManager {
             ShortcutStorage.THEME_LUNA -> R.string.theme_display_luna
             ShortcutStorage.THEME_MAYA -> R.string.theme_display_maya
             ShortcutStorage.THEME_IRIS -> R.string.theme_display_iris
+            ShortcutStorage.THEME_HAGALEL -> R.string.theme_display_hagalel
+            ShortcutStorage.THEME_AURA_QUARTZ -> R.string.theme_display_aura_quartz
+            ShortcutStorage.THEME_FLORA_ETEREA -> R.string.theme_display_flora_eterea
             else -> R.string.theme_display_default
         }
     }

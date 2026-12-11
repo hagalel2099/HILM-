@@ -343,9 +343,10 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
     private fun applyInstalledSkinNow(entry: CoreSkinCatalogEntry) {
         if (app.coreSkinManager.applySkin(entry.skinId)) {
             refreshActionButtons()
-            val isLuna = app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_LUNA
+            val activeTheme = app.shortcutStorage.getLauncherTheme()
             val msg = when {
-                isLuna -> getString(R.string.core_skin_applied_luna_note, entry.name)
+                activeTheme == ShortcutStorage.THEME_LUNA -> getString(R.string.core_skin_applied_luna_note, entry.name)
+                activeTheme == ShortcutStorage.THEME_HAGALEL -> getString(R.string.core_skin_applied_hagalel_note, entry.name)
                 !app.shortcutStorage.isMainCoreVisible() ->
                     getString(R.string.core_skin_applied_hidden_note, entry.name)
                 else -> getString(R.string.core_skin_applied_toast, entry.name)

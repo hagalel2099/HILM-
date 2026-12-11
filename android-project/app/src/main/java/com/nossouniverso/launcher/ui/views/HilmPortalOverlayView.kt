@@ -85,6 +85,36 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             }
         }
 
+    var hagalelThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                wellShader = null
+                wellShaderRadius = -1f
+                applyThemePaletteToPaints()
+            }
+        }
+
+    var auraQuartzThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                wellShader = null
+                wellShaderRadius = -1f
+                applyThemePaletteToPaints()
+            }
+        }
+
+    var floraEtereaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                wellShader = null
+                wellShaderRadius = -1f
+                applyThemePaletteToPaints()
+            }
+        }
+
     var stealthLowPowerMode: Boolean = false
 
     private var onLaunchTrigger: (() -> Unit)? = null
@@ -93,6 +123,24 @@ class HilmPortalOverlayView @JvmOverloads constructor(
 
     private fun applyThemePaletteToPaints() {
         when {
+            hagalelThemeMode -> {
+                cyanRingPaint.color = Color.parseColor("#FF6B00")
+                cyanFinePaint.color = Color.parseColor("#F4F6F9")
+                orangeRingPaint.color = Color.parseColor("#FF2E2E")
+                amberTickPaint.color = Color.parseColor("#B44800")
+            }
+            auraQuartzThemeMode -> {
+                cyanRingPaint.color = Color.parseColor("#F4A2B8")
+                cyanFinePaint.color = Color.parseColor("#FFF0F5")
+                orangeRingPaint.color = Color.parseColor("#E0AAFF")
+                amberTickPaint.color = Color.parseColor("#C77DFF")
+            }
+            floraEtereaThemeMode -> {
+                cyanRingPaint.color = Color.parseColor("#00F59B")
+                cyanFinePaint.color = Color.parseColor("#FFF8EE")
+                orangeRingPaint.color = Color.parseColor("#FF8A7A")
+                amberTickPaint.color = Color.parseColor("#34D399")
+            }
             lunaThemeMode -> {
                 cyanRingPaint.color = Color.parseColor("#00E5FF")
                 cyanFinePaint.color = Color.parseColor("#D9F7FF")
@@ -386,11 +434,13 @@ class HilmPortalOverlayView @JvmOverloads constructor(
         drawWell(canvas, wellRadius, fadeOut)
 
         val rimRadius = baseRadius * 0.78f + maxExpandRadius * 0.78f * eased
-        glowRimPaint.strokeWidth = (2.4f - 1.2f * eased) * density
-        glowRimPaint.color = if (mayaThemeMode) {
-            Color.argb((135 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
-        } else {
-            Color.argb((125 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
+        glowRimPaint.strokeWidth = (if (hagalelThemeMode) 1.4f else 2.4f - 1.2f * eased) * density
+        glowRimPaint.color = when {
+            hagalelThemeMode -> Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 255, 107, 0)
+            auraQuartzThemeMode -> Color.argb((135 * fadeOut).toInt().coerceIn(0, 255), 244, 162, 184)
+            floraEtereaThemeMode -> Color.argb((140 * fadeOut).toInt().coerceIn(0, 255), 0, 245, 155)
+            mayaThemeMode -> Color.argb((135 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
+            else -> Color.argb((125 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
         }
         canvas.drawCircle(originX, originY, rimRadius, glowRimPaint)
 
@@ -425,16 +475,28 @@ class HilmPortalOverlayView @JvmOverloads constructor(
         canvas.drawArc(arcRect, ccwAngle + 108f, 30f, false, amberTickPaint)
         canvas.drawArc(arcRect, ccwAngle + 288f, 30f, false, amberTickPaint)
 
-        if (mayaThemeMode) {
+        if (mayaThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) {
             val moteSpread = baseRadius * 0.75f + maxExpandRadius * 0.76f * eased
             digitalMotes.take(12).forEachIndexed { idx, mote ->
                 val mr = moteSpread * (0.45f + mote.distanceFactor * 0.55f)
                 val mx = originX + cos(mote.angleRad + eased * 0.8f) * mr
                 val my = originY + sin(mote.angleRad + eased * 0.8f) * mr
-                motePaint.color = when (idx % 3) {
-                    0 -> Color.parseColor("#F5B942")
-                    1 -> Color.parseColor("#00E5FF")
-                    else -> Color.parseColor("#FFE49E")
+                motePaint.color = when {
+                    auraQuartzThemeMode -> when (idx % 3) {
+                        0 -> Color.parseColor("#F4A2B8")
+                        1 -> Color.parseColor("#E0AAFF")
+                        else -> Color.parseColor("#FFF0F5")
+                    }
+                    floraEtereaThemeMode -> when (idx % 3) {
+                        0 -> Color.parseColor("#00F59B")
+                        1 -> Color.parseColor("#FF8A7A")
+                        else -> Color.parseColor("#FFF8EE")
+                    }
+                    else -> when (idx % 3) {
+                        0 -> Color.parseColor("#F5B942")
+                        1 -> Color.parseColor("#00E5FF")
+                        else -> Color.parseColor("#FFE49E")
+                    }
                 }
                 motePaint.alpha = (210 * fadeOut).toInt().coerceIn(0, 255)
                 canvas.drawCircle(mx, my, (1.4f + (idx % 2) * 0.65f) * density * (1f - 0.35f * eased), motePaint)
@@ -445,16 +507,20 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             val flareFade = (1f - progress / 0.72f).coerceIn(0f, 1f)
             val span = baseRadius * (1.25f + 2.45f * eased)
             flarePaint.strokeWidth = 1.6f * density
-            flarePaint.color = if (mayaThemeMode) {
-                Color.argb((125 * flareFade).toInt().coerceIn(0, 255), 245, 185, 66)
-            } else {
-                Color.argb((115 * flareFade).toInt().coerceIn(0, 255), 34, 211, 238)
+            flarePaint.color = when {
+                hagalelThemeMode -> Color.argb((145 * flareFade).toInt().coerceIn(0, 255), 255, 107, 0)
+                auraQuartzThemeMode -> Color.argb((130 * flareFade).toInt().coerceIn(0, 255), 244, 162, 184)
+                floraEtereaThemeMode -> Color.argb((135 * flareFade).toInt().coerceIn(0, 255), 0, 245, 155)
+                mayaThemeMode -> Color.argb((125 * flareFade).toInt().coerceIn(0, 255), 245, 185, 66)
+                else -> Color.argb((115 * flareFade).toInt().coerceIn(0, 255), 34, 211, 238)
             }
             canvas.drawLine(originX - span, originY, originX, originY, flarePaint)
-            flarePaint.color = if (mayaThemeMode) {
-                Color.argb((125 * flareFade).toInt().coerceIn(0, 255), 56, 189, 248)
-            } else {
-                Color.argb((115 * flareFade).toInt().coerceIn(0, 255), 251, 146, 60)
+            flarePaint.color = when {
+                hagalelThemeMode -> Color.argb((145 * flareFade).toInt().coerceIn(0, 255), 255, 46, 46)
+                auraQuartzThemeMode -> Color.argb((130 * flareFade).toInt().coerceIn(0, 255), 224, 170, 255)
+                floraEtereaThemeMode -> Color.argb((135 * flareFade).toInt().coerceIn(0, 255), 255, 138, 122)
+                mayaThemeMode -> Color.argb((125 * flareFade).toInt().coerceIn(0, 255), 56, 189, 248)
+                else -> Color.argb((115 * flareFade).toInt().coerceIn(0, 255), 251, 146, 60)
             }
             canvas.drawLine(originX, originY, originX + span, originY, flarePaint)
         }
@@ -472,6 +538,24 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             val mx = originX + cos(mote.angleRad) * r
             val my = originY + sin(mote.angleRad) * r
             motePaint.color = when {
+                hagalelThemeMode -> when (idx % 4) {
+                    0 -> Color.parseColor("#FF6B00")
+                    1 -> Color.parseColor("#FF2E2E")
+                    2 -> Color.parseColor("#F4F6F9")
+                    else -> Color.parseColor("#B44800")
+                }
+                auraQuartzThemeMode -> when (idx % 4) {
+                    0 -> Color.parseColor("#F4A2B8")
+                    1 -> Color.parseColor("#E0AAFF")
+                    2 -> Color.parseColor("#FFF0F5")
+                    else -> Color.parseColor("#C77DFF")
+                }
+                floraEtereaThemeMode -> when (idx % 4) {
+                    0 -> Color.parseColor("#00F59B")
+                    1 -> Color.parseColor("#FF8A7A")
+                    2 -> Color.parseColor("#FFF8EE")
+                    else -> Color.parseColor("#34D399")
+                }
                 lunaThemeMode -> when (idx % 4) {
                     0 -> Color.parseColor("#00E5FF")
                     1 -> Color.parseColor("#398BFF")
@@ -511,15 +595,32 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             0f,
             beamX + beamW,
             0f,
-            if (mayaThemeMode) {
-                intArrayOf(
+            when {
+                hagalelThemeMode -> intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.argb((175 * fadeOut).toInt().coerceIn(0, 255), 255, 107, 0),
+                    Color.argb((140 * fadeOut).toInt().coerceIn(0, 255), 255, 46, 46),
+                    Color.TRANSPARENT
+                )
+                auraQuartzThemeMode -> intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.argb((170 * fadeOut).toInt().coerceIn(0, 255), 244, 162, 184),
+                    Color.argb((140 * fadeOut).toInt().coerceIn(0, 255), 224, 170, 255),
+                    Color.TRANSPARENT
+                )
+                floraEtereaThemeMode -> intArrayOf(
+                    Color.TRANSPARENT,
+                    Color.argb((175 * fadeOut).toInt().coerceIn(0, 255), 0, 245, 155),
+                    Color.argb((140 * fadeOut).toInt().coerceIn(0, 255), 255, 138, 122),
+                    Color.TRANSPARENT
+                )
+                mayaThemeMode -> intArrayOf(
                     Color.TRANSPARENT,
                     Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66),
                     Color.argb((135 * fadeOut).toInt().coerceIn(0, 255), 56, 189, 248),
                     Color.TRANSPARENT
                 )
-            } else {
-                intArrayOf(
+                else -> intArrayOf(
                     Color.TRANSPARENT,
                     Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238),
                     Color.argb((130 * fadeOut).toInt().coerceIn(0, 255), 251, 146, 60),
@@ -533,10 +634,12 @@ class HilmPortalOverlayView @JvmOverloads constructor(
 
         val span = baseRadius * (1.4f + 3.2f * eased)
         flarePaint.strokeWidth = 2.0f * density
-        flarePaint.color = if (mayaThemeMode) {
-            Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
-        } else {
-            Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
+        flarePaint.color = when {
+            hagalelThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 255, 107, 0)
+            auraQuartzThemeMode -> Color.argb((155 * fadeOut).toInt().coerceIn(0, 255), 244, 162, 184)
+            floraEtereaThemeMode -> Color.argb((160 * fadeOut).toInt().coerceIn(0, 255), 0, 245, 155)
+            mayaThemeMode -> Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
+            else -> Color.argb((145 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
         }
         canvas.drawLine(originX - span, originY, originX + span, originY, flarePaint)
 
@@ -555,21 +658,33 @@ class HilmPortalOverlayView @JvmOverloads constructor(
             originY + halfH - tiltShift * 0.45f
         )
         framePaint.strokeWidth = 2.1f * density
-        framePaint.color = if (mayaThemeMode) {
-            Color.argb((195 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
-        } else {
-            Color.argb((190 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
+        framePaint.color = when {
+            hagalelThemeMode -> Color.argb((210 * fadeOut).toInt().coerceIn(0, 255), 255, 107, 0)
+            auraQuartzThemeMode -> Color.argb((195 * fadeOut).toInt().coerceIn(0, 255), 244, 162, 184)
+            floraEtereaThemeMode -> Color.argb((198 * fadeOut).toInt().coerceIn(0, 255), 0, 245, 155)
+            mayaThemeMode -> Color.argb((195 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
+            else -> Color.argb((190 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
         }
-        canvas.drawRoundRect(frameRect, 18f * density, 18f * density, framePaint)
+        if (hagalelThemeMode) {
+            canvas.drawRect(frameRect, framePaint)
+        } else {
+            canvas.drawRoundRect(frameRect, 18f * density, 18f * density, framePaint)
+        }
 
         frameRect.inset(8f * density, 8f * density)
         framePaint.strokeWidth = 1.4f * density
-        framePaint.color = if (mayaThemeMode) {
-            Color.argb((160 * fadeOut).toInt().coerceIn(0, 255), 56, 189, 248)
-        } else {
-            Color.argb((150 * fadeOut).toInt().coerceIn(0, 255), 251, 146, 60)
+        framePaint.color = when {
+            hagalelThemeMode -> Color.argb((175 * fadeOut).toInt().coerceIn(0, 255), 255, 46, 46)
+            auraQuartzThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 224, 170, 255)
+            floraEtereaThemeMode -> Color.argb((168 * fadeOut).toInt().coerceIn(0, 255), 255, 138, 122)
+            mayaThemeMode -> Color.argb((160 * fadeOut).toInt().coerceIn(0, 255), 56, 189, 248)
+            else -> Color.argb((150 * fadeOut).toInt().coerceIn(0, 255), 251, 146, 60)
         }
-        canvas.drawRoundRect(frameRect, 14f * density, 14f * density, framePaint)
+        if (hagalelThemeMode) {
+            canvas.drawRect(frameRect, framePaint)
+        } else {
+            canvas.drawRoundRect(frameRect, 14f * density, 14f * density, framePaint)
+        }
 
         drawSourceIcon(canvas, scaleBoost = 0.44f)
     }
@@ -579,19 +694,23 @@ class HilmPortalOverlayView @JvmOverloads constructor(
         drawWell(canvas, wellRadius, fadeOut * 0.85f)
 
         val waveR = baseRadius * 0.85f + maxExpandRadius * 0.82f * eased
-        glowRimPaint.strokeWidth = 2.6f * density
-        glowRimPaint.color = if (mayaThemeMode) {
-            Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
-        } else {
-            Color.argb((155 * fadeOut).toInt().coerceIn(0, 255), 139, 92, 246)
+        glowRimPaint.strokeWidth = (if (hagalelThemeMode) 1.8f else 2.6f) * density
+        glowRimPaint.color = when {
+            hagalelThemeMode -> Color.argb((180 * fadeOut).toInt().coerceIn(0, 255), 255, 107, 0)
+            auraQuartzThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 244, 162, 184)
+            floraEtereaThemeMode -> Color.argb((170 * fadeOut).toInt().coerceIn(0, 255), 0, 245, 155)
+            mayaThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 245, 185, 66)
+            else -> Color.argb((155 * fadeOut).toInt().coerceIn(0, 255), 139, 92, 246)
         }
         canvas.drawCircle(originX, originY, waveR, glowRimPaint)
 
-        glowRimPaint.strokeWidth = 1.6f * density
-        glowRimPaint.color = if (mayaThemeMode) {
-            Color.argb((155 * fadeOut).toInt().coerceIn(0, 255), 56, 189, 248)
-        } else {
-            Color.argb((150 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
+        glowRimPaint.strokeWidth = 1.5f * density
+        glowRimPaint.color = when {
+            hagalelThemeMode -> Color.argb((165 * fadeOut).toInt().coerceIn(0, 255), 255, 46, 46)
+            auraQuartzThemeMode -> Color.argb((155 * fadeOut).toInt().coerceIn(0, 255), 224, 170, 255)
+            floraEtereaThemeMode -> Color.argb((158 * fadeOut).toInt().coerceIn(0, 255), 255, 138, 122)
+            mayaThemeMode -> Color.argb((155 * fadeOut).toInt().coerceIn(0, 255), 56, 189, 248)
+            else -> Color.argb((150 * fadeOut).toInt().coerceIn(0, 255), 34, 211, 238)
         }
         canvas.drawCircle(originX, originY, waveR * 0.74f, glowRimPaint)
 
@@ -600,10 +719,12 @@ class HilmPortalOverlayView @JvmOverloads constructor(
 
     private fun drawClassicIconEffect(canvas: Canvas, eased: Float) {
         glowRimPaint.strokeWidth = 1.4f * density
-        glowRimPaint.color = if (mayaThemeMode) {
-            Color.argb(((1f - eased) * 120f).toInt().coerceIn(0, 255), 245, 185, 66)
-        } else {
-            Color.argb(((1f - eased) * 110f).toInt().coerceIn(0, 255), 34, 211, 238)
+        glowRimPaint.color = when {
+            hagalelThemeMode -> Color.argb(((1f - eased) * 140f).toInt().coerceIn(0, 255), 255, 107, 0)
+            auraQuartzThemeMode -> Color.argb(((1f - eased) * 130f).toInt().coerceIn(0, 255), 244, 162, 184)
+            floraEtereaThemeMode -> Color.argb(((1f - eased) * 135f).toInt().coerceIn(0, 255), 0, 245, 155)
+            mayaThemeMode -> Color.argb(((1f - eased) * 120f).toInt().coerceIn(0, 255), 245, 185, 66)
+            else -> Color.argb(((1f - eased) * 110f).toInt().coerceIn(0, 255), 34, 211, 238)
         }
         canvas.drawCircle(originX, originY, baseRadius * (1.0f + 0.55f * eased), glowRimPaint)
         drawSourceIcon(canvas, scaleBoost = 0.28f)
@@ -695,10 +816,20 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                 canvas.restore()
 
                 flarePaint.strokeWidth = 3.0f * density
-                flarePaint.color = Color.argb((245 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 165, 243, 252)
+                flarePaint.color = when {
+                    hagalelThemeMode -> Color.argb((245 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 255, 107, 0)
+                    auraQuartzThemeMode -> Color.argb((245 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 244, 162, 184)
+                    floraEtereaThemeMode -> Color.argb((245 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 0, 245, 155)
+                    else -> Color.argb((245 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 165, 243, 252)
+                }
                 canvas.drawLine(wipeX, top - 6f * density, wipeX, bottom + 6f * density, flarePaint)
                 flarePaint.strokeWidth = 1.6f * density
-                flarePaint.color = Color.argb((210 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 251, 146, 60)
+                flarePaint.color = when {
+                    hagalelThemeMode -> Color.argb((220 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 255, 46, 46)
+                    auraQuartzThemeMode -> Color.argb((215 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 224, 170, 255)
+                    floraEtereaThemeMode -> Color.argb((215 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 255, 138, 122)
+                    else -> Color.argb((210 * (1f - iconT * 0.7f)).toInt().coerceIn(0, 255), 251, 146, 60)
+                }
                 canvas.drawLine(wipeX + 2.5f * density, top - 4f * density, wipeX + 2.5f * density, bottom + 4f * density, flarePaint)
             }
             HilmTransitionEffect.DIMENSIONAL_SLIDE -> {
@@ -717,18 +848,22 @@ class HilmPortalOverlayView @JvmOverloads constructor(
                 canvas.restore()
             }
             HilmTransitionEffect.ENERGY_DISSOLVE -> {
-                glowRimPaint.strokeWidth = 3.4f * density
-                glowRimPaint.color = if (mayaThemeMode) {
-                    Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 245, 185, 66)
-                } else {
-                    Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 34, 211, 238)
+                glowRimPaint.strokeWidth = (if (hagalelThemeMode) 2.0f else 3.4f) * density
+                glowRimPaint.color = when {
+                    hagalelThemeMode -> Color.argb((225 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 255, 107, 0)
+                    auraQuartzThemeMode -> Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 244, 162, 184)
+                    floraEtereaThemeMode -> Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 0, 245, 155)
+                    mayaThemeMode -> Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 245, 185, 66)
+                    else -> Color.argb((220 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 34, 211, 238)
                 }
                 canvas.drawCircle(originX, originY, half * 1.14f, glowRimPaint)
-                glowRimPaint.strokeWidth = 2.2f * density
-                glowRimPaint.color = if (mayaThemeMode) {
-                    Color.argb((195 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 56, 189, 248)
-                } else {
-                    Color.argb((195 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 168, 85, 247)
+                glowRimPaint.strokeWidth = (if (hagalelThemeMode) 1.5f else 2.2f) * density
+                glowRimPaint.color = when {
+                    hagalelThemeMode -> Color.argb((205 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 255, 46, 46)
+                    auraQuartzThemeMode -> Color.argb((200 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 224, 170, 255)
+                    floraEtereaThemeMode -> Color.argb((200 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 255, 138, 122)
+                    mayaThemeMode -> Color.argb((195 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 56, 189, 248)
+                    else -> Color.argb((195 * (1f - iconT * 0.65f)).toInt().coerceIn(0, 255), 168, 85, 247)
                 }
                 canvas.drawCircle(originX, originY, half * 1.38f, glowRimPaint)
                 iconDestRect.set(originX - half, originY - half, originX + half, originY + half)
@@ -748,6 +883,48 @@ class HilmPortalOverlayView @JvmOverloads constructor(
         val unitR = max(radius, 80f * density)
         wellShaderRadius = unitR
         wellShader = when {
+            hagalelThemeMode -> RadialGradient(
+                0f,
+                0f,
+                unitR,
+                intArrayOf(
+                    Color.argb(235, 13, 14, 18),
+                    Color.argb(200, 22, 25, 34),
+                    Color.argb(80, 255, 107, 0),
+                    Color.argb(46, 255, 46, 46),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.42f, 0.68f, 0.85f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            auraQuartzThemeMode -> RadialGradient(
+                0f,
+                0f,
+                unitR,
+                intArrayOf(
+                    Color.argb(232, 22, 13, 24),
+                    Color.argb(190, 42, 23, 49),
+                    Color.argb(86, 244, 162, 184),
+                    Color.argb(56, 224, 170, 255),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.42f, 0.68f, 0.85f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            floraEtereaThemeMode -> RadialGradient(
+                0f,
+                0f,
+                unitR,
+                intArrayOf(
+                    Color.argb(232, 7, 20, 16),
+                    Color.argb(192, 13, 34, 27),
+                    Color.argb(88, 0, 245, 155),
+                    Color.argb(54, 255, 138, 122),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, 0.42f, 0.68f, 0.85f, 1f),
+                Shader.TileMode.CLAMP
+            )
             lunaThemeMode -> RadialGradient(
                 0f,
                 0f,

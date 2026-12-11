@@ -73,6 +73,33 @@ class HudMediaWidgetView @JvmOverloads constructor(
             }
         }
 
+    var hagalelThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                applyAccentColors()
+                invalidate()
+            }
+        }
+
+    var auraQuartzThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                applyAccentColors()
+                invalidate()
+            }
+        }
+
+    var floraEtereaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                applyAccentColors()
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -340,6 +367,9 @@ class HudMediaWidgetView @JvmOverloads constructor(
         StealthVisualPalette.COLOR_STEALTH_CYAN
     } else when {
         customAccentEnabled -> customPrimaryColor
+        hagalelThemeMode -> Color.parseColor("#FF6B00")
+        auraQuartzThemeMode -> Color.parseColor("#F4A2B8")
+        floraEtereaThemeMode -> Color.parseColor("#00F59B")
         lunaThemeMode -> Color.parseColor("#00E5FF")
         mayaThemeMode -> Color.parseColor("#F5B942")
         irisThemeMode -> Color.parseColor("#22D3EE")
@@ -350,6 +380,9 @@ class HudMediaWidgetView @JvmOverloads constructor(
         StealthVisualPalette.COLOR_STEALTH_AMBER
     } else when {
         customAccentEnabled -> customSecondaryColor
+        hagalelThemeMode -> Color.parseColor("#FF2E2E")
+        auraQuartzThemeMode -> Color.parseColor("#E0AAFF")
+        floraEtereaThemeMode -> Color.parseColor("#FF8A7A")
         lunaThemeMode -> Color.parseColor("#8B5CF6")
         mayaThemeMode -> Color.parseColor("#38BDF8")
         irisThemeMode -> Color.parseColor("#FB923C")
@@ -364,6 +397,36 @@ class HudMediaWidgetView @JvmOverloads constructor(
         val pri = primaryAccent()
         val sec = secondaryAccent()
         sourceView.setTextColor(sec)
+        titleView.setTextColor(
+            Color.parseColor(
+                when {
+                    hagalelThemeMode -> "#F4F6F9"
+                    auraQuartzThemeMode -> "#FFF0F5"
+                    floraEtereaThemeMode -> "#FFF8EE"
+                    else -> "#F8FAFC"
+                }
+            )
+        )
+        artistView.setTextColor(
+            Color.parseColor(
+                when {
+                    hagalelThemeMode -> "#B0B7C3"
+                    auraQuartzThemeMode -> "#DFC4D6"
+                    floraEtereaThemeMode -> "#A8C9BA"
+                    else -> "#94A3B8"
+                }
+            )
+        )
+        artView.setBackgroundColor(
+            Color.parseColor(
+                when {
+                    hagalelThemeMode -> "#161922"
+                    auraQuartzThemeMode -> "#211325"
+                    floraEtereaThemeMode -> "#0B1D17"
+                    else -> "#13233A"
+                }
+            )
+        )
         btnPrev.accentColor = pri
         btnPlayPause.accentColor = sec
         btnNext.accentColor = pri
@@ -383,15 +446,30 @@ class HudMediaWidgetView @JvmOverloads constructor(
         val cham = min(11f * density, (bottom - top) * 0.25f)
 
         framePath.reset()
-        framePath.moveTo(left + cham, top)
-        framePath.lineTo(right - cham * 0.45f, top)
-        framePath.lineTo(right, top + cham * 0.45f)
-        framePath.lineTo(right, bottom - cham)
-        framePath.lineTo(right - cham, bottom)
-        framePath.lineTo(left + cham * 0.45f, bottom)
-        framePath.lineTo(left, bottom - cham * 0.45f)
-        framePath.lineTo(left, top + cham)
-        framePath.close()
+        if (floraEtereaThemeMode) {
+            val majorR = min(15f * density, (bottom - top) * 0.42f)
+            val minorR = min(7.5f * density, (bottom - top) * 0.22f)
+            framePath.moveTo(left + majorR, top)
+            framePath.lineTo(right - minorR, top)
+            framePath.quadTo(right, top, right, top + minorR)
+            framePath.lineTo(right, bottom - majorR)
+            framePath.quadTo(right, bottom, right - majorR, bottom)
+            framePath.lineTo(left + minorR, bottom)
+            framePath.quadTo(left, bottom, left, bottom - minorR)
+            framePath.lineTo(left, top + majorR)
+            framePath.quadTo(left, top, left + majorR, top)
+            framePath.close()
+        } else {
+            framePath.moveTo(left + cham, top)
+            framePath.lineTo(right - cham * 0.45f, top)
+            framePath.lineTo(right, top + cham * 0.45f)
+            framePath.lineTo(right, bottom - cham)
+            framePath.lineTo(right - cham, bottom)
+            framePath.lineTo(left + cham * 0.45f, bottom)
+            framePath.lineTo(left, bottom - cham * 0.45f)
+            framePath.lineTo(left, top + cham)
+            framePath.close()
+        }
 
         val pri = primaryAccent()
         val sec = secondaryAccent()
@@ -401,9 +479,16 @@ class HudMediaWidgetView @JvmOverloads constructor(
         } else {
             baseGlowScale
         }
-        val fillAlpha = ((panelOpacityPercent / 100f) * 208f).toInt().coerceIn(82, 232)
+        val fillAlpha = if (hagalelThemeMode) {
+            ((panelOpacityPercent / 100f) * 226f).toInt().coerceIn(145, 240)
+        } else {
+            ((panelOpacityPercent / 100f) * 208f).toInt().coerceIn(82, 232)
+        }
         fillPaint.color = when {
             stealthLowPowerMode -> StealthVisualPalette.COLOR_OLED_BLACK
+            hagalelThemeMode -> Color.argb(fillAlpha, 13, 14, 18)
+            auraQuartzThemeMode -> Color.argb(fillAlpha, 22, 13, 24)
+            floraEtereaThemeMode -> Color.argb(fillAlpha, 7, 20, 16)
             mayaThemeMode -> Color.argb(fillAlpha, 14, 18, 28)
             irisThemeMode -> Color.argb(fillAlpha, 7, 16, 34)
             lunaThemeMode -> Color.argb(fillAlpha, 8, 14, 26)
@@ -411,15 +496,23 @@ class HudMediaWidgetView @JvmOverloads constructor(
         }
         canvas.drawPath(framePath, fillPaint)
 
-        glowPaint.color = withAlpha(pri, (42 * glowScale).toInt().coerceIn(0, 180))
-        glowPaint.strokeWidth = 3f * density
-        canvas.drawPath(framePath, glowPaint)
+        if (!hagalelThemeMode) {
+            glowPaint.color = withAlpha(pri, (42 * glowScale).toInt().coerceIn(0, 180))
+            glowPaint.strokeWidth = 3f * density
+            canvas.drawPath(framePath, glowPaint)
+        }
 
-        strokePaint.color = withAlpha(pri, StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode))
-        strokePaint.strokeWidth = max(1f, 1.15f * density)
+        strokePaint.color = withAlpha(
+            pri,
+            if (hagalelThemeMode) 228 else StealthVisualPalette.scaleAlpha(195, stealthLowPowerMode)
+        )
+        strokePaint.strokeWidth = max(1f, (if (hagalelThemeMode) 1.35f else 1.15f) * density)
         canvas.drawPath(framePath, strokePaint)
 
-        bracketPaint.color = withAlpha(sec, StealthVisualPalette.scaleAlpha(225, stealthLowPowerMode))
+        bracketPaint.color = withAlpha(
+            sec,
+            if (hagalelThemeMode) 232 else StealthVisualPalette.scaleAlpha(225, stealthLowPowerMode)
+        )
         bracketPaint.strokeWidth = max(1.4f, 1.6f * density)
         canvas.drawLine(left + cham * 0.9f, top + 0.5f * density, left + cham * 2.4f, top + 0.5f * density, bracketPaint)
         canvas.drawLine(right - cham * 2.4f, bottom - 0.5f * density, right - cham * 0.9f, bottom - 0.5f * density, bracketPaint)

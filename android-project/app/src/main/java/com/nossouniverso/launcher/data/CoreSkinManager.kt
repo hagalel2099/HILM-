@@ -507,7 +507,7 @@ class CoreSkinManager(
         glowIntensityPercent: Int,
         customAccentEnabled: Boolean
     ): CoreSkinSpec? {
-        if (launcherTheme == ShortcutStorage.THEME_LUNA) {
+        if (launcherTheme == ShortcutStorage.THEME_LUNA || launcherTheme == ShortcutStorage.THEME_HAGALEL) {
             return null
         }
         val selectedId = shortcutStorage.getSelectedCoreSkinId()

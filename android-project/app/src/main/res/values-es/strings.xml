@@ -49,14 +49,18 @@
     <string name="theme_luna_title">Tema Luna — Entre Luz y Sombra | IRIUNAYA</string>
     <string name="theme_maya_title">Tema Maya — Holographic Presence | IRIUNAYA</string>
     <string name="theme_iris_title">Tema Iris Lumen — Holographic Presence | IRIUNAYA</string>
+    <string name="theme_hagalel_title">Tema Hagalel — Protocolo Táctico | IRIUNAYA</string>
+    <string name="theme_aura_quartz_title">Tema Aura Quartz — Oro Rosé &amp; Cristal | IRIUNAYA</string>
+    <string name="theme_flora_eterea_title">Tema Flora Etérea — Botánica Bioluminiscente | IRIUNAYA</string>
     <string name="luna_orbital_core_desc">Centro IRIUNAYA y ajustes del tema</string>
+    <string name="hagalel_reticle_core_desc">Retículo táctico Hagalel: OTA, telemetría y ajustes</string>
     <string name="keyboard_service_name">Teclado IRIUNAYA</string>
     <string name="keyboard_subtype_pt_br">Portugués (Brasil) · IRIUNAYA</string>
     <string name="keyboard_subtype_adaptive">Teclado IRIUNAYA (Adaptativo)</string>
     <string name="keyboard_section">Teclado Personalizado IRIUNAYA</string>
     <string name="keyboard_enable_system">Activar Teclado en el Sistema</string>
     <string name="keyboard_select_active">Seleccionar Teclado Activo</string>
-    <string name="keyboard_status_active">Teclado IRIUNAYA activo y seleccionado como predeterminado. Sigue automáticamente los temas IRIUNAYA, Luna, Maya e Iris Lumen.</string>
+    <string name="keyboard_status_active">Teclado IRIUNAYA activo y seleccionado como predeterminado. Sigue automáticamente los temas IRIUNAYA, Luna, Maya, Iris Lumen, Hagalel, Aura Quartz y Flora Etérea.</string>
     <string name="keyboard_status_enabled_not_selected">Teclado IRIUNAYA habilitado en el sistema, pero hay otro teclado en uso. Toca Seleccionar Teclado Activo para usar IRIUNAYA.</string>
     <string name="keyboard_status_disabled">Teclado IRIUNAYA aún no está habilitado en Android. Toca Activar Teclado en el Sistema y enciende Teclado IRIUNAYA.</string>
     <string name="keyboard_note_privacy">Ligero y 100% local: sin recolección ni envío de texto escrito.</string>
@@ -68,6 +72,9 @@
     <string name="keyboard_style_luna">Teclado Luna Holográfico (Cian &amp; Violeta)</string>
     <string name="keyboard_style_maya">Teclado Maya Cerámica &amp; Oro Miel</string>
     <string name="keyboard_style_iris_lumen">Teclado Iris Lumen (Vidrio Azul, Cian &amp; Cobre)</string>
+    <string name="keyboard_style_hagalel">Teclado Hagalel — Carbono &amp; Naranja Brasa</string>
+    <string name="keyboard_style_aura_quartz">Teclado Aura Quartz — Oro Rosé, Lavanda &amp; Cristal</string>
+    <string name="keyboard_style_flora_eterea">Teclado Flora Etérea — Musgo, Esmeralda &amp; Coral</string>
     <string name="keyboard_style_iris">Iris Solar (Cobre &amp; Ámbar Cálido)</string>
     <string name="keyboard_style_obsidian">Obsidiana Stealth (Negro AMOLED Minimalista)</string>
     <string name="keyboard_style_tron">HUD Vectorial / Tron (Contorno Neón)</string>
@@ -193,6 +200,9 @@
     <string name="theme_display_luna">Tema Luna — Entre Luz y Sombra</string>
     <string name="theme_display_maya">Tema Maya — Holographic Presence</string>
     <string name="theme_display_iris">Tema Iris Lumen — Holographic Presence</string>
+    <string name="theme_display_hagalel">Tema Hagalel — Protocolo Táctico</string>
+    <string name="theme_display_aura_quartz">Tema Aura Quartz — Oro Rosé &amp; Cristal</string>
+    <string name="theme_display_flora_eterea">Tema Flora Etérea — Botánica Bioluminiscente</string>
     <string name="wallpaper_hud_core_guide">Núcleo IRIUNAYA</string>
     <string name="wallpaper_dock_guide">Área del Dock Inferior</string>
 
@@ -237,6 +247,12 @@
     <string name="icon_pack_builtin_pearl_ivory_subtitle">Acabado minimalista mate en marfil/crema (#FFF8F0) con relieve 3D suave, sombra proyectada, reflejo satinado y halo difuso cálido sin rayos agresivos.</string>
     <string name="icon_pack_builtin_heartbeat_pulse_title">Heartbeat Pulse · IRIUNAYA</string>
     <string name="icon_pack_builtin_heartbeat_pulse_subtitle">Silueta en metal cepillado rojo rubí oscuro (#800F2F / #C9184A) con contorno neón (#FF2A5F), pulso ECG rubí (#FF4D6D), microcorazones luminosos y reflejo inferior.</string>
+    <string name="icon_pack_builtin_hagalel_title">Hagalel Carbon Stencil · IRIUNAYA</string>
+    <string name="icon_pack_builtin_hagalel_subtitle">Placa biselada en fibra de carbono mate (#0D0E12) con trazo técnico Naranja Brasa (#FF6B00), blanco titanio y microindicador táctico (#FF2E2E).</string>
+    <string name="icon_pack_builtin_aura_quartz_title">Aura Crystal &amp; Rose Gold · IRIUNAYA</string>
+    <string name="icon_pack_builtin_aura_quartz_subtitle">Marco translúcido en cristal prismático oscuro (#160D18) con aro metálico Oro Rosé (#F4A2B8) y símbolo interno Blanco Perla (#FFF0F5) con brillo lavanda.</string>
+    <string name="icon_pack_builtin_flora_bioluminescent_title">Flora Bioluminescent · IRIUNAYA</string>
+    <string name="icon_pack_builtin_flora_bioluminescent_subtitle">Marco translúcido musgo (#071410) con contorno orgánico fino Verde Esmeralda (#00F59B) y símbolo interno Coral/Marfil (#FF8A7A / #FFF8EE) con brillo bioluminiscente.</string>
     <string name="icon_pack_error_temp_dir">No se pudo preparar la carpeta temporal.</string>
     <string name="icon_pack_error_open_zip">No se pudo abrir el archivo .zip seleccionado.</string>
     <string name="icon_pack_error_too_many_files">El paquete .zip contiene demasiados archivos.</string>
@@ -532,6 +548,9 @@
     <string name="ime_badge_luna">LUNA · HOLO</string>
     <string name="ime_badge_maya">MAYA · CERÁMICA</string>
     <string name="ime_badge_iris_lumen">IRIS LUMEN · VIDRIO HOLO</string>
+    <string name="ime_badge_hagalel">HAGALEL · CARBONO TÁCTICO</string>
+    <string name="ime_badge_aura_quartz">AURA QUARTZ · CRISTAL</string>
+    <string name="ime_badge_flora_eterea">FLORA ETÉREA · BOTÁNICA</string>
     <string name="ime_badge_iris_solar">IRIS · NÚCLEO SOLAR</string>
     <string name="ime_badge_obsidian">OBSIDIANA · STEALTH</string>
     <string name="ime_badge_tron">TRON · VECTORIAL</string>
@@ -603,6 +622,9 @@
     <string name="keyboard_style_short_luna">Luna Holográfico</string>
     <string name="keyboard_style_short_maya">Maya Cerámica</string>
     <string name="keyboard_style_short_iris_lumen">Iris Lumen (Vidrio &amp; Cobre)</string>
+    <string name="keyboard_style_short_hagalel">Hagalel Táctico</string>
+    <string name="keyboard_style_short_aura_quartz">Aura Quartz (Cristal &amp; Oro Rosé)</string>
+    <string name="keyboard_style_short_flora_eterea">Flora Etérea (Esmeralda &amp; Coral)</string>
     <string name="keyboard_style_short_iris">Iris Solar</string>
     <string name="keyboard_style_short_obsidian">Obsidiana Stealth</string>
     <string name="keyboard_style_short_tron">HUD Vectorial / Tron</string>
@@ -650,6 +672,9 @@
     <string name="theme_active_icons_luna_format">Tema Luna activo (iconos holográficos exclusivos) · Guardado: %1$s</string>
     <string name="theme_active_icons_maya_format">Tema Maya activo (cerámica tecnológica &amp; oro miel exclusivos) · Guardado: %1$s</string>
     <string name="theme_active_icons_iris_format">Tema Iris Lumen activo (vidrio cian &amp; cobre exclusivos) · Guardado: %1$s</string>
+    <string name="theme_active_icons_hagalel_format">Tema Hagalel activo (iconos Carbon Stencil exclusivos) · Guardado: %1$s</string>
+    <string name="theme_active_icons_aura_quartz_format">Tema Aura Quartz activo (iconos Aura Crystal &amp; Rose Gold exclusivos) · Guardado: %1$s</string>
+    <string name="theme_active_icons_flora_eterea_format">Tema Flora Etérea activo (iconos Flora Bioluminescent exclusivos) · Guardado: %1$s</string>
 
     <string name="drawer_cmd_locked_format">DESTINO: %1$s</string>
     <string name="drawer_cmd_calc_sub_format">%1$s · toca para copiar</string>
@@ -712,8 +737,9 @@
     <string name="core_skin_settings_status_auto">Apariencia activa: Automática (sigue el tema)</string>
     <string name="core_skin_settings_status_selected_format">Skin seleccionada: %1$s</string>
     <string name="core_skin_hud_harmonize_needs_accent">Activa \"Acento personalizado del HUD\" abajo para armonizar la skin con tus colores.</string>
-    <string name="core_skin_settings_compatible_note">Se aplica a los temas Estándar, Iris Lumen y Maya. En Luna, el orbe orbital queda intacto.</string>
+    <string name="core_skin_settings_compatible_note">Se aplica a los temas Estándar, Iris Lumen, Maya, Aura Quartz y Flora Etérea. En Luna y Hagalel, los indicadores compactos quedan intactos.</string>
     <string name="core_skin_luna_preserved_notice">Tema Luna activo: la esfera orbital de 42dp arriba a la derecha permanece intacta. La skin se usará en temas compatibles.</string>
+    <string name="core_skin_hagalel_preserved_notice">Tema Hagalel activo: el retículo táctico arriba a la derecha mantiene la armadura central intacta. La skin se usará en temas compatibles.</string>
     <string name="core_skin_catalog_title">Skins del Núcleo IRIUNAYA</string>
     <string name="core_skin_preview_title">Vista Previa Interactiva</string>
     <string name="core_skin_preview_notice">Vista previa en tiempo real — salir sin aplicar mantiene tu skin actual sin cambios.</string>
@@ -725,7 +751,7 @@
     <string name="core_skin_restore_auto">Modo Automático</string>
     <string name="core_skin_cover_content_desc">Imagen de presentación de la skin</string>
     <string name="core_skin_auto_title">Automática (Seguir Tema)</string>
-    <string name="core_skin_auto_description">Usa el aspecto nativo de cada tema: Estándar clásico, Iris en palma holográfica, Maya procedural y orbe orbital de Luna.</string>
+    <string name="core_skin_auto_description">Usa el aspecto nativo de cada tema: Estándar clásico, Iris en palma holográfica, Maya procedural, Aura Quartz cristalino, semilla viva Flora Etérea y orbe orbital de Luna.</string>
     <string name="core_skin_auto_meta">Nativo IRIUNAYA · Todos los temas</string>
     <string name="core_skin_tier_native">Modo Nativo</string>
     <string name="core_skin_tier_free">Gratuita</string>
@@ -750,6 +776,7 @@
     <string name="core_skin_summary_auto">Activo: Automática (sigue el tema)</string>
     <string name="core_skin_summary_selected_format">Activo: %1$s</string>
     <string name="core_skin_summary_selected_luna_paused">Seleccionada: %1$s (en pausa en tema Luna)</string>
+    <string name="core_skin_summary_selected_hagalel_paused">Seleccionada: %1$s (en pausa en tema Hagalel)</string>
     <string name="core_skin_incompatible_toast">Esta skin no es compatible con esta versión de IRIUNAYA.</string>
     <string name="core_skin_acquire_dialog_title">Adquirir %1$s</string>
     <string name="core_skin_acquire_dialog_msg">¿Confirmar la adquisición de la skin comercial %1$s (%2$s · SKU %3$s)? Tras adquirirla podrás instalarla y aplicarla cuando quieras.</string>
@@ -762,6 +789,7 @@
     <string name="core_skin_auto_applied_toast">Modo Automático restaurado.</string>
     <string name="core_skin_applied_toast">Skin %1$s aplicada al Núcleo IRIUNAYA.</string>
     <string name="core_skin_applied_luna_note">¡%1$s guardada! En el tema Luna, el orbe orbital de 42dp sigue intacto.</string>
+    <string name="core_skin_applied_hagalel_note">¡%1$s guardada! En el tema Hagalel, el retículo táctico arriba a la derecha sigue intacto.</string>
     <string name="core_skin_remove_dialog_title">Eliminar skin</string>
     <string name="core_skin_remove_dialog_msg">¿Eliminar los archivos locales de \"%1$s\"? El launcher volverá al modo Automático si está en uso.</string>
     <string name="core_skin_removed_toast">Skin eliminada.</string>
@@ -771,6 +799,7 @@
     <string name="core_visibility_switch_label">Mostrar núcleo principal</string>
     <string name="core_visibility_switch_desc">Cuando está desactivado, el núcleo central se oculta en la pantalla inicial y aparece una esfera compacta en la esquina superior derecha.</string>
     <string name="core_visibility_luna_note">Tema Luna activo: este tema ya utiliza la esfera orbital compacta en la esquina superior derecha por defecto.</string>
+    <string name="core_visibility_hagalel_note">Tema Hagalel activo: el núcleo central queda oculto para destacar el visor táctico, usando el retículo en la esquina superior derecha.</string>
     <string name="core_skin_hidden_core_notice">Núcleo principal oculto: la esfera compacta en la esquina superior derecha está activa en la pantalla inicial. La skin seleccionada se aplicará cuando reactives el núcleo principal.</string>
     <string name="core_skin_summary_selected_core_hidden">Seleccionada: %1$s (núcleo principal oculto)</string>
     <string name="core_skin_applied_hidden_note">¡%1$s guardada! Como el núcleo principal está oculto, reactívalo en Apariencia para mostrarla en el centro.</string>

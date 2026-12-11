@@ -79,6 +79,36 @@ class HudPlateButton @JvmOverloads constructor(
             }
         }
 
+    var hagalelThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateLabelThemeStyle()
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
+    var auraQuartzThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateLabelThemeStyle()
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
+    var floraEtereaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateLabelThemeStyle()
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
     var pulsePhaseOffsetFraction: Float = 0f
 
     private var pulsePhase: Float = 0f
@@ -86,13 +116,16 @@ class HudPlateButton @JvmOverloads constructor(
 
     private fun updateLabelThemeStyle() {
         val textColorRes = when {
+            hagalelThemeMode -> R.color.hagalel_titanium_white
+            auraQuartzThemeMode -> R.color.aura_quartz_pearl_white
+            floraEtereaThemeMode -> R.color.flora_ivory_petal
             lunaThemeMode -> R.color.luna_white_blue
             mayaThemeMode -> R.color.maya_gold_light
             else -> R.color.hud_text_primary
         }
         labelView.setTextColor(ContextCompat.getColor(context, textColorRes))
         labelView.setShadowLayer(
-            if (lunaThemeMode || mayaThemeMode) 5f else 0f,
+            if ((lunaThemeMode || mayaThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) && !hagalelThemeMode) 5f else 0f,
             0f,
             1.5f,
             Color.parseColor("#E605070B")
@@ -145,7 +178,7 @@ class HudPlateButton @JvmOverloads constructor(
     }
 
     private fun updatePulseAnimatorState() {
-        val shouldAnimate = (lunaThemeMode || mayaThemeMode) &&
+        val shouldAnimate = (lunaThemeMode || mayaThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) &&
             isAttachedToWindow &&
             windowVisibility == VISIBLE &&
             visibility == VISIBLE &&
@@ -158,7 +191,7 @@ class HudPlateButton @JvmOverloads constructor(
             return
         }
 
-        val targetDuration = if (lunaThemeMode) 5400L else 4200L
+        val targetDuration = if (lunaThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) 5200L else 4200L
         val existing = pulseAnimator
         if (existing != null && existing.duration == targetDuration) {
             if (!existing.isStarted) existing.start()
@@ -201,7 +234,7 @@ class HudPlateButton @JvmOverloads constructor(
     }
 
     private fun currentPulseWave(): Float {
-        if (!lunaThemeMode && !mayaThemeMode) return 0f
+        if (!lunaThemeMode && !mayaThemeMode && !auraQuartzThemeMode && !floraEtereaThemeMode) return 0f
         if (isReducedMotionEnabled()) return 0.5f
         val angle = ((pulsePhase + pulsePhaseOffsetFraction) % 1f) * (2f * PI.toFloat())
         return 0.5f - 0.5f * cos(angle)
@@ -293,6 +326,21 @@ class HudPlateButton @JvmOverloads constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
+        if (hagalelThemeMode) {
+            drawHagalelTacticalPlate(canvas, w, h)
+            super.onDraw(canvas)
+            return
+        }
+        if (auraQuartzThemeMode) {
+            drawAuraQuartzPlate(canvas, w, h)
+            super.onDraw(canvas)
+            return
+        }
+        if (floraEtereaThemeMode) {
+            drawFloraBotanicalPlate(canvas, w, h)
+            super.onDraw(canvas)
+            return
+        }
         if (lunaThemeMode) {
             drawLunaHoloPlate(canvas, w, h)
             super.onDraw(canvas)
@@ -474,6 +522,180 @@ class HudPlateButton @JvmOverloads constructor(
         amberAccentPaint.color = lerpColor(Color.parseColor("#38BDF8"), Color.parseColor("#FFE49E"), wave * 0.35f)
         amberAccentPaint.strokeWidth = 1.6f * density
         amberAccentPaint.alpha = (145 + (100 * wave).toInt()).coerceIn(0, 255)
+        canvas.drawLine(w * 0.5f - trimHalfSpan, h - inset - 1.2f * density, w * 0.5f + trimHalfSpan, h - inset - 1.2f * density, amberAccentPaint)
+    }
+
+    private fun drawHagalelTacticalPlate(canvas: Canvas, w: Float, h: Float) {
+        val inset = 3f * density
+        val chamfer = 10f * density
+        val path = Path().apply {
+            moveTo(inset + chamfer, inset)
+            lineTo(w - inset - chamfer, inset)
+            lineTo(w - inset, inset + chamfer)
+            lineTo(w - inset, h - inset - chamfer)
+            lineTo(w - inset - chamfer, h - inset)
+            lineTo(inset + chamfer, h - inset)
+            lineTo(inset, h - inset - chamfer)
+            lineTo(inset, inset + chamfer)
+            close()
+        }
+
+        val alphaRatio = if (isSlotEmpty) 0.70f else (panelOpacityPercent / 100f).coerceIn(0.75f, 0.94f)
+        fillPaint.shader = null
+        fillPaint.color = Color.argb((alphaRatio * 255f).toInt().coerceIn(150, 240), 13, 14, 18)
+        canvas.drawPath(path, fillPaint)
+
+        cyanStrokePaint.strokeWidth = (if (isEditModeActive) 1.7f else 1.35f) * density
+        cyanStrokePaint.color = when {
+            isEditModeActive -> Color.parseColor("#FF2E2E")
+            isSlotEmpty -> Color.argb(145, 255, 107, 0)
+            else -> Color.parseColor("#FF6B00")
+        }
+        canvas.drawPath(path, cyanStrokePaint)
+
+        // Tactical Red corner accents (zero glow)
+        amberAccentPaint.color = Color.parseColor("#FF2E2E")
+        amberAccentPaint.alpha = 228
+        amberAccentPaint.strokeWidth = 1.6f * density
+        canvas.drawLine(inset + chamfer, inset, inset, inset + chamfer, amberAccentPaint)
+        canvas.drawLine(w - inset, h - inset - chamfer, w - inset - chamfer, h - inset, amberAccentPaint)
+    }
+
+    private fun drawAuraQuartzPlate(canvas: Canvas, w: Float, h: Float) {
+        val wave = currentPulseWave()
+        val inset = 3f * density
+        val facet = 10f * density
+        val path = Path().apply {
+            moveTo(inset + facet, inset)
+            lineTo(w - inset - facet, inset)
+            lineTo(w - inset, inset + facet)
+            lineTo(w - inset, h - inset - facet)
+            lineTo(w - inset - facet, h - inset)
+            lineTo(inset + facet, h - inset)
+            lineTo(inset, h - inset - facet)
+            lineTo(inset, inset + facet)
+            close()
+        }
+
+        val alphaRatio = if (isSlotEmpty) {
+            0.52f
+        } else {
+            (panelOpacityPercent / 100f).coerceIn(0.62f, 0.92f)
+        }
+        val baseAlpha = (alphaRatio * 255f).toInt().coerceIn(110, 238)
+        fillPaint.shader = LinearGradient(
+            0f,
+            0f,
+            w,
+            h,
+            Color.argb(baseAlpha, 42, 23, 49),
+            Color.argb(baseAlpha, 22, 13, 24),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawPath(path, fillPaint)
+        fillPaint.shader = null
+
+        val roseGold = Color.parseColor("#F4A2B8")
+        val lavender = Color.parseColor("#E0AAFF")
+        val pearlWhite = Color.parseColor("#FFF0F5")
+
+        if (!isEditModeActive) {
+            haloStrokePaint.color = lerpColor(roseGold, lavender, wave * 0.5f)
+            haloStrokePaint.strokeWidth = 2.8f * density
+            haloStrokePaint.alpha = if (isSlotEmpty) {
+                (16 + (26 * wave).toInt()).coerceIn(0, 255)
+            } else {
+                (26 + (40 * wave).toInt()).coerceIn(0, 255)
+            }
+            canvas.drawPath(path, haloStrokePaint)
+        }
+
+        cyanStrokePaint.strokeWidth = (if (isEditModeActive) 1.65f else 1.25f) * density
+        cyanStrokePaint.color = when {
+            isEditModeActive -> lavender
+            isSlotEmpty -> Color.argb((125 + (60 * wave).toInt()).coerceIn(0, 255), 244, 162, 184)
+            else -> lerpColor(Color.argb(215, 244, 162, 184), Color.argb(235, 224, 170, 255), wave * 0.35f)
+        }
+        canvas.drawPath(path, cyanStrokePaint)
+
+        // Subtle Pearl White inner facet shimmer
+        silverStrokePaint.color = pearlWhite
+        silverStrokePaint.strokeWidth = 1.0f * density
+        silverStrokePaint.alpha = (130 + (65 * wave).toInt()).coerceIn(0, 255)
+        canvas.drawLine(inset + facet, inset, inset, inset + facet, silverStrokePaint)
+        canvas.drawLine(w - inset, h - inset - facet, w - inset - facet, h - inset, silverStrokePaint)
+
+        val trimHalfSpan = w * (0.20f + 0.05f * wave)
+        amberAccentPaint.color = lerpColor(lavender, pearlWhite, wave * 0.35f)
+        amberAccentPaint.strokeWidth = 1.3f * density
+        amberAccentPaint.alpha = (135 + (80 * wave).toInt()).coerceIn(0, 255)
+        canvas.drawLine(w * 0.5f - trimHalfSpan, h - inset - 1.2f * density, w * 0.5f + trimHalfSpan, h - inset - 1.2f * density, amberAccentPaint)
+    }
+
+    private fun drawFloraBotanicalPlate(canvas: Canvas, w: Float, h: Float) {
+        val wave = currentPulseWave()
+        val inset = 3f * density
+        val majorR = 14f * density
+        val minorR = 7f * density
+        val path = Path().apply {
+            moveTo(inset + majorR, inset)
+            lineTo(w - inset - minorR, inset)
+            quadTo(w - inset, inset, w - inset, inset + minorR)
+            lineTo(w - inset, h - inset - majorR)
+            quadTo(w - inset, h - inset, w - inset - majorR, h - inset)
+            lineTo(inset + minorR, h - inset)
+            quadTo(inset, h - inset, inset, h - inset - minorR)
+            lineTo(inset, inset + majorR)
+            quadTo(inset, inset, inset + majorR, inset)
+            close()
+        }
+
+        val alphaRatio = if (isSlotEmpty) {
+            0.52f
+        } else {
+            (panelOpacityPercent / 100f).coerceIn(0.62f, 0.92f)
+        }
+        val baseAlpha = (alphaRatio * 255f).toInt().coerceIn(110, 238)
+        fillPaint.shader = LinearGradient(
+            0f,
+            0f,
+            w,
+            h,
+            Color.argb(baseAlpha, 13, 34, 27),
+            Color.argb(baseAlpha, 7, 20, 16),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawPath(path, fillPaint)
+        fillPaint.shader = null
+
+        val emerald = Color.parseColor("#00F59B")
+        val coral = Color.parseColor("#FF8A7A")
+        val ivoryPetal = Color.parseColor("#FFF8EE")
+
+        if (!isEditModeActive) {
+            haloStrokePaint.color = lerpColor(emerald, coral, wave * 0.28f)
+            haloStrokePaint.strokeWidth = 2.8f * density
+            haloStrokePaint.alpha = if (isSlotEmpty) {
+                (16 + (26 * wave).toInt()).coerceIn(0, 255)
+            } else {
+                (26 + (40 * wave).toInt()).coerceIn(0, 255)
+            }
+            canvas.drawPath(path, haloStrokePaint)
+        }
+
+        cyanStrokePaint.strokeWidth = (if (isEditModeActive) 1.65f else 1.25f) * density
+        cyanStrokePaint.color = when {
+            isEditModeActive -> coral
+            isSlotEmpty -> Color.argb((125 + (60 * wave).toInt()).coerceIn(0, 255), 0, 245, 155)
+            else -> lerpColor(Color.argb(215, 0, 245, 155), Color.argb(235, 255, 138, 122), wave * 0.25f)
+        }
+        canvas.drawPath(path, cyanStrokePaint)
+
+        // Subtle coral leaf-vein lower trim
+        val trimHalfSpan = w * (0.20f + 0.05f * wave)
+        amberAccentPaint.color = lerpColor(coral, ivoryPetal, wave * 0.30f)
+        amberAccentPaint.strokeWidth = 1.3f * density
+        amberAccentPaint.alpha = (140 + (75 * wave).toInt()).coerceIn(0, 255)
         canvas.drawLine(w * 0.5f - trimHalfSpan, h - inset - 1.2f * density, w * 0.5f + trimHalfSpan, h - inset - 1.2f * density, amberAccentPaint)
     }
 }

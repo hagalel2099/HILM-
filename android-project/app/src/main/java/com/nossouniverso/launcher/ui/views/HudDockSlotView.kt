@@ -120,6 +120,36 @@ class HudDockSlotView @JvmOverloads constructor(
             }
         }
 
+    var hagalelThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateIconPadding()
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
+    var auraQuartzThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateIconPadding()
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
+    var floraEtereaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateIconPadding()
+                updatePulseAnimatorState()
+                invalidate()
+            }
+        }
+
     var pulsePhaseOffsetFraction: Float = 0f
 
     var customAccentEnabled: Boolean = false
@@ -261,8 +291,8 @@ class HudDockSlotView @JvmOverloads constructor(
         val padDp = when {
             floatingDockMode && isCenterDrawerButton -> 10f
             floatingDockMode -> 4f
-            transparentHudMode || ((lunaThemeMode || irisThemeMode) && !isCenterDrawerButton) -> 4.5f
-            (lunaThemeMode || irisThemeMode) && isCenterDrawerButton -> 8.5f
+            transparentHudMode || ((lunaThemeMode || irisThemeMode || hagalelThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) && !isCenterDrawerButton) -> 4.5f
+            (lunaThemeMode || irisThemeMode || hagalelThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) && isCenterDrawerButton -> 8.5f
             mayaThemeMode && !isCenterDrawerButton -> 6.0f
             else -> 9f
         }
@@ -361,7 +391,7 @@ class HudDockSlotView @JvmOverloads constructor(
 
     private fun updatePulseAnimatorState() {
         val shouldAnimate = !stealthLowPowerMode &&
-            (lunaThemeMode || mayaThemeMode || irisThemeMode) &&
+            (lunaThemeMode || mayaThemeMode || irisThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) &&
             isAttachedToWindow &&
             windowVisibility == VISIBLE &&
             visibility == VISIBLE &&
@@ -374,7 +404,7 @@ class HudDockSlotView @JvmOverloads constructor(
             return
         }
 
-        val targetDuration = if (lunaThemeMode || irisThemeMode) 5200L else 4200L
+        val targetDuration = if (lunaThemeMode || irisThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) 5200L else 4200L
         val existing = pulseAnimator
         if (existing != null && existing.duration == targetDuration) {
             if (!existing.isStarted) existing.start()
@@ -423,7 +453,7 @@ class HudDockSlotView @JvmOverloads constructor(
     }
 
     private fun currentPulseWave(): Float {
-        if (!lunaThemeMode && !mayaThemeMode && !irisThemeMode) return 0f
+        if (!lunaThemeMode && !mayaThemeMode && !irisThemeMode && !auraQuartzThemeMode && !floraEtereaThemeMode) return 0f
         if (isReducedMotionEnabled()) return 0.5f
         val angle = ((pulsePhase + pulsePhaseOffsetFraction) % 1f) * (2f * PI.toFloat())
         return 0.5f - 0.5f * cos(angle)
@@ -766,7 +796,19 @@ class HudDockSlotView @JvmOverloads constructor(
         }
 
         if (transparentHudMode) {
-            if (mayaThemeMode || lunaThemeMode || irisThemeMode) {
+            if (hagalelThemeMode) {
+                val ember = if (isEditModeActive && !isCenterDrawerButton) {
+                    Color.parseColor("#FF2E2E")
+                } else if (customAccentEnabled) {
+                    customPrimaryColor
+                } else {
+                    Color.parseColor("#FF6B00")
+                }
+                transparentRingPaint.color = ember
+                transparentRingPaint.alpha = 205
+                canvas.drawArc(outerRect, 20f, 140f, false, transparentRingPaint)
+                canvas.drawArc(outerRect, 200f, 140f, false, transparentRingPaint)
+            } else if (mayaThemeMode || lunaThemeMode || irisThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) {
                 val wave = currentPulseWave()
                 val ringScale = 0.985f + 0.025f * wave
                 val pulseR = r * ringScale
@@ -774,6 +816,16 @@ class HudDockSlotView @JvmOverloads constructor(
                 val themeColor = when {
                     isEditModeActive -> Color.argb(205, 251, 146, 60)
                     customAccentEnabled -> lerpColor(customPrimaryColor, customSecondaryColor, wave * 0.45f)
+                    auraQuartzThemeMode -> lerpColor(
+                        Color.argb(145, 244, 162, 184),
+                        Color.argb(190, 224, 170, 255),
+                        wave * 0.65f
+                    )
+                    floraEtereaThemeMode -> lerpColor(
+                        Color.argb(150, 0, 245, 155),
+                        Color.argb(185, 255, 138, 122),
+                        wave * 0.45f
+                    )
                     mayaThemeMode -> Color.argb((122 + (90 * wave).toInt()).coerceIn(0, 255), 245, 185, 66)
                     irisThemeMode -> lerpColor(
                         Color.argb(115, 34, 211, 238),
@@ -820,6 +872,181 @@ class HudDockSlotView @JvmOverloads constructor(
                 canvas.drawArc(outerRect, 20f, 140f, false, transparentRingPaint)
                 canvas.drawArc(outerRect, 200f, 140f, false, transparentRingPaint)
             }
+            super.onDraw(canvas)
+            drawFolderMiniGrid(canvas, cx, cy, r)
+            drawNotificationBadge(canvas, cx, cy, r)
+            return
+        }
+
+        if (hagalelThemeMode) {
+            val left = cx - r
+            val top = cy - r
+            val right = cx + r
+            val bottom = cy + r
+            val cham = r * 0.36f
+            folderClipPath.reset()
+            folderClipPath.moveTo(left + cham, top)
+            folderClipPath.lineTo(right - cham, top)
+            folderClipPath.lineTo(right, top + cham)
+            folderClipPath.lineTo(right, bottom - cham)
+            folderClipPath.lineTo(right - cham, bottom)
+            folderClipPath.lineTo(left + cham, bottom)
+            folderClipPath.lineTo(left, bottom - cham)
+            folderClipPath.lineTo(left, top + cham)
+            folderClipPath.close()
+
+            bgPaint.color = Color.rgb(13, 14, 18)
+            bgPaint.alpha = if (isCenterDrawerButton) 232 else ((panelOpacityPercent / 100f) * 224f).toInt().coerceIn(135, 238)
+            canvas.drawPath(folderClipPath, bgPaint)
+
+            val ember = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#FF6B00")
+            val redAlert = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#FF2E2E")
+            cyanPaint.strokeWidth = (if (isEditModeActive) 1.75f else 1.35f) * density
+            cyanPaint.color = if (isEditModeActive && !isCenterDrawerButton) redAlert else ember
+            cyanPaint.alpha = 225
+            canvas.drawPath(folderClipPath, cyanPaint)
+
+            // Dry corner tactical red index ticks on top-left & bottom-right chamfers
+            amberPaint.color = redAlert
+            amberPaint.alpha = 230
+            amberPaint.strokeWidth = 1.6f * density
+            canvas.drawLine(left + cham, top, left, top + cham, amberPaint)
+            canvas.drawLine(right, bottom - cham, right - cham, bottom, amberPaint)
+
+            super.onDraw(canvas)
+            drawFolderMiniGrid(canvas, cx, cy, r)
+            drawNotificationBadge(canvas, cx, cy, r)
+            return
+        }
+
+        if (auraQuartzThemeMode) {
+            val wave = currentPulseWave()
+            val pulseR = r * (0.988f + 0.020f * wave)
+            val left = cx - pulseR
+            val top = cy - pulseR
+            val right = cx + pulseR
+            val bottom = cy + pulseR
+            val cham = pulseR * 0.34f
+            folderClipPath.reset()
+            folderClipPath.moveTo(left + cham, top)
+            folderClipPath.lineTo(right - cham, top)
+            folderClipPath.lineTo(right, top + cham)
+            folderClipPath.lineTo(right, bottom - cham)
+            folderClipPath.lineTo(right - cham, bottom)
+            folderClipPath.lineTo(left + cham, bottom)
+            folderClipPath.lineTo(left, bottom - cham)
+            folderClipPath.lineTo(left, top + cham)
+            folderClipPath.close()
+
+            bgPaint.color = Color.rgb(22, 13, 24)
+            bgPaint.alpha = if (isCenterDrawerButton) {
+                (176 + (34 * wave).toInt()).coerceIn(0, 235)
+            } else {
+                ((panelOpacityPercent / 100f) * 195f).toInt().coerceIn(80, 210)
+            }
+            canvas.drawPath(folderClipPath, bgPaint)
+
+            val roseGold = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#F4A2B8")
+            val lavender = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#E0AAFF")
+            val pearlWhite = Color.parseColor("#FFF0F5")
+
+            haloPaint.color = lerpColor(roseGold, lavender, wave * 0.52f)
+            haloPaint.strokeWidth = 3.2f * density
+            haloPaint.alpha = scaledGlowAlpha(
+                if (isCenterDrawerButton) 26 + (42 * wave).toInt() else 16 + (28 * wave).toInt()
+            )
+            if (haloPaint.alpha > 0) {
+                canvas.drawPath(folderClipPath, haloPaint)
+            }
+
+            cyanPaint.strokeWidth = (if (isEditModeActive) 1.65f else 1.25f) * density
+            cyanPaint.color = if (isEditModeActive && !isCenterDrawerButton) {
+                lavender
+            } else {
+                lerpColor(roseGold, lavender, wave * 0.45f)
+            }
+            if (!isEditModeActive) {
+                cyanPaint.alpha = if (isCenterDrawerButton) {
+                    (195 + (55 * wave).toInt()).coerceIn(0, 255)
+                } else {
+                    (155 + (65 * wave).toInt()).coerceIn(0, 255)
+                }
+            }
+            canvas.drawPath(folderClipPath, cyanPaint)
+
+            amberPaint.color = pearlWhite
+            amberPaint.alpha = (135 + (65 * wave).toInt()).coerceIn(0, 255)
+            amberPaint.strokeWidth = 1.15f * density
+            canvas.drawLine(left + cham, top, left, top + cham, amberPaint)
+            canvas.drawLine(right, bottom - cham, right - cham, bottom, amberPaint)
+
+            super.onDraw(canvas)
+            drawFolderMiniGrid(canvas, cx, cy, r)
+            drawNotificationBadge(canvas, cx, cy, r)
+            return
+        }
+
+        if (floraEtereaThemeMode) {
+            val wave = currentPulseWave()
+            val pulseR = r * (0.988f + 0.022f * wave)
+            val left = cx - pulseR
+            val top = cy - pulseR
+            val right = cx + pulseR
+            val bottom = cy + pulseR
+            val majorR = pulseR * 0.88f
+            val minorR = pulseR * 0.52f
+            folderClipPath.reset()
+            folderClipPath.moveTo(left + majorR, top)
+            folderClipPath.lineTo(right - minorR, top)
+            folderClipPath.quadTo(right, top, right, top + minorR)
+            folderClipPath.lineTo(right, bottom - majorR)
+            folderClipPath.quadTo(right, bottom, right - majorR, bottom)
+            folderClipPath.lineTo(left + minorR, bottom)
+            folderClipPath.quadTo(left, bottom, left, bottom - minorR)
+            folderClipPath.lineTo(left, top + majorR)
+            folderClipPath.quadTo(left, top, left + majorR, top)
+            folderClipPath.close()
+
+            bgPaint.color = Color.rgb(7, 20, 16)
+            bgPaint.alpha = if (isCenterDrawerButton) {
+                (176 + (34 * wave).toInt()).coerceIn(0, 235)
+            } else {
+                ((panelOpacityPercent / 100f) * 195f).toInt().coerceIn(80, 210)
+            }
+            canvas.drawPath(folderClipPath, bgPaint)
+
+            val emerald = if (customAccentEnabled) customPrimaryColor else Color.parseColor("#00F59B")
+            val coral = if (customAccentEnabled) customSecondaryColor else Color.parseColor("#FF8A7A")
+
+            haloPaint.color = lerpColor(emerald, coral, wave * 0.30f)
+            haloPaint.strokeWidth = 3.2f * density
+            haloPaint.alpha = scaledGlowAlpha(
+                if (isCenterDrawerButton) 26 + (42 * wave).toInt() else 16 + (28 * wave).toInt()
+            )
+            if (haloPaint.alpha > 0) {
+                canvas.drawPath(folderClipPath, haloPaint)
+            }
+
+            cyanPaint.strokeWidth = (if (isEditModeActive) 1.65f else 1.25f) * density
+            cyanPaint.color = if (isEditModeActive && !isCenterDrawerButton) {
+                coral
+            } else {
+                lerpColor(emerald, coral, wave * 0.25f)
+            }
+            if (!isEditModeActive) {
+                cyanPaint.alpha = if (isCenterDrawerButton) {
+                    (195 + (55 * wave).toInt()).coerceIn(0, 255)
+                } else {
+                    (155 + (65 * wave).toInt()).coerceIn(0, 255)
+                }
+            }
+            canvas.drawPath(folderClipPath, cyanPaint)
+
+            // Subtle Coral spore dot at top-right organic corner
+            notifBgPaint.color = coral
+            notifBgPaint.alpha = (165 + (65 * wave).toInt()).coerceIn(0, 255)
+            canvas.drawCircle(right - pulseR * 0.34f, top + pulseR * 0.34f, 1.55f * density, notifBgPaint)
+
             super.onDraw(canvas)
             drawFolderMiniGrid(canvas, cx, cy, r)
             drawNotificationBadge(canvas, cx, cy, r)
@@ -1164,6 +1391,9 @@ class HudDockSlotView @JvmOverloads constructor(
         val accent = when {
             stealthLowPowerMode -> StealthVisualPalette.COLOR_STEALTH_CYAN
             customAccentEnabled -> customSecondaryColor
+            hagalelThemeMode -> Color.parseColor("#FF2E2E")
+            auraQuartzThemeMode -> Color.parseColor("#F4A2B8")
+            floraEtereaThemeMode -> Color.parseColor("#00F59B")
             mayaThemeMode -> Color.parseColor("#F5B942")
             irisThemeMode -> Color.parseColor("#FB923C")
             lunaThemeMode -> Color.parseColor("#00E5FF")
@@ -1181,14 +1411,26 @@ class HudDockSlotView @JvmOverloads constructor(
             bx + badgeWidth * 0.5f,
             by + badgeHeight * 0.5f
         )
-        notifBgPaint.color = if (stealthLowPowerMode) Color.BLACK else Color.argb(240, 10, 18, 32)
+        notifBgPaint.color = when {
+            stealthLowPowerMode -> Color.BLACK
+            hagalelThemeMode -> Color.argb(245, 13, 14, 18)
+            auraQuartzThemeMode -> Color.argb(242, 22, 13, 24)
+            floraEtereaThemeMode -> Color.argb(242, 7, 20, 16)
+            else -> Color.argb(240, 10, 18, 32)
+        }
         canvas.drawRoundRect(rect, badgeRadius, badgeRadius, notifBgPaint)
 
         notifStrokePaint.color = accent
         notifStrokePaint.alpha = StealthVisualPalette.scaleAlpha(255, stealthLowPowerMode)
         canvas.drawRoundRect(rect, badgeRadius, badgeRadius, notifStrokePaint)
 
-        notifTextPaint.color = if (stealthLowPowerMode) StealthVisualPalette.COLOR_STEALTH_CYAN_SOFT else Color.WHITE
+        notifTextPaint.color = when {
+            stealthLowPowerMode -> StealthVisualPalette.COLOR_STEALTH_CYAN_SOFT
+            hagalelThemeMode -> Color.parseColor("#F4F6F9")
+            auraQuartzThemeMode -> Color.parseColor("#FFF0F5")
+            floraEtereaThemeMode -> Color.parseColor("#FFF8EE")
+            else -> Color.WHITE
+        }
         val fm = notifTextPaint.fontMetrics
         val textY = by - (fm.ascent + fm.descent) * 0.5f
         canvas.drawText(label, bx, textY, notifTextPaint)

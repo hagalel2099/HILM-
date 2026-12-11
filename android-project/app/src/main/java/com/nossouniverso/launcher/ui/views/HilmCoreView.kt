@@ -95,6 +95,28 @@ class HilmCoreView @JvmOverloads constructor(
             }
         }
 
+    var auraQuartzThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (explicitSkinSpec == null) {
+                    applyEffectiveSpec(resolveFallbackNativeSpec())
+                }
+                invalidate()
+            }
+        }
+
+    var floraEtereaThemeMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (explicitSkinSpec == null) {
+                    applyEffectiveSpec(resolveFallbackNativeSpec())
+                }
+                invalidate()
+            }
+        }
+
     var customAccentEnabled: Boolean = false
         set(value) {
             if (field != value) {
@@ -150,16 +172,19 @@ class HilmCoreView @JvmOverloads constructor(
     fun getCurrentSkinId(): String = activeSkinSpec.skinId
 
     private fun resolveFallbackNativeSpec(): CoreSkinSpec {
-        return if (mayaThemeMode) {
-            CoreSkinDefaults.mayaNativeSpec()
-        } else {
-            CoreSkinDefaults.classicDefaultSpec()
+        return when {
+            floraEtereaThemeMode -> CoreSkinDefaults.floraEtereaNativeSpec()
+            auraQuartzThemeMode -> CoreSkinDefaults.auraQuartzNativeSpec()
+            mayaThemeMode -> CoreSkinDefaults.mayaNativeSpec()
+            else -> CoreSkinDefaults.classicDefaultSpec()
         }
     }
 
     private fun registerDefaultRenderers() {
         registerRenderer(CoreRendererIds.CLASSIC_SPHERE) { ClassicCoreRenderer(context) }
         registerRenderer(CoreRendererIds.MAYA_HOLOGRAM) { MayaCoreRenderer(context) }
+        registerRenderer(CoreRendererIds.AURA_QUARTZ_CRYSTAL) { AuraQuartzCoreRenderer() }
+        registerRenderer(CoreRendererIds.FLORA_ETEREA_SEED) { FloraEtereaCoreRenderer() }
         registerRenderer(CoreRendererIds.SPHERE_PACKAGE) { SpherePackageCoreRenderer() }
     }
 

@@ -78,6 +78,7 @@ import com.nossouniverso.launcher.i18n.HilmLocaleManager
 import com.nossouniverso.launcher.i18n.withHilmLocale
 import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.HilmTransitionConfig
+import com.nossouniverso.launcher.model.IconPackInfo
 import com.nossouniverso.launcher.model.ShortcutSlot
 import com.nossouniverso.launcher.model.SlotPosition
 import com.nossouniverso.launcher.notifications.HilmNotificationHub
@@ -638,15 +639,30 @@ class HomeActivity : AppCompatActivity() {
             if (activeCustomWallpaperConfig != null) {
                 applyCustomWallpaperMatrix()
             }
-            if (::app.isInitialized &&
-                app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_IRIS &&
-                app.shortcutStorage.isMainCoreVisible()
-            ) {
-                positionHilmCoreOverIrisPalm()
+            if (::app.isInitialized && app.shortcutStorage.isMainCoreVisible()) {
+                when (app.shortcutStorage.getLauncherTheme()) {
+                    ShortcutStorage.THEME_IRIS -> positionHilmCoreOverIrisPalm()
+                    ShortcutStorage.THEME_FLORA_ETEREA -> positionHilmCoreOverFloraRing()
+                }
             }
         }
         imgThemeWallpaper.addOnLayoutChangeListener(syncIrisPalmCore)
         hilmCoreView.addOnLayoutChangeListener(syncIrisPalmCore)
+        homeOuterRoot.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, oldTop, oldBottom ->
+            if ((bottom - top) != (oldBottom - oldTop) && ::app.isInitialized) {
+                val activeTheme = app.shortcutStorage.getLauncherTheme()
+                if (activeTheme == ShortcutStorage.THEME_HAGALEL ||
+                    activeTheme == ShortcutStorage.THEME_AURA_QUARTZ ||
+                    activeTheme == ShortcutStorage.THEME_FLORA_ETEREA
+                ) {
+                    updateThemeScrimHeights(
+                        isHagalel = activeTheme == ShortcutStorage.THEME_HAGALEL,
+                        isAuraQuartz = activeTheme == ShortcutStorage.THEME_AURA_QUARTZ,
+                        isFloraEterea = activeTheme == ShortcutStorage.THEME_FLORA_ETEREA
+                    )
+                }
+            }
+        }
         editModeBar = findViewById(R.id.editModeBar)
         btnFinishEdit = findViewById(R.id.btnFinishEdit)
 
@@ -904,19 +920,32 @@ class HomeActivity : AppCompatActivity() {
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA
         val isMaya = activeTheme == ShortcutStorage.THEME_MAYA
         val isIris = activeTheme == ShortcutStorage.THEME_IRIS
+        val isHagalel = activeTheme == ShortcutStorage.THEME_HAGALEL
+        val isAuraQuartz = activeTheme == ShortcutStorage.THEME_AURA_QUARTZ
+        val isFloraEterea = activeTheme == ShortcutStorage.THEME_FLORA_ETEREA
         val showMainCore = app.shortcutStorage.isMainCoreVisible()
-        val showCentralCore = !isLuna && showMainCore
-        val usesCornerOrbitalButton = isLuna || !showMainCore
-        val usesBottomAnchoredPopovers = !showCentralCore || isIris
+        val showCentralCore = !isLuna && !isHagalel && showMainCore
+        val usesCornerOrbitalButton = isLuna || isHagalel || !showMainCore
+        val usesBottomAnchoredPopovers = !showCentralCore || isIris || isFloraEterea
 
         homeOuterRoot.setBackgroundColor(
             when {
                 isLuna -> Color.parseColor("#05070B")
                 isMaya -> Color.parseColor("#0B0E14")
                 isIris -> Color.parseColor("#040814")
+                isHagalel -> Color.parseColor("#0D0E12")
+                isAuraQuartz -> Color.parseColor("#160D18")
+                isFloraEterea -> Color.parseColor("#071410")
                 else -> Color.parseColor("#080A10")
             }
         )
+        val wallpaperBackdropColor = when {
+            isHagalel -> Color.parseColor("#0D0E12")
+            isAuraQuartz -> Color.parseColor("#160D18")
+            isFloraEterea -> Color.parseColor("#071410")
+            else -> Color.parseColor("#080A10")
+        }
+        val useCenteredProportionWallpaper = isHagalel || isAuraQuartz || isFloraEterea
         irisHologramAmbient.stealthLowPowerMode = false
         val customWp = app.shortcutStorage.getThemeWallpaperConfig(activeTheme)
         activeCustomWallpaperConfig = customWp
@@ -929,6 +958,7 @@ class HomeActivity : AppCompatActivity() {
                 if (decoded != null) {
                     loadedWallpaperBitmap = decoded
                     loadedWallpaperKey = cacheKey
+                    imgThemeWallpaper.setBackgroundColor(wallpaperBackdropColor)
                     imgThemeWallpaper.scaleType = ImageView.ScaleType.MATRIX
                     imgThemeWallpaper.setImageBitmap(decoded)
                     if (oldBmp != null && oldBmp !== decoded && !oldBmp.isRecycled) {
@@ -939,7 +969,12 @@ class HomeActivity : AppCompatActivity() {
                     activeCustomWallpaperConfig = null
                     loadedWallpaperKey = null
                     loadedWallpaperBitmap = null
-                    imgThemeWallpaper.scaleType = ImageView.ScaleType.CENTER_CROP
+                    imgThemeWallpaper.setBackgroundColor(wallpaperBackdropColor)
+                    imgThemeWallpaper.scaleType = if (useCenteredProportionWallpaper) {
+                        ImageView.ScaleType.FIT_CENTER
+                    } else {
+                        ImageView.ScaleType.CENTER_CROP
+                    }
                     imgThemeWallpaper.imageMatrix = Matrix()
                     imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
                     if (oldBmp != null && !oldBmp.isRecycled) {
@@ -947,6 +982,7 @@ class HomeActivity : AppCompatActivity() {
                     }
                 }
             } else {
+                imgThemeWallpaper.setBackgroundColor(wallpaperBackdropColor)
                 imgThemeWallpaper.scaleType = ImageView.ScaleType.MATRIX
                 imgThemeWallpaper.setImageBitmap(loadedWallpaperBitmap)
                 applyCustomWallpaperMatrix()
@@ -955,7 +991,12 @@ class HomeActivity : AppCompatActivity() {
             val oldBmp = loadedWallpaperBitmap
             loadedWallpaperKey = null
             loadedWallpaperBitmap = null
-            imgThemeWallpaper.scaleType = ImageView.ScaleType.CENTER_CROP
+            imgThemeWallpaper.setBackgroundColor(wallpaperBackdropColor)
+            imgThemeWallpaper.scaleType = if (useCenteredProportionWallpaper) {
+                ImageView.ScaleType.FIT_CENTER
+            } else {
+                ImageView.ScaleType.CENTER_CROP
+            }
             imgThemeWallpaper.imageMatrix = Matrix()
             imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
             if (oldBmp != null && !oldBmp.isRecycled) {
@@ -964,16 +1005,35 @@ class HomeActivity : AppCompatActivity() {
         }
         imgThemeWallpaper.visibility = View.VISIBLE
         irisHologramAmbient.visibility = if (isIris) View.VISIBLE else View.GONE
+        updateThemeScrimHeights(
+            isHagalel = isHagalel,
+            isAuraQuartz = isAuraQuartz,
+            isFloraEterea = isFloraEterea
+        )
         scrimLunaTop.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            if (isIris) {
-                intArrayOf(
+            when {
+                isHagalel -> intArrayOf(
+                    Color.parseColor("#E00D0E12"),
+                    Color.parseColor("#6E0D0E12"),
+                    Color.TRANSPARENT
+                )
+                isAuraQuartz -> intArrayOf(
+                    Color.parseColor("#D9160D18"),
+                    Color.parseColor("#5C160D18"),
+                    Color.TRANSPARENT
+                )
+                isFloraEterea -> intArrayOf(
+                    Color.parseColor("#D6071410"),
+                    Color.parseColor("#59071410"),
+                    Color.TRANSPARENT
+                )
+                isIris -> intArrayOf(
                     Color.parseColor("#A8040814"),
                     Color.parseColor("#3D071022"),
                     Color.TRANSPARENT
                 )
-            } else {
-                intArrayOf(
+                else -> intArrayOf(
                     Color.parseColor("#9905070B"),
                     Color.parseColor("#3305070B"),
                     Color.TRANSPARENT
@@ -982,14 +1042,28 @@ class HomeActivity : AppCompatActivity() {
         )
         scrimLunaBottom.background = GradientDrawable(
             GradientDrawable.Orientation.BOTTOM_TOP,
-            if (isIris) {
-                intArrayOf(
+            when {
+                isHagalel -> intArrayOf(
+                    Color.parseColor("#ED0D0E12"),
+                    Color.parseColor("#8A0D0E12"),
+                    Color.TRANSPARENT
+                )
+                isAuraQuartz -> intArrayOf(
+                    Color.parseColor("#ED160D18"),
+                    Color.parseColor("#8C160D18"),
+                    Color.TRANSPARENT
+                )
+                isFloraEterea -> intArrayOf(
+                    Color.parseColor("#ED071410"),
+                    Color.parseColor("#8C071410"),
+                    Color.TRANSPARENT
+                )
+                isIris -> intArrayOf(
                     Color.parseColor("#EC040814"),
                     Color.parseColor("#9E071022"),
                     Color.TRANSPARENT
                 )
-            } else {
-                intArrayOf(
+                else -> intArrayOf(
                     Color.parseColor("#EB05070B"),
                     Color.parseColor("#990A1424"),
                     Color.TRANSPARENT
@@ -1011,11 +1085,13 @@ class HomeActivity : AppCompatActivity() {
         )
         val glowIntensity = app.shortcutStorage.getHudGlowIntensity()
 
-        // Keep hilmCoreView INVISIBLE in Luna mode or when the user hides the main core
+        // Keep hilmCoreView INVISIBLE in Luna/Hagalel modes or when the user hides the main core
         hilmCoreView.visibility = if (showCentralCore) View.VISIBLE else View.INVISIBLE
         hilmCoreView.isClickable = showCentralCore
         hilmCoreView.isFocusable = showCentralCore
         hilmCoreView.mayaThemeMode = isMaya
+        hilmCoreView.auraQuartzThemeMode = isAuraQuartz
+        hilmCoreView.floraEtereaThemeMode = isFloraEterea
         hilmCoreView.customAccentEnabled = customAccentEnabled
         hilmCoreView.customPrimaryColor = primaryAccentColor
         hilmCoreView.customSecondaryColor = secondaryAccentColor
@@ -1043,6 +1119,15 @@ class HomeActivity : AppCompatActivity() {
                     positionHilmCoreOverIrisPalm()
                 }
             }
+        } else if (showCentralCore && isFloraEterea) {
+            positionHilmCoreOverFloraRing()
+            hilmCoreView.post {
+                if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_FLORA_ETEREA &&
+                    app.shortcutStorage.isMainCoreVisible()
+                ) {
+                    positionHilmCoreOverFloraRing()
+                }
+            }
         } else {
             resetHilmCoreDefaultPlacement()
         }
@@ -1050,6 +1135,9 @@ class HomeActivity : AppCompatActivity() {
         hudFrameView.lunaThemeMode = isLuna
         hudFrameView.mayaThemeMode = isMaya
         hudFrameView.irisThemeMode = isIris
+        hudFrameView.hagalelThemeMode = isHagalel
+        hudFrameView.auraQuartzThemeMode = isAuraQuartz
+        hudFrameView.floraEtereaThemeMode = isFloraEterea
         hudFrameView.customAccentEnabled = customAccentEnabled
         hudFrameView.customPrimaryColor = primaryAccentColor
         hudFrameView.customSecondaryColor = secondaryAccentColor
@@ -1059,11 +1147,17 @@ class HomeActivity : AppCompatActivity() {
         hilmPortalOverlay.lunaThemeMode = isLuna
         hilmPortalOverlay.mayaThemeMode = isMaya
         hilmPortalOverlay.irisThemeMode = isIris
+        hilmPortalOverlay.hagalelThemeMode = isHagalel
+        hilmPortalOverlay.auraQuartzThemeMode = isAuraQuartz
+        hilmPortalOverlay.floraEtereaThemeMode = isFloraEterea
         hilmPortalOverlay.stealthLowPowerMode = false
         dockViews.values.forEach {
             it.lunaThemeMode = isLuna
             it.mayaThemeMode = isMaya
             it.irisThemeMode = isIris
+            it.hagalelThemeMode = isHagalel
+            it.auraQuartzThemeMode = isAuraQuartz
+            it.floraEtereaThemeMode = isFloraEterea
             it.customAccentEnabled = customAccentEnabled
             it.customPrimaryColor = primaryAccentColor
             it.customSecondaryColor = secondaryAccentColor
@@ -1073,6 +1167,9 @@ class HomeActivity : AppCompatActivity() {
         dockCenterDrawer.lunaThemeMode = isLuna
         dockCenterDrawer.mayaThemeMode = isMaya
         dockCenterDrawer.irisThemeMode = isIris
+        dockCenterDrawer.hagalelThemeMode = isHagalel
+        dockCenterDrawer.auraQuartzThemeMode = isAuraQuartz
+        dockCenterDrawer.floraEtereaThemeMode = isFloraEterea
         dockCenterDrawer.customAccentEnabled = customAccentEnabled
         dockCenterDrawer.customPrimaryColor = primaryAccentColor
         dockCenterDrawer.customSecondaryColor = secondaryAccentColor
@@ -1085,6 +1182,9 @@ class HomeActivity : AppCompatActivity() {
                     widget.lunaThemeMode = isLuna
                     widget.mayaThemeMode = isMaya
                     widget.irisThemeMode = isIris
+                    widget.hagalelThemeMode = isHagalel
+                    widget.auraQuartzThemeMode = isAuraQuartz
+                    widget.floraEtereaThemeMode = isFloraEterea
                     widget.customAccentEnabled = customAccentEnabled
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
@@ -1095,6 +1195,9 @@ class HomeActivity : AppCompatActivity() {
                     widget.lunaThemeMode = isLuna
                     widget.mayaThemeMode = isMaya
                     widget.irisThemeMode = isIris
+                    widget.hagalelThemeMode = isHagalel
+                    widget.auraQuartzThemeMode = isAuraQuartz
+                    widget.floraEtereaThemeMode = isFloraEterea
                     widget.customAccentEnabled = customAccentEnabled
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
@@ -1105,6 +1208,9 @@ class HomeActivity : AppCompatActivity() {
                     widget.lunaThemeMode = isLuna
                     widget.mayaThemeMode = isMaya
                     widget.irisThemeMode = isIris
+                    widget.hagalelThemeMode = isHagalel
+                    widget.auraQuartzThemeMode = isAuraQuartz
+                    widget.floraEtereaThemeMode = isFloraEterea
                     widget.customAccentEnabled = customAccentEnabled
                     widget.customPrimaryColor = primaryAccentColor
                     widget.customSecondaryColor = secondaryAccentColor
@@ -1115,41 +1221,75 @@ class HomeActivity : AppCompatActivity() {
         }
 
         if (usesCornerOrbitalButton) {
-            val orbFillColor = when {
-                isLuna -> Color.parseColor("#990A1424")
-                isMaya -> Color.parseColor("#99141923")
-                isIris -> Color.parseColor("#99071022")
-                else -> Color.parseColor("#9909101A")
-            }
-            val orbTintColor = when {
-                customAccentEnabled -> primaryAccentColor
-                isLuna -> Color.parseColor("#00E5FF")
-                isMaya -> Color.parseColor("#F5B942")
-                else -> Color.parseColor("#22D3EE")
-            }
-            val strokePx = (1.2f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
-            lunaOrbitalDrawable?.setColor(orbFillColor)
-            lunaOrbitalDrawable?.setStroke(
-                strokePx,
-                Color.argb(
-                    136,
-                    Color.red(orbTintColor),
-                    Color.green(orbTintColor),
-                    Color.blue(orbTintColor)
+            val density = resources.displayMetrics.density
+            if (isHagalel) {
+                val reticleStrokeColor = if (customAccentEnabled) {
+                    primaryAccentColor
+                } else {
+                    Color.parseColor("#FF6B00")
+                }
+                val strokePx = (1.25f * density).toInt().coerceAtLeast(1)
+                lunaOrbitalDrawable?.shape = GradientDrawable.RECTANGLE
+                lunaOrbitalDrawable?.cornerRadius = 3f * density
+                lunaOrbitalDrawable?.setColor(Color.parseColor("#CC0D0E12"))
+                lunaOrbitalDrawable?.setStroke(strokePx, reticleStrokeColor)
+                btnLunaOrbitalCore.setImageResource(R.drawable.ic_hagalel_tactical_reticle)
+                btnLunaOrbitalCore.clearColorFilter()
+                btnLunaOrbitalCore.contentDescription = getString(R.string.hagalel_reticle_core_desc)
+            } else {
+                val orbFillColor = when {
+                    isLuna -> Color.parseColor("#990A1424")
+                    isMaya -> Color.parseColor("#99141923")
+                    isIris -> Color.parseColor("#99071022")
+                    isAuraQuartz -> Color.parseColor("#AD160D18")
+                    isFloraEterea -> Color.parseColor("#AD071410")
+                    else -> Color.parseColor("#9909101A")
+                }
+                val orbTintColor = when {
+                    customAccentEnabled -> primaryAccentColor
+                    isLuna -> Color.parseColor("#00E5FF")
+                    isMaya -> Color.parseColor("#F5B942")
+                    isAuraQuartz -> Color.parseColor("#F4A2B8")
+                    isFloraEterea -> Color.parseColor("#00F59B")
+                    else -> Color.parseColor("#22D3EE")
+                }
+                val strokePx = (1.2f * density).toInt().coerceAtLeast(1)
+                lunaOrbitalDrawable?.shape = GradientDrawable.OVAL
+                lunaOrbitalDrawable?.cornerRadius = 0f
+                lunaOrbitalDrawable?.setColor(orbFillColor)
+                lunaOrbitalDrawable?.setStroke(
+                    strokePx,
+                    Color.argb(
+                        136,
+                        Color.red(orbTintColor),
+                        Color.green(orbTintColor),
+                        Color.blue(orbTintColor)
+                    )
                 )
-            )
-            btnLunaOrbitalCore.setColorFilter(orbTintColor)
+                btnLunaOrbitalCore.setImageResource(R.drawable.ic_launcher_foreground)
+                btnLunaOrbitalCore.setColorFilter(orbTintColor)
+                btnLunaOrbitalCore.contentDescription = getString(R.string.luna_orbital_core_desc)
+            }
         }
         updateThemeButtonPulse(
             isLuna = isLuna,
             isIris = isIris,
             isMaya = isMaya,
+            isHagalel = isHagalel,
+            isAuraQuartz = isAuraQuartz,
+            isFloraEterea = isFloraEterea,
             usesCornerOrbitalButton = usesCornerOrbitalButton,
             customAccentEnabled = customAccentEnabled,
             primaryAccentColor = primaryAccentColor,
             secondaryAccentColor = secondaryAccentColor
         )
-        applyLunaSideDrawerBackdrop(isLuna = isLuna, isIris = isIris)
+        applyLunaSideDrawerBackdrop(
+            isLuna = isLuna,
+            isIris = isIris,
+            isHagalel = isHagalel,
+            isAuraQuartz = isAuraQuartz,
+            isFloraEterea = isFloraEterea
+        )
 
         val rootLayout = homeRoot as? ConstraintLayout ?: return
         val marginPx = (if (usesBottomAnchoredPopovers) 14f else 4f) * resources.displayMetrics.density
@@ -1211,10 +1351,50 @@ class HomeActivity : AppCompatActivity() {
             isLuna = isLuna,
             isMaya = isMaya,
             isIris = isIris,
+            isHagalel = isHagalel,
+            isAuraQuartz = isAuraQuartz,
+            isFloraEterea = isFloraEterea,
             customAccentEnabled = customAccentEnabled,
             primaryAccentColor = primaryAccentColor,
             secondaryAccentColor = secondaryAccentColor
         )
+    }
+
+    private fun updateThemeScrimHeights(
+        isHagalel: Boolean,
+        isAuraQuartz: Boolean = false,
+        isFloraEterea: Boolean = false
+    ) {
+        if (!::scrimLunaTop.isInitialized || !::scrimLunaBottom.isInitialized) return
+        val density = resources.displayMetrics.density
+        val containerH = if (::homeOuterRoot.isInitialized && homeOuterRoot.height > 0) {
+            homeOuterRoot.height
+        } else {
+            resources.displayMetrics.heightPixels
+        }
+        val topTargetH = when {
+            isHagalel -> (containerH * 0.10f).toInt().coerceAtLeast(1)
+            isAuraQuartz || isFloraEterea -> (containerH * 0.11f).toInt().coerceAtLeast(1)
+            else -> (140f * density).toInt()
+        }
+        val bottomTargetH = when {
+            isHagalel -> (containerH * 0.14f).toInt().coerceAtLeast(1)
+            isAuraQuartz -> (containerH * 0.16f).toInt().coerceAtLeast(1)
+            isFloraEterea -> (containerH * 0.15f).toInt().coerceAtLeast(1)
+            else -> (290f * density).toInt()
+        }
+        scrimLunaTop.layoutParams?.let { lp ->
+            if (lp.height != topTargetH) {
+                lp.height = topTargetH
+                scrimLunaTop.layoutParams = lp
+            }
+        }
+        scrimLunaBottom.layoutParams?.let { lp ->
+            if (lp.height != bottomTargetH) {
+                lp.height = bottomTargetH
+                scrimLunaBottom.layoutParams = lp
+            }
+        }
     }
 
     private fun positionHilmCoreOverIrisPalm() {
@@ -1261,6 +1441,42 @@ class HomeActivity : AppCompatActivity() {
         hilmCoreView.translationY = targetCenterY - layoutCenterY
     }
 
+    private fun positionHilmCoreOverFloraRing() {
+        if (!::imgThemeWallpaper.isInitialized || !::hilmCoreView.isInitialized) return
+        if (activeCustomWallpaperConfig != null) {
+            resetHilmCoreDefaultPlacement()
+            return
+        }
+        val iw = imgThemeWallpaper.width
+        val ih = imgThemeWallpaper.height
+        if (iw <= 0 || ih <= 0) return
+
+        val dWidth = imgThemeWallpaper.drawable?.intrinsicWidth?.takeIf { it > 0 } ?: 756
+        val dHeight = imgThemeWallpaper.drawable?.intrinsicHeight?.takeIf { it > 0 } ?: 1344
+        val density = resources.displayMetrics.density
+        val scale = kotlin.math.min(iw.toFloat() / dWidth, ih.toFloat() / dHeight)
+        val dx = (iw - dWidth * scale) * 0.5f
+        val dy = (ih - dHeight * scale) * 0.5f
+
+        val targetCenterX = dx + (0.4987f * dWidth) * scale
+        val targetCenterY = dy + (0.3616f * dHeight) * scale
+        val targetSizePx = (0.385f * dWidth * scale).toInt()
+            .coerceIn((136f * density).toInt(), (215f * density).toInt())
+
+        val lp = hilmCoreView.layoutParams
+        if (lp.width != targetSizePx || lp.height != targetSizePx) {
+            lp.width = targetSizePx
+            lp.height = targetSizePx
+            hilmCoreView.layoutParams = lp
+        }
+
+        if (hilmCoreView.width <= 0 || hilmCoreView.height <= 0) return
+        val layoutCenterX = hilmCoreView.left + hilmCoreView.width * 0.5f
+        val layoutCenterY = hilmCoreView.top + hilmCoreView.height * 0.5f
+        hilmCoreView.translationX = targetCenterX - layoutCenterX
+        hilmCoreView.translationY = targetCenterY - layoutCenterY
+    }
+
     private fun resetHilmCoreDefaultPlacement() {
         if (!::hilmCoreView.isInitialized) return
         val defaultSizePx = (220f * resources.displayMetrics.density).toInt()
@@ -1279,6 +1495,9 @@ class HomeActivity : AppCompatActivity() {
             ShortcutStorage.THEME_MAYA -> R.drawable.wallpaper_maya_holographic_presence
             ShortcutStorage.THEME_LUNA -> R.drawable.wallpaper_luna_hilm
             ShortcutStorage.THEME_IRIS -> R.drawable.wallpaper_iris_lumen
+            ShortcutStorage.THEME_HAGALEL -> R.drawable.wallpaper_hagalel_tactical
+            ShortcutStorage.THEME_AURA_QUARTZ -> R.drawable.wallpaper_aura_quartz
+            ShortcutStorage.THEME_FLORA_ETEREA -> R.drawable.wallpaper_flora_eterea
             else -> R.drawable.wallpaper_hilm_command_core
         }
     }
@@ -1335,21 +1554,100 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyLunaSideDrawerBackdrop(isLuna: Boolean, isIris: Boolean = false) {
+    private fun buildHagalelDrawerBackdropDrawable(density: Float): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 4f * density
+            setColor(Color.parseColor("#E60D0E12"))
+            setStroke((1.2f * density).toInt().coerceAtLeast(1), Color.parseColor("#FF6B00"))
+        }
+    }
+
+    private fun buildAuraQuartzDrawerBackdropDrawable(density: Float): LayerDrawable {
+        val outerHalo = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 17.5f * density
+            setColor(Color.TRANSPARENT)
+            setStroke((2.0f * density).toInt().coerceAtLeast(1), Color.argb(62, 224, 170, 255))
+        }
+        val panel = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.argb(182, 33, 19, 37),
+                Color.argb(198, 22, 13, 24)
+            )
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 16f * density
+            setStroke((1.15f * density).toInt().coerceAtLeast(1), Color.argb(176, 244, 162, 184))
+        }
+        return LayerDrawable(arrayOf(outerHalo, panel)).apply {
+            val inset = (1.5f * density).toInt().coerceAtLeast(1)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+    }
+
+    private fun buildFloraEtereaDrawerBackdropDrawable(density: Float): LayerDrawable {
+        val outerHalo = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 23f * density
+            setColor(Color.TRANSPARENT)
+            setStroke((2.0f * density).toInt().coerceAtLeast(1), Color.argb(68, 255, 138, 122))
+        }
+        val panel = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.argb(186, 13, 34, 27),
+                Color.argb(202, 7, 20, 16)
+            )
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 21.5f * density
+            setStroke((1.15f * density).toInt().coerceAtLeast(1), Color.argb(182, 0, 245, 155))
+        }
+        return LayerDrawable(arrayOf(outerHalo, panel)).apply {
+            val inset = (1.5f * density).toInt().coerceAtLeast(1)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+    }
+
+    private fun applyLunaSideDrawerBackdrop(
+        isLuna: Boolean,
+        isIris: Boolean = false,
+        isHagalel: Boolean = false,
+        isAuraQuartz: Boolean = false,
+        isFloraEterea: Boolean = false
+    ) {
         val usesGlassBackdrop = isLuna || isIris
+        val usesPanelBackdrop = usesGlassBackdrop || isHagalel || isAuraQuartz || isFloraEterea
         val density = resources.displayMetrics.density
-        val padH = if (usesGlassBackdrop) (6f * density).toInt() else 0
-        val padV = if (usesGlassBackdrop) (8f * density).toInt() else 0
-        val marginPx = ((if (usesGlassBackdrop) 36f else 42f) * density).toInt()
+        val padH = if (usesPanelBackdrop) (6f * density).toInt() else 0
+        val padV = if (usesPanelBackdrop) (8f * density).toInt() else 0
+        val marginPx = ((if (usesPanelBackdrop) 36f else 42f) * density).toInt()
 
         val drawers = listOf(leftSideDrawer to true, rightSideDrawer to false)
         for ((drawer, isLeft) in drawers) {
-            if (usesGlassBackdrop) {
-                drawer.background = buildLunaDrawerBackdropDrawable(density, isIris = isIris)
-                drawer.setPadding(padH, padV, padH, padV)
-            } else {
-                drawer.setBackgroundColor(Color.TRANSPARENT)
-                drawer.setPadding(0, 0, 0, 0)
+            when {
+                isHagalel -> {
+                    drawer.background = buildHagalelDrawerBackdropDrawable(density)
+                    drawer.setPadding(padH, padV, padH, padV)
+                }
+                isAuraQuartz -> {
+                    drawer.background = buildAuraQuartzDrawerBackdropDrawable(density)
+                    drawer.setPadding(padH, padV, padH, padV)
+                }
+                isFloraEterea -> {
+                    drawer.background = buildFloraEtereaDrawerBackdropDrawable(density)
+                    drawer.setPadding(padH, padV, padH, padV)
+                }
+                usesGlassBackdrop -> {
+                    drawer.background = buildLunaDrawerBackdropDrawable(density, isIris = isIris)
+                    drawer.setPadding(padH, padV, padH, padV)
+                }
+                else -> {
+                    drawer.setBackgroundColor(Color.TRANSPARENT)
+                    drawer.setPadding(0, 0, 0, 0)
+                }
             }
 
             val lp = drawer.layoutParams as? ConstraintLayout.LayoutParams
@@ -1363,7 +1661,24 @@ class HomeActivity : AppCompatActivity() {
             }
         }
 
-        if (usesGlassBackdrop) {
+        if (isHagalel) {
+            lunaTopDrawerHaloDrawable = null
+            lunaTopDrawerPanelDrawable = null
+            topSideDrawer.background = buildHagalelDrawerBackdropDrawable(density)
+            topSideDrawer.setPadding(padV, padH, padV, padH)
+        } else if (isAuraQuartz) {
+            val layered = buildAuraQuartzDrawerBackdropDrawable(density)
+            lunaTopDrawerHaloDrawable = layered.getDrawable(0) as? GradientDrawable
+            lunaTopDrawerPanelDrawable = layered.getDrawable(1) as? GradientDrawable
+            topSideDrawer.background = layered
+            topSideDrawer.setPadding(padV, padH, padV, padH)
+        } else if (isFloraEterea) {
+            val layered = buildFloraEtereaDrawerBackdropDrawable(density)
+            lunaTopDrawerHaloDrawable = layered.getDrawable(0) as? GradientDrawable
+            lunaTopDrawerPanelDrawable = layered.getDrawable(1) as? GradientDrawable
+            topSideDrawer.background = layered
+            topSideDrawer.setPadding(padV, padH, padV, padH)
+        } else if (usesGlassBackdrop) {
             val outerHalo = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 23f * density
@@ -1411,6 +1726,9 @@ class HomeActivity : AppCompatActivity() {
         isLuna: Boolean,
         isIris: Boolean = false,
         isMaya: Boolean = false,
+        isHagalel: Boolean = false,
+        isAuraQuartz: Boolean = false,
+        isFloraEterea: Boolean = false,
         usesCornerOrbitalButton: Boolean = isLuna,
         customAccentEnabled: Boolean = false,
         primaryAccentColor: Int = Color.parseColor("#22D3EE"),
@@ -1439,7 +1757,7 @@ class HomeActivity : AppCompatActivity() {
         btnLunaOrbitalCore.scaleY = 1f
         btnLunaOrbitalCore.alpha = 1f
 
-        if ((!usesCornerOrbitalButton && !isIris) || reducedMotion) {
+        if (isHagalel || (!usesCornerOrbitalButton && !isIris && !isAuraQuartz && !isFloraEterea) || reducedMotion) {
             return
         }
 
@@ -1452,6 +1770,8 @@ class HomeActivity : AppCompatActivity() {
             customAccentEnabled -> primaryAccentColor
             isLuna -> Color.parseColor("#00E5FF")
             isMaya -> Color.parseColor("#F5B942")
+            isAuraQuartz -> Color.parseColor("#F4A2B8")
+            isFloraEterea -> Color.parseColor("#00F59B")
             else -> Color.parseColor("#22D3EE")
         }
         val orbSweepColor = when {
@@ -1459,6 +1779,8 @@ class HomeActivity : AppCompatActivity() {
             isLuna -> Color.parseColor("#8B5CF6")
             isMaya -> Color.parseColor("#38BDF8")
             isIris -> Color.parseColor("#8B5CF6")
+            isAuraQuartz -> Color.parseColor("#E0AAFF")
+            isFloraEterea -> Color.parseColor("#FF8A7A")
             else -> Color.parseColor("#F59E0B")
         }
 
@@ -1471,11 +1793,26 @@ class HomeActivity : AppCompatActivity() {
                 val phase = anim.animatedValue as Float
                 val wave = 0.5f - 0.5f * cos(phase * (2f * PI.toFloat()))
                 val strokeAlpha = (110 + (95 * wave).toInt()).coerceIn(0, 255)
-                val baseR = if (isIris) 34 else 0
-                val baseG = if (isIris) 211 else 229
-                val r = (baseR + ((139 - baseR) * wave * 0.65f)).toInt()
-                val g = (baseG + ((92 - baseG) * wave * 0.65f)).toInt()
-                val b = (255 + ((246 - 255) * wave * 0.65f)).toInt()
+                val baseR = when {
+                    isAuraQuartz || isFloraEterea -> Color.red(orbBaseColor)
+                    isIris -> 34
+                    else -> 0
+                }
+                val baseG = when {
+                    isAuraQuartz || isFloraEterea -> Color.green(orbBaseColor)
+                    isIris -> 211
+                    else -> 229
+                }
+                val baseB = when {
+                    isAuraQuartz || isFloraEterea -> Color.blue(orbBaseColor)
+                    else -> 255
+                }
+                val sweepR = if (isAuraQuartz || isFloraEterea) Color.red(orbSweepColor) else 139
+                val sweepG = if (isAuraQuartz || isFloraEterea) Color.green(orbSweepColor) else 92
+                val sweepB = if (isAuraQuartz || isFloraEterea) Color.blue(orbSweepColor) else 246
+                val r = (baseR + ((sweepR - baseR) * wave * 0.65f)).toInt()
+                val g = (baseG + ((sweepG - baseG) * wave * 0.65f)).toInt()
+                val b = (baseB + ((sweepB - baseB) * wave * 0.65f)).toInt()
 
                 if (usesCornerOrbitalButton) {
                     val orbScale = 0.985f + 0.039f * wave
@@ -1492,7 +1829,7 @@ class HomeActivity : AppCompatActivity() {
                     val panelStrokeAlpha = (92 + (84 * wave).toInt()).coerceIn(0, 255)
                     val haloAlpha = (36 + (48 * wave).toInt()).coerceIn(0, 255)
                     lunaTopDrawerPanelDrawable?.setStroke(strokePx, Color.argb(panelStrokeAlpha, r, g, b))
-                    lunaTopDrawerHaloDrawable?.setStroke(haloStrokePx, Color.argb(haloAlpha, 139, 92, 246))
+                    lunaTopDrawerHaloDrawable?.setStroke(haloStrokePx, Color.argb(haloAlpha, sweepR, sweepG, sweepB))
                 }
             }
             start()
@@ -1744,6 +2081,7 @@ class HomeActivity : AppCompatActivity() {
             ?: getString(R.string.folder_default_name)
         val stealth = isStealthLowPowerMode
         val activeTheme = app.shortcutStorage.getLauncherTheme()
+        val isHagalelFolder = activeTheme == ShortcutStorage.THEME_HAGALEL
         val primaryAccent = when {
             app.shortcutStorage.isHudCustomAccentEnabled() -> app.shortcutStorage.parseColorSafe(
                 app.shortcutStorage.getHudPrimaryAccentHex(),
@@ -1752,6 +2090,9 @@ class HomeActivity : AppCompatActivity() {
             activeTheme == ShortcutStorage.THEME_LUNA -> ContextCompat.getColor(this, R.color.luna_cyan)
             activeTheme == ShortcutStorage.THEME_MAYA -> ContextCompat.getColor(this, R.color.maya_gold_honey)
             activeTheme == ShortcutStorage.THEME_IRIS -> ContextCompat.getColor(this, R.color.iris_cyan)
+            isHagalelFolder -> ContextCompat.getColor(this, R.color.hagalel_ember_orange)
+            activeTheme == ShortcutStorage.THEME_AURA_QUARTZ -> ContextCompat.getColor(this, R.color.aura_quartz_rose_gold)
+            activeTheme == ShortcutStorage.THEME_FLORA_ETEREA -> ContextCompat.getColor(this, R.color.flora_emerald_glow)
             else -> ContextCompat.getColor(this, R.color.hud_cyan)
         }
         val badgesEnabled = app.shortcutStorage.isNotificationBadgesEnabled()
@@ -1771,13 +2112,19 @@ class HomeActivity : AppCompatActivity() {
             setPadding(pad, pad, pad, pad)
             background = GradientDrawable().apply {
                 setColor(
-                    if (activeTheme == ShortcutStorage.THEME_IRIS) {
-                        Color.parseColor("#EB050C1D")
-                    } else {
-                        Color.parseColor("#F00A111D")
+                    when (activeTheme) {
+                        ShortcutStorage.THEME_IRIS -> Color.parseColor("#EB050C1D")
+                        ShortcutStorage.THEME_HAGALEL -> Color.parseColor("#F20D0E12")
+                        ShortcutStorage.THEME_AURA_QUARTZ -> Color.parseColor("#EE160D18")
+                        ShortcutStorage.THEME_FLORA_ETEREA -> Color.parseColor("#EE071410")
+                        else -> Color.parseColor("#F00A111D")
                     }
                 )
-                cornerRadius = 18f * density
+                cornerRadius = when (activeTheme) {
+                    ShortcutStorage.THEME_HAGALEL -> 4f * density
+                    ShortcutStorage.THEME_FLORA_ETEREA -> 20f * density
+                    else -> 18f * density
+                }
                 setStroke((1.3f * density).toInt().coerceAtLeast(1), primaryAccent)
             }
         }
@@ -1816,10 +2163,12 @@ class HomeActivity : AppCompatActivity() {
 
         val folderTouchSlop = ViewConfiguration.get(this).scaledTouchSlop.toFloat()
         val folderTransitionConfig = app.shortcutStorage.getTransitionConfig()
-        val folderEffectivePackId = if (activeTheme == ShortcutStorage.THEME_DEFAULT) {
-            app.shortcutStorage.getSelectedIconPackId()
-        } else {
-            ""
+        val folderEffectivePackId = when (activeTheme) {
+            ShortcutStorage.THEME_DEFAULT -> app.shortcutStorage.getSelectedIconPackId()
+            ShortcutStorage.THEME_HAGALEL -> IconPackInfo.STYLE_HAGALEL_CARBON_STENCIL
+            ShortcutStorage.THEME_AURA_QUARTZ -> IconPackInfo.STYLE_AURA_QUARTZ
+            ShortcutStorage.THEME_FLORA_ETEREA -> IconPackInfo.STYLE_FLORA_BIOLUMINESCENT
+            else -> ""
         }
         var folderLaunchTriggered = false
 
@@ -2552,10 +2901,12 @@ class HomeActivity : AppCompatActivity() {
     private fun renderAllSlots() {
         val appByComponent = installedApps.associateBy { "${it.packageName}/${it.activityName}" }
         val appByPackage = installedApps.associateBy { it.packageName }
-        val effectiveDockPackId = if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_DEFAULT) {
-            app.shortcutStorage.getSelectedIconPackId()
-        } else {
-            ""
+        val effectiveDockPackId = when (app.shortcutStorage.getLauncherTheme()) {
+            ShortcutStorage.THEME_DEFAULT -> app.shortcutStorage.getSelectedIconPackId()
+            ShortcutStorage.THEME_HAGALEL -> IconPackInfo.STYLE_HAGALEL_CARBON_STENCIL
+            ShortcutStorage.THEME_AURA_QUARTZ -> IconPackInfo.STYLE_AURA_QUARTZ
+            ShortcutStorage.THEME_FLORA_ETEREA -> IconPackInfo.STYLE_FLORA_BIOLUMINESCENT
+            else -> ""
         }
         val activeDockPalette = IconTouchPalette.forIconPack(effectiveDockPackId)
         if (::dockCenterDrawer.isInitialized) {
@@ -3183,6 +3534,9 @@ class HomeActivity : AppCompatActivity() {
         isLuna: Boolean,
         isMaya: Boolean,
         isIris: Boolean,
+        isHagalel: Boolean = false,
+        isAuraQuartz: Boolean = false,
+        isFloraEterea: Boolean = false,
         customAccentEnabled: Boolean,
         primaryAccentColor: Int,
         secondaryAccentColor: Int
@@ -3193,6 +3547,9 @@ class HomeActivity : AppCompatActivity() {
             isLuna -> ContextCompat.getColor(this, R.color.luna_cyan)
             isMaya -> ContextCompat.getColor(this, R.color.maya_gold_honey)
             isIris -> ContextCompat.getColor(this, R.color.iris_cyan)
+            isHagalel -> ContextCompat.getColor(this, R.color.hagalel_ember_orange)
+            isAuraQuartz -> ContextCompat.getColor(this, R.color.aura_quartz_rose_gold)
+            isFloraEterea -> ContextCompat.getColor(this, R.color.flora_emerald_glow)
             else -> ContextCompat.getColor(this, R.color.hud_cyan)
         }
         val accentSecondary = when {
@@ -3200,6 +3557,9 @@ class HomeActivity : AppCompatActivity() {
             isLuna -> ContextCompat.getColor(this, R.color.hilm_violet)
             isMaya -> ContextCompat.getColor(this, R.color.maya_cyan_holo)
             isIris -> ContextCompat.getColor(this, R.color.iris_copper)
+            isHagalel -> ContextCompat.getColor(this, R.color.hagalel_tactical_red)
+            isAuraQuartz -> ContextCompat.getColor(this, R.color.aura_quartz_lavender)
+            isFloraEterea -> ContextCompat.getColor(this, R.color.flora_coral_glow)
             else -> ContextCompat.getColor(this, R.color.hud_amber)
         }
 
@@ -3210,11 +3570,19 @@ class HomeActivity : AppCompatActivity() {
             isMaya -> Color.argb(fillAlpha, 14, 18, 28)
             isLuna -> Color.argb(fillAlpha, 8, 13, 24)
             isIris -> Color.argb(fillAlpha, 6, 13, 28)
+            isHagalel -> Color.argb(fillAlpha.coerceAtLeast(215), 13, 14, 18)
+            isAuraQuartz -> Color.argb(fillAlpha.coerceAtLeast(188), 22, 13, 24)
+            isFloraEterea -> Color.argb(fillAlpha.coerceAtLeast(188), 7, 20, 16)
             else -> Color.argb(fillAlpha, 7, 12, 21)
+        }
+        val panelCornerRadius = when {
+            isHagalel -> 4f * density
+            isFloraEterea -> 18f * density
+            else -> 14f * density
         }
         coreDashboardPanel.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 14f * density
+            cornerRadius = panelCornerRadius
             setColor(fillColor)
             setStroke((1.2f * density).toInt().coerceAtLeast(1), accentPrimary)
         }
@@ -3224,6 +3592,58 @@ class HomeActivity : AppCompatActivity() {
         progressDashRam.progressTintList = android.content.res.ColorStateList.valueOf(accentPrimary)
         progressDashCpuClock.progressTintList = android.content.res.ColorStateList.valueOf(accentPrimary)
         progressDashStorage.progressTintList = android.content.res.ColorStateList.valueOf(accentSecondary)
+
+        if (::coreUpdatePopover.isInitialized) {
+            if (isHagalel) {
+                coreUpdatePopover.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 4f * density
+                    setColor(fillColor)
+                    setStroke((1.2f * density).toInt().coerceAtLeast(1), accentPrimary)
+                }
+                findViewById<TextView?>(R.id.tvUpdateTitle)?.setTextColor(accentPrimary)
+                progressUpdateDownload.progressTintList =
+                    android.content.res.ColorStateList.valueOf(accentPrimary)
+                btnUpdateAction.backgroundTintList =
+                    android.content.res.ColorStateList.valueOf(Color.parseColor("#161922"))
+                btnUpdateAction.setTextColor(ContextCompat.getColor(this, R.color.hagalel_titanium_white))
+            } else if (isAuraQuartz) {
+                coreUpdatePopover.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 15f * density
+                    setColor(fillColor)
+                    setStroke((1.2f * density).toInt().coerceAtLeast(1), accentPrimary)
+                }
+                findViewById<TextView?>(R.id.tvUpdateTitle)?.setTextColor(accentPrimary)
+                progressUpdateDownload.progressTintList =
+                    android.content.res.ColorStateList.valueOf(accentPrimary)
+                btnUpdateAction.backgroundTintList =
+                    android.content.res.ColorStateList.valueOf(Color.parseColor("#2D1836"))
+                btnUpdateAction.setTextColor(ContextCompat.getColor(this, R.color.aura_quartz_pearl_white))
+            } else if (isFloraEterea) {
+                coreUpdatePopover.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 18f * density
+                    setColor(fillColor)
+                    setStroke((1.2f * density).toInt().coerceAtLeast(1), accentPrimary)
+                }
+                findViewById<TextView?>(R.id.tvUpdateTitle)?.setTextColor(accentPrimary)
+                progressUpdateDownload.progressTintList =
+                    android.content.res.ColorStateList.valueOf(accentPrimary)
+                btnUpdateAction.backgroundTintList =
+                    android.content.res.ColorStateList.valueOf(Color.parseColor("#0D221B"))
+                btnUpdateAction.setTextColor(ContextCompat.getColor(this, R.color.flora_ivory_petal))
+            } else {
+                coreUpdatePopover.setBackgroundResource(R.drawable.bg_hud_popover)
+                findViewById<TextView?>(R.id.tvUpdateTitle)
+                    ?.setTextColor(ContextCompat.getColor(this, R.color.hud_cyan))
+                progressUpdateDownload.progressTintList =
+                    android.content.res.ColorStateList.valueOf(ContextCompat.getColor(this, R.color.hud_cyan))
+                btnUpdateAction.backgroundTintList =
+                    android.content.res.ColorStateList.valueOf(Color.parseColor("#164E63"))
+                btnUpdateAction.setTextColor(ContextCompat.getColor(this, R.color.hud_text_primary))
+            }
+        }
     }
 
     private fun handleUpdateActionTap() {

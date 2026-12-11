@@ -17,6 +17,7 @@ enum class HilmKeyShape {
 
 enum class HilmMaterialFinish {
     TACTICAL_HUD,
+    CARBON_TACTICAL,
     HOLO_GLASS,
     SATIN_CERAMIC,
     SOLAR_CORE,
@@ -25,7 +26,9 @@ enum class HilmMaterialFinish {
     BRUSHED_METAL,
     CRT_PHOSPHOR,
     HONEYCOMB_WAX,
-    HARD_PIXEL
+    HARD_PIXEL,
+    PRISM_GLASS,
+    BOTANICAL_GLASS
 }
 
 enum class HilmPressEffectKind {
@@ -80,6 +83,9 @@ object HilmKeyboardThemeProvider {
             ShortcutStorage.THEME_LUNA -> lunaPalette()
             ShortcutStorage.THEME_MAYA -> mayaPalette()
             ShortcutStorage.THEME_IRIS -> irisLumenPalette()
+            ShortcutStorage.THEME_HAGALEL -> hagalelPalette()
+            ShortcutStorage.THEME_AURA_QUARTZ -> auraQuartzPalette()
+            ShortcutStorage.THEME_FLORA_ETEREA -> floraEtereaPalette()
             ShortcutStorage.KEYBOARD_STYLE_IRIS -> irisSolarPalette()
             ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN -> obsidianStealthPalette()
             ShortcutStorage.KEYBOARD_STYLE_TRON -> hudTronPalette()
@@ -242,6 +248,114 @@ object HilmKeyboardThemeProvider {
         pressEffectKind = HilmPressEffectKind.ORBITAL_GLOW,
         materialFinish = HilmMaterialFinish.HOLO_GLASS,
         cornerRadiusDp = 9f,
+        defaultShape = HilmKeyShape.ROUNDED
+    )
+
+    private fun hagalelPalette() = HilmKeyboardPalette(
+        id = ShortcutStorage.THEME_HAGALEL,
+        badgeTextRes = R.string.ime_badge_hagalel,
+        backgroundTop = Color.parseColor("#0D0E12"),
+        backgroundBottom = Color.parseColor("#08090C"),
+        topBarBorder = Color.parseColor("#FFFF6B00"),
+        keyFill = Color.parseColor("#161922"),
+        keyFillCenter = Color.parseColor("#1B1F2A"),
+        keyFillBottom = Color.parseColor("#0D0E12"),
+        keySpecialFill = Color.parseColor("#111319"),
+        keyActionFill = Color.parseColor("#2A1508"),
+        keyPressedFill = Color.parseColor("#3D1E0A"),
+        keyBorder = Color.parseColor("#CCFF6B00"),
+        keySpecialBorder = Color.parseColor("#CCFF2E2E"),
+        keyPressedBorder = Color.parseColor("#FFFF6B00"),
+        accentPrimary = Color.parseColor("#FF6B00"),
+        accentSecondary = Color.parseColor("#FF2E2E"),
+        textPrimary = Color.parseColor("#F4F6F9"),
+        textSecondary = Color.parseColor("#B0B7C3"),
+        actionTextColor = Color.parseColor("#FF6B00"),
+        popupFill = Color.parseColor("#0D0E12"),
+        popupBorder = Color.parseColor("#FF6B00"),
+        popupHighlightFill = Color.parseColor("#FF6B00"),
+        surfaceHighlight = Color.parseColor("#4DF4F6F9"),
+        surfaceTopTint = Color.parseColor("#00FFFFFF"),
+        innerShadowColor = Color.parseColor("#D9040507"),
+        dropShadowColor = Color.parseColor("#CC030406"),
+        pressGlowColor = Color.parseColor("#FFFF6B00"),
+        secondaryGlowColor = Color.parseColor("#CCFF2E2E"),
+        bgPatternColor = Color.parseColor("#221C202B"),
+        pressEffectKind = HilmPressEffectKind.TECH_SCAN,
+        materialFinish = HilmMaterialFinish.CARBON_TACTICAL,
+        cornerRadiusDp = 4f,
+        defaultShape = HilmKeyShape.CHAMFERED
+    )
+
+    private fun auraQuartzPalette() = HilmKeyboardPalette(
+        id = ShortcutStorage.THEME_AURA_QUARTZ,
+        badgeTextRes = R.string.ime_badge_aura_quartz,
+        backgroundTop = Color.parseColor("#160D18"),
+        backgroundBottom = Color.parseColor("#0D070F"),
+        topBarBorder = Color.parseColor("#A6F4A2B8"),
+        keyFill = Color.parseColor("#B8241429"),
+        keyFillCenter = Color.parseColor("#CC331D3A"),
+        keyFillBottom = Color.parseColor("#CC1B0E1F"),
+        keySpecialFill = Color.parseColor("#B81C1021"),
+        keyActionFill = Color.parseColor("#D9472245"),
+        keyPressedFill = Color.parseColor("#EB5E2D59"),
+        keyBorder = Color.parseColor("#7AF4A2B8"),
+        keySpecialBorder = Color.parseColor("#80E0AAFF"),
+        keyPressedBorder = Color.parseColor("#FFF0F5"),
+        accentPrimary = Color.parseColor("#F4A2B8"),
+        accentSecondary = Color.parseColor("#E0AAFF"),
+        textPrimary = Color.parseColor("#FFF0F5"),
+        textSecondary = Color.parseColor("#DFB8D4"),
+        actionTextColor = Color.parseColor("#FFF0F5"),
+        popupFill = Color.parseColor("#211325"),
+        popupBorder = Color.parseColor("#F4A2B8"),
+        popupHighlightFill = Color.parseColor("#E0AAFF"),
+        surfaceHighlight = Color.parseColor("#6EFFF0F5"),
+        surfaceTopTint = Color.parseColor("#24F4A2B8"),
+        innerShadowColor = Color.parseColor("#A60B050D"),
+        dropShadowColor = Color.parseColor("#BF060208"),
+        pressGlowColor = Color.parseColor("#B8F4A2B8"),
+        secondaryGlowColor = Color.parseColor("#8CE0AAFF"),
+        bgPatternColor = Color.parseColor("#1CE0AAFF"),
+        pressEffectKind = HilmPressEffectKind.ORBITAL_GLOW,
+        materialFinish = HilmMaterialFinish.PRISM_GLASS,
+        cornerRadiusDp = 9f,
+        defaultShape = HilmKeyShape.ROUNDED
+    )
+
+    private fun floraEtereaPalette() = HilmKeyboardPalette(
+        id = ShortcutStorage.THEME_FLORA_ETEREA,
+        badgeTextRes = R.string.ime_badge_flora_eterea,
+        backgroundTop = Color.parseColor("#071410"),
+        backgroundBottom = Color.parseColor("#040C09"),
+        topBarBorder = Color.parseColor("#9900F59B"),
+        keyFill = Color.parseColor("#BA0B2019"),
+        keyFillCenter = Color.parseColor("#CC113025"),
+        keyFillBottom = Color.parseColor("#CC06120D"),
+        keySpecialFill = Color.parseColor("#B80A1B15"),
+        keyActionFill = Color.parseColor("#D90F3B2C"),
+        keyPressedFill = Color.parseColor("#EB16543E"),
+        keyBorder = Color.parseColor("#7A00F59B"),
+        keySpecialBorder = Color.parseColor("#80FF8A7A"),
+        keyPressedBorder = Color.parseColor("#FFF8EE"),
+        accentPrimary = Color.parseColor("#00F59B"),
+        accentSecondary = Color.parseColor("#FF8A7A"),
+        textPrimary = Color.parseColor("#FFF8EE"),
+        textSecondary = Color.parseColor("#A8C9BA"),
+        actionTextColor = Color.parseColor("#FFF8EE"),
+        popupFill = Color.parseColor("#0D221B"),
+        popupBorder = Color.parseColor("#00F59B"),
+        popupHighlightFill = Color.parseColor("#FF8A7A"),
+        surfaceHighlight = Color.parseColor("#6EFFF8EE"),
+        surfaceTopTint = Color.parseColor("#2400F59B"),
+        innerShadowColor = Color.parseColor("#A6030907"),
+        dropShadowColor = Color.parseColor("#BF010504"),
+        pressGlowColor = Color.parseColor("#B800F59B"),
+        secondaryGlowColor = Color.parseColor("#8CFF8A7A"),
+        bgPatternColor = Color.parseColor("#1C00F59B"),
+        pressEffectKind = HilmPressEffectKind.ORBITAL_GLOW,
+        materialFinish = HilmMaterialFinish.BOTANICAL_GLASS,
+        cornerRadiusDp = 11f,
         defaultShape = HilmKeyShape.ROUNDED
     )
 
