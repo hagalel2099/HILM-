@@ -11,17 +11,24 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.customview.widget.ExploreByTouchHelper
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.data.HilmKeyboardSnippet
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.i18n.HilmLanguageId
 import com.nossouniverso.launcher.i18n.HilmLocaleManager
@@ -48,13 +55,34 @@ class HilmKeyboardView @JvmOverloads constructor(
         fun onClipboardTogglePin(id: String)
         fun onClipboardRemove(id: String)
         fun onClipboardClearUnpinned()
+        fun onOpenTranslator()
+        fun onOpenKeyboardSettings()
+        fun onQuickSelectKeyboardStyle(styleId: String)
+        fun onQuickSelectKeyShape(shapeId: String)
+        fun onToggleDedicatedCedilla()
+        fun onToggleAutocorrect()
+        fun onTogglePressEffect()
+        fun onHeaderBackFromSuggestions()
     }
 
     private enum class KeyboardPanel {
         KEYS,
         EMOJI,
-        CLIPBOARD
+        CLIPBOARD,
+        SNIPPETS,
+        STYLE_SETTINGS
     }
+
+    private data class StylePanelItem(
+        val id: Int,
+        val baseRect: RectF,
+        val kind: Int, // 0=sectionHeader, 1=styleChip, 2=shapeChip, 3=prefToggle, 4=actionBtn
+        val label: String,
+        val payload: String = "",
+        val accentColor: Int = 0,
+        val secondaryColor: Int = 0,
+        val isSelected: Boolean = false
+    )
 
     private data class KeySlot(
         val key: KeyboardKey,
@@ -82,6 +110,10 @@ class HilmKeyboardView @JvmOverloads constructor(
         HilmKeyboardThemeProvider.forTheme("default")
     private var activeKeyShape: HilmKeyShape = HilmKeyShape.ROUNDED
     private var pressEffectEnabled: Boolean = true
+    private var dedicatedCedillaEnabled: Boolean = false
+    private var autocorrectEnabledPref: Boolean = true
+    private var activeStylePref: String = ShortcutStorage.KEYBOARD_STYLE_AUTO
+    private var activeShapePref: String = ShortcutStorage.KEY_SHAPE_AUTO
     private var activePanel: KeyboardPanel = KeyboardPanel.KEYS
     private var mode: KeyboardMode = KeyboardMode.ALPHA
     private var shiftState: ShiftState = ShiftState.OFF
@@ -94,20 +126,23 @@ class HilmKeyboardView @JvmOverloads constructor(
     private val density = resources.displayMetrics.density
     private var headerHeightPx = 48f * density
     private var rowHeightPx = 65f * density
+    private var effectiveRowHeightPx = 65f * density
     private var bottomPaddingPx = 14f * density
     private val topGridGapPx = 7f * density
     private val horizontalPaddingPx = 6f * density
     private var keyGapX = 6.2f * density
     private var keyGapY = 9.5f * density
+    private var effectiveKeyGapY = 9.5f * density
     private var keyCornerRadius = 7.5f * density
+    private var topReservedHeightPx = 0f
 
     private val keySlots = ArrayList<KeySlot>(44)
     private val keyAnimPool = Array(MAX_ANIM_SLOTS) { KeyAnimSlot() }
 
-    private val headerEmojiRect = RectF()
-    private val headerClipboardRect = RectF()
-    private val headerSwitchRect = RectF()
-    private val headerHideRect = RectF()
+    private val headerActionRects = Array(HEADER_ACTION_COUNT) { RectF() }
+    private val headerHitRects = Array(HEADER_ACTION_COUNT) { RectF() }
+    private val headerBackToShortcutsRect = RectF()
+    private val headerBackDrawRect = RectF()
     private val scratchRect = RectF()
     private val previewRect = RectF()
     private val animRect = RectF()
@@ -125,7 +160,10 @@ class HilmKeyboardView @JvmOverloads constructor(
     private val panelMiddleRect = RectF()
     private val panelBackspaceRect = RectF()
     private val clipClearRect = RectF()
+    private val snippetsManageRect = RectF()
     private val emojiTabRects = Array(HilmEmojiCatalog.categories.size) { RectF() }
+    private val stylePanelItems = ArrayList<StylePanelItem>(36)
+    private var styleContentHeight = 0f
 
     // Panel state
     private var emojiCategoryIndex = 1
@@ -133,6 +171,14 @@ class HilmKeyboardView @JvmOverloads constructor(
     private var emojiScrollY = 0f
     private var clipboardEntries: List<HilmClipboardEntry> = emptyList()
     private var clipboardScrollY = 0f
+    private var snippets: List<HilmKeyboardSnippet> = emptyList()
+    private var snippetsScrollY = 0f
+    private var styleScrollY = 0f
+
+    // Bar state (State A: 6 shortcuts <-> State B: suggestions / Command HUD)
+    private var translatorActive: Boolean = false
+    private var commandHudActive: Boolean = false
+    private var userPinnedShortcutsInBar: Boolean = false
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bgAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -194,7 +240,7 @@ class HilmKeyboardView @JvmOverloads constructor(
     private var activeSlot: KeySlot? = null
     private var activeSlotIndex: Int = -1
     private var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
-    private var pressedHeaderButton: Int = 0 // 1=switch, 2=hide, 3=emoji, 4=clipboard
+    private var pressedHeaderButton: Int = -1 // 0..5 = smart actions, HEADER_BACK_BTN = back to shortcuts
     private var pressedSuggestionIndex: Int = -1
     private var pressedPanelTarget: Int = 0
     private var downX = 0f
@@ -213,6 +259,11 @@ class HilmKeyboardView @JvmOverloads constructor(
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val accessibilityHelper = HilmKeyboardAccessibilityHelper()
+
+    init {
+        ViewCompat.setAccessibilityDelegate(this, accessibilityHelper)
+    }
 
     private val longPressRunnable = Runnable {
         if (activePanel != KeyboardPanel.KEYS && pressedPanelTarget == 3) {
@@ -270,7 +321,9 @@ class HilmKeyboardView @JvmOverloads constructor(
         localizedContext = localeCtx
         activeLanguage = effective
         spaceLabel = localeCtx.getString(R.string.ime_space_label)
+        rebuildStylePanelItems(width.toFloat())
         rebuildKeySlots()
+        accessibilityHelper.invalidateRoot()
         invalidate()
     }
 
@@ -309,14 +362,97 @@ class HilmKeyboardView @JvmOverloads constructor(
             if (!enabled) {
                 clearAllKeyAnims()
             }
+            rebuildStylePanelItems(width.toFloat())
             invalidate()
         }
     }
 
-    fun setSuggestions(next: List<WordSuggestion>) {
-        suggestions = next.take(3)
-        rebuildSuggestionRects()
+    fun setDedicatedCedillaEnabled(enabled: Boolean) {
+        if (dedicatedCedillaEnabled != enabled) {
+            dedicatedCedillaEnabled = enabled
+            rebuildStylePanelItems(width.toFloat())
+            rebuildKeySlots()
+            accessibilityHelper.invalidateRoot()
+            invalidate()
+        }
+    }
+
+    fun setQuickStyleState(
+        stylePref: String,
+        shapePref: String,
+        dedicatedCedilla: Boolean,
+        autocorrectEnabled: Boolean,
+        pressEffect: Boolean
+    ) {
+        activeStylePref = stylePref
+        activeShapePref = shapePref
+        dedicatedCedillaEnabled = dedicatedCedilla
+        autocorrectEnabledPref = autocorrectEnabled
+        if (pressEffectEnabled != pressEffect) {
+            pressEffectEnabled = pressEffect
+            if (!pressEffect) clearAllKeyAnims()
+        }
+        rebuildStylePanelItems(width.toFloat())
+        rebuildKeySlots()
         invalidate()
+    }
+
+    fun setSnippets(items: List<HilmKeyboardSnippet>) {
+        snippets = items
+        clampPanelScroll()
+        if (activePanel == KeyboardPanel.SNIPPETS) {
+            accessibilityHelper.invalidateRoot()
+            invalidate()
+        }
+    }
+
+    fun setCommandHudActive(active: Boolean) {
+        if (commandHudActive != active) {
+            commandHudActive = active
+            userPinnedShortcutsInBar = false
+            accessibilityHelper.invalidateRoot()
+            invalidate()
+        }
+    }
+
+    fun setTranslatorActive(active: Boolean, reservedTopPx: Float) {
+        val targetReserved = if (active) reservedTopPx.coerceAtLeast(0f) else 0f
+        if (translatorActive != active || abs(topReservedHeightPx - targetReserved) > 0.5f) {
+            translatorActive = active
+            topReservedHeightPx = targetReserved
+            if (active && activePanel != KeyboardPanel.KEYS) {
+                activePanel = KeyboardPanel.KEYS
+            }
+            cancelPendingGestures()
+            rebuildKeySlots()
+            accessibilityHelper.invalidateRoot()
+            invalidate()
+        }
+    }
+
+    fun isShowingSuggestionBar(): Boolean {
+        return !translatorActive &&
+            activePanel == KeyboardPanel.KEYS &&
+            suggestions.isNotEmpty() &&
+            !userPinnedShortcutsInBar
+    }
+
+    fun setSuggestions(next: List<WordSuggestion>, resetShortcutPin: Boolean = true) {
+        suggestions = next.take(3)
+        if (suggestions.isEmpty() || resetShortcutPin) {
+            userPinnedShortcutsInBar = false
+        }
+        rebuildSuggestionRects()
+        accessibilityHelper.invalidateRoot()
+        invalidate()
+    }
+
+    fun unpinShortcutsBar() {
+        if (userPinnedShortcutsInBar) {
+            userPinnedShortcutsInBar = false
+            accessibilityHelper.invalidateRoot()
+            invalidate()
+        }
     }
 
     fun setRecentEmojis(items: List<String>) {
@@ -335,6 +471,7 @@ class HilmKeyboardView @JvmOverloads constructor(
     fun resetToKeysPanel() {
         if (activePanel != KeyboardPanel.KEYS) {
             activePanel = KeyboardPanel.KEYS
+            accessibilityHelper.invalidateRoot()
             invalidate()
         }
     }
@@ -343,6 +480,7 @@ class HilmKeyboardView @JvmOverloads constructor(
         mode = newMode
         enterLabel = newEnterLabel
         activePanel = KeyboardPanel.KEYS
+        userPinnedShortcutsInBar = false
         if (newMode == KeyboardMode.ALPHA) {
             if (shiftState != ShiftState.CAPS_LOCK) {
                 shiftState = if (autoShift) ShiftState.SHIFTED else ShiftState.OFF
@@ -352,6 +490,7 @@ class HilmKeyboardView @JvmOverloads constructor(
         }
         cancelPendingGestures()
         rebuildKeySlots()
+        accessibilityHelper.invalidateRoot()
         invalidate()
     }
 
@@ -407,7 +546,9 @@ class HilmKeyboardView @JvmOverloads constructor(
         bgShaderHeight = -1
         rebuildHeaderRects(w.toFloat())
         rebuildPanelRects(w.toFloat(), h.toFloat())
+        rebuildStylePanelItems(w.toFloat())
         rebuildKeySlots()
+        accessibilityHelper.invalidateRoot()
     }
 
     override fun onDetachedFromWindow() {
@@ -422,7 +563,7 @@ class HilmKeyboardView @JvmOverloads constructor(
         activeSlot = null
         activeSlotIndex = -1
         activePointerId = MotionEvent.INVALID_POINTER_ID
-        pressedHeaderButton = 0
+        pressedHeaderButton = -1
         pressedSuggestionIndex = -1
         pressedPanelTarget = 0
         isDraggingPanel = false
@@ -481,16 +622,22 @@ class HilmKeyboardView @JvmOverloads constructor(
     }
 
     private fun rebuildHeaderRects(viewWidth: Float) {
-        val btnW = 36f * density
-        val btnH = headerHeightPx - 10f * density
-        val top = 5f * density
-        val gap = 5f * density
-        val rightEdge = viewWidth - 8f * density
+        if (viewWidth <= 0f) return
+        val zoneW = viewWidth / HEADER_ACTION_COUNT
+        val vPad = 5f * density
+        val hInset = 4f * density
+        for (i in 0 until HEADER_ACTION_COUNT) {
+            val zLeft = i * zoneW
+            val zRight = zLeft + zoneW
+            headerHitRects[i].set(zLeft, 0f, zRight, headerHeightPx)
+            val dLeft = (zLeft + hInset).coerceAtLeast(4f * density)
+            val dRight = (zRight - hInset).coerceAtMost(viewWidth - 4f * density)
+            headerActionRects[i].set(dLeft, vPad, max(dLeft + 16f * density, dRight), headerHeightPx - vPad)
+        }
 
-        headerHideRect.set(rightEdge - btnW, top, rightEdge, top + btnH)
-        headerSwitchRect.set(headerHideRect.left - gap - btnW, top, headerHideRect.left - gap, top + btnH)
-        headerClipboardRect.set(headerSwitchRect.left - gap - btnW, top, headerSwitchRect.left - gap, top + btnH)
-        headerEmojiRect.set(headerClipboardRect.left - gap - btnW, top, headerClipboardRect.left - gap, top + btnH)
+        val backZoneW = 42f * density
+        headerBackToShortcutsRect.set(0f, 0f, backZoneW, headerHeightPx)
+        headerBackDrawRect.set(6f * density, vPad, backZoneW - 2f * density, headerHeightPx - vPad)
 
         rebuildSuggestionRects()
     }
@@ -510,6 +657,7 @@ class HilmKeyboardView @JvmOverloads constructor(
 
         val clearW = 86f * density
         clipClearRect.set(viewWidth - pad - clearW, subTop + 1f * density, viewWidth - pad, subBottom - 1f * density)
+        snippetsManageRect.set(viewWidth - pad - clearW, subTop + 1f * density, viewWidth - pad, subBottom - 1f * density)
 
         val botBottom = viewHeight - bottomPaddingPx
         val botTop = botBottom - 48f * density
@@ -526,9 +674,9 @@ class HilmKeyboardView @JvmOverloads constructor(
     private fun rebuildSuggestionRects() {
         val count = suggestions.size.coerceAtMost(3)
         if (count == 0 || width <= 0) return
-        val startX = 8f * density
-        val endX = (headerEmojiRect.left - 7f * density).coerceAtLeast(startX + 40f * density)
-        val gap = 4f * density
+        val startX = headerBackDrawRect.right + 6f * density
+        val endX = (width - 8f * density).coerceAtLeast(startX + 40f * density)
+        val gap = 5f * density
         val totalW = endX - startX
         val chipW = ((totalW - gap * (count - 1)) / count).coerceAtLeast(20f * density)
         val top = 5f * density
@@ -537,6 +685,158 @@ class HilmKeyboardView @JvmOverloads constructor(
             val left = startX + i * (chipW + gap)
             suggestionRects[i].set(left, top, left + chipW, bottom)
         }
+    }
+
+    private fun rebuildStylePanelItems(viewWidth: Float) {
+        stylePanelItems.clear()
+        if (viewWidth <= 0f) {
+            styleContentHeight = 0f
+            return
+        }
+        val pad = 8f * density
+        val usableW = (viewWidth - pad * 2f).coerceAtLeast(80f * density)
+        val colGap = 6f * density
+        val colW = (usableW - colGap) * 0.5f
+        val headerH = 22f * density
+        val chipH = 38f * density
+        val toggleH = 42f * density
+        val rowGap = 6f * density
+        var y = 4f * density
+        var nextId = 1
+
+        fun addHeader(titleRes: Int) {
+            stylePanelItems.add(
+                StylePanelItem(
+                    id = nextId++,
+                    baseRect = RectF(pad, y, pad + usableW, y + headerH),
+                    kind = STYLE_ITEM_HEADER,
+                    label = localizedContext.getString(titleRes)
+                )
+            )
+            y += headerH + 4f * density
+        }
+
+        // Section 1: Keyboard Visual Styles (Auto + 16 styles)
+        addHeader(R.string.ime_style_panel_styles_title)
+        val styleOptions = listOf(
+            ShortcutStorage.KEYBOARD_STYLE_AUTO to R.string.ime_style_chip_auto,
+            ShortcutStorage.THEME_DEFAULT to R.string.keyboard_style_short_default,
+            ShortcutStorage.THEME_LUNA to R.string.keyboard_style_short_luna,
+            ShortcutStorage.THEME_MAYA to R.string.keyboard_style_short_maya,
+            ShortcutStorage.KEYBOARD_STYLE_IRIS_LUMEN to R.string.keyboard_style_short_iris_lumen,
+            ShortcutStorage.THEME_HAGALEL to R.string.keyboard_style_short_hagalel,
+            ShortcutStorage.THEME_AURA_QUARTZ to R.string.keyboard_style_short_aura_quartz,
+            ShortcutStorage.THEME_FLORA_ETEREA to R.string.keyboard_style_short_flora_eterea,
+            ShortcutStorage.THEME_KINTSUGI_LUNAR to R.string.keyboard_style_short_kintsugi_lunar,
+            ShortcutStorage.THEME_RELOJOARIA_ASTRAL to R.string.keyboard_style_short_relojoaria_astral,
+            ShortcutStorage.KEYBOARD_STYLE_IRIS to R.string.keyboard_style_short_iris,
+            ShortcutStorage.KEYBOARD_STYLE_OBSIDIAN to R.string.keyboard_style_short_obsidian,
+            ShortcutStorage.KEYBOARD_STYLE_TRON to R.string.keyboard_style_short_tron,
+            ShortcutStorage.KEYBOARD_STYLE_TITANIUM to R.string.keyboard_style_short_titanium,
+            ShortcutStorage.KEYBOARD_STYLE_TERMINAL to R.string.keyboard_style_short_terminal,
+            ShortcutStorage.KEYBOARD_STYLE_HEX_HIVE to R.string.keyboard_style_short_hex_hive,
+            ShortcutStorage.KEYBOARD_STYLE_PIXEL_8BIT to R.string.keyboard_style_short_pixel_8bit
+        )
+        styleOptions.forEachIndexed { idx, (styleId, labelRes) ->
+            val col = idx % 2
+            val left = pad + col * (colW + colGap)
+            val previewPalette = if (styleId == ShortcutStorage.KEYBOARD_STYLE_AUTO) {
+                palette
+            } else {
+                HilmKeyboardThemeProvider.forTheme(styleId)
+            }
+            stylePanelItems.add(
+                StylePanelItem(
+                    id = nextId++,
+                    baseRect = RectF(left, y, left + colW, y + chipH),
+                    kind = STYLE_ITEM_STYLE,
+                    label = localizedContext.getString(labelRes),
+                    payload = styleId,
+                    accentColor = previewPalette.accentPrimary,
+                    secondaryColor = previewPalette.accentSecondary,
+                    isSelected = activeStylePref == styleId
+                )
+            )
+            if (col == 1 || idx == styleOptions.lastIndex) {
+                y += chipH + rowGap
+            }
+        }
+
+        // Section 2: Key Shapes (Auto + 7 shapes)
+        y += 4f * density
+        addHeader(R.string.ime_style_panel_shapes_title)
+        val shapeOptions = listOf(
+            ShortcutStorage.KEY_SHAPE_AUTO to R.string.ime_style_chip_auto,
+            ShortcutStorage.KEY_SHAPE_ROUNDED to R.string.keyboard_shape_rounded,
+            ShortcutStorage.KEY_SHAPE_CHAMFERED to R.string.keyboard_shape_chamfered,
+            ShortcutStorage.KEY_SHAPE_PILL to R.string.keyboard_shape_pill,
+            ShortcutStorage.KEY_SHAPE_SQUARE to R.string.keyboard_shape_square,
+            ShortcutStorage.KEY_SHAPE_UNDERLINE to R.string.keyboard_shape_underline,
+            ShortcutStorage.KEY_SHAPE_HEXAGON to R.string.keyboard_shape_hexagon,
+            ShortcutStorage.KEY_SHAPE_PIXEL to R.string.keyboard_shape_pixel
+        )
+        shapeOptions.forEachIndexed { idx, (shapeId, labelRes) ->
+            val col = idx % 2
+            val left = pad + col * (colW + colGap)
+            stylePanelItems.add(
+                StylePanelItem(
+                    id = nextId++,
+                    baseRect = RectF(left, y, left + colW, y + chipH),
+                    kind = STYLE_ITEM_SHAPE,
+                    label = localizedContext.getString(labelRes),
+                    payload = shapeId,
+                    accentColor = palette.accentPrimary,
+                    secondaryColor = palette.accentSecondary,
+                    isSelected = activeShapePref == shapeId
+                )
+            )
+            if (col == 1 || idx == shapeOptions.lastIndex) {
+                y += chipH + rowGap
+            }
+        }
+
+        // Section 3: Preferences & Full Settings Access
+        y += 4f * density
+        addHeader(R.string.ime_style_panel_prefs_title)
+        val toggles = listOf(
+            Triple(PREF_TOGGLE_CEDILLA, R.string.ime_pref_cedilla_short, dedicatedCedillaEnabled),
+            Triple(PREF_TOGGLE_AUTOCORRECT, R.string.ime_pref_autocorrect_short, autocorrectEnabledPref),
+            Triple(PREF_TOGGLE_PRESS_FX, R.string.ime_pref_press_fx_short, pressEffectEnabled)
+        )
+        toggles.forEach { (payload, labelRes, checked) ->
+            stylePanelItems.add(
+                StylePanelItem(
+                    id = nextId++,
+                    baseRect = RectF(pad, y, pad + usableW, y + toggleH),
+                    kind = STYLE_ITEM_PREF,
+                    label = localizedContext.getString(labelRes),
+                    payload = payload,
+                    isSelected = checked
+                )
+            )
+            y += toggleH + rowGap
+        }
+
+        val actions = listOf(
+            ACTION_SWITCH_IME to R.string.ime_pref_switch_ime_short,
+            ACTION_OPEN_SETTINGS to R.string.ime_pref_open_settings_short
+        )
+        actions.forEachIndexed { col, (payload, labelRes) ->
+            val left = pad + col * (colW + colGap)
+            stylePanelItems.add(
+                StylePanelItem(
+                    id = nextId++,
+                    baseRect = RectF(left, y, left + colW, y + toggleH),
+                    kind = STYLE_ITEM_ACTION,
+                    label = localizedContext.getString(labelRes),
+                    payload = payload,
+                    isSelected = payload == ACTION_OPEN_SETTINGS
+                )
+            )
+        }
+        y += toggleH + 6f * density
+        styleContentHeight = y
+        clampPanelScroll()
     }
 
     private fun rebuildKeySlots() {
@@ -550,19 +850,40 @@ class HilmKeyboardView @JvmOverloads constructor(
             shiftState = shiftState,
             enterLabel = enterLabel,
             language = activeLanguage,
-            spaceLabel = spaceLabel
+            spaceLabel = spaceLabel,
+            showDedicatedCedilla = dedicatedCedillaEnabled
         )
         val usableW = totalW - horizontalPaddingPx * 2f
-        val startY = headerHeightPx + topGridGapPx
+        val startY: Float
+        if (translatorActive && topReservedHeightPx > 0f && height > 0) {
+            val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val topMargin = if (isLandscape) 3f * density else 4f * density
+            val botPad = if (isLandscape) 6f * density else 9f * density
+            effectiveKeyGapY = if (isLandscape) 4.5f * density else 6.8f * density
+            startY = topReservedHeightPx + topMargin
+            effectiveRowHeightPx = ((height.toFloat() - startY - botPad) / 4f).coerceAtLeast(32f * density)
+        } else {
+            effectiveKeyGapY = keyGapY
+            effectiveRowHeightPx = rowHeightPx
+            startY = headerHeightPx + topGridGapPx
+        }
 
         rows.forEachIndexed { rowIndex, row ->
+            val isStaggered9Row = (mode == KeyboardMode.ALPHA && rowIndex == 1 && row.size == 9)
+            val rowSideIndent = if (isStaggered9Row) {
+                val unitSlotW = ((usableW - keyGapX * 9f) / 10f) + keyGapX
+                unitSlotW * 0.25f
+            } else {
+                0f
+            }
+            val rowUsableW = (usableW - rowSideIndent * 2f).coerceAtLeast(10f)
             val totalWeight = row.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
             val totalGapW = keyGapX * (row.size - 1).coerceAtLeast(0)
-            val contentW = (usableW - totalGapW).coerceAtLeast(10f)
+            val contentW = (rowUsableW - totalGapW).coerceAtLeast(10f)
 
-            val rowTop = startY + rowIndex * rowHeightPx
-            val rowBottom = rowTop + rowHeightPx - keyGapY
-            var cursorX = horizontalPaddingPx
+            val rowTop = startY + rowIndex * effectiveRowHeightPx
+            val rowBottom = rowTop + effectiveRowHeightPx - effectiveKeyGapY
+            var cursorX = horizontalPaddingPx + rowSideIndent
 
             row.forEach { key ->
                 val keyW = contentW * (key.weight / totalWeight)
@@ -593,13 +914,17 @@ class HilmKeyboardView @JvmOverloads constructor(
             canvas.drawRect(0f, 0f, w, h, bgPatternPaint)
         }
 
-        drawTopHorizonRail(canvas, w)
-        drawHeaderStrip(canvas)
+        if (!translatorActive) {
+            drawTopHorizonRail(canvas, w)
+            drawHeaderStrip(canvas)
+        }
 
         when (activePanel) {
             KeyboardPanel.KEYS -> drawKeysPanel(canvas)
             KeyboardPanel.EMOJI -> drawEmojiPanel(canvas, w)
             KeyboardPanel.CLIPBOARD -> drawClipboardPanel(canvas, w)
+            KeyboardPanel.SNIPPETS -> drawSnippetsPanel(canvas, w)
+            KeyboardPanel.STYLE_SETTINGS -> drawStyleSettingsPanel(canvas, w)
         }
     }
 
@@ -660,42 +985,24 @@ class HilmKeyboardView @JvmOverloads constructor(
     }
 
     private fun drawHeaderStrip(canvas: Canvas) {
-        if (activePanel != KeyboardPanel.KEYS || suggestions.isEmpty()) {
-            val badgeLabel = when (activePanel) {
-                KeyboardPanel.EMOJI -> localizedContext.getString(
-                    R.string.ime_header_emojis_format,
-                    localizedContext.getString(HilmEmojiCatalog.categories[emojiCategoryIndex].labelRes)
-                        .uppercase(activeLanguage.locale)
-                )
-                KeyboardPanel.CLIPBOARD -> localizedContext.getString(
-                    R.string.ime_header_clipboard_format,
-                    clipboardEntries.size
-                )
-                KeyboardPanel.KEYS -> localizedContext.getString(palette.badgeTextRes)
-            }
-            val badgeLeft = 8f * density
-            val badgeTop = 7f * density
-            val badgeBottom = headerHeightPx - 7f * density
-            val maxBadgeW = (headerEmojiRect.left - badgeLeft - 6f * density).coerceAtLeast(48f * density)
-            val measured = badgeTextPaint.measureText(badgeLabel) + 16f * density
-            val badgeWidth = min(measured, maxBadgeW)
-            scratchRect.set(badgeLeft, badgeTop, badgeLeft + badgeWidth, badgeBottom)
+        if (activePanel == KeyboardPanel.KEYS && suggestions.isNotEmpty() && !userPinnedShortcutsInBar) {
+            // Lateral button to return to the 6 quick shortcuts without losing typed text
+            val backPressed = pressedHeaderButton == HEADER_BACK_BTN
+            drawHeaderButtonFrame(canvas, headerBackDrawRect, backPressed, false)
+            val bx = headerBackDrawRect.centerX()
+            val by = headerBackDrawRect.centerY()
+            val prevWidth = tickPaint.strokeWidth
+            val prevCap = tickPaint.strokeCap
+            tickPaint.color = palette.accentPrimary
+            tickPaint.style = Paint.Style.STROKE
+            tickPaint.strokeWidth = 1.6f * density
+            tickPaint.strokeCap = Paint.Cap.ROUND
+            canvas.drawLine(bx + 2.5f * density, by - 4.5f * density, bx - 2.5f * density, by, tickPaint)
+            canvas.drawLine(bx - 2.5f * density, by, bx + 2.5f * density, by + 4.5f * density, tickPaint)
+            tickPaint.strokeWidth = prevWidth
+            tickPaint.strokeCap = prevCap
 
-            drawStyledContainer(
-                canvas = canvas,
-                rect = scratchRect,
-                fillColor = palette.keySpecialFill,
-                strokeColor = if (activePanel == KeyboardPanel.KEYS) palette.keyBorder else palette.accentPrimary,
-                isActive = activePanel != KeyboardPanel.KEYS
-            )
-
-            badgeTextPaint.color = palette.accentPrimary
-            val badgeCy = scratchRect.centerY() - (badgeTextPaint.descent() + badgeTextPaint.ascent()) * 0.5f
-            canvas.save()
-            canvas.clipRect(scratchRect.left + 4f * density, scratchRect.top, scratchRect.right - 4f * density, scratchRect.bottom)
-            canvas.drawText(badgeLabel, badgeLeft + 8f * density, badgeCy, badgeTextPaint)
-            canvas.restore()
-        } else {
+            // Suggestion or Command HUD result chips
             for (i in 0 until suggestions.size.coerceAtMost(3)) {
                 val item = suggestions[i]
                 val rect = suggestionRects[i]
@@ -732,60 +1039,121 @@ class HilmKeyboardView @JvmOverloads constructor(
                 canvas.drawText(displayText, rect.centerX(), baseline, suggestionTextPaint)
             }
             suggestionTextPaint.isFakeBoldText = false
+            return
         }
 
-        // Emoji button (smiley vector)
+        // State A: 6 evenly distributed theme-styled vector action icons across full width
         val emojiActive = activePanel == KeyboardPanel.EMOJI
-        drawHeaderButtonFrame(canvas, headerEmojiRect, pressedHeaderButton == 3 || emojiActive, emojiActive)
-        val ex = headerEmojiRect.centerX()
-        val ey = headerEmojiRect.centerY()
-        val er = 6.2f * density
-        tickPaint.color = if (emojiActive) palette.accentPrimary else palette.textSecondary
-        tickPaint.style = Paint.Style.STROKE
-        canvas.drawCircle(ex, ey, er, tickPaint)
-        keyFillPaint.color = tickPaint.color
-        canvas.drawCircle(ex - 2.1f * density, ey - 1.5f * density, 0.95f * density, keyFillPaint)
-        canvas.drawCircle(ex + 2.1f * density, ey - 1.5f * density, 0.95f * density, keyFillPaint)
-        scratchRect.set(ex - 3.2f * density, ey - 2.2f * density, ex + 3.2f * density, ey + 3.4f * density)
-        canvas.drawArc(scratchRect, 20f, 140f, false, tickPaint)
-
-        // Clipboard button (vector clipboard)
         val clipActive = activePanel == KeyboardPanel.CLIPBOARD
-        drawHeaderButtonFrame(canvas, headerClipboardRect, pressedHeaderButton == 4 || clipActive, clipActive)
-        val clx = headerClipboardRect.centerX()
-        val cly = headerClipboardRect.centerY()
-        tickPaint.color = if (clipActive) palette.accentPrimary else palette.textSecondary
-        scratchRect.set(clx - 4.8f * density, cly - 5f * density, clx + 4.8f * density, cly + 6f * density)
-        canvas.drawRoundRect(scratchRect, 1.5f * density, 1.5f * density, tickPaint)
-        canvas.drawLine(clx - 2.2f * density, cly - 6f * density, clx + 2.2f * density, cly - 6f * density, tickPaint)
-        canvas.drawLine(clx - 2.4f * density, cly - 0.8f * density, clx + 2.4f * density, cly - 0.8f * density, tickPaint)
-        canvas.drawLine(clx - 2.4f * density, cly + 2.5f * density, clx + 1.5f * density, cly + 2.5f * density, tickPaint)
-        if (clipboardEntries.isNotEmpty() && !clipActive) {
-            keyFillPaint.color = palette.accentPrimary
-            canvas.drawCircle(headerClipboardRect.right - 4.5f * density, headerClipboardRect.top + 4.5f * density, 2f * density, keyFillPaint)
-        }
+        val transActive = translatorActive
+        val snipActive = activePanel == KeyboardPanel.SNIPPETS
+        val styleActive = activePanel == KeyboardPanel.STYLE_SETTINGS
 
-        // Switch IME button (globe icon)
-        drawHeaderButtonFrame(canvas, headerSwitchRect, pressedHeaderButton == 1, false)
-        val cx = headerSwitchRect.centerX()
-        val cy = headerSwitchRect.centerY()
-        val r = 6f * density
-        tickPaint.color = palette.accentPrimary
+        val activeFlags = booleanArrayOf(
+            emojiActive,
+            clipActive,
+            transActive,
+            snipActive,
+            styleActive,
+            false
+        )
+
+        val prevWidth = tickPaint.strokeWidth
+        val prevCap = tickPaint.strokeCap
         tickPaint.style = Paint.Style.STROKE
-        canvas.drawCircle(cx, cy, r, tickPaint)
-        canvas.drawLine(cx - r, cy, cx + r, cy, tickPaint)
-        scratchRect.set(cx - r * 0.48f, cy - r, cx + r * 0.48f, cy + r)
-        canvas.drawOval(scratchRect, tickPaint)
+        tickPaint.strokeWidth = 1.45f * density
+        tickPaint.strokeCap = Paint.Cap.ROUND
 
-        // Hide keyboard button (chevron down)
-        drawHeaderButtonFrame(canvas, headerHideRect, pressedHeaderButton == 2, false)
-        val hx = headerHideRect.centerX()
-        val hy = headerHideRect.centerY()
-        val hw = 5f * density
-        val hh = 3f * density
-        tickPaint.color = palette.textSecondary
-        canvas.drawLine(hx - hw, hy - hh * 0.5f, hx, hy + hh, tickPaint)
-        canvas.drawLine(hx, hy + hh, hx + hw, hy - hh * 0.5f, tickPaint)
+        for (i in 0 until HEADER_ACTION_COUNT) {
+            val rect = headerActionRects[i]
+            val isAct = activeFlags[i]
+            val isPressed = pressedHeaderButton == i
+            drawHeaderButtonFrame(canvas, rect, isPressed || isAct, isAct)
+            val cx = rect.centerX()
+            val cy = rect.centerY()
+            val iconColor = when {
+                isAct || isPressed -> palette.accentPrimary
+                i == ACTION_STYLE_SETTINGS -> palette.accentPrimary
+                else -> palette.textSecondary
+            }
+            tickPaint.color = iconColor
+            keyFillPaint.color = iconColor
+
+            when (i) {
+                ACTION_EMOJI -> {
+                    val r = 6.2f * density
+                    canvas.drawCircle(cx, cy, r, tickPaint)
+                    canvas.drawCircle(cx - 2.1f * density, cy - 1.5f * density, 0.95f * density, keyFillPaint)
+                    canvas.drawCircle(cx + 2.1f * density, cy - 1.5f * density, 0.95f * density, keyFillPaint)
+                    scratchRect.set(cx - 3.2f * density, cy - 2.2f * density, cx + 3.2f * density, cy + 3.4f * density)
+                    canvas.drawArc(scratchRect, 20f, 140f, false, tickPaint)
+                }
+                ACTION_CLIPBOARD -> {
+                    scratchRect.set(cx - 4.6f * density, cy - 4.8f * density, cx + 4.6f * density, cy + 5.8f * density)
+                    canvas.drawRoundRect(scratchRect, 1.5f * density, 1.5f * density, tickPaint)
+                    canvas.drawLine(cx - 2.2f * density, cy - 5.9f * density, cx + 2.2f * density, cy - 5.9f * density, tickPaint)
+                    canvas.drawLine(cx - 2.2f * density, cy - 0.8f * density, cx + 2.2f * density, cy - 0.8f * density, tickPaint)
+                    canvas.drawLine(cx - 2.2f * density, cy + 2.4f * density, cx + 1.4f * density, cy + 2.4f * density, tickPaint)
+                    if (clipboardEntries.isNotEmpty() && !clipActive) {
+                        keyFillPaint.color = palette.accentPrimary
+                        canvas.drawCircle(rect.right - 5.5f * density, rect.top + 4.5f * density, 2f * density, keyFillPaint)
+                    }
+                }
+                ACTION_TRANSLATOR -> {
+                    // Instant translator: dual-node language exchange vector (A <-> 文 / swap arcs)
+                    scratchRect.set(cx - 7.0f * density, cy - 5.8f * density, cx + 0.5f * density, cy + 1.5f * density)
+                    canvas.drawRoundRect(scratchRect, 1.8f * density, 1.8f * density, tickPaint)
+                    val prevAlign = primaryTextPaint.textAlign
+                    primaryTextPaint.textSize = 6.8f * density
+                    primaryTextPaint.color = iconColor
+                    primaryTextPaint.textAlign = Paint.Align.CENTER
+                    val aCy = scratchRect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+                    canvas.drawText("A", scratchRect.centerX(), aCy, primaryTextPaint)
+
+                    scratchRect.set(cx - 0.5f * density, cy - 1.5f * density, cx + 7.0f * density, cy + 5.8f * density)
+                    keyFillPaint.color = if (isAct) palette.keyActionFill else palette.keySpecialFill
+                    canvas.drawRoundRect(scratchRect, 1.8f * density, 1.8f * density, keyFillPaint)
+                    canvas.drawRoundRect(scratchRect, 1.8f * density, 1.8f * density, tickPaint)
+                    val zCy = scratchRect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+                    canvas.drawText("⇄", scratchRect.centerX(), zCy, primaryTextPaint)
+                    primaryTextPaint.textAlign = prevAlign
+                }
+                ACTION_SNIPPETS -> {
+                    // Quick snippets: card with / slash trigger + lines
+                    scratchRect.set(cx - 6.0f * density, cy - 5.2f * density, cx + 6.0f * density, cy + 5.2f * density)
+                    canvas.drawRoundRect(scratchRect, 2f * density, 2f * density, tickPaint)
+                    canvas.drawLine(cx - 3.6f * density, cy + 2.4f * density, cx - 1.4f * density, cy - 2.4f * density, tickPaint)
+                    canvas.drawLine(cx + 0.4f * density, cy - 1.4f * density, cx + 3.6f * density, cy - 1.4f * density, tickPaint)
+                    canvas.drawLine(cx + 0.4f * density, cy + 1.6f * density, cx + 3.0f * density, cy + 1.6f * density, tickPaint)
+                    if (snippets.isNotEmpty() && !snipActive) {
+                        keyFillPaint.color = palette.accentSecondary
+                        canvas.drawCircle(rect.right - 5.5f * density, rect.top + 4.5f * density, 1.8f * density, keyFillPaint)
+                    }
+                }
+                ACTION_STYLE_SETTINGS -> {
+                    // Style & Settings: precision sliders + core node
+                    val barHalf = 6.0f * density
+                    val topY = cy - 3.4f * density
+                    val midY = cy
+                    val botY = cy + 3.4f * density
+                    canvas.drawLine(cx - barHalf, topY, cx + barHalf, topY, tickPaint)
+                    canvas.drawLine(cx - barHalf, midY, cx + barHalf, midY, tickPaint)
+                    canvas.drawLine(cx - barHalf, botY, cx + barHalf, botY, tickPaint)
+                    canvas.drawCircle(cx - 2.2f * density, topY, 1.7f * density, keyFillPaint)
+                    canvas.drawCircle(cx + 2.4f * density, midY, 1.7f * density, keyFillPaint)
+                    canvas.drawCircle(cx - 1.4f * density, botY, 1.7f * density, keyFillPaint)
+                }
+                ACTION_HIDE -> {
+                    val hw = 5.2f * density
+                    val hh = 3.1f * density
+                    canvas.drawLine(cx - hw, cy - hh * 0.6f, cx, cy + hh * 0.9f, tickPaint)
+                    canvas.drawLine(cx, cy + hh * 0.9f, cx + hw, cy - hh * 0.6f, tickPaint)
+                    canvas.drawLine(cx - 3.5f * density, cy + hh * 1.45f, cx + 3.5f * density, cy + hh * 1.45f, tickPaint)
+                }
+            }
+        }
+        tickPaint.strokeWidth = prevWidth
+        tickPaint.strokeCap = prevCap
     }
 
     private fun drawHeaderButtonFrame(canvas: Canvas, rect: RectF, pressed: Boolean, active: Boolean) {
@@ -838,9 +1206,37 @@ class HilmKeyboardView @JvmOverloads constructor(
         return (contentH - visibleH).coerceAtLeast(0f)
     }
 
+    private fun snippetsListBounds(): Pair<Float, Float> {
+        val listTop = snippetsManageRect.bottom + 7f * density
+        val listBottom = panelAbcRect.top - 6f * density
+        return listTop to listBottom
+    }
+
+    private fun maxSnippetsScroll(): Float {
+        val (top, bottom) = snippetsListBounds()
+        val visibleH = (bottom - top).coerceAtLeast(1f)
+        val cardStep = (CLIP_CARD_DP + CLIP_GAP_DP) * density
+        val contentH = snippets.size * cardStep
+        return (contentH - visibleH).coerceAtLeast(0f)
+    }
+
+    private fun styleListBounds(): Pair<Float, Float> {
+        val listTop = headerHeightPx + 6f * density
+        val listBottom = panelAbcRect.top - 6f * density
+        return listTop to listBottom
+    }
+
+    private fun maxStyleScroll(): Float {
+        val (top, bottom) = styleListBounds()
+        val visibleH = (bottom - top).coerceAtLeast(1f)
+        return (styleContentHeight - visibleH).coerceAtLeast(0f)
+    }
+
     private fun clampPanelScroll() {
         emojiScrollY = emojiScrollY.coerceIn(0f, maxEmojiScroll())
         clipboardScrollY = clipboardScrollY.coerceIn(0f, maxClipboardScroll())
+        snippetsScrollY = snippetsScrollY.coerceIn(0f, maxSnippetsScroll())
+        styleScrollY = styleScrollY.coerceIn(0f, maxStyleScroll())
     }
 
     private fun drawEmojiPanel(canvas: Canvas, viewWidth: Float) {
@@ -903,6 +1299,7 @@ class HilmKeyboardView @JvmOverloads constructor(
 
     private fun drawClipboardPanel(canvas: Canvas, viewWidth: Float) {
         val pad = 8f * density
+        badgeTextPaint.textSize = 10.2f * density
         val subCenterY = clipClearRect.centerY() - (badgeTextPaint.descent() + badgeTextPaint.ascent()) * 0.5f
         badgeTextPaint.color = palette.textSecondary
         val hintMaxW = (clipClearRect.left - pad - 8f * density).coerceAtLeast(60f * density)
@@ -1031,6 +1428,271 @@ class HilmKeyboardView @JvmOverloads constructor(
             canvas = canvas,
             middleLabel = midLabel,
             middleEnabled = hasTop
+        )
+    }
+
+    private fun drawSnippetsPanel(canvas: Canvas, viewWidth: Float) {
+        val pad = 8f * density
+        badgeTextPaint.textSize = 10.2f * density
+        val subCenterY = snippetsManageRect.centerY() - (badgeTextPaint.descent() + badgeTextPaint.ascent()) * 0.5f
+        badgeTextPaint.color = palette.textSecondary
+        val hintMaxW = (snippetsManageRect.left - pad - 8f * density).coerceAtLeast(60f * density)
+        val hint = truncateText(
+            localizedContext.getString(R.string.ime_snippets_panel_hint),
+            hintMaxW,
+            badgeTextPaint
+        )
+        canvas.drawText(hint, pad, subCenterY, badgeTextPaint)
+
+        drawStyledContainer(
+            canvas = canvas,
+            rect = snippetsManageRect,
+            fillColor = if (pressedPanelTarget == 5) palette.keyPressedFill else palette.keySpecialFill,
+            strokeColor = palette.accentPrimary,
+            isActive = pressedPanelTarget == 5
+        )
+        primaryTextPaint.textSize = 11f * density
+        primaryTextPaint.color = palette.accentPrimary
+        val mgCy = snippetsManageRect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+        canvas.drawText(
+            localizedContext.getString(R.string.ime_snippets_manage_btn),
+            snippetsManageRect.centerX(),
+            mgCy,
+            primaryTextPaint
+        )
+
+        val (listTop, listBottom) = snippetsListBounds()
+        canvas.save()
+        canvas.clipRect(0f, listTop, viewWidth, listBottom)
+
+        if (snippets.isEmpty()) {
+            primaryTextPaint.textSize = 12.5f * density
+            primaryTextPaint.color = palette.textSecondary
+            val emptyY = (listTop + listBottom) * 0.5f - 6f * density
+            val emptyMaxW = (viewWidth - pad * 2f).coerceAtLeast(80f * density)
+            val emptyTitle = truncateText(
+                localizedContext.getString(R.string.ime_snippets_empty_title),
+                emptyMaxW,
+                primaryTextPaint
+            )
+            val emptySub = truncateText(
+                localizedContext.getString(R.string.ime_snippets_empty_subtitle),
+                emptyMaxW,
+                primaryTextPaint
+            )
+            canvas.drawText(emptyTitle, viewWidth * 0.5f, emptyY, primaryTextPaint)
+            canvas.drawText(emptySub, viewWidth * 0.5f, emptyY + 18f * density, primaryTextPaint)
+        } else {
+            val cardH = CLIP_CARD_DP * density
+            val step = (CLIP_CARD_DP + CLIP_GAP_DP) * density
+            leftTextPaint.textSize = 12.5f * density
+
+            for (i in snippets.indices) {
+                val top = listTop + i * step - snippetsScrollY
+                val bottom = top + cardH
+                if (bottom < listTop || top > listBottom) continue
+
+                val snippet = snippets[i]
+                val isPressed = pressedPanelTarget == 300 + i
+
+                scratchRect.set(pad, top, viewWidth - pad, bottom)
+                drawStyledContainer(
+                    canvas = canvas,
+                    rect = scratchRect,
+                    fillColor = if (isPressed) palette.keyPressedFill else palette.keyFill,
+                    strokeColor = if (isPressed) palette.keyPressedBorder else palette.keyBorder,
+                    isActive = isPressed
+                )
+
+                val trigText = "/${snippet.trigger}"
+                badgeTextPaint.textSize = 11f * density
+                val badgeW = (badgeTextPaint.measureText(trigText) + 14f * density).coerceIn(48f * density, 118f * density)
+                previewRect.set(
+                    scratchRect.left + 7f * density,
+                    scratchRect.top + 9f * density,
+                    scratchRect.left + 7f * density + badgeW,
+                    scratchRect.bottom - 9f * density
+                )
+                keyFillPaint.color = palette.keyActionFill
+                canvas.drawRoundRect(previewRect, 6f * density, 6f * density, keyFillPaint)
+                badgeTextPaint.color = palette.accentPrimary
+                val trigCy = previewRect.centerY() - (badgeTextPaint.descent() + badgeTextPaint.ascent()) * 0.5f
+                canvas.drawText(
+                    truncateText(trigText, badgeW - 8f * density, badgeTextPaint),
+                    previewRect.left + 7f * density,
+                    trigCy,
+                    badgeTextPaint
+                )
+
+                val bodyLeft = previewRect.right + 8f * density
+                val bodyMaxW = (scratchRect.right - 10f * density - bodyLeft).coerceAtLeast(30f * density)
+                val cleanBody = snippet.text.replace('\n', ' ').replace('\r', ' ').trim()
+                leftTextPaint.color = palette.textPrimary
+                val bodyCy = scratchRect.centerY() - (leftTextPaint.descent() + leftTextPaint.ascent()) * 0.5f
+                canvas.drawText(
+                    truncateText(cleanBody, bodyMaxW, leftTextPaint),
+                    bodyLeft,
+                    bodyCy,
+                    leftTextPaint
+                )
+            }
+            badgeTextPaint.textSize = 10.2f * density
+        }
+        canvas.restore()
+
+        val midLabel = truncateText(
+            localizedContext.getString(R.string.ime_snippets_footer_hint),
+            (panelMiddleRect.width() - 12f * density).coerceAtLeast(24f * density),
+            primaryTextPaint
+        )
+        drawPanelBottomBar(
+            canvas = canvas,
+            middleLabel = midLabel,
+            middleEnabled = false
+        )
+    }
+
+    private fun drawStyleSettingsPanel(canvas: Canvas, viewWidth: Float) {
+        val (listTop, listBottom) = styleListBounds()
+        canvas.save()
+        canvas.clipRect(0f, listTop, viewWidth, listBottom)
+
+        for (item in stylePanelItems) {
+            val top = listTop + item.baseRect.top - styleScrollY
+            val bottom = listTop + item.baseRect.bottom - styleScrollY
+            if (bottom < listTop || top > listBottom) continue
+            scratchRect.set(item.baseRect.left, top, item.baseRect.right, bottom)
+
+            when (item.kind) {
+                STYLE_ITEM_HEADER -> {
+                    badgeTextPaint.color = palette.accentPrimary
+                    badgeTextPaint.textSize = 10.2f * density
+                    val cy = scratchRect.centerY() - (badgeTextPaint.descent() + badgeTextPaint.ascent()) * 0.5f
+                    canvas.drawText(item.label, scratchRect.left + 2f * density, cy, badgeTextPaint)
+                }
+                STYLE_ITEM_STYLE -> {
+                    val isPressed = pressedPanelTarget == 400 + item.id
+                    drawStyledContainer(
+                        canvas = canvas,
+                        rect = scratchRect,
+                        fillColor = when {
+                            isPressed -> palette.keyPressedFill
+                            item.isSelected -> palette.keyActionFill
+                            else -> palette.keyFill
+                        },
+                        strokeColor = when {
+                            isPressed -> palette.keyPressedBorder
+                            item.isSelected -> palette.accentPrimary
+                            else -> palette.keyBorder
+                        },
+                        isActive = isPressed || item.isSelected
+                    )
+                    // Swatch dots on left
+                    val dotX = scratchRect.left + 12f * density
+                    val dotY = scratchRect.centerY()
+                    keyFillPaint.color = item.accentColor
+                    canvas.drawCircle(dotX, dotY, 4.2f * density, keyFillPaint)
+                    keyFillPaint.color = item.secondaryColor
+                    canvas.drawCircle(dotX + 5.2f * density, dotY + 2.5f * density, 2.3f * density, keyFillPaint)
+
+                    val textLeft = scratchRect.left + 24f * density
+                    val textMaxW = (scratchRect.right - 8f * density - textLeft).coerceAtLeast(20f * density)
+                    leftTextPaint.textSize = 11.5f * density
+                    leftTextPaint.color = if (item.isSelected) palette.accentPrimary else palette.textPrimary
+                    val cy = scratchRect.centerY() - (leftTextPaint.descent() + leftTextPaint.ascent()) * 0.5f
+                    canvas.drawText(truncateText(item.label, textMaxW, leftTextPaint), textLeft, cy, leftTextPaint)
+                }
+                STYLE_ITEM_SHAPE -> {
+                    val isPressed = pressedPanelTarget == 400 + item.id
+                    drawStyledContainer(
+                        canvas = canvas,
+                        rect = scratchRect,
+                        fillColor = when {
+                            isPressed -> palette.keyPressedFill
+                            item.isSelected -> palette.keyActionFill
+                            else -> palette.keySpecialFill
+                        },
+                        strokeColor = when {
+                            isPressed -> palette.keyPressedBorder
+                            item.isSelected -> palette.accentPrimary
+                            else -> palette.keyBorder
+                        },
+                        isActive = isPressed || item.isSelected
+                    )
+                    primaryTextPaint.textSize = 11.5f * density
+                    primaryTextPaint.color = if (item.isSelected) palette.accentPrimary else palette.textPrimary
+                    val maxW = (scratchRect.width() - 12f * density).coerceAtLeast(20f * density)
+                    val cy = scratchRect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+                    canvas.drawText(truncateText(item.label, maxW, primaryTextPaint), scratchRect.centerX(), cy, primaryTextPaint)
+                }
+                STYLE_ITEM_PREF -> {
+                    val isPressed = pressedPanelTarget == 400 + item.id
+                    drawStyledContainer(
+                        canvas = canvas,
+                        rect = scratchRect,
+                        fillColor = if (isPressed) palette.keyPressedFill else palette.keyFill,
+                        strokeColor = if (item.isSelected || isPressed) palette.accentPrimary else palette.keyBorder,
+                        isActive = isPressed || item.isSelected
+                    )
+                    val switchW = 34f * density
+                    val switchH = 18f * density
+                    val swRight = scratchRect.right - 10f * density
+                    val swLeft = swRight - switchW
+                    val swTop = scratchRect.centerY() - switchH * 0.5f
+                    val swBottom = swTop + switchH
+
+                    val textLeft = scratchRect.left + 12f * density
+                    val textMaxW = (swLeft - 10f * density - textLeft).coerceAtLeast(40f * density)
+                    leftTextPaint.textSize = 12f * density
+                    leftTextPaint.color = palette.textPrimary
+                    val textCy = scratchRect.centerY() - (leftTextPaint.descent() + leftTextPaint.ascent()) * 0.5f
+                    canvas.drawText(truncateText(item.label, textMaxW, leftTextPaint), textLeft, textCy, leftTextPaint)
+
+                    previewRect.set(swLeft, swTop, swRight, swBottom)
+                    keyFillPaint.color = if (item.isSelected) palette.accentPrimary else palette.keySpecialFill
+                    canvas.drawRoundRect(previewRect, switchH * 0.5f, switchH * 0.5f, keyFillPaint)
+                    keyStrokePaint.strokeWidth = 1f * density
+                    keyStrokePaint.color = if (item.isSelected) palette.accentPrimary else palette.keyBorder
+                    canvas.drawRoundRect(previewRect, switchH * 0.5f, switchH * 0.5f, keyStrokePaint)
+
+                    val knobR = 6.2f * density
+                    val knobCx = if (item.isSelected) swRight - 9.5f * density else swLeft + 9.5f * density
+                    keyFillPaint.color = if (item.isSelected) palette.backgroundTop else palette.textSecondary
+                    canvas.drawCircle(knobCx, previewRect.centerY(), knobR, keyFillPaint)
+                }
+                STYLE_ITEM_ACTION -> {
+                    val isPressed = pressedPanelTarget == 400 + item.id
+                    drawStyledContainer(
+                        canvas = canvas,
+                        rect = scratchRect,
+                        fillColor = when {
+                            isPressed -> palette.keyPressedFill
+                            item.isSelected -> palette.keyActionFill
+                            else -> palette.keySpecialFill
+                        },
+                        strokeColor = if (isPressed || item.isSelected) palette.accentPrimary else palette.keySpecialBorder,
+                        isActive = isPressed || item.isSelected
+                    )
+                    primaryTextPaint.textSize = 12f * density
+                    primaryTextPaint.color = if (item.isSelected) palette.accentPrimary else palette.textPrimary
+                    val maxW = (scratchRect.width() - 14f * density).coerceAtLeast(24f * density)
+                    val cy = scratchRect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+                    canvas.drawText(truncateText(item.label, maxW, primaryTextPaint), scratchRect.centerX(), cy, primaryTextPaint)
+                }
+            }
+        }
+
+        canvas.restore()
+
+        val midLabel = truncateText(
+            localizedContext.getString(R.string.ime_style_footer_hint),
+            (panelMiddleRect.width() - 12f * density).coerceAtLeast(24f * density),
+            primaryTextPaint
+        )
+        drawPanelBottomBar(
+            canvas = canvas,
+            middleLabel = midLabel,
+            middleEnabled = false
         )
     }
 
@@ -1178,7 +1840,7 @@ class HilmKeyboardView @JvmOverloads constructor(
 
         // Main key label
         val labelLen = key.label.length
-        val textScale = (rowHeightPx / (65f * density)).coerceIn(0.76f, 1.04f)
+        val textScale = (effectiveRowHeightPx / (65f * density)).coerceIn(0.74f, 1.04f)
         primaryTextPaint.textSize = when {
             key.action == KeyAction.Space -> 12.2f * density * textScale
             key.isAction && labelLen > 2 -> 13.2f * density * textScale
@@ -2476,15 +3138,18 @@ class HilmKeyboardView @JvmOverloads constructor(
                 if (activePanel != KeyboardPanel.KEYS) {
                     val dy = lastDragY - y
                     lastDragY = y
-                    if (!isDraggingPanel && abs(y - downY) > 10f * density && pressedPanelTarget >= 100) {
+                    val scrollableTarget = pressedPanelTarget >= 100 || pressedPanelTarget == 0
+                    if (!isDraggingPanel && abs(y - downY) > 10f * density && scrollableTarget) {
                         isDraggingPanel = true
                         pressedPanelTarget = 0
                     }
                     if (isDraggingPanel) {
-                        if (activePanel == KeyboardPanel.EMOJI) {
-                            emojiScrollY = (emojiScrollY + dy).coerceIn(0f, maxEmojiScroll())
-                        } else {
-                            clipboardScrollY = (clipboardScrollY + dy).coerceIn(0f, maxClipboardScroll())
+                        when (activePanel) {
+                            KeyboardPanel.EMOJI -> emojiScrollY = (emojiScrollY + dy).coerceIn(0f, maxEmojiScroll())
+                            KeyboardPanel.CLIPBOARD -> clipboardScrollY = (clipboardScrollY + dy).coerceIn(0f, maxClipboardScroll())
+                            KeyboardPanel.SNIPPETS -> snippetsScrollY = (snippetsScrollY + dy).coerceIn(0f, maxSnippetsScroll())
+                            KeyboardPanel.STYLE_SETTINGS -> styleScrollY = (styleScrollY + dy).coerceIn(0f, maxStyleScroll())
+                            KeyboardPanel.KEYS -> Unit
                         }
                         invalidate()
                     }
@@ -2528,17 +3193,25 @@ class HilmKeyboardView @JvmOverloads constructor(
                 releaseKeyAnim(activeSlotIndex)
 
                 when {
-                    pressedSuggestionIndex in 0 until suggestions.size && activePanel == KeyboardPanel.KEYS -> {
+                    pressedSuggestionIndex in 0 until suggestions.size && activePanel == KeyboardPanel.KEYS && !translatorActive -> {
                         val idx = pressedSuggestionIndex
                         val rect = suggestionRects[idx]
                         if (x >= rect.left - 4f * density && x <= rect.right + 4f * density && y <= headerHeightPx + 10f * density) {
                             listener?.onSuggestionSelected(idx, suggestions[idx].text)
                         }
                     }
-                    pressedHeaderButton == 1 -> if (headerSwitchRect.contains(x, y)) listener?.onSwitchIme()
-                    pressedHeaderButton == 2 -> if (headerHideRect.contains(x, y)) listener?.onHideKeyboard()
-                    pressedHeaderButton == 3 -> if (headerEmojiRect.contains(x, y)) togglePanel(KeyboardPanel.EMOJI)
-                    pressedHeaderButton == 4 -> if (headerClipboardRect.contains(x, y)) togglePanel(KeyboardPanel.CLIPBOARD)
+                    pressedHeaderButton == HEADER_BACK_BTN && !translatorActive -> {
+                        if (headerBackToShortcutsRect.contains(x, y)) {
+                            userPinnedShortcutsInBar = true
+                            listener?.onHeaderBackFromSuggestions()
+                            accessibilityHelper.invalidateRoot()
+                        }
+                    }
+                    pressedHeaderButton in 0 until HEADER_ACTION_COUNT && !translatorActive -> {
+                        if (headerHitRects[pressedHeaderButton].contains(x, y)) {
+                            performHeaderAction(pressedHeaderButton)
+                        }
+                    }
                     activePanel != KeyboardPanel.KEYS -> {
                         if (!isDraggingPanel && !longPressConsumed) {
                             handlePanelTapUp(x, y)
@@ -2558,7 +3231,7 @@ class HilmKeyboardView @JvmOverloads constructor(
                 activeSlot = null
                 activeSlotIndex = -1
                 activePointerId = MotionEvent.INVALID_POINTER_ID
-                pressedHeaderButton = 0
+                pressedHeaderButton = -1
                 pressedSuggestionIndex = -1
                 pressedPanelTarget = 0
                 isDraggingPanel = false
@@ -2576,16 +3249,65 @@ class HilmKeyboardView @JvmOverloads constructor(
         return super.onTouchEvent(event)
     }
 
-    private fun togglePanel(target: KeyboardPanel) {
-        activePanel = if (activePanel == target) KeyboardPanel.KEYS else target
-        if (activePanel == KeyboardPanel.EMOJI) {
-            emojiScrollY = 0f
-            if (emojiCategoryIndex == 0 && recentEmojis.isEmpty()) {
-                emojiCategoryIndex = 1
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean {
+        if (accessibilityHelper.dispatchHoverEvent(event)) {
+            return true
+        }
+        return super.dispatchHoverEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (accessibilityHelper.dispatchKeyEvent(event)) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+        super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        accessibilityHelper.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+    }
+
+    private fun performHeaderAction(actionIndex: Int) {
+        when (actionIndex) {
+            ACTION_EMOJI -> togglePanel(KeyboardPanel.EMOJI)
+            ACTION_CLIPBOARD -> togglePanel(KeyboardPanel.CLIPBOARD)
+            ACTION_TRANSLATOR -> {
+                activePanel = KeyboardPanel.KEYS
+                listener?.onOpenTranslator()
             }
-        } else if (activePanel == KeyboardPanel.CLIPBOARD) {
-            clipboardScrollY = 0f
-            listener?.onRequestClipboardRefresh()
+            ACTION_SNIPPETS -> togglePanel(KeyboardPanel.SNIPPETS)
+            ACTION_STYLE_SETTINGS -> togglePanel(KeyboardPanel.STYLE_SETTINGS)
+            ACTION_HIDE -> listener?.onHideKeyboard()
+        }
+        accessibilityHelper.invalidateRoot()
+    }
+
+    private fun togglePanel(target: KeyboardPanel) {
+        val opening = activePanel != target
+        activePanel = if (opening) target else KeyboardPanel.KEYS
+        if (!opening && commandHudActive) {
+            userPinnedShortcutsInBar = false
+        }
+        when (activePanel) {
+            KeyboardPanel.EMOJI -> {
+                emojiScrollY = 0f
+                if (emojiCategoryIndex == 0 && recentEmojis.isEmpty()) {
+                    emojiCategoryIndex = 1
+                }
+            }
+            KeyboardPanel.CLIPBOARD -> {
+                clipboardScrollY = 0f
+                listener?.onRequestClipboardRefresh()
+            }
+            KeyboardPanel.SNIPPETS -> {
+                snippetsScrollY = 0f
+            }
+            KeyboardPanel.STYLE_SETTINGS -> {
+                styleScrollY = 0f
+                rebuildStylePanelItems(width.toFloat())
+            }
+            KeyboardPanel.KEYS -> Unit
         }
     }
 
@@ -2598,57 +3320,47 @@ class HilmKeyboardView @JvmOverloads constructor(
         accentPopup = null
         pressedSuggestionIndex = -1
         pressedPanelTarget = 0
+        pressedHeaderButton = -1
 
-        if (y <= headerHeightPx && activePanel == KeyboardPanel.KEYS) {
-            for (i in 0 until suggestions.size.coerceAtMost(3)) {
-                if (suggestionRects[i].contains(x, y)) {
-                    pressedSuggestionIndex = i
-                    pressedHeaderButton = 0
+        if (translatorActive && y < topReservedHeightPx) {
+            activeSlot = null
+            activeSlotIndex = -1
+            return
+        }
+
+        if (!translatorActive && y <= headerHeightPx) {
+            if (isShowingSuggestionBar()) {
+                if (headerBackToShortcutsRect.contains(x, y)) {
+                    pressedHeaderButton = HEADER_BACK_BTN
                     activeSlot = null
                     activeSlotIndex = -1
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     invalidate()
                     return
                 }
+                for (i in 0 until suggestions.size.coerceAtMost(3)) {
+                    if (suggestionRects[i].contains(x, y)) {
+                        pressedSuggestionIndex = i
+                        activeSlot = null
+                        activeSlotIndex = -1
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        invalidate()
+                        return
+                    }
+                }
+            } else {
+                for (i in 0 until HEADER_ACTION_COUNT) {
+                    if (headerHitRects[i].contains(x, y)) {
+                        pressedHeaderButton = i
+                        activeSlot = null
+                        activeSlotIndex = -1
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        invalidate()
+                        return
+                    }
+                }
             }
         }
-
-        when {
-            headerEmojiRect.contains(x, y) -> {
-                pressedHeaderButton = 3
-                activeSlot = null
-                activeSlotIndex = -1
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                invalidate()
-                return
-            }
-            headerClipboardRect.contains(x, y) -> {
-                pressedHeaderButton = 4
-                activeSlot = null
-                activeSlotIndex = -1
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                invalidate()
-                return
-            }
-            headerSwitchRect.contains(x, y) -> {
-                pressedHeaderButton = 1
-                activeSlot = null
-                activeSlotIndex = -1
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                invalidate()
-                return
-            }
-            headerHideRect.contains(x, y) -> {
-                pressedHeaderButton = 2
-                activeSlot = null
-                activeSlotIndex = -1
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                invalidate()
-                return
-            }
-        }
-
-        pressedHeaderButton = 0
 
         if (activePanel != KeyboardPanel.KEYS) {
             handlePanelPointerDown(x, y)
@@ -2698,34 +3410,61 @@ class HilmKeyboardView @JvmOverloads constructor(
             }
         }
 
-        if (activePanel == KeyboardPanel.EMOJI) {
-            for (i in emojiTabRects.indices) {
-                if (emojiTabRects[i].contains(x, y)) {
-                    pressedPanelTarget = 10 + i
+        when (activePanel) {
+            KeyboardPanel.EMOJI -> {
+                for (i in emojiTabRects.indices) {
+                    if (emojiTabRects[i].contains(x, y)) {
+                        pressedPanelTarget = 10 + i
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        return
+                    }
+                }
+                val (gridTop, gridBottom) = emojiGridBounds()
+                if (y in gridTop..gridBottom) {
+                    val cellIndex = findEmojiIndexAt(x, y)
+                    if (cellIndex >= 0) {
+                        pressedPanelTarget = 100 + cellIndex
+                    }
+                }
+            }
+            KeyboardPanel.CLIPBOARD -> {
+                if (clipClearRect.contains(x, y)) {
+                    pressedPanelTarget = 4
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     return
                 }
-            }
-            val (gridTop, gridBottom) = emojiGridBounds()
-            if (y in gridTop..gridBottom) {
-                val cellIndex = findEmojiIndexAt(x, y)
-                if (cellIndex >= 0) {
-                    pressedPanelTarget = 100 + cellIndex
+                val (listTop, listBottom) = clipboardListBounds()
+                if (y in listTop..listBottom) {
+                    val hit = findClipboardTargetAt(x, y)
+                    if (hit >= 0) {
+                        pressedPanelTarget = 200 + hit
+                    }
                 }
             }
-        } else if (activePanel == KeyboardPanel.CLIPBOARD) {
-            if (clipClearRect.contains(x, y)) {
-                pressedPanelTarget = 4
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                return
-            }
-            val (listTop, listBottom) = clipboardListBounds()
-            if (y in listTop..listBottom) {
-                val hit = findClipboardTargetAt(x, y)
-                if (hit >= 0) {
-                    pressedPanelTarget = 200 + hit
+            KeyboardPanel.SNIPPETS -> {
+                if (snippetsManageRect.contains(x, y)) {
+                    pressedPanelTarget = 5
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    return
+                }
+                val (listTop, listBottom) = snippetsListBounds()
+                if (y in listTop..listBottom) {
+                    val hit = findSnippetIndexAt(x, y)
+                    if (hit >= 0) {
+                        pressedPanelTarget = 300 + hit
+                    }
                 }
             }
+            KeyboardPanel.STYLE_SETTINGS -> {
+                val (listTop, listBottom) = styleListBounds()
+                if (y in listTop..listBottom) {
+                    val hit = findStylePanelItemAt(x, y)
+                    if (hit != null) {
+                        pressedPanelTarget = 400 + hit.id
+                    }
+                }
+            }
+            KeyboardPanel.KEYS -> Unit
         }
     }
 
@@ -2733,6 +3472,8 @@ class HilmKeyboardView @JvmOverloads constructor(
         when {
             pressedPanelTarget == 1 && panelAbcRect.contains(x, y) -> {
                 activePanel = KeyboardPanel.KEYS
+                if (commandHudActive) userPinnedShortcutsInBar = false
+                accessibilityHelper.invalidateRoot()
                 return
             }
             pressedPanelTarget == 2 && panelMiddleRect.contains(x, y) -> {
@@ -2743,6 +3484,7 @@ class HilmKeyboardView @JvmOverloads constructor(
                     if (topClip != null) {
                         listener?.onCommitRawText(topClip.text)
                         activePanel = KeyboardPanel.KEYS
+                        accessibilityHelper.invalidateRoot()
                     }
                 }
                 return
@@ -2753,43 +3495,84 @@ class HilmKeyboardView @JvmOverloads constructor(
             }
         }
 
-        if (activePanel == KeyboardPanel.EMOJI) {
-            if (pressedPanelTarget in 10 until 10 + emojiTabRects.size) {
-                val tabIdx = pressedPanelTarget - 10
-                if (emojiTabRects[tabIdx].contains(x, y)) {
-                    emojiCategoryIndex = tabIdx
-                    emojiScrollY = 0f
-                }
-                return
-            }
-            if (pressedPanelTarget >= 100) {
-                val idx = pressedPanelTarget - 100
-                val list = currentEmojiList()
-                if (idx in list.indices) {
-                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    listener?.onEmojiSelected(list[idx])
-                }
-            }
-        } else if (activePanel == KeyboardPanel.CLIPBOARD) {
-            if (pressedPanelTarget == 4 && clipClearRect.contains(x, y)) {
-                listener?.onClipboardClearUnpinned()
-                return
-            }
-            if (pressedPanelTarget >= 200) {
-                val encoded = pressedPanelTarget - 200
-                val entryIdx = encoded / 3
-                val actionKind = encoded % 3
-                val entry = clipboardEntries.getOrNull(entryIdx) ?: return
-                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                when (actionKind) {
-                    0 -> {
-                        listener?.onCommitRawText(entry.text)
-                        activePanel = KeyboardPanel.KEYS
+        when (activePanel) {
+            KeyboardPanel.EMOJI -> {
+                if (pressedPanelTarget in 10 until 10 + emojiTabRects.size) {
+                    val tabIdx = pressedPanelTarget - 10
+                    if (emojiTabRects[tabIdx].contains(x, y)) {
+                        emojiCategoryIndex = tabIdx
+                        emojiScrollY = 0f
                     }
-                    1 -> listener?.onClipboardTogglePin(entry.id)
-                    2 -> listener?.onClipboardRemove(entry.id)
+                    return
+                }
+                if (pressedPanelTarget >= 100) {
+                    val idx = pressedPanelTarget - 100
+                    val list = currentEmojiList()
+                    if (idx in list.indices) {
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        listener?.onEmojiSelected(list[idx])
+                    }
                 }
             }
+            KeyboardPanel.CLIPBOARD -> {
+                if (pressedPanelTarget == 4 && clipClearRect.contains(x, y)) {
+                    listener?.onClipboardClearUnpinned()
+                    return
+                }
+                if (pressedPanelTarget >= 200) {
+                    val encoded = pressedPanelTarget - 200
+                    val entryIdx = encoded / 3
+                    val actionKind = encoded % 3
+                    val entry = clipboardEntries.getOrNull(entryIdx) ?: return
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    when (actionKind) {
+                        0 -> {
+                            listener?.onCommitRawText(entry.text)
+                            activePanel = KeyboardPanel.KEYS
+                            accessibilityHelper.invalidateRoot()
+                        }
+                        1 -> listener?.onClipboardTogglePin(entry.id)
+                        2 -> listener?.onClipboardRemove(entry.id)
+                    }
+                }
+            }
+            KeyboardPanel.SNIPPETS -> {
+                if (pressedPanelTarget == 5 && snippetsManageRect.contains(x, y)) {
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    listener?.onOpenKeyboardSettings()
+                    return
+                }
+                if (pressedPanelTarget >= 300) {
+                    val idx = pressedPanelTarget - 300
+                    val snip = snippets.getOrNull(idx) ?: return
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    listener?.onCommitRawText(snip.text)
+                    activePanel = KeyboardPanel.KEYS
+                    accessibilityHelper.invalidateRoot()
+                }
+            }
+            KeyboardPanel.STYLE_SETTINGS -> {
+                if (pressedPanelTarget >= 400) {
+                    val targetId = pressedPanelTarget - 400
+                    val item = findStylePanelItemAt(x, y) ?: return
+                    if (item.id != targetId) return
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    when (item.kind) {
+                        STYLE_ITEM_STYLE -> listener?.onQuickSelectKeyboardStyle(item.payload)
+                        STYLE_ITEM_SHAPE -> listener?.onQuickSelectKeyShape(item.payload)
+                        STYLE_ITEM_PREF -> when (item.payload) {
+                            PREF_TOGGLE_CEDILLA -> listener?.onToggleDedicatedCedilla()
+                            PREF_TOGGLE_AUTOCORRECT -> listener?.onToggleAutocorrect()
+                            PREF_TOGGLE_PRESS_FX -> listener?.onTogglePressEffect()
+                        }
+                        STYLE_ITEM_ACTION -> when (item.payload) {
+                            ACTION_SWITCH_IME -> listener?.onSwitchIme()
+                            ACTION_OPEN_SETTINGS -> listener?.onOpenKeyboardSettings()
+                        }
+                    }
+                }
+            }
+            KeyboardPanel.KEYS -> Unit
         }
     }
 
@@ -2827,6 +3610,29 @@ class HilmKeyboardView @JvmOverloads constructor(
             else -> 0
         }
         return idx * 3 + kind
+    }
+
+    private fun findSnippetIndexAt(x: Float, y: Float): Int {
+        val (listTop, listBottom) = snippetsListBounds()
+        if (y < listTop || y > listBottom || width <= 0) return -1
+        val pad = 8f * density
+        if (x < pad || x > width - pad) return -1
+        val cardH = CLIP_CARD_DP * density
+        val step = (CLIP_CARD_DP + CLIP_GAP_DP) * density
+        val relY = y - listTop + snippetsScrollY
+        val idx = (relY / step).toInt()
+        if (idx !in snippets.indices) return -1
+        val insideCardY = relY - idx * step
+        return if (insideCardY <= cardH) idx else -1
+    }
+
+    private fun findStylePanelItemAt(x: Float, y: Float): StylePanelItem? {
+        val (listTop, listBottom) = styleListBounds()
+        if (y < listTop || y > listBottom || width <= 0) return null
+        val relY = y - listTop + styleScrollY
+        return stylePanelItems.firstOrNull { item ->
+            item.kind != STYLE_ITEM_HEADER && item.baseRect.contains(x, relY)
+        }
     }
 
     private fun findKeyIndexAt(x: Float, y: Float): Int {
@@ -2870,10 +3676,12 @@ class HilmKeyboardView @JvmOverloads constructor(
                     else -> KeyboardMode.ALPHA
                 }
                 rebuildKeySlots()
+                accessibilityHelper.invalidateRoot()
             }
             KeyAction.ToggleAltSymbols -> {
                 mode = if (mode == KeyboardMode.SYMBOLS_1) KeyboardMode.SYMBOLS_2 else KeyboardMode.SYMBOLS_1
                 rebuildKeySlots()
+                accessibilityHelper.invalidateRoot()
             }
         }
     }
@@ -2900,7 +3708,190 @@ class HilmKeyboardView @JvmOverloads constructor(
         rebuildKeySlots()
     }
 
+    private inner class HilmKeyboardAccessibilityHelper : ExploreByTouchHelper(this@HilmKeyboardView) {
+        override fun getVirtualViewAt(x: Float, y: Float): Int {
+            if (!translatorActive && y <= headerHeightPx) {
+                if (isShowingSuggestionBar()) {
+                    if (headerBackToShortcutsRect.contains(x, y)) return V_HEADER_BACK
+                    for (i in 0 until suggestions.size.coerceAtMost(3)) {
+                        if (suggestionRects[i].contains(x, y)) return V_SUGGESTION_BASE + i
+                    }
+                } else {
+                    for (i in 0 until HEADER_ACTION_COUNT) {
+                        if (headerHitRects[i].contains(x, y)) return V_HEADER_ACTION_BASE + i
+                    }
+                }
+            }
+            if (activePanel == KeyboardPanel.KEYS) {
+                val idx = findKeyIndexAt(x, y)
+                if (idx >= 0) return V_KEY_BASE + idx
+            } else {
+                when {
+                    panelAbcRect.contains(x, y) -> return V_PANEL_ABC
+                    panelMiddleRect.contains(x, y) -> return V_PANEL_MIDDLE
+                    panelBackspaceRect.contains(x, y) -> return V_PANEL_BACKSPACE
+                }
+            }
+            return INVALID_ID
+        }
+
+        override fun getVisibleVirtualViews(virtualViewIds: MutableList<Int>) {
+            if (!translatorActive) {
+                if (isShowingSuggestionBar()) {
+                    virtualViewIds.add(V_HEADER_BACK)
+                    for (i in 0 until suggestions.size.coerceAtMost(3)) {
+                        virtualViewIds.add(V_SUGGESTION_BASE + i)
+                    }
+                } else {
+                    for (i in 0 until HEADER_ACTION_COUNT) {
+                        virtualViewIds.add(V_HEADER_ACTION_BASE + i)
+                    }
+                }
+            }
+            if (activePanel == KeyboardPanel.KEYS) {
+                for (i in keySlots.indices) {
+                    virtualViewIds.add(V_KEY_BASE + i)
+                }
+            } else {
+                virtualViewIds.add(V_PANEL_ABC)
+                virtualViewIds.add(V_PANEL_MIDDLE)
+                virtualViewIds.add(V_PANEL_BACKSPACE)
+            }
+        }
+
+        override fun onPopulateNodeForVirtualView(virtualViewId: Int, node: AccessibilityNodeInfoCompat) {
+            val rect = RectF()
+            var desc = ""
+            when {
+                virtualViewId in V_HEADER_ACTION_BASE until (V_HEADER_ACTION_BASE + HEADER_ACTION_COUNT) -> {
+                    val idx = virtualViewId - V_HEADER_ACTION_BASE
+                    rect.set(headerHitRects[idx])
+                    val labelRes = when (idx) {
+                        ACTION_EMOJI -> R.string.ime_action_emojis
+                        ACTION_CLIPBOARD -> R.string.ime_action_clipboard
+                        ACTION_TRANSLATOR -> R.string.ime_action_translator
+                        ACTION_SNIPPETS -> R.string.ime_action_snippets
+                        ACTION_STYLE_SETTINGS -> R.string.ime_action_style_settings
+                        else -> R.string.ime_action_hide_keyboard
+                    }
+                    desc = localizedContext.getString(labelRes)
+                }
+                virtualViewId == V_HEADER_BACK -> {
+                    rect.set(headerBackToShortcutsRect)
+                    desc = localizedContext.getString(R.string.ime_action_show_shortcuts)
+                }
+                virtualViewId in V_SUGGESTION_BASE until (V_SUGGESTION_BASE + 3) -> {
+                    val idx = virtualViewId - V_SUGGESTION_BASE
+                    rect.set(suggestionRects[idx])
+                    desc = suggestions.getOrNull(idx)?.text.orEmpty()
+                }
+                virtualViewId >= V_KEY_BASE && (virtualViewId - V_KEY_BASE) in keySlots.indices -> {
+                    val slot = keySlots[virtualViewId - V_KEY_BASE]
+                    rect.set(slot.rect)
+                    desc = when (slot.key.action) {
+                        KeyAction.Space -> spaceLabel
+                        KeyAction.Backspace -> "⌫"
+                        KeyAction.Shift -> "⇧"
+                        else -> slot.key.label
+                    }
+                }
+                virtualViewId == V_PANEL_ABC -> {
+                    rect.set(panelAbcRect)
+                    desc = "ABC"
+                }
+                virtualViewId == V_PANEL_MIDDLE -> {
+                    rect.set(panelMiddleRect)
+                    desc = spaceLabel
+                }
+                virtualViewId == V_PANEL_BACKSPACE -> {
+                    rect.set(panelBackspaceRect)
+                    desc = "⌫"
+                }
+            }
+            node.contentDescription = desc
+            node.setBoundsInParent(
+                Rect(
+                    rect.left.toInt(),
+                    rect.top.toInt(),
+                    rect.right.toInt().coerceAtLeast(rect.left.toInt() + 1),
+                    rect.bottom.toInt().coerceAtLeast(rect.top.toInt() + 1)
+                )
+            )
+            node.addAction(AccessibilityNodeInfoCompat.ACTION_CLICK)
+        }
+
+        override fun onPerformActionForVirtualView(virtualViewId: Int, action: Int, arguments: Bundle?): Boolean {
+            if (action != AccessibilityNodeInfoCompat.ACTION_CLICK) return false
+            when {
+                virtualViewId in V_HEADER_ACTION_BASE until (V_HEADER_ACTION_BASE + HEADER_ACTION_COUNT) -> {
+                    performHeaderAction(virtualViewId - V_HEADER_ACTION_BASE)
+                    invalidate()
+                    return true
+                }
+                virtualViewId == V_HEADER_BACK -> {
+                    userPinnedShortcutsInBar = true
+                    listener?.onHeaderBackFromSuggestions()
+                    invalidateRoot()
+                    invalidate()
+                    return true
+                }
+                virtualViewId in V_SUGGESTION_BASE until (V_SUGGESTION_BASE + 3) -> {
+                    val idx = virtualViewId - V_SUGGESTION_BASE
+                    val item = suggestions.getOrNull(idx) ?: return false
+                    listener?.onSuggestionSelected(idx, item.text)
+                    return true
+                }
+                virtualViewId >= V_KEY_BASE && (virtualViewId - V_KEY_BASE) in keySlots.indices -> {
+                    commitKeyAction(keySlots[virtualViewId - V_KEY_BASE].key)
+                    invalidate()
+                    return true
+                }
+                virtualViewId == V_PANEL_ABC -> {
+                    activePanel = KeyboardPanel.KEYS
+                    if (commandHudActive) userPinnedShortcutsInBar = false
+                    invalidateRoot()
+                    invalidate()
+                    return true
+                }
+                virtualViewId == V_PANEL_BACKSPACE -> {
+                    listener?.onBackspace()
+                    return true
+                }
+            }
+            return false
+        }
+    }
+
     companion object {
+        private const val HEADER_ACTION_COUNT = 6
+        private const val ACTION_EMOJI = 0
+        private const val ACTION_CLIPBOARD = 1
+        private const val ACTION_TRANSLATOR = 2
+        private const val ACTION_SNIPPETS = 3
+        private const val ACTION_STYLE_SETTINGS = 4
+        private const val ACTION_HIDE = 5
+        private const val HEADER_BACK_BTN = 100
+
+        private const val STYLE_ITEM_HEADER = 0
+        private const val STYLE_ITEM_STYLE = 1
+        private const val STYLE_ITEM_SHAPE = 2
+        private const val STYLE_ITEM_PREF = 3
+        private const val STYLE_ITEM_ACTION = 4
+
+        private const val PREF_TOGGLE_CEDILLA = "pref_cedilla"
+        private const val PREF_TOGGLE_AUTOCORRECT = "pref_autocorrect"
+        private const val PREF_TOGGLE_PRESS_FX = "pref_press_fx"
+        private const val ACTION_SWITCH_IME = "action_switch_ime"
+        private const val ACTION_OPEN_SETTINGS = "action_open_settings"
+
+        private const val V_HEADER_ACTION_BASE = 10
+        private const val V_HEADER_BACK = 20
+        private const val V_SUGGESTION_BASE = 30
+        private const val V_PANEL_ABC = 40
+        private const val V_PANEL_MIDDLE = 41
+        private const val V_PANEL_BACKSPACE = 42
+        private const val V_KEY_BASE = 100
+
         private const val EMOJI_COLUMNS = 8
         private const val EMOJI_ROW_DP = 46f
         private const val CLIP_CARD_DP = 52f

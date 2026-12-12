@@ -382,6 +382,17 @@
                     android:text="@string/keyboard_press_effect_label"
                     android:textColor="@color/hud_text_primary"
                     android:textSize="13sp" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchKeyboardDedicatedCedilla"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:minHeight="46dp"
+                    android:paddingVertical="6dp"
+                    android:text="@string/keyboard_dedicated_cedilla_label"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
 

@@ -73,6 +73,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var btnSelectKeyboard: Button
     private lateinit var switchKeyboardAutocorrect: SwitchCompat
     private lateinit var switchKeyboardPressEffect: SwitchCompat
+    private lateinit var switchKeyboardDedicatedCedilla: SwitchCompat
     private lateinit var txtSettingsActivePack: TextView
     private lateinit var btnOpenIconPackManager: Button
     private lateinit var radioLauncherTheme: RadioGroup
@@ -193,6 +194,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 setupKeyboardKeyShapeSelector()
                 switchKeyboardAutocorrect.isChecked = app.shortcutStorage.isKeyboardAutocorrectEnabled()
                 switchKeyboardPressEffect.isChecked = app.shortcutStorage.isKeyboardPressEffectEnabled()
+                switchKeyboardDedicatedCedilla.isChecked = app.shortcutStorage.isKeyboardDedicatedCedillaEnabled()
                 setupIconPacks()
                 seekOpacity.progress = (app.shortcutStorage.getPanelOpacityPercent() - 25).coerceIn(0, 70)
                 setupAdaptiveKeyboardSection()
@@ -293,6 +295,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         btnSelectKeyboard = findViewById(R.id.btnSelectKeyboard)
         switchKeyboardAutocorrect = findViewById(R.id.switchKeyboardAutocorrect)
         switchKeyboardPressEffect = findViewById(R.id.switchKeyboardPressEffect)
+        switchKeyboardDedicatedCedilla = findViewById(R.id.switchKeyboardDedicatedCedilla)
         txtSettingsActivePack = findViewById(R.id.txtSettingsActivePack)
         btnOpenIconPackManager = findViewById(R.id.btnOpenIconPackManager)
         radioLauncherTheme = findViewById(R.id.radioLauncherTheme)
@@ -388,6 +391,12 @@ class LauncherSettingsActivity : AppCompatActivity() {
         switchKeyboardPressEffect.isChecked = app.shortcutStorage.isKeyboardPressEffectEnabled()
         switchKeyboardPressEffect.setOnCheckedChangeListener { _, isChecked ->
             app.shortcutStorage.setKeyboardPressEffectEnabled(isChecked)
+            refreshFolderSummaries()
+        }
+
+        switchKeyboardDedicatedCedilla.isChecked = app.shortcutStorage.isKeyboardDedicatedCedillaEnabled()
+        switchKeyboardDedicatedCedilla.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setKeyboardDedicatedCedillaEnabled(isChecked)
             refreshFolderSummaries()
         }
 
@@ -724,6 +733,24 @@ class LauncherSettingsActivity : AppCompatActivity() {
         setupCoreSkinSection()
         setupKeyboardStyleSelector()
         setupKeyboardKeyShapeSelector()
+        switchKeyboardAutocorrect.setOnCheckedChangeListener(null)
+        switchKeyboardAutocorrect.isChecked = app.shortcutStorage.isKeyboardAutocorrectEnabled()
+        switchKeyboardAutocorrect.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setKeyboardAutocorrectEnabled(isChecked)
+            refreshFolderSummaries()
+        }
+        switchKeyboardPressEffect.setOnCheckedChangeListener(null)
+        switchKeyboardPressEffect.isChecked = app.shortcutStorage.isKeyboardPressEffectEnabled()
+        switchKeyboardPressEffect.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setKeyboardPressEffectEnabled(isChecked)
+            refreshFolderSummaries()
+        }
+        switchKeyboardDedicatedCedilla.setOnCheckedChangeListener(null)
+        switchKeyboardDedicatedCedilla.isChecked = app.shortcutStorage.isKeyboardDedicatedCedillaEnabled()
+        switchKeyboardDedicatedCedilla.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setKeyboardDedicatedCedillaEnabled(isChecked)
+            refreshFolderSummaries()
+        }
         setupAdaptiveKeyboardSection()
         setupIconPacks()
         setupHudBuilderSection()

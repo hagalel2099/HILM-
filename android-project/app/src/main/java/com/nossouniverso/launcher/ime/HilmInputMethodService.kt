@@ -2,14 +2,19 @@ package com.nossouniverso.launcher.ime
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.inputmethodservice.InputMethodService
 import android.os.Bundle
 import android.text.InputType
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.Toast
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.HilmCommandContract
 import com.nossouniverso.launcher.data.HilmKeyboardSnippet
@@ -18,18 +23,24 @@ import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.i18n.HilmLanguageId
 import com.nossouniverso.launcher.i18n.HilmLocaleManager
 import com.nossouniverso.launcher.i18n.withHilmLocale
+import com.nossouniverso.launcher.ui.settings.LauncherSettingsActivity
 import java.text.BreakIterator
 
-class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
+class HilmInputMethodService : InputMethodService(),
+    HilmKeyboardView.Listener,
+    HilmTranslatorBarView.Listener {
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase.withHilmLocale(ShortcutStorage(newBase)))
     }
 
+    private var rootContainer: FrameLayout? = null
     private var keyboardView: HilmKeyboardView? = null
+    private var translatorBarView: HilmTranslatorBarView? = null
     private lateinit var shortcutStorage: ShortcutStorage
     private lateinit var wordSuggester: HilmWordSuggester
     private lateinit var clipboardHelper: HilmClipboardHelper
+    private lateinit var translatorManager: HilmTranslatorManager
     private var appPrefs: SharedPreferences? = null
     private var systemClipboard: ClipboardManager? = null
     private var currentEditorInfo: EditorInfo? = null
@@ -46,15 +57,28 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
     private var commandHudTargets: List<KeyboardTargetChip> = emptyList()
     private var activeSnippetMatches: List<HilmKeyboardSnippet> = emptyList()
 
+    // Instant translator session state (kept ephemeral in RAM only; zero disk logging or history)
+    private var isTranslatorOpen = false
+    private var activeTranslatorPair: TranslatorLanguagePair = HilmTranslatorCatalog.findById(null)
+    private val translatorInputBuffer = StringBuilder()
+    private var translatorPreviewText: String = ""
+
     private val clipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
         if (clipboardHelper.captureCurrentClip()) {
-            keyboardView?.setClipboardEntries(clipboardHelper.getEntries())
+            val entries = clipboardHelper.getEntries()
+            keyboardView?.setClipboardEntries(entries)
+            translatorBarView?.setClipboardAvailable(entries.isNotEmpty())
         }
     }
 
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key == ShortcutStorage.KEY_APP_LANGUAGE) {
-            syncLocaleAndDictionary()
+        when (key) {
+            ShortcutStorage.KEY_APP_LANGUAGE -> syncLocaleAndDictionary()
+            ShortcutStorage.KEY_KEYBOARD_DEDICATED_CEDILLA,
+            ShortcutStorage.KEY_KEYBOARD_STYLE,
+            ShortcutStorage.KEY_KEYBOARD_SHAPE,
+            ShortcutStorage.KEY_KEYBOARD_AUTOCORRECT,
+            ShortcutStorage.KEY_KEYBOARD_PRESS_EFFECT -> syncKeyboardAppearanceAndPrefs()
         }
     }
 
@@ -65,6 +89,8 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         localizedContext = applicationContext.withHilmLocale(activeLanguage)
         wordSuggester = HilmWordSuggester(applicationContext, activeLanguage)
         clipboardHelper = HilmClipboardHelper(applicationContext, shortcutStorage)
+        translatorManager = HilmTranslatorManager(applicationContext)
+        activeTranslatorPair = HilmTranslatorCatalog.findById(shortcutStorage.getKeyboardTranslatorPairId())
         appPrefs = applicationContext.getSharedPreferences(ShortcutStorage.PREFS_NAME, Context.MODE_PRIVATE)
         appPrefs?.registerOnSharedPreferenceChangeListener(prefsListener)
         systemClipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -82,39 +108,95 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         localizedContext = applicationContext.withHilmLocale(nextLang)
         wordSuggester.setLanguage(nextLang, async = true)
         keyboardView?.setLocaleContext(localizedContext, nextLang)
+        translatorBarView?.setLocaleContext(localizedContext)
+    }
+
+    private fun syncKeyboardAppearanceAndPrefs() {
+        if (!::shortcutStorage.isInitialized) return
+        val view = keyboardView ?: return
+        val effectiveTheme = shortcutStorage.resolveEffectiveKeyboardThemeForPackage(currentEditorInfo?.packageName)
+        val palette = HilmKeyboardThemeProvider.forTheme(effectiveTheme)
+        val shape = shortcutStorage.getKeyboardKeyShape()
+        val dedicatedCedilla = shortcutStorage.isKeyboardDedicatedCedillaEnabled()
+        val autocorrect = shortcutStorage.isKeyboardAutocorrectEnabled()
+        val pressEffect = shortcutStorage.isKeyboardPressEffectEnabled()
+
+        view.applyTheme(effectiveTheme, shape)
+        view.setQuickStyleState(
+            stylePref = shortcutStorage.getKeyboardStyle(),
+            shapePref = shape,
+            dedicatedCedilla = dedicatedCedilla,
+            autocorrectEnabled = autocorrect,
+            pressEffect = pressEffect
+        )
+        view.setSnippets(shortcutStorage.getKeyboardSnippets())
+        translatorBarView?.applyPalette(palette)
     }
 
     override fun onCreateInputView(): View {
+        val root = FrameLayout(localizedContext)
+        val effectiveTheme = shortcutStorage.resolveEffectiveKeyboardThemeForPackage(currentEditorInfo?.packageName)
+        val palette = HilmKeyboardThemeProvider.forTheme(effectiveTheme)
+
         val view = HilmKeyboardView(localizedContext).apply {
             listener = this@HilmInputMethodService
             setLocaleContext(localizedContext, activeLanguage)
-            applyTheme(
-                shortcutStorage.resolveEffectiveKeyboardThemeForPackage(currentEditorInfo?.packageName),
-                shortcutStorage.getKeyboardKeyShape()
+            applyTheme(effectiveTheme, shortcutStorage.getKeyboardKeyShape())
+            setQuickStyleState(
+                stylePref = shortcutStorage.getKeyboardStyle(),
+                shapePref = shortcutStorage.getKeyboardKeyShape(),
+                dedicatedCedilla = shortcutStorage.isKeyboardDedicatedCedillaEnabled(),
+                autocorrectEnabled = shortcutStorage.isKeyboardAutocorrectEnabled(),
+                pressEffect = shortcutStorage.isKeyboardPressEffectEnabled()
             )
-            setPressEffectEnabled(shortcutStorage.isKeyboardPressEffectEnabled())
             setRecentEmojis(shortcutStorage.getRecentEmojis())
             setClipboardEntries(clipboardHelper.getEntries())
+            setSnippets(shortcutStorage.getKeyboardSnippets())
         }
+
+        val translatorBar = HilmTranslatorBarView(localizedContext).apply {
+            listener = this@HilmInputMethodService
+            setLocaleContext(localizedContext)
+            applyPalette(palette)
+            visibility = View.GONE
+        }
+
+        root.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        root.addView(
+            translatorBar,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP
+            )
+        )
+
         keyboardView = view
-        return view
+        translatorBarView = translatorBar
+        rootContainer = root
+        return root
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         currentEditorInfo = info
+        closeTranslator(restoreKeyboardBar = false)
         resetComposingState()
         syncLocaleAndDictionary()
 
         val view = keyboardView ?: return
-        view.applyTheme(
-            shortcutStorage.resolveEffectiveKeyboardThemeForPackage(info?.packageName),
-            shortcutStorage.getKeyboardKeyShape()
-        )
-        view.setPressEffectEnabled(shortcutStorage.isKeyboardPressEffectEnabled())
+        syncKeyboardAppearanceAndPrefs()
         clipboardHelper.captureCurrentClip()
+        val entries = clipboardHelper.getEntries()
         view.setRecentEmojis(shortcutStorage.getRecentEmojis())
-        view.setClipboardEntries(clipboardHelper.getEntries())
+        view.setClipboardEntries(entries)
+        translatorBarView?.setClipboardAvailable(entries.isNotEmpty())
 
         val inputType = info?.inputType ?: InputType.TYPE_NULL
         val inputClass = inputType and InputType.TYPE_MASK_CLASS
@@ -134,6 +216,7 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         commandHudMode =
             info?.privateImeOptions?.contains(HilmCommandContract.PRIVATE_IME_OPT_COMMAND_HUD) == true
         commandHudTargets = emptyList()
+        view.setCommandHudActive(commandHudMode)
 
         suggestionsEnabledForField =
             !commandHudMode &&
@@ -257,10 +340,12 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        closeTranslator(restoreKeyboardBar = false)
         currentInputConnection?.finishComposingText()
         resetComposingState()
         commandHudMode = false
         commandHudTargets = emptyList()
+        keyboardView?.setCommandHudActive(false)
         keyboardView?.resetToKeysPanel()
         keyboardView?.setSuggestions(emptyList())
         keyboardView?.cancelPendingGestures()
@@ -271,17 +356,28 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
         appPrefs?.unregisterOnSharedPreferenceChangeListener(prefsListener)
         appPrefs = null
         wordSuggester.shutdown()
+        if (::translatorManager.isInitialized) {
+            translatorManager.shutdown()
+        }
         try {
             systemClipboard?.removePrimaryClipChangedListener(clipChangedListener)
         } catch (_: Exception) {
             // Ignored
         }
+        translatorBarView?.listener = null
+        translatorBarView = null
         keyboardView?.listener = null
         keyboardView = null
+        rootContainer = null
         super.onDestroy()
     }
 
     override fun onCommitText(text: String) {
+        if (isTranslatorOpen) {
+            appendToTranslatorBuffer(text)
+            return
+        }
+
         val ic = currentInputConnection ?: return
 
         if (!suggestionsEnabledForField) {
@@ -467,6 +563,11 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
     }
 
     override fun onCommitRawText(text: String) {
+        if (isTranslatorOpen) {
+            appendToTranslatorBuffer(text)
+            return
+        }
+
         val ic = currentInputConnection ?: return
         ic.beginBatchEdit()
         try {
@@ -582,6 +683,11 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
     }
 
     override fun onBackspace() {
+        if (isTranslatorOpen) {
+            backspaceTranslatorBuffer()
+            return
+        }
+
         val ic = currentInputConnection ?: return
 
         val undoPair = lastAutoCorrection
@@ -683,6 +789,15 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
     }
 
     override fun onEnter() {
+        if (isTranslatorOpen) {
+            if (translatorPreviewText.isNotEmpty()) {
+                onConfirmInsertTranslation()
+            } else if (translatorInputBuffer.isNotBlank()) {
+                onTriggerTranslate()
+            }
+            return
+        }
+
         val ic = currentInputConnection ?: return
         if (composingWord.isNotEmpty()) {
             val originalWord = composingWord.toString()
@@ -742,7 +857,269 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
     }
 
     override fun onHideKeyboard() {
+        closeTranslator(restoreKeyboardBar = false)
         requestHideSelf(0)
+    }
+
+    override fun onOpenTranslator() {
+        if (isTranslatorOpen) {
+            closeTranslator(restoreKeyboardBar = true)
+            return
+        }
+        val bar = translatorBarView ?: return
+        val view = keyboardView ?: return
+        val ic = currentInputConnection
+
+        if (ic != null) {
+            ic.beginBatchEdit()
+            try {
+                if (composingWord.isNotEmpty()) {
+                    ic.finishComposingText()
+                }
+            } finally {
+                ic.endBatchEdit()
+            }
+        }
+        resetComposingState()
+        if (!commandHudMode) {
+            view.setSuggestions(emptyList())
+        }
+
+        val selected = ic?.getSelectedText(0)?.toString()?.trim().orEmpty()
+        translatorInputBuffer.clear()
+        if (selected.isNotEmpty()) {
+            translatorInputBuffer.append(selected.take(600))
+        }
+        translatorPreviewText = ""
+        activeTranslatorPair = HilmTranslatorCatalog.findById(shortcutStorage.getKeyboardTranslatorPairId())
+        isTranslatorOpen = true
+
+        val palette = HilmKeyboardThemeProvider.forTheme(
+            shortcutStorage.resolveEffectiveKeyboardThemeForPackage(currentEditorInfo?.packageName)
+        )
+        bar.applyPalette(palette)
+        bar.setLocaleContext(localizedContext)
+        bar.resetSession(
+            pair = activeTranslatorPair,
+            initialSource = translatorInputBuffer.toString(),
+            hasClipboard = clipboardHelper.getEntries().isNotEmpty()
+        )
+        bar.visibility = View.VISIBLE
+        view.setTranslatorActive(true, bar.getPreferredHeightPx())
+        checkSelectedPairAvailability()
+    }
+
+    override fun onOpenKeyboardSettings() {
+        val intent = Intent(applicationContext, LauncherSettingsActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            // Ignored
+        }
+    }
+
+    override fun onQuickSelectKeyboardStyle(styleId: String) {
+        shortcutStorage.setKeyboardStyle(styleId)
+        syncKeyboardAppearanceAndPrefs()
+    }
+
+    override fun onQuickSelectKeyShape(shapeId: String) {
+        shortcutStorage.setKeyboardKeyShape(shapeId)
+        syncKeyboardAppearanceAndPrefs()
+    }
+
+    override fun onToggleDedicatedCedilla() {
+        shortcutStorage.setKeyboardDedicatedCedillaEnabled(!shortcutStorage.isKeyboardDedicatedCedillaEnabled())
+        syncKeyboardAppearanceAndPrefs()
+    }
+
+    override fun onToggleAutocorrect() {
+        shortcutStorage.setKeyboardAutocorrectEnabled(!shortcutStorage.isKeyboardAutocorrectEnabled())
+        syncKeyboardAppearanceAndPrefs()
+    }
+
+    override fun onTogglePressEffect() {
+        shortcutStorage.setKeyboardPressEffectEnabled(!shortcutStorage.isKeyboardPressEffectEnabled())
+        syncKeyboardAppearanceAndPrefs()
+    }
+
+    override fun onHeaderBackFromSuggestions() {
+        // Text & composingWord remain intact while user views the 6 quick shortcuts
+    }
+
+    // HilmTranslatorBarView.Listener
+    override fun onSelectPair(pair: TranslatorLanguagePair) {
+        if (pair.id == activeTranslatorPair.id) return
+        translatorManager.cancelPending()
+        activeTranslatorPair = pair
+        shortcutStorage.setKeyboardTranslatorPairId(pair.id)
+        translatorPreviewText = ""
+        translatorBarView?.setPair(pair)
+        translatorBarView?.setStage(TranslatorJobStage.CHECKING_MODEL)
+        checkSelectedPairAvailability()
+    }
+
+    override fun onTriggerTranslate() {
+        if (!isTranslatorOpen) return
+        val source = translatorInputBuffer.toString().trim()
+        if (source.isEmpty()) return
+        translatorPreviewText = ""
+
+        translatorManager.translate(
+            pair = activeTranslatorPair,
+            rawText = source,
+            callback = object : HilmTranslatorManager.Callback {
+                override fun onStageChanged(stage: TranslatorJobStage, detailTag: String) {
+                    if (!isTranslatorOpen) return
+                    translatorBarView?.setStage(stage, detailTag)
+                }
+
+                override fun onTranslationSuccess(pair: TranslatorLanguagePair, translatedText: String) {
+                    if (!isTranslatorOpen || pair.id != activeTranslatorPair.id) return
+                    translatorPreviewText = translatedText
+                    translatorBarView?.setPreviewResult(translatedText)
+                }
+
+                override fun onTranslationError(error: TranslatorErrorKind) {
+                    if (!isTranslatorOpen) return
+                    translatorPreviewText = ""
+                    translatorBarView?.setError(error)
+                }
+            }
+        )
+    }
+
+    override fun onConfirmInsertTranslation() {
+        val textToInsert = translatorPreviewText.trim()
+        if (textToInsert.isEmpty()) return
+        val ic = currentInputConnection
+        val editor = currentEditorInfo
+        if (ic == null || editor == null) {
+            Toast.makeText(localizedContext, R.string.ime_translator_err_no_connection, Toast.LENGTH_SHORT).show()
+            closeTranslator(restoreKeyboardBar = true)
+            return
+        }
+
+        ic.beginBatchEdit()
+        val committed = try {
+            ic.finishComposingText()
+            ic.commitText(textToInsert, 1)
+        } finally {
+            ic.endBatchEdit()
+        }
+        if (!committed) {
+            Toast.makeText(localizedContext, R.string.ime_translator_err_no_connection, Toast.LENGTH_SHORT).show()
+        }
+
+        closeTranslator(restoreKeyboardBar = true)
+        keyboardView?.updateAutoShift(shouldAutoCapitalize(currentEditorInfo))
+    }
+
+    override fun onEditSourceRequested() {
+        translatorManager.cancelPending()
+        translatorPreviewText = ""
+        translatorBarView?.setSourceBuffer(translatorInputBuffer.toString())
+        checkSelectedPairAvailability()
+    }
+
+    override fun onClearSourceBuffer() {
+        translatorManager.cancelPending()
+        translatorInputBuffer.clear()
+        translatorPreviewText = ""
+        translatorBarView?.setSourceBuffer("")
+    }
+
+    override fun onPasteClipboardIntoTranslator() {
+        clipboardHelper.captureCurrentClip()
+        val recent = clipboardHelper.getEntries().firstOrNull()?.text?.trim().orEmpty()
+        if (recent.isEmpty()) {
+            translatorBarView?.setClipboardAvailable(false)
+            return
+        }
+        appendToTranslatorBuffer(recent)
+    }
+
+    override fun onDownloadMissingModel() {
+        if (!isTranslatorOpen) return
+        translatorManager.ensureModelsDownloaded(
+            pair = activeTranslatorPair,
+            callback = object : HilmTranslatorManager.Callback {
+                override fun onStageChanged(stage: TranslatorJobStage, detailTag: String) {
+                    if (!isTranslatorOpen) return
+                    translatorBarView?.setStage(stage, detailTag)
+                }
+
+                override fun onTranslationSuccess(pair: TranslatorLanguagePair, translatedText: String) = Unit
+
+                override fun onTranslationError(error: TranslatorErrorKind) {
+                    if (!isTranslatorOpen) return
+                    translatorBarView?.setError(error)
+                }
+            }
+        )
+    }
+
+    override fun onCancelTranslator() {
+        closeTranslator(restoreKeyboardBar = true)
+    }
+
+    private fun checkSelectedPairAvailability() {
+        val checkedPairId = activeTranslatorPair.id
+        translatorManager.checkPairAvailability(activeTranslatorPair) { result ->
+            if (!isTranslatorOpen || result.pairId != activeTranslatorPair.id || checkedPairId != activeTranslatorPair.id) {
+                return@checkPairAvailability
+            }
+            translatorBarView?.setModelAvailability(result.offlineReady)
+        }
+    }
+
+    private fun appendToTranslatorBuffer(addition: String) {
+        if (addition.isEmpty()) return
+        if (translatorPreviewText.isNotEmpty()) {
+            translatorPreviewText = ""
+        }
+        if (translatorInputBuffer.length + addition.length <= MAX_TRANSLATOR_CHARS) {
+            translatorInputBuffer.append(addition)
+        } else {
+            val avail = (MAX_TRANSLATOR_CHARS - translatorInputBuffer.length).coerceAtLeast(0)
+            if (avail > 0) {
+                translatorInputBuffer.append(addition.take(avail))
+            }
+        }
+        translatorBarView?.setSourceBuffer(translatorInputBuffer.toString())
+    }
+
+    private fun backspaceTranslatorBuffer() {
+        if (translatorPreviewText.isNotEmpty()) {
+            onEditSourceRequested()
+            return
+        }
+        if (translatorInputBuffer.isEmpty()) return
+        val str = translatorInputBuffer.toString()
+        val breakIt = BreakIterator.getCharacterInstance()
+        breakIt.setText(str)
+        val end = breakIt.last()
+        val prev = breakIt.previous()
+        val cut = if (prev != BreakIterator.DONE && end > prev) prev else str.length - 1
+        translatorInputBuffer.setLength(cut.coerceAtLeast(0))
+        translatorBarView?.setSourceBuffer(translatorInputBuffer.toString())
+    }
+
+    private fun closeTranslator(restoreKeyboardBar: Boolean) {
+        if (::translatorManager.isInitialized) {
+            translatorManager.cancelPending()
+        }
+        translatorInputBuffer.clear()
+        translatorPreviewText = ""
+        if (!isTranslatorOpen) return
+        isTranslatorOpen = false
+        translatorBarView?.visibility = View.GONE
+        keyboardView?.setTranslatorActive(false, 0f)
+        if (restoreKeyboardBar && commandHudMode && commandHudTargets.isNotEmpty()) {
+            keyboardView?.unpinShortcutsBar()
+        }
     }
 
     private fun isComposingInputChar(ch: Char, afterChar: Char?): Boolean {
@@ -937,5 +1314,9 @@ class HilmInputMethodService : InputMethodService(), HilmKeyboardView.Listener {
             EditorInfo.IME_ACTION_DONE -> localizedContext.getString(R.string.ime_enter_ok)
             else -> "↵"
         }
+    }
+
+    companion object {
+        private const val MAX_TRANSLATOR_CHARS = 800
     }
 }

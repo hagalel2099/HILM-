@@ -435,6 +435,8 @@ class ShortcutStorage internal constructor(
             put("keyboardKeyShape", getKeyboardKeyShape())
             put("keyboardAutocorrect", isKeyboardAutocorrectEnabled())
             put("keyboardPressEffect", isKeyboardPressEffectEnabled())
+            put("keyboardDedicatedCedilla", isKeyboardDedicatedCedillaEnabled())
+            put("keyboardTranslatorPair", getKeyboardTranslatorPairId())
             put("keyboardSnippets", snippetsArr)
             put("keyboardNightAdaptive", isKeyboardNightAdaptiveEnabled())
             put("keyboardNightStyle", getKeyboardNightStyle())
@@ -623,6 +625,12 @@ class ShortcutStorage internal constructor(
             }
             if (root.has("keyboardPressEffect")) {
                 setKeyboardPressEffectEnabled(root.optBoolean("keyboardPressEffect", true))
+            }
+            if (root.has("keyboardDedicatedCedilla")) {
+                setKeyboardDedicatedCedillaEnabled(root.optBoolean("keyboardDedicatedCedilla", false))
+            }
+            if (root.has("keyboardTranslatorPair")) {
+                setKeyboardTranslatorPairId(root.optString("keyboardTranslatorPair", "pt_en"))
             }
             val snippetsNode = root.optJSONArray("keyboardSnippets")
             if (snippetsNode != null) {
@@ -882,6 +890,24 @@ class ShortcutStorage internal constructor(
 
     fun setKeyboardPressEffectEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_KEYBOARD_PRESS_EFFECT, enabled).apply()
+    }
+
+    fun isKeyboardDedicatedCedillaEnabled(): Boolean {
+        return prefs.getBoolean(KEY_KEYBOARD_DEDICATED_CEDILLA, false)
+    }
+
+    fun setKeyboardDedicatedCedillaEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_KEYBOARD_DEDICATED_CEDILLA, enabled).apply()
+    }
+
+    fun getKeyboardTranslatorPairId(): String {
+        val raw = prefs.getString(KEY_KEYBOARD_TRANSLATOR_PAIR, "pt_en")?.trim().orEmpty()
+        return raw.ifEmpty { "pt_en" }
+    }
+
+    fun setKeyboardTranslatorPairId(pairId: String) {
+        val clean = pairId.trim().ifEmpty { "pt_en" }
+        prefs.edit().putString(KEY_KEYBOARD_TRANSLATOR_PAIR, clean).apply()
     }
 
     fun getKeyboardStyle(): String {
@@ -1489,10 +1515,12 @@ class ShortcutStorage internal constructor(
         private const val KEY_TRANSITION_ENABLED = "hilm_transition_enabled_v1"
         private const val KEY_TRANSITION_EFFECT = "hilm_transition_effect_v1"
         private const val KEY_TRANSITION_DURATION_MS = "hilm_transition_duration_ms_v1"
-        private const val KEY_KEYBOARD_AUTOCORRECT = "hilm_keyboard_autocorrect_v1"
-        private const val KEY_KEYBOARD_PRESS_EFFECT = "hilm_keyboard_press_effect_v1"
-        private const val KEY_KEYBOARD_STYLE = "hilm_keyboard_style_v1"
-        private const val KEY_KEYBOARD_SHAPE = "hilm_keyboard_shape_v1"
+        const val KEY_KEYBOARD_AUTOCORRECT = "hilm_keyboard_autocorrect_v1"
+        const val KEY_KEYBOARD_PRESS_EFFECT = "hilm_keyboard_press_effect_v1"
+        const val KEY_KEYBOARD_DEDICATED_CEDILLA = "hilm_keyboard_dedicated_cedilla_v1"
+        const val KEY_KEYBOARD_TRANSLATOR_PAIR = "hilm_keyboard_translator_pair_v1"
+        const val KEY_KEYBOARD_STYLE = "hilm_keyboard_style_v1"
+        const val KEY_KEYBOARD_SHAPE = "hilm_keyboard_shape_v1"
         private const val KEY_KEYBOARD_SNIPPETS = "hilm_keyboard_snippets_v1"
         private const val KEY_KEYBOARD_NIGHT_ADAPTIVE = "hilm_keyboard_night_adaptive_v1"
         private const val KEY_KEYBOARD_NIGHT_STYLE = "hilm_keyboard_night_style_v1"

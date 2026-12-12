@@ -42,10 +42,17 @@ object HilmKeyboardLayoutBuilder {
         shiftState: ShiftState,
         enterLabel: String,
         language: HilmLanguageId = HilmLanguageId.PT_BR,
-        spaceLabel: String = "ESPAÇO"
+        spaceLabel: String = "ESPAÇO",
+        showDedicatedCedilla: Boolean = false
     ): List<List<KeyboardKey>> {
         return when (mode) {
-            KeyboardMode.ALPHA -> buildAlphaRows(shiftState, enterLabel, language, spaceLabel)
+            KeyboardMode.ALPHA -> buildAlphaRows(
+                shiftState = shiftState,
+                enterLabel = enterLabel,
+                language = language,
+                spaceLabel = spaceLabel,
+                showDedicatedCedilla = showDedicatedCedilla
+            )
             KeyboardMode.SYMBOLS_1 -> buildSymbols1Rows(enterLabel, language, spaceLabel)
             KeyboardMode.SYMBOLS_2 -> buildSymbols2Rows(enterLabel, spaceLabel)
             KeyboardMode.NUMERIC -> buildNumericRows(enterLabel)
@@ -56,7 +63,8 @@ object HilmKeyboardLayoutBuilder {
         shiftState: ShiftState,
         enterLabel: String,
         language: HilmLanguageId,
-        spaceLabel: String
+        spaceLabel: String,
+        showDedicatedCedilla: Boolean
     ): List<List<KeyboardKey>> {
         val upper = shiftState != ShiftState.OFF
         fun ch(lower: String): String = if (upper) lower.uppercase(language.locale) else lower
@@ -102,7 +110,7 @@ object HilmKeyboardLayoutBuilder {
             )
         }
 
-        val row2 = when (language) {
+        val row2Base = when (language) {
             HilmLanguageId.EN_US -> listOf(
                 key(ch("a"), null, variants(listOf("á", "à", "â", "ä", "ã"))),
                 key(ch("s"), null, variants(listOf("$", "ß"))),
@@ -135,9 +143,13 @@ object HilmKeyboardLayoutBuilder {
                 key(ch("h")),
                 key(ch("j")),
                 key(ch("k")),
-                key(ch("l")),
-                key(ch("ç"), null, variants(listOf("c", "ç")))
+                key(ch("l"))
             )
+        }
+        val row2 = if (showDedicatedCedilla && language != HilmLanguageId.ES) {
+            row2Base + key(ch("ç"), null, if (upper) listOf("Ç", "ç", "C") else listOf("ç", "Ç", "c"))
+        } else {
+            row2Base
         }
 
         val shiftLabel = when (shiftState) {
@@ -145,6 +157,9 @@ object HilmKeyboardLayoutBuilder {
             ShiftState.SHIFTED -> "⬆"
             ShiftState.CAPS_LOCK -> "⇪"
         }
+
+        val cVariants = if (upper) listOf("Ç", "ç") else listOf("ç", "Ç")
+        val cAltHint = if (!showDedicatedCedilla && language != HilmLanguageId.ES) ch("ç") else null
 
         val row3 = listOf(
             KeyboardKey(
@@ -155,7 +170,7 @@ object HilmKeyboardLayoutBuilder {
             ),
             key(ch("z")),
             key(ch("x")),
-            key(ch("c"), null, variants(listOf("ç"))),
+            key(ch("c"), cAltHint, cVariants),
             key(ch("v")),
             key(ch("b")),
             key(ch("n"), null, variants(listOf("ñ"))),
