@@ -738,7 +738,9 @@ class HomeActivity : AppCompatActivity() {
         )
         topWingSlots.forEachIndexed { idx, (pos, viewId) ->
             val slotView = findViewById<HudDockSlotView>(viewId)
-            slotView.transparentHudMode = true
+            slotView.transparentHudMode = false
+            slotView.floatingDockMode = true
+            slotView.drawerSlotCleanMode = true
             slotView.pulsePhaseOffsetFraction = idx * 0.14f
             dockViews[pos] = slotView
         }
@@ -752,7 +754,9 @@ class HomeActivity : AppCompatActivity() {
         )
         leftWingSlots.forEach { (pos, viewId) ->
             val slotView = findViewById<HudDockSlotView>(viewId)
-            slotView.transparentHudMode = true
+            slotView.transparentHudMode = false
+            slotView.floatingDockMode = true
+            slotView.drawerSlotCleanMode = true
             slotView.pulsePhaseOffsetFraction = 0.16f
             dockViews[pos] = slotView
         }
@@ -766,7 +770,9 @@ class HomeActivity : AppCompatActivity() {
         )
         rightWingSlots.forEach { (pos, viewId) ->
             val slotView = findViewById<HudDockSlotView>(viewId)
-            slotView.transparentHudMode = true
+            slotView.transparentHudMode = false
+            slotView.floatingDockMode = true
+            slotView.drawerSlotCleanMode = true
             slotView.pulsePhaseOffsetFraction = 0.16f
             dockViews[pos] = slotView
         }
@@ -1362,12 +1368,17 @@ class HomeActivity : AppCompatActivity() {
         )
         applyLunaSideDrawerBackdrop(
             isLuna = isLuna,
+            isMaya = isMaya,
             isIris = isIris,
             isHagalel = isHagalel,
             isAuraQuartz = isAuraQuartz,
             isFloraEterea = isFloraEterea,
             isKintsugiLunar = isKintsugiLunar,
-            isRelojoariaAstral = isRelojoariaAstral
+            isRelojoariaAstral = isRelojoariaAstral,
+            customAccentEnabled = customAccentEnabled,
+            primaryAccentColor = primaryAccentColor,
+            secondaryAccentColor = secondaryAccentColor,
+            panelOpacityPercent = app.shortcutStorage.getPanelOpacityPercent()
         )
 
         val rootLayout = homeRoot as? ConstraintLayout ?: return
@@ -1677,12 +1688,94 @@ class HomeActivity : AppCompatActivity() {
         )
     }
 
-    private fun buildLunaDrawerBackdropDrawable(density: Float, isIris: Boolean = false): LayerDrawable {
+    private fun withAlpha(color: Int, alpha: Int): Int {
+        return Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+    }
+
+    private fun buildDefaultDrawerBackdropDrawable(
+        density: Float,
+        customAccentEnabled: Boolean = false,
+        primaryAccentColor: Int = Color.parseColor("#22D3EE"),
+        secondaryAccentColor: Int = Color.parseColor("#38BDF8"),
+        panelOpacityPercent: Int = 78
+    ): LayerDrawable {
+        val ratio = (panelOpacityPercent.coerceIn(25, 95) / 100f)
+        val topAlpha = (118 + ratio * 66f).toInt().coerceIn(115, 200)
+        val bottomAlpha = (138 + ratio * 68f).toInt().coerceIn(135, 218)
+        val haloColor = if (customAccentEnabled) secondaryAccentColor else Color.parseColor("#38BDF8")
+        val borderColor = if (customAccentEnabled) primaryAccentColor else Color.parseColor("#22D3EE")
+        val outerHalo = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 22f * density
+            setColor(Color.TRANSPARENT)
+            setStroke((2.0f * density).toInt().coerceAtLeast(1), withAlpha(haloColor, 44))
+        }
+        val panel = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.argb(topAlpha, 12, 22, 38),
+                Color.argb(bottomAlpha, 7, 13, 24)
+            )
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 20.5f * density
+            setStroke((1.15f * density).toInt().coerceAtLeast(1), withAlpha(borderColor, 132))
+        }
+        return LayerDrawable(arrayOf(outerHalo, panel)).apply {
+            val inset = (1.5f * density).toInt().coerceAtLeast(1)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+    }
+
+    private fun buildMayaDrawerBackdropDrawable(
+        density: Float,
+        customAccentEnabled: Boolean = false,
+        primaryAccentColor: Int = Color.parseColor("#F5B942"),
+        secondaryAccentColor: Int = Color.parseColor("#38BDF8")
+    ): LayerDrawable {
+        val borderColor = if (customAccentEnabled) primaryAccentColor else Color.parseColor("#F5B942")
+        val haloColor = if (customAccentEnabled) secondaryAccentColor else Color.parseColor("#38BDF8")
+        val outerHalo = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 19.5f * density
+            setColor(Color.TRANSPARENT)
+            setStroke((2.1f * density).toInt().coerceAtLeast(1), withAlpha(haloColor, 56))
+        }
+        val panel = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(
+                Color.argb(176, 23, 29, 40),
+                Color.argb(196, 14, 18, 26)
+            )
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 18f * density
+            setStroke((1.2f * density).toInt().coerceAtLeast(1), withAlpha(borderColor, 178))
+        }
+        return LayerDrawable(arrayOf(outerHalo, panel)).apply {
+            val inset = (1.5f * density).toInt().coerceAtLeast(1)
+            setLayerInset(1, inset, inset, inset, inset)
+        }
+    }
+
+    private fun buildLunaDrawerBackdropDrawable(
+        density: Float,
+        isIris: Boolean = false,
+        customAccentEnabled: Boolean = false,
+        primaryAccentColor: Int = Color.parseColor("#00E5FF"),
+        secondaryAccentColor: Int = Color.parseColor("#8B5CF6")
+    ): LayerDrawable {
+        val haloColor = if (customAccentEnabled) secondaryAccentColor else Color.parseColor("#8B5CF6")
+        val borderColor = when {
+            customAccentEnabled -> primaryAccentColor
+            isIris -> Color.parseColor("#22D3EE")
+            else -> Color.parseColor("#00E5FF")
+        }
         val outerHalo = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 23f * density
             setColor(Color.TRANSPARENT)
-            setStroke((2.4f * density).toInt().coerceAtLeast(1), Color.argb(46, 139, 92, 246))
+            setStroke((2.4f * density).toInt().coerceAtLeast(1), withAlpha(haloColor, 46))
         }
         val panel = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
@@ -1702,7 +1795,7 @@ class HomeActivity : AppCompatActivity() {
             cornerRadius = 21.5f * density
             setStroke(
                 (1.15f * density).toInt().coerceAtLeast(1),
-                if (isIris) Color.argb(132, 34, 211, 238) else Color.argb(122, 0, 229, 255)
+                withAlpha(borderColor, if (isIris) 132 else 122)
             )
         }
         return LayerDrawable(arrayOf(outerHalo, panel)).apply {
@@ -1711,21 +1804,33 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildHagalelDrawerBackdropDrawable(density: Float): GradientDrawable {
+    private fun buildHagalelDrawerBackdropDrawable(
+        density: Float,
+        customAccentEnabled: Boolean = false,
+        primaryAccentColor: Int = Color.parseColor("#FF6B00")
+    ): GradientDrawable {
+        val borderColor = if (customAccentEnabled) primaryAccentColor else Color.parseColor("#FF6B00")
         return GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 4f * density
             setColor(Color.parseColor("#E60D0E12"))
-            setStroke((1.2f * density).toInt().coerceAtLeast(1), Color.parseColor("#FF6B00"))
+            setStroke((1.2f * density).toInt().coerceAtLeast(1), borderColor)
         }
     }
 
-    private fun buildAuraQuartzDrawerBackdropDrawable(density: Float): LayerDrawable {
+    private fun buildAuraQuartzDrawerBackdropDrawable(
+        density: Float,
+        customAccentEnabled: Boolean = false,
+        primaryAccentColor: Int = Color.parseColor("#F4A2B8"),
+        secondaryAccentColor: Int = Color.parseColor("#E0AAFF")
+    ): LayerDrawable {
+        val borderColor = if (customAccentEnabled) primaryAccentColor else Color.parseColor("#F4A2B8")
+        val haloColor = if (customAccentEnabled) secondaryAccentColor else Color.parseColor("#E0AAFF")
         val outerHalo = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 17.5f * density
             setColor(Color.TRANSPARENT)
-            setStroke((2.0f * density).toInt().coerceAtLeast(1), Color.argb(62, 224, 170, 255))
+            setStroke((2.0f * density).toInt().coerceAtLeast(1), withAlpha(haloColor, 62))
         }
         val panel = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
@@ -1736,7 +1841,7 @@ class HomeActivity : AppCompatActivity() {
         ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 16f * density
-            setStroke((1.15f * density).toInt().coerceAtLeast(1), Color.argb(176, 244, 162, 184))
+            setStroke((1.15f * density).toInt().coerceAtLeast(1), withAlpha(borderColor, 176))
         }
         return LayerDrawable(arrayOf(outerHalo, panel)).apply {
             val inset = (1.5f * density).toInt().coerceAtLeast(1)
@@ -1744,12 +1849,19 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildFloraEtereaDrawerBackdropDrawable(density: Float): LayerDrawable {
+    private fun buildFloraEtereaDrawerBackdropDrawable(
+        density: Float,
+        customAccentEnabled: Boolean = false,
+        primaryAccentColor: Int = Color.parseColor("#00F59B"),
+        secondaryAccentColor: Int = Color.parseColor("#FF8A7A")
+    ): LayerDrawable {
+        val borderColor = if (customAccentEnabled) primaryAccentColor else Color.parseColor("#00F59B")
+        val haloColor = if (customAccentEnabled) secondaryAccentColor else Color.parseColor("#FF8A7A")
         val outerHalo = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 23f * density
             setColor(Color.TRANSPARENT)
-            setStroke((2.0f * density).toInt().coerceAtLeast(1), Color.argb(68, 255, 138, 122))
+            setStroke((2.0f * density).toInt().coerceAtLeast(1), withAlpha(haloColor, 68))
         }
         val panel = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
@@ -1760,7 +1872,7 @@ class HomeActivity : AppCompatActivity() {
         ).apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 21.5f * density
-            setStroke((1.15f * density).toInt().coerceAtLeast(1), Color.argb(182, 0, 245, 155))
+            setStroke((1.15f * density).toInt().coerceAtLeast(1), withAlpha(borderColor, 182))
         }
         return LayerDrawable(arrayOf(outerHalo, panel)).apply {
             val inset = (1.5f * density).toInt().coerceAtLeast(1)
@@ -1768,17 +1880,24 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildKintsugiLunarDrawerBackdropDrawable(density: Float): GradientDrawable {
+    private fun buildKintsugiLunarDrawerBackdropDrawable(
+        density: Float,
+        customAccentEnabled: Boolean = false,
+        primaryAccentColor: Int = Color.parseColor("#E6B85C"),
+        secondaryAccentColor: Int = Color.parseColor("#F5F2EB")
+    ): GradientDrawable {
         val cornerPx = 5f * density
         val strokePx = (1.1f * density).toInt().coerceAtLeast(1)
+        val borderColor = if (customAccentEnabled) primaryAccentColor else Color.parseColor("#E6B85C")
+        val cornerAccent = if (customAccentEnabled) secondaryAccentColor else Color.parseColor("#F5F2EB")
         val cornerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#F5F2EB")
+            color = cornerAccent
             style = Paint.Style.STROKE
             strokeWidth = 1.15f * density
             strokeCap = Paint.Cap.SQUARE
         }
         val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#E6B85C")
+            color = borderColor
             style = Paint.Style.FILL
         }
         return object : GradientDrawable(
@@ -1815,21 +1934,28 @@ class HomeActivity : AppCompatActivity() {
         }.apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = cornerPx
-            setStroke(strokePx, Color.parseColor("#E6B85C"))
+            setStroke(strokePx, borderColor)
         }
     }
 
-    private fun buildRelojoariaAstralDrawerBackdropDrawable(density: Float): GradientDrawable {
+    private fun buildRelojoariaAstralDrawerBackdropDrawable(
+        density: Float,
+        customAccentEnabled: Boolean = false,
+        primaryAccentColor: Int = Color.parseColor("#F2D0A9"),
+        secondaryAccentColor: Int = Color.parseColor("#D8E2DC")
+    ): GradientDrawable {
         val cornerPx = 8f * density
         val strokePx = (1.0f * density).toInt().coerceAtLeast(1)
+        val borderColor = if (customAccentEnabled) primaryAccentColor else Color.parseColor("#F2D0A9")
+        val tickAccent = if (customAccentEnabled) secondaryAccentColor else Color.parseColor("#D8E2DC")
         val goldPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#F2D0A9")
+            color = borderColor
             style = Paint.Style.STROKE
             strokeWidth = 0.95f * density
             strokeCap = Paint.Cap.SQUARE
         }
         val silverPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#D8E2DC")
+            color = tickAccent
             style = Paint.Style.STROKE
             strokeWidth = 0.85f * density
             strokeCap = Paint.Cap.SQUARE
@@ -1875,59 +2001,100 @@ class HomeActivity : AppCompatActivity() {
         }.apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = cornerPx
-            setStroke(strokePx, Color.parseColor("#F2D0A9"))
+            setStroke(strokePx, borderColor)
         }
     }
 
     private fun applyLunaSideDrawerBackdrop(
         isLuna: Boolean,
+        isMaya: Boolean = false,
         isIris: Boolean = false,
         isHagalel: Boolean = false,
         isAuraQuartz: Boolean = false,
         isFloraEterea: Boolean = false,
         isKintsugiLunar: Boolean = false,
-        isRelojoariaAstral: Boolean = false
+        isRelojoariaAstral: Boolean = false,
+        customAccentEnabled: Boolean = false,
+        primaryAccentColor: Int = Color.parseColor("#22D3EE"),
+        secondaryAccentColor: Int = Color.parseColor("#F59E0B"),
+        panelOpacityPercent: Int = 78
     ) {
         val usesGlassBackdrop = isLuna || isIris
-        val usesPanelBackdrop =
-            usesGlassBackdrop || isHagalel || isAuraQuartz || isFloraEterea || isKintsugiLunar || isRelojoariaAstral
         val density = resources.displayMetrics.density
-        val padH = if (usesPanelBackdrop) (6f * density).toInt() else 0
-        val padV = if (usesPanelBackdrop) (8f * density).toInt() else 0
-        val marginPx = ((if (usesPanelBackdrop) 36f else 42f) * density).toInt()
+        val padH = (6f * density).toInt()
+        val padV = (8f * density).toInt()
+        val marginPx = (36f * density).toInt()
 
         val drawers = listOf(leftSideDrawer to true, rightSideDrawer to false)
         for ((drawer, isLeft) in drawers) {
             when {
                 isHagalel -> {
-                    drawer.background = buildHagalelDrawerBackdropDrawable(density)
-                    drawer.setPadding(padH, padV, padH, padV)
+                    drawer.background = buildHagalelDrawerBackdropDrawable(
+                        density = density,
+                        customAccentEnabled = customAccentEnabled,
+                        primaryAccentColor = primaryAccentColor
+                    )
                 }
                 isAuraQuartz -> {
-                    drawer.background = buildAuraQuartzDrawerBackdropDrawable(density)
-                    drawer.setPadding(padH, padV, padH, padV)
+                    drawer.background = buildAuraQuartzDrawerBackdropDrawable(
+                        density = density,
+                        customAccentEnabled = customAccentEnabled,
+                        primaryAccentColor = primaryAccentColor,
+                        secondaryAccentColor = secondaryAccentColor
+                    )
                 }
                 isFloraEterea -> {
-                    drawer.background = buildFloraEtereaDrawerBackdropDrawable(density)
-                    drawer.setPadding(padH, padV, padH, padV)
+                    drawer.background = buildFloraEtereaDrawerBackdropDrawable(
+                        density = density,
+                        customAccentEnabled = customAccentEnabled,
+                        primaryAccentColor = primaryAccentColor,
+                        secondaryAccentColor = secondaryAccentColor
+                    )
                 }
                 isKintsugiLunar -> {
-                    drawer.background = buildKintsugiLunarDrawerBackdropDrawable(density)
-                    drawer.setPadding(padH, padV, padH, padV)
+                    drawer.background = buildKintsugiLunarDrawerBackdropDrawable(
+                        density = density,
+                        customAccentEnabled = customAccentEnabled,
+                        primaryAccentColor = primaryAccentColor,
+                        secondaryAccentColor = secondaryAccentColor
+                    )
                 }
                 isRelojoariaAstral -> {
-                    drawer.background = buildRelojoariaAstralDrawerBackdropDrawable(density)
-                    drawer.setPadding(padH, padV, padH, padV)
+                    drawer.background = buildRelojoariaAstralDrawerBackdropDrawable(
+                        density = density,
+                        customAccentEnabled = customAccentEnabled,
+                        primaryAccentColor = primaryAccentColor,
+                        secondaryAccentColor = secondaryAccentColor
+                    )
+                }
+                isMaya -> {
+                    drawer.background = buildMayaDrawerBackdropDrawable(
+                        density = density,
+                        customAccentEnabled = customAccentEnabled,
+                        primaryAccentColor = primaryAccentColor,
+                        secondaryAccentColor = secondaryAccentColor
+                    )
                 }
                 usesGlassBackdrop -> {
-                    drawer.background = buildLunaDrawerBackdropDrawable(density, isIris = isIris)
-                    drawer.setPadding(padH, padV, padH, padV)
+                    drawer.background = buildLunaDrawerBackdropDrawable(
+                        density = density,
+                        isIris = isIris,
+                        customAccentEnabled = customAccentEnabled,
+                        primaryAccentColor = primaryAccentColor,
+                        secondaryAccentColor = secondaryAccentColor
+                    )
                 }
                 else -> {
-                    drawer.setBackgroundColor(Color.TRANSPARENT)
-                    drawer.setPadding(0, 0, 0, 0)
+                    drawer.background = buildDefaultDrawerBackdropDrawable(
+                        density = density,
+                        customAccentEnabled = customAccentEnabled,
+                        primaryAccentColor = primaryAccentColor,
+                        secondaryAccentColor = secondaryAccentColor,
+                        panelOpacityPercent = panelOpacityPercent
+                    )
                 }
             }
+            drawer.setPadding(padH, padV, padH, padV)
 
             val lp = drawer.layoutParams as? ConstraintLayout.LayoutParams
             if (lp != null) {
@@ -1943,71 +2110,88 @@ class HomeActivity : AppCompatActivity() {
         if (isHagalel) {
             lunaTopDrawerHaloDrawable = null
             lunaTopDrawerPanelDrawable = null
-            topSideDrawer.background = buildHagalelDrawerBackdropDrawable(density)
+            topSideDrawer.background = buildHagalelDrawerBackdropDrawable(
+                density = density,
+                customAccentEnabled = customAccentEnabled,
+                primaryAccentColor = primaryAccentColor
+            )
             topSideDrawer.setPadding(padV, padH, padV, padH)
         } else if (isKintsugiLunar) {
             lunaTopDrawerHaloDrawable = null
             lunaTopDrawerPanelDrawable = null
-            topSideDrawer.background = buildKintsugiLunarDrawerBackdropDrawable(density)
+            topSideDrawer.background = buildKintsugiLunarDrawerBackdropDrawable(
+                density = density,
+                customAccentEnabled = customAccentEnabled,
+                primaryAccentColor = primaryAccentColor,
+                secondaryAccentColor = secondaryAccentColor
+            )
             topSideDrawer.setPadding(padV, padH, padV, padH)
         } else if (isRelojoariaAstral) {
             lunaTopDrawerHaloDrawable = null
             lunaTopDrawerPanelDrawable = null
-            topSideDrawer.background = buildRelojoariaAstralDrawerBackdropDrawable(density)
+            topSideDrawer.background = buildRelojoariaAstralDrawerBackdropDrawable(
+                density = density,
+                customAccentEnabled = customAccentEnabled,
+                primaryAccentColor = primaryAccentColor,
+                secondaryAccentColor = secondaryAccentColor
+            )
             topSideDrawer.setPadding(padV, padH, padV, padH)
         } else if (isAuraQuartz) {
-            val layered = buildAuraQuartzDrawerBackdropDrawable(density)
+            val layered = buildAuraQuartzDrawerBackdropDrawable(
+                density = density,
+                customAccentEnabled = customAccentEnabled,
+                primaryAccentColor = primaryAccentColor,
+                secondaryAccentColor = secondaryAccentColor
+            )
             lunaTopDrawerHaloDrawable = layered.getDrawable(0) as? GradientDrawable
             lunaTopDrawerPanelDrawable = layered.getDrawable(1) as? GradientDrawable
             topSideDrawer.background = layered
             topSideDrawer.setPadding(padV, padH, padV, padH)
         } else if (isFloraEterea) {
-            val layered = buildFloraEtereaDrawerBackdropDrawable(density)
+            val layered = buildFloraEtereaDrawerBackdropDrawable(
+                density = density,
+                customAccentEnabled = customAccentEnabled,
+                primaryAccentColor = primaryAccentColor,
+                secondaryAccentColor = secondaryAccentColor
+            )
+            lunaTopDrawerHaloDrawable = layered.getDrawable(0) as? GradientDrawable
+            lunaTopDrawerPanelDrawable = layered.getDrawable(1) as? GradientDrawable
+            topSideDrawer.background = layered
+            topSideDrawer.setPadding(padV, padH, padV, padH)
+        } else if (isMaya) {
+            val layered = buildMayaDrawerBackdropDrawable(
+                density = density,
+                customAccentEnabled = customAccentEnabled,
+                primaryAccentColor = primaryAccentColor,
+                secondaryAccentColor = secondaryAccentColor
+            )
             lunaTopDrawerHaloDrawable = layered.getDrawable(0) as? GradientDrawable
             lunaTopDrawerPanelDrawable = layered.getDrawable(1) as? GradientDrawable
             topSideDrawer.background = layered
             topSideDrawer.setPadding(padV, padH, padV, padH)
         } else if (usesGlassBackdrop) {
-            val outerHalo = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 23f * density
-                setColor(Color.TRANSPARENT)
-                setStroke((2.4f * density).toInt().coerceAtLeast(1), Color.argb(46, 139, 92, 246))
-            }
-            val panel = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                if (isIris) {
-                    intArrayOf(
-                        Color.argb(150, 7, 20, 43),
-                        Color.argb(168, 4, 8, 20)
-                    )
-                } else {
-                    intArrayOf(
-                        Color.argb(144, 16, 26, 46),
-                        Color.argb(164, 10, 17, 31)
-                    )
-                }
-            ).apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 21.5f * density
-                setStroke(
-                    (1.15f * density).toInt().coerceAtLeast(1),
-                    if (isIris) Color.argb(132, 34, 211, 238) else Color.argb(122, 0, 229, 255)
-                )
-            }
-            lunaTopDrawerHaloDrawable = outerHalo
-            lunaTopDrawerPanelDrawable = panel
-            val layered = LayerDrawable(arrayOf(outerHalo, panel)).apply {
-                val inset = (1.5f * density).toInt().coerceAtLeast(1)
-                setLayerInset(1, inset, inset, inset, inset)
-            }
+            val layered = buildLunaDrawerBackdropDrawable(
+                density = density,
+                isIris = isIris,
+                customAccentEnabled = customAccentEnabled,
+                primaryAccentColor = primaryAccentColor,
+                secondaryAccentColor = secondaryAccentColor
+            )
+            lunaTopDrawerHaloDrawable = layered.getDrawable(0) as? GradientDrawable
+            lunaTopDrawerPanelDrawable = layered.getDrawable(1) as? GradientDrawable
             topSideDrawer.background = layered
             topSideDrawer.setPadding(padV, padH, padV, padH)
         } else {
             lunaTopDrawerHaloDrawable = null
             lunaTopDrawerPanelDrawable = null
-            topSideDrawer.setBackgroundColor(Color.TRANSPARENT)
-            topSideDrawer.setPadding(0, 0, 0, 0)
+            topSideDrawer.background = buildDefaultDrawerBackdropDrawable(
+                density = density,
+                customAccentEnabled = customAccentEnabled,
+                primaryAccentColor = primaryAccentColor,
+                secondaryAccentColor = secondaryAccentColor,
+                panelOpacityPercent = panelOpacityPercent
+            )
+            topSideDrawer.setPadding(padV, padH, padV, padH)
         }
     }
 
@@ -2048,7 +2232,7 @@ class HomeActivity : AppCompatActivity() {
         btnLunaOrbitalCore.scaleY = 1f
         btnLunaOrbitalCore.alpha = 1f
 
-        if (isHagalel || isKintsugiLunar || isRelojoariaAstral || (!usesCornerOrbitalButton && !isIris && !isAuraQuartz && !isFloraEterea) || reducedMotion) {
+        if (isHagalel || isKintsugiLunar || isRelojoariaAstral || (!usesCornerOrbitalButton && !isIris && !isMaya && !isAuraQuartz && !isFloraEterea) || reducedMotion) {
             return
         }
 
@@ -2084,23 +2268,12 @@ class HomeActivity : AppCompatActivity() {
                 val phase = anim.animatedValue as Float
                 val wave = 0.5f - 0.5f * cos(phase * (2f * PI.toFloat()))
                 val strokeAlpha = (110 + (95 * wave).toInt()).coerceIn(0, 255)
-                val baseR = when {
-                    isAuraQuartz || isFloraEterea -> Color.red(orbBaseColor)
-                    isIris -> 34
-                    else -> 0
-                }
-                val baseG = when {
-                    isAuraQuartz || isFloraEterea -> Color.green(orbBaseColor)
-                    isIris -> 211
-                    else -> 229
-                }
-                val baseB = when {
-                    isAuraQuartz || isFloraEterea -> Color.blue(orbBaseColor)
-                    else -> 255
-                }
-                val sweepR = if (isAuraQuartz || isFloraEterea) Color.red(orbSweepColor) else 139
-                val sweepG = if (isAuraQuartz || isFloraEterea) Color.green(orbSweepColor) else 92
-                val sweepB = if (isAuraQuartz || isFloraEterea) Color.blue(orbSweepColor) else 246
+                val baseR = Color.red(orbBaseColor)
+                val baseG = Color.green(orbBaseColor)
+                val baseB = Color.blue(orbBaseColor)
+                val sweepR = Color.red(orbSweepColor)
+                val sweepG = Color.green(orbSweepColor)
+                val sweepB = Color.blue(orbSweepColor)
                 val r = (baseR + ((sweepR - baseR) * wave * 0.65f)).toInt()
                 val g = (baseG + ((sweepG - baseG) * wave * 0.65f)).toInt()
                 val b = (baseB + ((sweepB - baseB) * wave * 0.65f)).toInt()
@@ -2110,10 +2283,7 @@ class HomeActivity : AppCompatActivity() {
                     btnLunaOrbitalCore.scaleX = orbScale
                     btnLunaOrbitalCore.scaleY = orbScale
                     btnLunaOrbitalCore.alpha = 0.80f + 0.20f * wave
-                    val orbR = (Color.red(orbBaseColor) + ((Color.red(orbSweepColor) - Color.red(orbBaseColor)) * wave * 0.65f)).toInt()
-                    val orbG = (Color.green(orbBaseColor) + ((Color.green(orbSweepColor) - Color.green(orbBaseColor)) * wave * 0.65f)).toInt()
-                    val orbB = (Color.blue(orbBaseColor) + ((Color.blue(orbSweepColor) - Color.blue(orbBaseColor)) * wave * 0.65f)).toInt()
-                    lunaOrbitalDrawable?.setStroke(strokePx, Color.argb(strokeAlpha, orbR, orbG, orbB))
+                    lunaOrbitalDrawable?.setStroke(strokePx, Color.argb(strokeAlpha, r, g, b))
                 }
 
                 if (isTopDrawerOpen) {

@@ -80,12 +80,22 @@ class HudDockSlotView @JvmOverloads constructor(
             if (field != value) {
                 field = value
                 updateIconPadding()
+                updatePulseAnimatorState()
                 if (isCenterDrawerButton) {
                     iconView.setImageResource(R.drawable.ic_launcher_foreground)
                 }
                 if (!value) {
                     cancelTouchGlow()
                 }
+                invalidate()
+            }
+        }
+
+    var drawerSlotCleanMode: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateIconPadding()
                 invalidate()
             }
         }
@@ -276,16 +286,46 @@ class HudDockSlotView @JvmOverloads constructor(
     private var touchGlowAnimator: ValueAnimator? = null
     private val touchGlowMatrix = Matrix()
     private val touchGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val touchGlowShader = RadialGradient(
-        0f, 0f, 1f,
-        intArrayOf(
-            Color.argb(190, 56, 189, 248),
-            Color.argb(105, 14, 165, 233),
-            Color.TRANSPARENT
-        ),
-        floatArrayOf(0f, 0.50f, 1f),
-        Shader.TileMode.CLAMP
-    )
+    private var cachedTouchGlowShader: RadialGradient? = null
+    private var cachedTouchGlowColor: Int = Int.MIN_VALUE
+
+    private fun resolveTouchGlowColor(): Int {
+        return when {
+            stealthLowPowerMode -> StealthVisualPalette.COLOR_STEALTH_CYAN
+            customAccentEnabled -> customPrimaryColor
+            hagalelThemeMode -> Color.parseColor("#FF6B00")
+            auraQuartzThemeMode -> Color.parseColor("#F4A2B8")
+            floraEtereaThemeMode -> Color.parseColor("#00F59B")
+            kintsugiLunarThemeMode -> Color.parseColor("#E6B85C")
+            relojoariaAstralThemeMode -> Color.parseColor("#F2D0A9")
+            mayaThemeMode -> Color.parseColor("#F5B942")
+            lunaThemeMode -> Color.parseColor("#00E5FF")
+            irisThemeMode -> Color.parseColor("#22D3EE")
+            else -> Color.parseColor("#38BDF8")
+        }
+    }
+
+    private fun resolveTouchGlowShader(): RadialGradient {
+        val color = resolveTouchGlowColor()
+        val existing = cachedTouchGlowShader
+        if (existing != null && cachedTouchGlowColor == color) return existing
+        val r = Color.red(color)
+        val g = Color.green(color)
+        val b = Color.blue(color)
+        return RadialGradient(
+            0f, 0f, 1f,
+            intArrayOf(
+                Color.argb(190, r, g, b),
+                Color.argb(95, r, g, b),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.48f, 1f),
+            Shader.TileMode.CLAMP
+        ).also {
+            cachedTouchGlowColor = color
+            cachedTouchGlowShader = it
+        }
+    }
     private val centerIdleGlowShader = RadialGradient(
         0f, 0f, 1f,
         intArrayOf(
@@ -309,6 +349,7 @@ class HudDockSlotView @JvmOverloads constructor(
 
     private fun updateIconPadding() {
         val padDp = when {
+            drawerSlotCleanMode -> 3.6f
             floatingDockMode && isCenterDrawerButton -> 10f
             floatingDockMode -> 4f
             transparentHudMode || ((lunaThemeMode || irisThemeMode || hagalelThemeMode || auraQuartzThemeMode || floraEtereaThemeMode || kintsugiLunarThemeMode || relojoariaAstralThemeMode) && !isCenterDrawerButton) -> 4.5f
@@ -411,6 +452,7 @@ class HudDockSlotView @JvmOverloads constructor(
 
     private fun updatePulseAnimatorState() {
         val shouldAnimate = !stealthLowPowerMode &&
+            !floatingDockMode &&
             (lunaThemeMode || mayaThemeMode || irisThemeMode || auraQuartzThemeMode || floraEtereaThemeMode) &&
             isAttachedToWindow &&
             windowVisibility == VISIBLE &&
@@ -759,19 +801,23 @@ class HudDockSlotView @JvmOverloads constructor(
                         canvas = canvas,
                         shader = editFloatingGlowShader,
                         cx = cx,
-                        cy = cy + 1.5f * density,
-                        radius = baseSize * 0.56f,
-                        alpha = 115
+                        cy = if (drawerSlotCleanMode) cy else cy + 1.5f * density,
+                        radius = baseSize * (if (drawerSlotCleanMode) 0.54f else 0.56f),
+                        alpha = if (drawerSlotCleanMode) 105 else 115
                     )
                 }
                 if (touchGlowStrength > 0.01f) {
-                    val maxTouchAlpha = if (stealthLowPowerMode) 95f else 185f
+                    val maxTouchAlpha = when {
+                        stealthLowPowerMode -> 95f
+                        drawerSlotCleanMode -> 165f
+                        else -> 185f
+                    }
                     drawFloatingRadialGlow(
                         canvas = canvas,
-                        shader = touchGlowShader,
+                        shader = resolveTouchGlowShader(),
                         cx = cx,
-                        cy = cy + 3.0f * density,
-                        radius = baseSize * (0.56f + 0.05f * touchGlowStrength),
+                        cy = if (drawerSlotCleanMode) cy else cy + 3.0f * density,
+                        radius = baseSize * (if (drawerSlotCleanMode) 0.54f + 0.05f * touchGlowStrength else 0.56f + 0.05f * touchGlowStrength),
                         alpha = (maxTouchAlpha * touchGlowStrength).toInt()
                     )
                 }
@@ -1406,9 +1452,9 @@ class HudDockSlotView @JvmOverloads constructor(
             val haloR = min(width, height) * (0.52f + 0.08f * ig)
             drawFloatingRadialGlow(
                 canvas = canvas,
-                shader = centerIdleGlowShader,
+                shader = if (isCenterDrawerButton) centerIdleGlowShader else resolveTouchGlowShader(),
                 cx = cx,
-                cy = cy + 1.5f * density,
+                cy = if (drawerSlotCleanMode) cy else cy + 1.5f * density,
                 radius = haloR,
                 alpha = (95f * ig).toInt().coerceIn(0, 115)
             )

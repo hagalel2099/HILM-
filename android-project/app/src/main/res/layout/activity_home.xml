@@ -685,6 +685,8 @@
         android:layout_marginTop="48dp"
         android:background="@android:color/transparent"
         android:clickable="true"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:elevation="6dp"
         android:focusable="true"
         android:gravity="center_vertical"
@@ -696,32 +698,32 @@
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/topSlot1"
-            android:layout_width="48dp"
-            android:layout_height="48dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/topSlot2"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginStart="4dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/topSlot3"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginStart="4dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/topSlot4"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginStart="4dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/topSlot5"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginStart="4dp" />
     </LinearLayout>
 
     <!-- Optional Bespoke HUD Clock & Battery Telemetry Row -->
@@ -789,6 +791,8 @@
         android:layout_marginStart="42dp"
         android:background="@android:color/transparent"
         android:clickable="true"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:elevation="0dp"
         android:focusable="true"
         android:gravity="center_horizontal"
@@ -800,32 +804,32 @@
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/leftSlot1"
-            android:layout_width="48dp"
-            android:layout_height="48dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/leftSlot2"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginTop="4dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/leftSlot3"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginTop="4dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/leftSlot4"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginTop="4dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/leftSlot5"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginTop="4dp" />
     </LinearLayout>
 
     <!-- Right 5-Slot Transparent Drawer (emerges directly from the existing right rail) -->
@@ -836,6 +840,8 @@
         android:layout_marginEnd="42dp"
         android:background="@android:color/transparent"
         android:clickable="true"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:elevation="0dp"
         android:focusable="true"
         android:gravity="center_horizontal"
@@ -847,32 +853,32 @@
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/rightSlot1"
-            android:layout_width="48dp"
-            android:layout_height="48dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/rightSlot2"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginTop="4dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/rightSlot3"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginTop="4dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/rightSlot4"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginTop="4dp" />
 
         <com.nossouniverso.launcher.ui.views.HudDockSlotView
             android:id="@+id/rightSlot5"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:layout_marginTop="5dp" />
+            android:layout_width="50dp"
+            android:layout_height="50dp"
+            android:layout_marginTop="4dp" />
     </LinearLayout>
 
     </androidx.constraintlayout.widget.ConstraintLayout>
