@@ -15,6 +15,11 @@ data class IconPackPreviewItem(
     val isAsset: Boolean = true
 )
 
+data class HudAccentPalette(
+    val primaryHex: String,
+    val secondaryHex: String
+)
+
 data class IconPackInfo(
     val id: String,
     val title: String,
@@ -34,6 +39,7 @@ data class IconPackInfo(
         const val STYLE_HILM_ARTIFACTS = "asset_pack:hilm_artifacts"
         const val STYLE_OBSIDIAN_CORE = "asset_pack:obsidian_core"
         const val STYLE_CYBERPUNK_HOLO = "asset_pack:cyberpunk_holo"
+        const val STYLE_TITANIUM_LIQUID = "asset_pack:titanium_liquid"
         const val STYLE_TRON_NEON = "asset_pack:tron_neon"
         const val STYLE_PLASMA_CHROME = "asset_pack:plasma_chrome"
         const val STYLE_LIQUID_GOLD_OBSIDIAN = "asset_pack:liquid_gold_obsidian"

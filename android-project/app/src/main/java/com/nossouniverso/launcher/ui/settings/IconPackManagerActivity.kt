@@ -215,6 +215,30 @@ class IconPackManagerActivity : AppCompatActivity() {
             getString(R.string.icon_pack_applied_format, pack.title)
         }
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
+        if (pack.kind != IconPackKind.SYSTEM_DEFAULT &&
+            pack.kind != IconPackKind.EXTERNAL_APK &&
+            pack.kind != IconPackKind.IMPORTED_PACK
+        ) {
+            val recommendedPalette = app.iconPackManager.getPendingHudAccentSyncPalette(pack.id)
+            if (recommendedPalette != null && !isFinishing && !isDestroyed) {
+                AlertDialog.Builder(this)
+                    .setTitle(R.string.hud_accent_sync_dialog_title)
+                    .setMessage(getString(R.string.hud_accent_sync_dialog_msg, pack.title))
+                    .setPositiveButton(R.string.hud_accent_sync_positive) { _, _ ->
+                        app.shortcutStorage.setHudCustomAccentEnabled(true)
+                        app.shortcutStorage.setHudPrimaryAccentHex(recommendedPalette.primaryHex)
+                        app.shortcutStorage.setHudSecondaryAccentHex(recommendedPalette.secondaryHex)
+                        Toast.makeText(
+                            this,
+                            getString(R.string.hud_accent_synced_toast, pack.title),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    .setNegativeButton(R.string.hud_accent_sync_negative, null)
+                    .show()
+            }
+        }
     }
 
     private fun openPackPreviewDialog(pack: IconPackInfo) {

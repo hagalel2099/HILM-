@@ -9,8 +9,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.text.InputType
+import android.text.TextUtils
 import android.transition.AutoTransition
 import android.transition.TransitionManager
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
@@ -26,8 +28,10 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
+import androidx.core.widget.TextViewCompat
 import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.HilmKeyboardSnippet
@@ -41,6 +45,7 @@ import com.nossouniverso.launcher.model.CoreSkinHudColorMode
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.HilmTransitionEffect
 import com.nossouniverso.launcher.model.IconPackInfo
+import com.nossouniverso.launcher.model.IconPackKind
 import com.nossouniverso.launcher.notifications.HilmNotificationHub
 import com.nossouniverso.launcher.system.HilmAccessibilityService
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
@@ -1198,9 +1203,11 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         radioIconPacks.setOnCheckedChangeListener { group, checkedId ->
             val selected = group.findViewById<RadioButton>(checkedId)?.tag as? String ?: return@setOnCheckedChangeListener
+            val previousId = app.shortcutStorage.getSelectedIconPackId()
             app.shortcutStorage.setSelectedIconPackId(selected)
             app.iconPackManager.clearCache()
-            val updatedTitle = packs.firstOrNull { it.id == selected }?.title ?: selected
+            val selectedPack = packs.firstOrNull { it.id == selected }
+            val updatedTitle = selectedPack?.title ?: selected
             txtSettingsActivePack.text = when (app.shortcutStorage.getLauncherTheme()) {
                 ShortcutStorage.THEME_LUNA ->
                     getString(R.string.theme_active_icons_luna_format, updatedTitle)
@@ -1221,6 +1228,35 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 else -> getString(R.string.active_icon_pack_format, updatedTitle)
             }
             refreshFolderSummaries()
+
+            if (selected != previousId &&
+                selectedPack != null &&
+                selectedPack.kind != IconPackKind.SYSTEM_DEFAULT &&
+                selectedPack.kind != IconPackKind.EXTERNAL_APK &&
+                selectedPack.kind != IconPackKind.IMPORTED_PACK
+            ) {
+                val recommendedPalette = app.iconPackManager.getPendingHudAccentSyncPalette(selectedPack.id)
+                if (recommendedPalette != null && !isFinishing && !isDestroyed) {
+                    AlertDialog.Builder(this)
+                        .setTitle(R.string.hud_accent_sync_dialog_title)
+                        .setMessage(getString(R.string.hud_accent_sync_dialog_msg, selectedPack.title))
+                        .setPositiveButton(R.string.hud_accent_sync_positive) { _, _ ->
+                            app.shortcutStorage.setHudCustomAccentEnabled(true)
+                            app.shortcutStorage.setHudPrimaryAccentHex(recommendedPalette.primaryHex)
+                            app.shortcutStorage.setHudSecondaryAccentHex(recommendedPalette.secondaryHex)
+                            switchHudCustomAccent.isChecked = true
+                            refreshHudBuilderControls()
+                            refreshCoreSkinSection()
+                            Toast.makeText(
+                                this,
+                                getString(R.string.hud_accent_synced_toast, selectedPack.title),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        .setNegativeButton(R.string.hud_accent_sync_negative, null)
+                        .show()
+                }
+            }
         }
     }
 
@@ -1609,16 +1645,36 @@ class LauncherSettingsActivity : AppCompatActivity() {
         )
         containerHudPresetRow.removeAllViews()
         val density = resources.displayMetrics.density
-        presets.forEach { (label, pri, sec) ->
-            val btn = Button(this).apply {
+        val padH = (5 * density).toInt()
+        val padV = (4 * density).toInt()
+        val btnHeight = (38 * density).toInt()
+        val gapEnd = (4 * density).toInt()
+        presets.forEachIndexed { index, (label, pri, sec) ->
+            val btn = AppCompatButton(this).apply {
                 text = label
                 isAllCaps = false
-                textSize = 11.5f
+                maxLines = 1
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = btnHeight
+                minimumHeight = btnHeight
+                setPaddingRelative(padH, padV, padH, padV)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                    this,
+                    9,
+                    11,
+                    1,
+                    TypedValue.COMPLEX_UNIT_SP
+                )
                 setTextColor(Color.parseColor(pri))
                 backgroundTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#13233A"))
-                minHeight = (38 * density).toInt()
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = (4 * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(0, btnHeight, 1f).apply {
+                    marginEnd = if (index < presets.lastIndex) gapEnd else 0
                 }
                 setOnClickListener {
                     app.shortcutStorage.setHudCustomAccentEnabled(true)

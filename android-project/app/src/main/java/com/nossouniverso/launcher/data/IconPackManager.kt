@@ -31,6 +31,7 @@ import android.provider.OpenableColumns
 import android.util.LruCache
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.i18n.withHilmLocale
+import com.nossouniverso.launcher.model.HudAccentPalette
 import com.nossouniverso.launcher.model.IconPackInfo
 import com.nossouniverso.launcher.model.IconPackKind
 import com.nossouniverso.launcher.model.IconPackPreviewItem
@@ -426,6 +427,21 @@ class IconPackManager(
             clearCache()
         }
         return deleted
+    }
+
+    fun getRecommendedHudAccentPalette(packId: String?): HudAccentPalette? {
+        return Companion.getRecommendedHudAccentPalette(packId)
+    }
+
+    fun getPendingHudAccentSyncPalette(packId: String?): HudAccentPalette? {
+        val recommended = Companion.getRecommendedHudAccentPalette(packId) ?: return null
+        val isCustomEnabled = storage.isHudCustomAccentEnabled()
+        val currentPrimary = storage.getHudPrimaryAccentHex()
+        val currentSecondary = storage.getHudSecondaryAccentHex()
+        val alreadyMatches = isCustomEnabled &&
+            currentPrimary.equals(recommended.primaryHex, ignoreCase = true) &&
+            currentSecondary.equals(recommended.secondaryHex, ignoreCase = true)
+        return if (alreadyMatches) null else recommended
     }
 
     fun clearCache() {
@@ -8011,7 +8027,7 @@ class IconPackManager(
 
     private fun loadThemeArtifactBaseBitmap(fileName: String, targetSize: Int): Bitmap? {
         val assetPath = "icon_packs/theme_bases/$fileName"
-        val cacheKey = "theme_cgi_base:$assetPath#$targetSize"
+        val cacheKey = "theme_cgi_base_v2:$assetPath#$targetSize"
         bitmapCache.get(cacheKey)?.let { cached ->
             if (!cached.isRecycled) return cached
         }
@@ -8133,35 +8149,590 @@ class IconPackManager(
         }
     }
 
-    private fun drawThemeSculpted3DSymbol(
+    private fun buildThemeOctagonPath(cx: Float, cy: Float, radius: Float, chamferRatio: Float = 0.414f): Path {
+        val k = radius * chamferRatio
+        return Path().apply {
+            moveTo(cx - k, cy - radius)
+            lineTo(cx + k, cy - radius)
+            lineTo(cx + radius, cy - k)
+            lineTo(cx + radius, cy + k)
+            lineTo(cx + k, cy + radius)
+            lineTo(cx - k, cy + radius)
+            lineTo(cx - radius, cy + k)
+            lineTo(cx - radius, cy - k)
+            close()
+        }
+    }
+
+    private fun buildThemeSquirclePath(rect: RectF, cornerRatio: Float = 0.28f): Path {
+        val rx = rect.width() * cornerRatio
+        val ry = rect.height() * cornerRatio
+        return Path().apply {
+            addRoundRect(rect, rx, ry, Path.Direction.CW)
+        }
+    }
+
+    /**
+     * Adds deep internal cavity ambient occlusion along the inner bezel wall + subtle volumetric
+     * luminescence radiating from inside the artifact cavity behind the extruded 3D symbol.
+     * Replaces flat opaque center circles so textured bases (quartz, porcelain fissures, watch gears)
+     * remain visible beneath the 3D symbol.
+     */
+    private fun drawThemeCavityDepthAndVolumetricGlow(
         canvas: Canvas,
-        size: Int,
-        fallback: Drawable,
-        glyphSizeRatio: Float,
-        centerOffsetY: Float,
+        cx: Float,
+        cy: Float,
+        cavityClipPath: Path,
+        cavityRadius: Float,
+        innerWallAoColor: Int,
+        innerWallAoMidColor: Int,
+        volumetricCoreColor: Int,
+        volumetricMidColor: Int,
+        volumetricRadius: Float = cavityRadius * 0.86f
+    ) {
+        canvas.save()
+        canvas.clipPath(cavityClipPath)
+
+        // Subtle recessed inner-wall ambient occlusion vignette (completely clear center, deep perimeter wall shadow)
+        canvas.drawCircle(
+            cx,
+            cy,
+            cavityRadius * 1.06f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    cx,
+                    cy,
+                    cavityRadius * 1.06f,
+                    intArrayOf(
+                        Color.TRANSPARENT,
+                        Color.TRANSPARENT,
+                        innerWallAoMidColor,
+                        innerWallAoColor
+                    ),
+                    floatArrayOf(0f, 0.52f, 0.80f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+
+        // Volumetric core luminescence emerging from deep inside the chamber behind the sculpted emblem
+        canvas.drawCircle(
+            cx - cavityRadius * 0.06f,
+            cy - cavityRadius * 0.08f,
+            volumetricRadius,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    cx - cavityRadius * 0.06f,
+                    cy - cavityRadius * 0.08f,
+                    volumetricRadius,
+                    intArrayOf(volumetricCoreColor, volumetricMidColor, Color.TRANSPARENT),
+                    floatArrayOf(0f, 0.44f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+
+        canvas.restore()
+    }
+
+    /**
+     * Renders a unified curved convex glass / sapphire / crystal dome lens covering BOTH the
+     * cavity interior and the sculpted 3D symbol so the entire icon reads as one solid encapsulated artifact.
+     */
+    private fun drawThemeConvexGlassDomeOverlay(
+        canvas: Canvas,
+        cx: Float,
+        cy: Float,
+        domeClipPath: Path,
+        domeRadius: Float,
+        upperSpecularRgb: IntArray,
+        lowerBounceRgb: IntArray,
+        upperCrescentAlpha: Int = 54,
+        lowerBounceAlpha: Int = 34,
+        rimHighlightAlpha: Int = 72
+    ) {
+        canvas.save()
+        canvas.clipPath(domeClipPath)
+
+        // 1. Broad convex dome Fresnel glass sheen curving across upper-left quadrant
+        val sheenCenterX = cx - domeRadius * 0.30f
+        val sheenCenterY = cy - domeRadius * 0.44f
+        val sheenRect = RectF(
+            sheenCenterX - domeRadius * 0.92f,
+            sheenCenterY - domeRadius * 0.62f,
+            sheenCenterX + domeRadius * 0.92f,
+            sheenCenterY + domeRadius * 0.58f
+        )
+        canvas.save()
+        canvas.rotate(-22f, cx, cy)
+        canvas.drawOval(
+            sheenRect,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    cx,
+                    sheenRect.top,
+                    cx,
+                    sheenRect.bottom,
+                    intArrayOf(
+                        Color.argb(upperCrescentAlpha, upperSpecularRgb[0], upperSpecularRgb[1], upperSpecularRgb[2]),
+                        Color.argb((upperCrescentAlpha * 0.34f).toInt(), upperSpecularRgb[0], upperSpecularRgb[1], upperSpecularRgb[2]),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.48f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+        canvas.restore()
+
+        // 2. Subtle internal caustic rim bounce along lower-right glass dome curvature
+        val rimBounceR = domeRadius * 0.92f
+        val bounceRect = RectF(cx - rimBounceR, cy - rimBounceR, cx + rimBounceR, cy + rimBounceR)
+        canvas.drawArc(
+            bounceRect,
+            18f,
+            96f,
+            false,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = max(2.2f, domeRadius * 0.085f)
+                strokeCap = Paint.Cap.ROUND
+                maskFilter = BlurMaskFilter(2.6f, BlurMaskFilter.Blur.NORMAL)
+                shader = LinearGradient(
+                    cx + domeRadius * 0.25f,
+                    cy + domeRadius * 0.85f,
+                    cx + domeRadius * 0.85f,
+                    cy + domeRadius * 0.20f,
+                    intArrayOf(
+                        Color.TRANSPARENT,
+                        Color.argb(lowerBounceAlpha, lowerBounceRgb[0], lowerBounceRgb[1], lowerBounceRgb[2]),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.5f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+
+        // 3. Razor-clean convex sapphire/crystal specular meniscus highlight along upper-left edge
+        val meniscusR = domeRadius * 0.945f
+        val meniscusRect = RectF(cx - meniscusR, cy - meniscusR, cx + meniscusR, cy + meniscusR)
+        canvas.drawArc(
+            meniscusRect,
+            196f,
+            94f,
+            false,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.45f
+                strokeCap = Paint.Cap.ROUND
+                shader = LinearGradient(
+                    cx - meniscusR,
+                    cy - meniscusR * 0.25f,
+                    cx + meniscusR * 0.15f,
+                    cy - meniscusR,
+                    intArrayOf(
+                        Color.TRANSPARENT,
+                        Color.argb(rimHighlightAlpha, 255, 255, 255),
+                        Color.argb((rimHighlightAlpha * 0.55f).toInt(), upperSpecularRgb[0], upperSpecularRgb[1], upperSpecularRgb[2]),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.38f, 0.72f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            }
+        )
+
+        canvas.restore()
+    }
+
+    /**
+     * Recomputes full-span 3D chamfer + spherical dome normals across the ENTIRE symbol stroke width
+     * (never capping early into flat 2D plateaus inside solid shapes) while carving crisp internal glyph detail.
+     */
+    private fun computeFullSpanTheme3DNormals(
+        field: SilhouetteHeightField,
+        bevelSpanRatio: Float = 0.22f,
+        domeWeight: Float = 0.24f,
+        slopeGain: Float = 4.9f
+    ): Triple<FloatArray, FloatArray, FloatArray> {
+        val w = field.size
+        val nPixels = w * w
+        val fullDist = FloatArray(nPixels)
+        val capDist = max(16f, w * bevelSpanRatio)
+        for (i in 0 until nPixels) {
+            if (((field.srcPx[i] ushr 24) and 0xFF) >= 32) {
+                fullDist[i] = capDist
+            }
+        }
+        for (y in 1 until w - 1) {
+            val row = y * w
+            for (x in 1 until w - 1) {
+                val idx = row + x
+                if (fullDist[idx] > 0f) {
+                    val dUp = fullDist[idx - w] + 1f
+                    val dLeft = fullDist[idx - 1] + 1f
+                    val dDiag = fullDist[idx - w - 1] + 1.414f
+                    fullDist[idx] = min(fullDist[idx], min(dUp, min(dLeft, dDiag)))
+                }
+            }
+        }
+        for (y in w - 2 downTo 1) {
+            val row = y * w
+            for (x in w - 2 downTo 1) {
+                val idx = row + x
+                if (fullDist[idx] > 0f) {
+                    val dDown = fullDist[idx + w] + 1f
+                    val dRight = fullDist[idx + 1] + 1f
+                    val dDiag = fullDist[idx + w + 1] + 1.414f
+                    fullDist[idx] = min(fullDist[idx], min(dDown, min(dRight, dDiag)))
+                }
+            }
+        }
+
+        var localMaxDist = 10f
+        for (i in 0 until nPixels) {
+            if (fullDist[i] > localMaxDist) localMaxDist = fullDist[i]
+        }
+        val normScale = localMaxDist.coerceIn(11f, capDist)
+        val lumaRange = (field.maxLuma - field.minLuma).coerceAtLeast(0.01f)
+        val cx = w * 0.5f
+        val cy = w * 0.5f
+        val invHalf = 1f / max(1f, w * 0.52f)
+
+        val rawH = FloatArray(nPixels)
+        for (y in 0 until w) {
+            val row = y * w
+            val dy = (y - cy) * invHalf
+            for (x in 0 until w) {
+                val idx = row + x
+                if (fullDist[idx] > 0f) {
+                    val nd = (fullDist[idx] / normScale).coerceIn(0f, 1f)
+                    val bevelDome = sqrt(nd * (2f - nd))
+                    val dx = (x - cx) * invHalf
+                    val r2 = (dx * dx + dy * dy).coerceIn(0f, 1f)
+                    val globalSpherical = 1f - r2
+                    val normL = if (field.isNearlyFlat) 0.5f else ((field.luma[idx] - field.minLuma) / lumaRange).coerceIn(0f, 1f)
+                    rawH[idx] = bevelDome * (0.74f - domeWeight * 0.35f) + globalSpherical * domeWeight + normL * 0.18f
+                }
+            }
+        }
+
+        // Two-pass 3x3 Gaussian height smoothing so 3D metallic curvature stays glassy without stair-steps
+        val pass1 = FloatArray(nPixels)
+        for (y in 1 until w - 1) {
+            val row = y * w
+            for (x in 1 until w - 1) {
+                val idx = row + x
+                pass1[idx] = (
+                    rawH[idx - w - 1] + 2f * rawH[idx - w] + rawH[idx - w + 1] +
+                        2f * rawH[idx - 1] + 4f * rawH[idx] + 2f * rawH[idx + 1] +
+                        rawH[idx + w - 1] + 2f * rawH[idx + w] + rawH[idx + w + 1]
+                    ) / 16f
+            }
+        }
+        val smoothH = FloatArray(nPixels)
+        for (y in 1 until w - 1) {
+            val row = y * w
+            for (x in 1 until w - 1) {
+                val idx = row + x
+                smoothH[idx] = (
+                    pass1[idx - w - 1] + 2f * pass1[idx - w] + pass1[idx - w + 1] +
+                        2f * pass1[idx - 1] + 4f * pass1[idx] + 2f * pass1[idx + 1] +
+                        pass1[idx + w - 1] + 2f * pass1[idx + w] + pass1[idx + w + 1]
+                    ) / 16f
+            }
+        }
+
+        val nxArr = FloatArray(nPixels)
+        val nyArr = FloatArray(nPixels)
+        val nzArr = FloatArray(nPixels)
+        for (y in 0 until w) {
+            val row = y * w
+            val yUp = max(0, y - 1) * w
+            val yDn = min(w - 1, y + 1) * w
+            for (x in 0 until w) {
+                val idx = row + x
+                val xL = max(0, x - 1)
+                val xR = min(w - 1, x + 1)
+                val dhdx = (smoothH[row + xR] - smoothH[row + xL]) * slopeGain
+                val dhdy = (smoothH[yDn + x] - smoothH[yUp + x]) * slopeGain
+                val invLen = 1f / sqrt(dhdx * dhdx + dhdy * dhdy + 1f)
+                nxArr[idx] = -dhdx * invLen
+                nyArr[idx] = -dhdy * invLen
+                nzArr[idx] = invLen
+            }
+        }
+        return Triple(nxArr, nyArr, nzArr)
+    }
+
+    /**
+     * Sculpts an icon silhouette into true Plasma Chrome-grade solid 3D noble material with:
+     * - Full-span dome + chamfer normals (zero flat interior plateau)
+     * - Radial conic + lathe anisotropic brushed HDRI studio reflections
+     * - Carved internal detail preservation (`edgeScore`, `signedDetail`)
+     * - Sharp metallic/crystal rim bevel contours.
+     */
+    private fun sculptNobleMaterial3DPixels(
+        field: SilhouetteHeightField,
+        nxArr: FloatArray,
+        nyArr: FloatArray,
+        nzArr: FloatArray,
+        surfaceStopsT: FloatArray,
+        surfaceStopsRgb: Array<IntArray>,
         rimWidthPx: Float,
         rimDarkColor: Int,
         rimMidColor: Int,
         rimBrightColor: Int,
         rimDualAccentColor: Int?,
         perimeterAccentColor: Int?,
-        surfaceStopsT: FloatArray,
-        surfaceStopsRgb: Array<IntArray>,
         specularBoost: Float,
         specularPower: Float,
         fresnelBoost: Float,
         specularTintRgb: IntArray,
-        prismaticHueBleed: Float,
-        isDarkCeramic: Boolean,
+        anisotropyStrength: Float,
+        internalSubsurfaceBoost: Float = 0f,
+        subsurfaceTintRgb: IntArray = intArrayOf(255, 255, 255)
+    ): Bitmap {
+        val w = field.size
+        val outPx = IntArray(w * w)
+        val cx = w * 0.5f
+        val cy = w * 0.5f
+        val lumaRange = (field.maxLuma - field.minLuma).coerceAtLeast(0.01f)
+
+        val darkR = Color.red(rimDarkColor).toFloat()
+        val darkG = Color.green(rimDarkColor).toFloat()
+        val darkB = Color.blue(rimDarkColor).toFloat()
+        val midR = Color.red(rimMidColor).toFloat()
+        val midG = Color.green(rimMidColor).toFloat()
+        val midB = Color.blue(rimMidColor).toFloat()
+        val hiR = Color.red(rimBrightColor).toFloat()
+        val hiG = Color.green(rimBrightColor).toFloat()
+        val hiB = Color.blue(rimBrightColor).toFloat()
+        val accR = if (rimDualAccentColor != null) Color.red(rimDualAccentColor).toFloat() else midR
+        val accG = if (rimDualAccentColor != null) Color.green(rimDualAccentColor).toFloat() else midG
+        val accB = if (rimDualAccentColor != null) Color.blue(rimDualAccentColor).toFloat() else midB
+
+        val solidEdgeLimit = (rimWidthPx * 0.45f).coerceAtLeast(1.1f)
+        val fadeSpan = (rimWidthPx - solidEdgeLimit).coerceAtLeast(0.6f)
+
+        for (y in 0 until w) {
+            val row = y * w
+            val yUp = max(0, y - 1) * w
+            val yDn = min(w - 1, y + 1) * w
+            for (x in 0 until w) {
+                val idx = row + x
+                val px = field.srcPx[idx]
+                val a = (px ushr 24) and 0xFF
+                if (a < 8) continue
+
+                val nx = nxArr[idx]
+                val ny = nyArr[idx]
+                val nz = nzArr[idx]
+                val d = field.dist[idx]
+
+                // Radial conic + lathe anisotropic brushed reflection (matching Plasma Chrome studio reflection)
+                val dx = x - cx
+                val dy = y - cy
+                val ang = atan2(dy.toDouble(), dx.toDouble()).toFloat()
+                val rad = sqrt(dx * dx + dy * dy)
+                val conicPrimary = 0.5f + 0.5f * cos(ang * 2f + 0.72f)
+                val conicSecondary = 0.5f + 0.5f * sin(ang * 3f - 0.42f)
+                val latheMicro = 0.5f + 0.5f * sin(rad * 1.12f + sin(ang * 4f) * 1.15f)
+                val brushed = conicPrimary * 0.58f + conicSecondary * 0.26f + latheMicro * 0.16f
+
+                // Key + opposing rim + studio HDRI band reflections across full 3D normal field
+                val diffKey = max(0f, nx * -0.58f + ny * -0.62f + nz * 0.53f)
+                val diffRim = max(0f, nx * 0.56f + ny * 0.50f + nz * 0.34f)
+                val specPrimary = (nx * -0.35f + ny * -0.40f + nz * 0.85f).coerceAtLeast(0f).pow(specularPower)
+                val specGlint = (nx * -0.32f + ny * -0.36f + nz * 0.88f).coerceAtLeast(0f).pow(specularPower * 1.85f)
+                val fresnel = (1f - nz).pow(1.75f)
+                // Studio horizon reflection band (creates real liquid-metal / cut-gemstone S-curve contrast)
+                val hdriBand = sin((nx * 1.9f + ny * 2.4f + brushed * 1.1f) * 2.2f) * 0.5f + 0.5f
+
+                // Preserve internal glyph features via multi-channel edge carving
+                var edgeScore = 0f
+                var signedDetail = 0f
+                if (x in 1 until w - 1 && y in 1 until w - 1) {
+                    val idxL = row + (x - 1)
+                    val idxR = row + (x + 1)
+                    val idxU = yUp + x
+                    val idxD = yDn + x
+                    val aL = (field.srcPx[idxL] ushr 24) and 0xFF
+                    val aR = (field.srcPx[idxR] ushr 24) and 0xFF
+                    val aU = (field.srcPx[idxU] ushr 24) and 0xFF
+                    val aD = (field.srcPx[idxD] ushr 24) and 0xFF
+                    if (aL >= 24 && aR >= 24 && aU >= 24 && aD >= 24) {
+                        val gradLuma = max(
+                            abs(field.luma[idxL] - field.luma[idxR]),
+                            abs(field.luma[idxU] - field.luma[idxD])
+                        )
+                        val gradRgb = max(
+                            SilhouetteExtractionEngine.colorDistanceRgb(field.srcPx[idxL], field.srcPx[idxR]),
+                            SilhouetteExtractionEngine.colorDistanceRgb(field.srcPx[idxU], field.srcPx[idxD])
+                        ) / 360f
+                        edgeScore = max(gradLuma, gradRgb).coerceIn(0f, 1f)
+                        val neighborAvgLuma = (field.luma[idxL] + field.luma[idxR] + field.luma[idxU] + field.luma[idxD]) * 0.25f
+                        signedDetail = (field.luma[idx] - neighborAvgLuma).coerceIn(-0.45f, 0.45f)
+                    }
+                }
+
+                val normL = if (field.isNearlyFlat) {
+                    if (field.maxLuma > 0.65f) 0.52f else 0.34f
+                } else {
+                    ((field.luma[idx] - field.minLuma) / lumaRange).coerceIn(0f, 1f)
+                }
+
+                // True dramatic high-contrast PBR ramp index: deep shadow troughs + glowing HDRI crests
+                val carvedGroove = when {
+                    signedDetail < -0.03f -> signedDetail * 0.88f
+                    signedDetail > 0.03f -> signedDetail * 0.52f
+                    else -> -edgeScore * 0.18f
+                }
+                val centerDepth = ((d - 2f) / (w * 0.18f)).coerceIn(0f, 1f)
+                val hdriTone = (
+                    0.10f +
+                        normL * 0.26f +
+                        diffKey * 0.28f +
+                        diffRim * 0.08f +
+                        hdriBand * 0.20f +
+                        brushed * anisotropyStrength +
+                        centerDepth * 0.06f +
+                        carvedGroove
+                    ).coerceIn(0f, 1f)
+
+                val sampled = interpolateRgbRamp(surfaceStopsT, surfaceStopsRgb, hdriTone)
+                var surfR = sampled[0].toFloat()
+                var surfG = sampled[1].toFloat()
+                var surfB = sampled[2].toFloat()
+
+                // Optional internal crystal/bioluminescence subsurface core scattering inside thicker center spans
+                if (internalSubsurfaceBoost > 0.01f) {
+                    val sss = (centerDepth * internalSubsurfaceBoost * (0.45f + 0.55f * nz)).coerceIn(0f, 0.55f)
+                    surfR = surfR * (1f - sss) + subsurfaceTintRgb[0] * sss
+                    surfG = surfG * (1f - sss) + subsurfaceTintRgb[1] * sss
+                    surfB = surfB * (1f - sss) + subsurfaceTintRgb[2] * sss
+                }
+
+                // Dual-lobe crisp specular reflection + grazing Fresnel edge brilliance
+                val specMix = (specPrimary * specularBoost * 0.65f + fresnel * fresnelBoost).coerceIn(0f, 0.82f)
+                if (specMix > 0.01f) {
+                    surfR = surfR * (1f - specMix) + specularTintRgb[0] * specMix
+                    surfG = surfG * (1f - specMix) + specularTintRgb[1] * specMix
+                    surfB = surfB * (1f - specMix) + specularTintRgb[2] * specMix
+                }
+                if (specGlint > 0.02f) {
+                    val whiteHot = (specGlint * specularBoost * 0.90f).coerceIn(0f, 0.85f)
+                    surfR = surfR * (1f - whiteHot) + 255f * whiteHot
+                    surfG = surfG * (1f - whiteHot) + 255f * whiteHot
+                    surfB = surfB * (1f - whiteHot) + 255f * whiteHot
+                }
+
+                // Sculpted chamfered metallic/crystal rim bevel contour
+                if (d <= rimWidthPx) {
+                    val rimSweep = (0.24f + 0.44f * diffKey + 0.18f * diffRim + 0.58f * specPrimary + 0.24f * fresnel)
+                        .coerceIn(0f, 1f)
+                    val baseRimR: Float
+                    val baseRimG: Float
+                    val baseRimB: Float
+                    if (rimSweep < 0.50f) {
+                        val t = rimSweep / 0.50f
+                        baseRimR = darkR + (midR - darkR) * t
+                        baseRimG = darkG + (midG - darkG) * t
+                        baseRimB = darkB + (midB - darkB) * t
+                    } else {
+                        val t = (rimSweep - 0.50f) / 0.50f
+                        baseRimR = midR + (hiR - midR) * t
+                        baseRimG = midG + (hiG - midG) * t
+                        baseRimB = midB + (hiB - midB) * t
+                    }
+
+                    val finalRimR: Float
+                    val finalRimG: Float
+                    val finalRimB: Float
+                    if (rimDualAccentColor != null) {
+                        val angBlend = (0.5f + 0.5f * cos(ang - 0.68f)).coerceIn(0f, 1f)
+                        val boost = (0.86f + 0.22f * specPrimary + 0.14f * fresnel).coerceIn(0.80f, 1.15f)
+                        finalRimR = ((baseRimR * (1f - angBlend) + accR * angBlend) * boost).coerceIn(0f, 255f)
+                        finalRimG = ((baseRimG * (1f - angBlend) + accG * angBlend) * boost).coerceIn(0f, 255f)
+                        finalRimB = ((baseRimB * (1f - angBlend) + accB * angBlend) * boost).coerceIn(0f, 255f)
+                    } else {
+                        finalRimR = baseRimR
+                        finalRimG = baseRimG
+                        finalRimB = baseRimB
+                    }
+
+                    val bevelMask = if (d <= solidEdgeLimit) {
+                        0.96f
+                    } else {
+                        (1f - ((d - solidEdgeLimit) / fadeSpan)).coerceIn(0f, 1f) * 0.82f
+                    }
+                    surfR = surfR * (1f - bevelMask) + finalRimR * bevelMask
+                    surfG = surfG * (1f - bevelMask) + finalRimG * bevelMask
+                    surfB = surfB * (1f - bevelMask) + finalRimB * bevelMask
+                }
+
+                outPx[idx] = Color.argb(
+                    a,
+                    surfR.toInt().coerceIn(0, 255),
+                    surfG.toInt().coerceIn(0, 255),
+                    surfB.toInt().coerceIn(0, 255)
+                )
+            }
+        }
+
+        if (perimeterAccentColor != null) {
+            val pRgb = perimeterAccentColor and 0x00FFFFFF
+            for ((px, py) in field.perimeterPoints) {
+                val idx = py * w + px
+                val a = (field.srcPx[idx] ushr 24) and 0xFF
+                if (a >= 96) {
+                    outPx[idx] = (a shl 24) or pRgb
+                }
+            }
+        }
+
+        return Bitmap.createBitmap(outPx, w, w, Bitmap.Config.ARGB_8888)
+    }
+
+    /**
+     * Draws a solid 3D physically extruded symbol with stepped metallic/crystal Z-depth sidewalls,
+     * deep ambient occlusion floor contact shadow, full-span normal-mapped HDRI shader body,
+     * and crisp specular catchlight glint.
+     */
+    private fun drawThemeExtruded3DSymbol(
+        canvas: Canvas,
+        size: Int,
+        fallback: Drawable,
+        glyphSizeRatio: Float,
+        centerOffsetY: Float,
+        surfaceStopsT: FloatArray,
+        surfaceStopsRgb: Array<IntArray>,
+        rimWidthPx: Float,
+        rimDarkColor: Int,
+        rimMidColor: Int,
+        rimBrightColor: Int,
+        rimDualAccentColor: Int?,
+        perimeterAccentColor: Int?,
+        specularBoost: Float,
+        specularPower: Float,
+        fresnelBoost: Float,
+        specularTintRgb: IntArray,
+        anisotropyStrength: Float,
+        extrusionWallColors: IntArray,
+        extrusionStepX: Float,
+        extrusionStepY: Float,
         aoShadowColor: Int,
         aoBlurPx: Float,
         topLeftBevelColor: Int,
         bottomRightBevelColor: Int,
         innerGlowColor: Int? = null,
-        innerGlowBlurPx: Float = 5.5f,
+        innerGlowBlurPx: Float = 6.2f,
+        internalSubsurfaceBoost: Float = 0f,
+        subsurfaceTintRgb: IntArray = intArrayOf(255, 255, 255),
         catchlightCoreColor: Int? = null,
         catchlightRayColor: Int? = null,
-        catchlightRadiusRatio: Float = 0.068f
+        catchlightRadiusRatio: Float = 0.064f
     ): SilhouetteHeightField {
         val rawSilhouette = extractPlasmaChromeSilhouette(fallback, 160)
         val glyphSize = (size * glyphSizeRatio).toInt().coerceAtLeast(36)
@@ -8172,11 +8743,31 @@ class IconPackManager(
 
         val alphaMask = scaledGlyph.extractAlpha()
         val field = buildSilhouetteHeightField(scaledGlyph)
+        val (nxFull, nyFull, nzFull) = computeFullSpanTheme3DNormals(field)
         val glyphLeft = (size - glyphSize) / 2f
         val glyphTop = (size - glyphSize) / 2f + centerOffsetY
         val destRect = RectF(glyphLeft, glyphTop, glyphLeft + glyphSize, glyphTop + glyphSize)
 
-        // Optional tight luminous aura behind crystal / bioluminescent symbols
+        // 1. Deep soft cast ambient occlusion drop shadow beneath the extruded 3D symbol
+        val wallCount = extrusionWallColors.size.coerceAtLeast(1)
+        val shadowOx = extrusionStepX * wallCount + 2.4f
+        val shadowOy = extrusionStepY * wallCount + 3.8f
+        canvas.drawBitmap(
+            alphaMask,
+            null,
+            RectF(
+                destRect.left + shadowOx,
+                destRect.top + shadowOy,
+                destRect.right + shadowOx,
+                destRect.bottom + shadowOy
+            ),
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = aoShadowColor
+                maskFilter = BlurMaskFilter(aoBlurPx, BlurMaskFilter.Blur.NORMAL)
+            }
+        )
+
+        // 2. Optional volumetric inner glow behind crystal/bioluminescent emblems
         if (innerGlowColor != null) {
             canvas.drawBitmap(
                 alphaMask,
@@ -8189,22 +8780,26 @@ class IconPackManager(
             )
         }
 
-        // Deep sculpted 3D Ambient Occlusion drop shadow anchoring the emblem onto the 3D base
-        canvas.drawBitmap(
-            alphaMask,
-            null,
-            RectF(destRect.left + 1.8f, destRect.top + 3.2f, destRect.right + 1.8f, destRect.bottom + 3.2f),
-            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
-                color = aoShadowColor
-                maskFilter = BlurMaskFilter(aoBlurPx, BlurMaskFilter.Blur.NORMAL)
-            }
-        )
+        // 3. Stepped Z-extruded 3D sidewalls from base cavity upward to sculpted front face
+        val wallPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        for (layerIdx in (wallCount - 1) downTo 0) {
+            val step = (layerIdx + 1).toFloat()
+            val ox = extrusionStepX * step
+            val oy = extrusionStepY * step
+            wallPaint.color = extrusionWallColors[layerIdx]
+            canvas.drawBitmap(
+                alphaMask,
+                null,
+                RectF(destRect.left + ox, destRect.top + oy, destRect.right + ox, destRect.bottom + oy),
+                wallPaint
+            )
+        }
 
-        // Upper-left machined specular rim bevel & lower-right metallic depth bevel
+        // 4. Precision upper-left & lower-right machined bevel shoulders around top face
         canvas.drawBitmap(
             alphaMask,
             null,
-            RectF(destRect.left - 1.15f, destRect.top - 1.15f, destRect.right - 1.15f, destRect.bottom - 1.15f),
+            RectF(destRect.left - 1.25f, destRect.top - 1.25f, destRect.right - 1.25f, destRect.bottom - 1.25f),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 color = topLeftBevelColor
             }
@@ -8212,28 +8807,33 @@ class IconPackManager(
         canvas.drawBitmap(
             alphaMask,
             null,
-            RectF(destRect.left + 1.1f, destRect.top + 1.1f, destRect.right + 1.1f, destRect.bottom + 1.1f),
+            RectF(destRect.left + 1.05f, destRect.top + 1.05f, destRect.right + 1.05f, destRect.bottom + 1.05f),
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
                 color = bottomRightBevelColor
             }
         )
 
-        val sculpted = sculptMaterialShaderSymbol(
+        // 5. Full-span normal-mapped HDRI anisotropic 3D sculpted face
+        val sculpted = sculptNobleMaterial3DPixels(
             field = field,
+            nxArr = nxFull,
+            nyArr = nyFull,
+            nzArr = nzFull,
+            surfaceStopsT = surfaceStopsT,
+            surfaceStopsRgb = surfaceStopsRgb,
             rimWidthPx = rimWidthPx,
             rimDarkColor = rimDarkColor,
             rimMidColor = rimMidColor,
             rimBrightColor = rimBrightColor,
             rimDualAccentColor = rimDualAccentColor,
             perimeterAccentColor = perimeterAccentColor,
-            surfaceStopsT = surfaceStopsT,
-            surfaceStopsRgb = surfaceStopsRgb,
             specularBoost = specularBoost,
             specularPower = specularPower,
             fresnelBoost = fresnelBoost,
             specularTintRgb = specularTintRgb,
-            prismaticHueBleed = prismaticHueBleed,
-            isDarkCeramic = isDarkCeramic
+            anisotropyStrength = anisotropyStrength,
+            internalSubsurfaceBoost = internalSubsurfaceBoost,
+            subsurfaceTintRgb = subsurfaceTintRgb
         )
         canvas.drawBitmap(
             sculpted,
@@ -8242,12 +8842,12 @@ class IconPackManager(
             Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         )
 
-        // Crisp 4-point specular catchlight anchored to the upper-left glyph contour
+        // 6. Signature 4-point specular catchlight anchored on upper-left 3D edge
         if (catchlightCoreColor != null && catchlightRayColor != null) {
             val flareX = (glyphLeft + field.anchorFlareLocalX)
-                .coerceIn(glyphLeft + glyphSize * 0.08f, glyphLeft + glyphSize * 0.48f)
+                .coerceIn(glyphLeft + glyphSize * 0.08f, glyphLeft + glyphSize * 0.46f)
             val flareY = (glyphTop + field.anchorFlareLocalY)
-                .coerceIn(glyphTop + glyphSize * 0.08f, glyphTop + glyphSize * 0.48f)
+                .coerceIn(glyphTop + glyphSize * 0.08f, glyphTop + glyphSize * 0.46f)
             val rayLong = size * catchlightRadiusRatio
             val rayThick = size * 0.0085f
             canvas.drawCircle(
@@ -8299,16 +8899,16 @@ class IconPackManager(
 
     /**
      * Renders exclusive 3D CGI "Hagalel Carbon & Ember Armor" icons:
-     * Pre-rendered high-res hexagonal carbon-fiber & gunmetal titanium armor medallion (#0D0E12)
-     * with incandescent Ember Orange (#FF6B00) louvers and Tactical Red (#FF2E2E) micro-sensors,
-     * paired with a normal-mapped 3D sculpted Titanium & Ember stencil glyph inside the recessed chamber.
+     * Slim-bezel dark gunmetal titanium & carbon ballistic ring (#0D0E12) with glowing Ember (#FF6B00)
+     * vents, deep AO chamber with volumetric ember warmth, true 3D extruded brushed dark-titanium
+     * & ember-forged emblem, and an armored convex optical visor lens.
      */
     private fun renderUnifiedHagalelCarbonStencilIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
         val size = 224
-        val cacheKey = "hagalel_carbon_stencil_v2:$cacheIdentity#$size"
+        val cacheKey = "hagalel_carbon_stencil_v3:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -8334,16 +8934,16 @@ class IconPackManager(
         val baseRect = RectF(size * 0.03f, baseTop, size * 0.97f, baseTop + size * 0.94f)
         val centerY = baseRect.centerY()
 
-        // 1. Pre-rendered 3D CGI Ballistic Armor Medallion + crisp grounded floor shadow
+        // 1. Pre-rendered slim-bezel 3D CGI Ballistic Armor Ring + crisp grounded floor shadow
         val baseBitmap = loadThemeArtifactBaseBitmap("base_hagalel_armor.png", size)
         drawThemeBaseGroundedShadowAndReflection(
             canvas = canvas,
             size = size,
             baseBitmap = baseBitmap,
             baseRect = baseRect,
-            contactShadowColor = Color.argb(195, 2, 3, 6),
+            contactShadowColor = Color.argb(205, 2, 3, 6),
             floorReflectionColor = Color.argb(95, 255, 107, 0),
-            floorHorizonColor = Color.argb(125, 255, 107, 0)
+            floorHorizonColor = Color.argb(128, 255, 107, 0)
         )
         if (baseBitmap != null && !baseBitmap.isRecycled) {
             canvas.drawBitmap(
@@ -8354,84 +8954,80 @@ class IconPackManager(
             )
         }
 
-        // 2. Recessed octagonal dark matte carbon chamber cushion for sharp emblem separation
-        val chamberR = size * 0.245f
-        canvas.drawCircle(
-            cx,
-            centerY,
-            chamberR,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    cx,
-                    centerY,
-                    chamberR,
-                    intArrayOf(
-                        Color.argb(205, 8, 9, 13),
-                        Color.argb(150, 12, 13, 18),
-                        Color.TRANSPARENT
-                    ),
-                    floatArrayOf(0f, 0.58f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
+        // 2. Deep internal cavity ambient occlusion along the armored inner lip + ember furnace glow
+        val cavityR = size * 0.355f
+        val cavityClip = Path().apply { addCircle(cx, centerY, cavityR, Path.Direction.CW) }
+        drawThemeCavityDepthAndVolumetricGlow(
+            canvas = canvas,
+            cx = cx,
+            cy = centerY,
+            cavityClipPath = cavityClip,
+            cavityRadius = cavityR,
+            innerWallAoColor = Color.argb(205, 2, 3, 6),
+            innerWallAoMidColor = Color.argb(88, 5, 6, 10),
+            volumetricCoreColor = Color.argb(66, 255, 107, 0),
+            volumetricMidColor = Color.argb(24, 255, 46, 46)
         )
 
-        // Subtle tactical reticle corners etched cleanly around chamber edge (no neon blur)
-        val retR = size * 0.195f
-        val tickLen = size * 0.030f
-        val reticlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.25f
-            color = Color.argb(128, 255, 107, 0)
-        }
-        canvas.drawLine(cx - retR, centerY - retR, cx - retR + tickLen, centerY - retR, reticlePaint)
-        canvas.drawLine(cx - retR, centerY - retR, cx - retR, centerY - retR + tickLen, reticlePaint)
-        canvas.drawLine(cx + retR, centerY + retR, cx + retR - tickLen, centerY + retR, reticlePaint)
-        canvas.drawLine(cx + retR, centerY + retR, cx + retR, centerY + retR - tickLen, reticlePaint)
-
-        // Crisp Tactical Red optical micro-sensor pinpoint highlights
-        val redSensorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = Color.argb(230, 255, 46, 46)
-        }
-        canvas.drawCircle(cx, baseRect.top + baseRect.height() * 0.285f, 1.9f, redSensorPaint)
-        canvas.drawCircle(cx, baseRect.top + baseRect.height() * 0.715f, 1.9f, redSensorPaint)
-
-        // 3. 3D Sculpted Titanium White (#F4F6F9) & Ember Orange (#FF6B00) symbol in normal-mapped relief
-        drawThemeSculpted3DSymbol(
+        // 3. True 3D Z-extruded machined gunmetal-titanium symbol with Ember Orange (#FF6B00) chamfer bevels
+        drawThemeExtruded3DSymbol(
             canvas = canvas,
             size = size,
             fallback = fallback,
-            glyphSizeRatio = 0.375f,
+            glyphSizeRatio = 0.455f,
             centerOffsetY = centerY - size / 2f,
-            rimWidthPx = 2.6f,
-            rimDarkColor = Color.parseColor("#8A3200"),
-            rimMidColor = Color.parseColor("#FF6B00"),
-            rimBrightColor = Color.parseColor("#FFC499"),
-            rimDualAccentColor = Color.parseColor("#DCE3EC"),
-            perimeterAccentColor = Color.argb(245, 255, 107, 0),
-            surfaceStopsT = floatArrayOf(0f, 0.25f, 0.56f, 0.82f, 1f),
+            surfaceStopsT = floatArrayOf(0f, 0.22f, 0.50f, 0.78f, 1f),
             surfaceStopsRgb = arrayOf(
-                intArrayOf(27, 32, 43),
-                intArrayOf(78, 88, 105),
-                intArrayOf(196, 206, 218),
-                intArrayOf(244, 246, 249),
+                intArrayOf(12, 16, 22),
+                intArrayOf(44, 54, 70),
+                intArrayOf(122, 138, 158),
+                intArrayOf(212, 222, 234),
                 intArrayOf(255, 255, 255)
             ),
-            specularBoost = 0.72f,
-            specularPower = 18f,
-            fresnelBoost = 0.26f,
+            rimWidthPx = 2.75f,
+            rimDarkColor = Color.parseColor("#6E2200"),
+            rimMidColor = Color.parseColor("#FF6B00"),
+            rimBrightColor = Color.parseColor("#FFD2A8"),
+            rimDualAccentColor = Color.parseColor("#DCE4F0"),
+            perimeterAccentColor = Color.argb(245, 255, 107, 0),
+            specularBoost = 0.92f,
+            specularPower = 20f,
+            fresnelBoost = 0.34f,
             specularTintRgb = intArrayOf(255, 224, 198),
-            prismaticHueBleed = 0.0f,
-            isDarkCeramic = false,
-            aoShadowColor = Color.argb(232, 3, 4, 7),
-            aoBlurPx = 4.2f,
-            topLeftBevelColor = Color.argb(228, 244, 246, 249),
-            bottomRightBevelColor = Color.argb(215, 255, 107, 0),
-            innerGlowColor = null,
-            catchlightCoreColor = Color.argb(215, 255, 242, 232),
-            catchlightRayColor = Color.argb(175, 255, 107, 0),
-            catchlightRadiusRatio = 0.052f
+            anisotropyStrength = 0.22f,
+            extrusionWallColors = intArrayOf(
+                Color.argb(255, 148, 62, 16),
+                Color.argb(255, 92, 36, 12),
+                Color.argb(255, 46, 20, 10),
+                Color.argb(255, 20, 12, 12)
+            ),
+            extrusionStepX = 0.80f,
+            extrusionStepY = 0.98f,
+            aoShadowColor = Color.argb(235, 2, 3, 6),
+            aoBlurPx = 6.2f,
+            topLeftBevelColor = Color.argb(235, 240, 245, 252),
+            bottomRightBevelColor = Color.argb(225, 255, 107, 0),
+            innerGlowColor = Color.argb(72, 255, 107, 0),
+            innerGlowBlurPx = 5.4f,
+            catchlightCoreColor = Color.argb(230, 255, 244, 232),
+            catchlightRayColor = Color.argb(195, 255, 107, 0),
+            catchlightRadiusRatio = 0.056f
+        )
+
+        // 4. Unified convex smoked sapphire visor lens covering both chamber and 3D extruded emblem
+        val domeR = size * 0.365f
+        val domeClip = Path().apply { addCircle(cx, centerY, domeR, Path.Direction.CW) }
+        drawThemeConvexGlassDomeOverlay(
+            canvas = canvas,
+            cx = cx,
+            cy = centerY,
+            domeClipPath = domeClip,
+            domeRadius = domeR,
+            upperSpecularRgb = intArrayOf(230, 242, 255),
+            lowerBounceRgb = intArrayOf(255, 126, 48),
+            upperCrescentAlpha = 50,
+            lowerBounceAlpha = 32,
+            rimHighlightAlpha = 68
         )
 
         bitmapCache.put(cacheKey, out)
@@ -8448,16 +9044,16 @@ class IconPackManager(
 
     /**
      * Renders exclusive 3D CGI "Aura Crystal & Rose Gold" icons:
-     * Pre-rendered high-res faceted dark rose-quartz crystal gem (#160D18) mounted in a sculpted
-     * polished metallic Rose Gold (#F4A2B8) filigree setting with Lavender (#E0AAFF) refraction,
-     * floor reflection, stardust glints, and a normal-mapped 3D luminous Pearl White (#FFF0F5) crystal symbol.
+     * Slim octagonal Rose Gold (#F4A2B8) jewelry bezel framing a deep dark-plum faceted quartz gem (#160D18)
+     * with Lavender (#E0AAFF) volumetric refraction, true 3D extruded crystal-and-rose-gold emblem,
+     * and a unified convex cut-crystal pavilion glass reflection.
      */
     private fun renderUnifiedAuraQuartzCrystalIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
         val size = 224
-        val cacheKey = "aura_quartz_crystal_v2:$cacheIdentity#$size"
+        val cacheKey = "aura_quartz_crystal_v3:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -8483,14 +9079,14 @@ class IconPackManager(
         val baseRect = RectF(size * 0.03f, baseTop, size * 0.97f, baseTop + size * 0.94f)
         val centerY = baseRect.centerY()
 
-        // 1. Grounded jewelry shadow + warm rose-lavender reflective floor bounce
+        // 1. Pre-rendered slim octagonal Rose Gold setting + deep plum gem + reflective floor bounce
         val baseBitmap = loadThemeArtifactBaseBitmap("base_aura_quartz_gem.png", size)
         drawThemeBaseGroundedShadowAndReflection(
             canvas = canvas,
             size = size,
             baseBitmap = baseBitmap,
             baseRect = baseRect,
-            contactShadowColor = Color.argb(165, 14, 6, 20),
+            contactShadowColor = Color.argb(175, 14, 6, 20),
             floorReflectionColor = Color.argb(135, 244, 162, 184),
             floorHorizonColor = Color.argb(145, 224, 170, 255)
         )
@@ -8503,86 +9099,102 @@ class IconPackManager(
             )
         }
 
-        // 2. Subtle dark plum crystal table cushion for crisp inner contrast + diagonal caustic
-        val tableR = size * 0.255f
-        canvas.drawCircle(
-            cx,
-            centerY,
-            tableR,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    cx,
-                    centerY,
-                    tableR,
-                    intArrayOf(
-                        Color.argb(145, 22, 13, 24),
-                        Color.argb(95, 34, 17, 42),
-                        Color.TRANSPARENT
-                    ),
-                    floatArrayOf(0f, 0.58f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
+        // 2. Deep inner bezel AO + volumetric Lavender (#E0AAFF) crystal caustic glow (preserving gem facets!)
+        val gemR = size * 0.375f
+        val gemClip = buildThemeOctagonPath(cx, centerY, gemR)
+        drawThemeCavityDepthAndVolumetricGlow(
+            canvas = canvas,
+            cx = cx,
+            cy = centerY,
+            cavityClipPath = gemClip,
+            cavityRadius = gemR,
+            innerWallAoColor = Color.argb(185, 14, 5, 22),
+            innerWallAoMidColor = Color.argb(72, 22, 10, 32),
+            volumetricCoreColor = Color.argb(82, 224, 170, 255),
+            volumetricMidColor = Color.argb(32, 244, 162, 184)
         )
 
-        // 3. 3D Sculpted Luminous Pearl White (#FFF0F5) & Rose Gold (#F4A2B8) faceted symbol
-        drawThemeSculpted3DSymbol(
+        // 3. True 3D Z-extruded dark amethyst-quartz crystal body set in mirror-polished Rose Gold (#F4A2B8) walls & bevels
+        drawThemeExtruded3DSymbol(
             canvas = canvas,
             size = size,
             fallback = fallback,
-            glyphSizeRatio = 0.45f,
+            glyphSizeRatio = 0.495f,
             centerOffsetY = centerY - size / 2f,
-            rimWidthPx = 2.8f,
-            rimDarkColor = Color.parseColor("#8F4E63"),
+            surfaceStopsT = floatArrayOf(0f, 0.24f, 0.52f, 0.80f, 1f),
+            surfaceStopsRgb = arrayOf(
+                intArrayOf(38, 16, 54),
+                intArrayOf(118, 66, 152),
+                intArrayOf(210, 154, 226),
+                intArrayOf(248, 212, 232),
+                intArrayOf(255, 246, 252)
+            ),
+            rimWidthPx = 2.95f,
+            rimDarkColor = Color.parseColor("#8C485F"),
             rimMidColor = Color.parseColor("#F4A2B8"),
             rimBrightColor = Color.parseColor("#FFF0F5"),
             rimDualAccentColor = Color.parseColor("#E0AAFF"),
-            perimeterAccentColor = Color.argb(235, 244, 162, 184),
-            surfaceStopsT = floatArrayOf(0f, 0.28f, 0.58f, 0.84f, 1f),
-            surfaceStopsRgb = arrayOf(
-                intArrayOf(96, 62, 108),
-                intArrayOf(172, 132, 186),
-                intArrayOf(238, 208, 228),
-                intArrayOf(255, 240, 245),
-                intArrayOf(255, 250, 255)
+            perimeterAccentColor = Color.argb(240, 244, 162, 184),
+            specularBoost = 0.94f,
+            specularPower = 24f,
+            fresnelBoost = 0.44f,
+            specularTintRgb = intArrayOf(255, 236, 248),
+            anisotropyStrength = 0.19f,
+            extrusionWallColors = intArrayOf(
+                Color.argb(255, 214, 128, 154),
+                Color.argb(255, 164, 90, 118),
+                Color.argb(255, 112, 54, 82),
+                Color.argb(255, 62, 26, 48)
             ),
-            specularBoost = 0.88f,
-            specularPower = 22f,
-            fresnelBoost = 0.42f,
-            specularTintRgb = intArrayOf(255, 232, 248),
-            prismaticHueBleed = 0.06f,
-            isDarkCeramic = false,
-            aoShadowColor = Color.argb(205, 16, 7, 22),
-            aoBlurPx = 4.6f,
-            topLeftBevelColor = Color.argb(235, 255, 240, 245),
-            bottomRightBevelColor = Color.argb(215, 224, 170, 255),
-            innerGlowColor = Color.argb(120, 224, 170, 255),
-            innerGlowBlurPx = 6.2f,
-            catchlightCoreColor = Color.argb(235, 255, 240, 248),
-            catchlightRayColor = Color.argb(200, 244, 162, 184),
-            catchlightRadiusRatio = 0.072f
+            extrusionStepX = 0.78f,
+            extrusionStepY = 0.95f,
+            aoShadowColor = Color.argb(215, 12, 4, 18),
+            aoBlurPx = 6.2f,
+            topLeftBevelColor = Color.argb(242, 255, 240, 245),
+            bottomRightBevelColor = Color.argb(225, 224, 170, 255),
+            innerGlowColor = Color.argb(128, 224, 170, 255),
+            innerGlowBlurPx = 6.8f,
+            internalSubsurfaceBoost = 0.24f,
+            subsurfaceTintRgb = intArrayOf(224, 170, 255),
+            catchlightCoreColor = Color.argb(242, 255, 242, 250),
+            catchlightRayColor = Color.argb(205, 244, 162, 184),
+            catchlightRadiusRatio = 0.070f
         )
 
-        // 4. Fine luxury stardust specks around crystal bezel facets
+        // 4. Minimal stardust glints nestled in gem facets + unified convex faceted crystal dome lens
         val rng = java.util.Random((cacheIdentity.hashCode() and 0x7FFFFFFF).toLong() + 1701L)
         val stardustPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (i in 0 until 8) {
-            val ang = (i * (Math.PI * 2.0 / 8.0)) + (rng.nextDouble() - 0.5) * 0.35
-            val rad = size * (0.29f + rng.nextFloat() * 0.12f)
+        for (i in 0 until 6) {
+            val ang = (i * (Math.PI * 2.0 / 6.0)) + (rng.nextDouble() - 0.5) * 0.35
+            val rad = size * (0.295f + rng.nextFloat() * 0.075f)
             val sx = (cx + cos(ang) * rad).toFloat()
             val sy = (centerY + sin(ang) * rad).toFloat()
-            val sr = size * (0.008f + rng.nextFloat() * 0.007f)
-            val tint = if (i % 2 == 0) Color.argb(225, 255, 240, 245) else Color.argb(210, 224, 170, 255)
+            val sr = size * (0.008f + rng.nextFloat() * 0.006f)
+            val tint = if (i % 2 == 0) Color.argb(220, 255, 240, 245) else Color.argb(210, 224, 170, 255)
             stardustPaint.shader = RadialGradient(
                 sx,
                 sy,
-                sr * 2.4f,
-                intArrayOf(tint, Color.argb(125, 244, 162, 184), Color.TRANSPARENT),
+                sr * 2.2f,
+                intArrayOf(tint, Color.argb(115, 244, 162, 184), Color.TRANSPARENT),
                 floatArrayOf(0f, 0.45f, 1f),
                 Shader.TileMode.CLAMP
             )
-            canvas.drawCircle(sx, sy, sr * 2.4f, stardustPaint)
+            canvas.drawCircle(sx, sy, sr * 2.2f, stardustPaint)
         }
+
+        val domeClip = buildThemeOctagonPath(cx, centerY, size * 0.388f)
+        drawThemeConvexGlassDomeOverlay(
+            canvas = canvas,
+            cx = cx,
+            cy = centerY,
+            domeClipPath = domeClip,
+            domeRadius = size * 0.388f,
+            upperSpecularRgb = intArrayOf(255, 240, 248),
+            lowerBounceRgb = intArrayOf(224, 170, 255),
+            upperCrescentAlpha = 56,
+            lowerBounceAlpha = 38,
+            rimHighlightAlpha = 78
+        )
 
         bitmapCache.put(cacheKey, out)
         try {
@@ -8598,16 +9210,16 @@ class IconPackManager(
 
     /**
      * Renders exclusive 3D CGI "Flora Bioluminescent" ("Flora Etérea") icons:
-     * Pre-rendered high-res dark emerald botanical crystal orb (#071410) wrapped in 3D sculpted
-     * intertwining bioluminescent roots glowing in Emerald Green (#00F59B) and Coral (#FF8A7A),
-     * paired with a floating normal-mapped 3D luminous Coral & Warm Ivory symbol inside the crystal sphere.
+     * Slim intertwining glowing Emerald (#00F59B) & Coral (#FF8A7A) root wreath wrapping a deep dark
+     * emerald botanical crystal sphere (#071410), deep inner moss AO + bioluminescent core glow,
+     * true 3D extruded emerald-and-coral crystalline artifact emblem, and a dewy convex glass sphere dome.
      */
     private fun renderUnifiedFloraBioluminescentIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
         val size = 224
-        val cacheKey = "flora_bioluminescent_v2:$cacheIdentity#$size"
+        val cacheKey = "flora_bioluminescent_v3:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -8633,14 +9245,14 @@ class IconPackManager(
         val baseRect = RectF(size * 0.03f, baseTop, size * 0.97f, baseTop + size * 0.94f)
         val centerY = baseRect.centerY()
 
-        // 1. Pre-rendered 3D CGI Botanical Crystal Sphere + emerald bioluminescent floor reflection
+        // 1. Pre-rendered slim-wreath 3D CGI Botanical Crystal Orb + emerald floor reflection
         val baseBitmap = loadThemeArtifactBaseBitmap("base_flora_botanical.png", size)
         drawThemeBaseGroundedShadowAndReflection(
             canvas = canvas,
             size = size,
             baseBitmap = baseBitmap,
             baseRect = baseRect,
-            contactShadowColor = Color.argb(175, 3, 12, 8),
+            contactShadowColor = Color.argb(185, 3, 12, 8),
             floorReflectionColor = Color.argb(135, 0, 245, 155),
             floorHorizonColor = Color.argb(145, 0, 245, 155)
         )
@@ -8653,86 +9265,102 @@ class IconPackManager(
             )
         }
 
-        // 2. Deep emerald crystal core cushion so luminous coral symbol floats crisply inside the sphere
-        val coreR = size * 0.245f
-        canvas.drawCircle(
-            cx,
-            centerY,
-            coreR,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    cx,
-                    centerY,
-                    coreR,
-                    intArrayOf(
-                        Color.argb(145, 5, 17, 13),
-                        Color.argb(95, 7, 24, 18),
-                        Color.TRANSPARENT
-                    ),
-                    floatArrayOf(0f, 0.58f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
+        // 2. Deep emerald crystal chamber inner-wall AO + dual Emerald/Coral volumetric bioluminescence
+        val sphereR = size * 0.340f
+        val sphereClip = Path().apply { addCircle(cx, centerY, sphereR, Path.Direction.CW) }
+        drawThemeCavityDepthAndVolumetricGlow(
+            canvas = canvas,
+            cx = cx,
+            cy = centerY,
+            cavityClipPath = sphereClip,
+            cavityRadius = sphereR,
+            innerWallAoColor = Color.argb(195, 3, 14, 10),
+            innerWallAoMidColor = Color.argb(80, 5, 22, 15),
+            volumetricCoreColor = Color.argb(78, 0, 245, 155),
+            volumetricMidColor = Color.argb(28, 255, 138, 122)
         )
 
-        // 3. 3D Sculpted Bioluminescent Coral (#FF8A7A) & Warm Ivory (#FFF8EE) symbol with Emerald (#00F59B) edge rim
-        drawThemeSculpted3DSymbol(
+        // 3. True 3D Z-extruded bioluminescent emerald-glass & luminous coral-nectar jewel emblem
+        drawThemeExtruded3DSymbol(
             canvas = canvas,
             size = size,
             fallback = fallback,
-            glyphSizeRatio = 0.43f,
+            glyphSizeRatio = 0.475f,
             centerOffsetY = centerY - size / 2f,
-            rimWidthPx = 2.7f,
-            rimDarkColor = Color.parseColor("#0A6E4B"),
-            rimMidColor = Color.parseColor("#00F59B"),
-            rimBrightColor = Color.parseColor("#FFF8EE"),
-            rimDualAccentColor = Color.parseColor("#FF8A7A"),
-            perimeterAccentColor = Color.argb(230, 0, 245, 155),
-            surfaceStopsT = floatArrayOf(0f, 0.28f, 0.56f, 0.82f, 1f),
+            surfaceStopsT = floatArrayOf(0f, 0.24f, 0.52f, 0.78f, 1f),
             surfaceStopsRgb = arrayOf(
-                intArrayOf(98, 42, 46),
-                intArrayOf(204, 102, 94),
-                intArrayOf(255, 138, 122),
-                intArrayOf(255, 224, 206),
-                intArrayOf(255, 248, 238)
+                intArrayOf(8, 42, 32),
+                intArrayOf(18, 118, 86),
+                intArrayOf(0, 224, 148),
+                intArrayOf(255, 168, 146),
+                intArrayOf(255, 248, 236)
             ),
-            specularBoost = 0.78f,
-            specularPower = 18f,
-            fresnelBoost = 0.44f,
-            specularTintRgb = intArrayOf(210, 255, 238),
-            prismaticHueBleed = 0.05f,
-            isDarkCeramic = false,
-            aoShadowColor = Color.argb(210, 3, 12, 8),
-            aoBlurPx = 4.6f,
-            topLeftBevelColor = Color.argb(232, 255, 248, 238),
-            bottomRightBevelColor = Color.argb(215, 0, 245, 155),
-            innerGlowColor = Color.argb(128, 0, 245, 155),
-            innerGlowBlurPx = 6.2f,
-            catchlightCoreColor = Color.argb(225, 235, 255, 246),
-            catchlightRayColor = Color.argb(195, 0, 245, 155),
+            rimWidthPx = 2.85f,
+            rimDarkColor = Color.parseColor("#085C3E"),
+            rimMidColor = Color.parseColor("#00F59B"),
+            rimBrightColor = Color.parseColor("#E6FFF4"),
+            rimDualAccentColor = Color.parseColor("#FF8A7A"),
+            perimeterAccentColor = Color.argb(235, 0, 245, 155),
+            specularBoost = 0.88f,
+            specularPower = 20f,
+            fresnelBoost = 0.45f,
+            specularTintRgb = intArrayOf(220, 255, 242),
+            anisotropyStrength = 0.18f,
+            extrusionWallColors = intArrayOf(
+                Color.argb(255, 14, 168, 112),
+                Color.argb(255, 10, 118, 80),
+                Color.argb(255, 6, 74, 52),
+                Color.argb(255, 4, 38, 28)
+            ),
+            extrusionStepX = 0.78f,
+            extrusionStepY = 0.94f,
+            aoShadowColor = Color.argb(220, 2, 10, 7),
+            aoBlurPx = 6.2f,
+            topLeftBevelColor = Color.argb(236, 236, 255, 246),
+            bottomRightBevelColor = Color.argb(220, 255, 138, 122),
+            innerGlowColor = Color.argb(132, 0, 245, 155),
+            innerGlowBlurPx = 6.8f,
+            internalSubsurfaceBoost = 0.28f,
+            subsurfaceTintRgb = intArrayOf(255, 152, 132),
+            catchlightCoreColor = Color.argb(235, 235, 255, 246),
+            catchlightRayColor = Color.argb(200, 0, 245, 155),
             catchlightRadiusRatio = 0.064f
         )
 
-        // 4. Floating bioluminescent pollen spores drifting delicately around botanical roots
+        // 4. Floating bioluminescent spores + unified dewy convex emerald crystal dome lens
         val rng = java.util.Random((cacheIdentity.hashCode() and 0x7FFFFFFF).toLong() + 3109L)
         val pollenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (i in 0 until 7) {
-            val ang = (i * (Math.PI * 2.0 / 7.0)) + (rng.nextDouble() - 0.5) * 0.42
-            val rad = size * (0.28f + rng.nextFloat() * 0.13f)
+        for (i in 0 until 6) {
+            val ang = (i * (Math.PI * 2.0 / 6.0)) + (rng.nextDouble() - 0.5) * 0.40
+            val rad = size * (0.285f + rng.nextFloat() * 0.085f)
             val px = (cx + cos(ang) * rad).toFloat()
             val py = (centerY + sin(ang) * rad).toFloat()
-            val pr = size * (0.0085f + rng.nextFloat() * 0.0065f)
+            val pr = size * (0.008f + rng.nextFloat() * 0.006f)
             val core = if (i % 3 == 0) Color.argb(230, 255, 138, 122) else Color.argb(235, 0, 245, 155)
             pollenPaint.shader = RadialGradient(
                 px,
                 py,
-                pr * 2.5f,
+                pr * 2.3f,
                 intArrayOf(Color.argb(245, 255, 250, 240), core, Color.TRANSPARENT),
                 floatArrayOf(0f, 0.45f, 1f),
                 Shader.TileMode.CLAMP
             )
-            canvas.drawCircle(px, py, pr * 2.5f, pollenPaint)
+            canvas.drawCircle(px, py, pr * 2.3f, pollenPaint)
         }
+
+        val domeClip = Path().apply { addCircle(cx, centerY, size * 0.352f, Path.Direction.CW) }
+        drawThemeConvexGlassDomeOverlay(
+            canvas = canvas,
+            cx = cx,
+            cy = centerY,
+            domeClipPath = domeClip,
+            domeRadius = size * 0.352f,
+            upperSpecularRgb = intArrayOf(225, 255, 242),
+            lowerBounceRgb = intArrayOf(255, 138, 122),
+            upperCrescentAlpha = 54,
+            lowerBounceAlpha = 34,
+            rimHighlightAlpha = 74
+        )
 
         bitmapCache.put(cacheKey, out)
         try {
@@ -8748,16 +9376,16 @@ class IconPackManager(
 
     /**
      * Renders exclusive 3D CGI "Kintsugi Obsidian & Gold" ("Kintsugi Lunar") icons:
-     * Pre-rendered high-res chamfered black obsidian-porcelain medallion (#111114) repaired with deep 3D
-     * molten Liquid Gold (#E6B85C) fissures, paired with a normal-mapped 3D Lunar Ivory (#F5F2EB)
-     * & Liquid Gold sculpted symbol anchored in crisp relief (zero neon blur).
+     * Slim-beveled matte obsidian-porcelain squircle (#111114) repaired with molten 24k Liquid Gold (#E6B85C)
+     * veins, inner-wall lacquer AO + warm gold sheen, true 3D extruded cast & burnished molten gold emblem
+     * with Lunar Ivory (#F5F2EB) chamfers, and a clear convex Japanese urushi crystal lacquer dome.
      */
     private fun renderUnifiedKintsugiLunarIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
         val size = 224
-        val cacheKey = "kintsugi_obsidian_gold_v2:$cacheIdentity#$size"
+        val cacheKey = "kintsugi_obsidian_gold_v3:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -8783,16 +9411,16 @@ class IconPackManager(
         val baseRect = RectF(size * 0.03f, baseTop, size * 0.97f, baseTop + size * 0.94f)
         val centerY = baseRect.centerY()
 
-        // 1. Pre-rendered 3D CGI Obsidian Porcelain Medallion + crisp grounded shadow & warm gold sheen
+        // 1. Pre-rendered slim-beveled 3D CGI Obsidian Porcelain Medallion + crisp grounded shadow
         val baseBitmap = loadThemeArtifactBaseBitmap("base_kintsugi_medallion.png", size)
         drawThemeBaseGroundedShadowAndReflection(
             canvas = canvas,
             size = size,
             baseBitmap = baseBitmap,
             baseRect = baseRect,
-            contactShadowColor = Color.argb(185, 2, 2, 4),
-            floorReflectionColor = Color.argb(88, 230, 184, 92),
-            floorHorizonColor = Color.argb(120, 230, 184, 92)
+            contactShadowColor = Color.argb(195, 2, 2, 4),
+            floorReflectionColor = Color.argb(92, 230, 184, 92),
+            floorHorizonColor = Color.argb(122, 230, 184, 92)
         )
         if (baseBitmap != null && !baseBitmap.isRecycled) {
             canvas.drawBitmap(
@@ -8803,63 +9431,82 @@ class IconPackManager(
             )
         }
 
-        // 2. Subtle matte obsidian porcelain center depth vignette so fissures stay artistic without hiding icons
-        val cushionR = size * 0.285f
-        canvas.drawCircle(
-            cx,
-            centerY,
-            cushionR,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    cx,
-                    centerY,
-                    cushionR,
-                    intArrayOf(
-                        Color.argb(138, 12, 12, 16),
-                        Color.argb(72, 16, 16, 20),
-                        Color.TRANSPARENT
-                    ),
-                    floatArrayOf(0f, 0.56f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
+        // 2. Inner-edge porcelain bevel AO + subtle warm gold subsurface lacquer glint (veins remain 100% crisp)
+        val innerSquircle = RectF(
+            baseRect.left + size * 0.07f,
+            baseRect.top + size * 0.07f,
+            baseRect.right - size * 0.07f,
+            baseRect.bottom - size * 0.07f
+        )
+        val cavityClip = buildThemeSquirclePath(innerSquircle, 0.30f)
+        drawThemeCavityDepthAndVolumetricGlow(
+            canvas = canvas,
+            cx = cx,
+            cy = centerY,
+            cavityClipPath = cavityClip,
+            cavityRadius = innerSquircle.width() * 0.50f,
+            innerWallAoColor = Color.argb(165, 4, 4, 6),
+            innerWallAoMidColor = Color.argb(54, 10, 10, 14),
+            volumetricCoreColor = Color.argb(38, 230, 184, 92),
+            volumetricMidColor = Color.argb(14, 245, 242, 235)
         )
 
-        // 3. 3D Sculpted Lunar Ivory (#F5F2EB) & Molten Liquid Gold (#E6B85C) porcelain inlay symbol
-        drawThemeSculpted3DSymbol(
+        // 3. True 3D Z-extruded cast & burnished 24k Molten Liquid Gold (#E6B85C) & Lunar Ivory (#F5F2EB) emblem
+        drawThemeExtruded3DSymbol(
             canvas = canvas,
             size = size,
             fallback = fallback,
-            glyphSizeRatio = 0.485f,
+            glyphSizeRatio = 0.515f,
             centerOffsetY = centerY - size / 2f,
-            rimWidthPx = 2.7f,
-            rimDarkColor = Color.parseColor("#7D5A18"),
-            rimMidColor = Color.parseColor("#E6B85C"),
-            rimBrightColor = Color.parseColor("#FFF4D2"),
-            rimDualAccentColor = Color.parseColor("#F5F2EB"),
-            perimeterAccentColor = Color.argb(240, 230, 184, 92),
-            surfaceStopsT = floatArrayOf(0f, 0.28f, 0.56f, 0.84f, 1f),
+            surfaceStopsT = floatArrayOf(0f, 0.24f, 0.52f, 0.78f, 1f),
             surfaceStopsRgb = arrayOf(
-                intArrayOf(62, 54, 42),
-                intArrayOf(154, 138, 114),
-                intArrayOf(224, 214, 196),
-                intArrayOf(245, 242, 235),
-                intArrayOf(255, 250, 236)
+                intArrayOf(58, 38, 8),
+                intArrayOf(148, 102, 28),
+                intArrayOf(224, 174, 78),
+                intArrayOf(248, 224, 152),
+                intArrayOf(255, 250, 226)
             ),
-            specularBoost = 0.74f,
-            specularPower = 20f,
-            fresnelBoost = 0.24f,
-            specularTintRgb = intArrayOf(255, 236, 186),
-            prismaticHueBleed = 0.0f,
-            isDarkCeramic = false,
-            aoShadowColor = Color.argb(228, 3, 3, 5),
-            aoBlurPx = 4.0f,
-            topLeftBevelColor = Color.argb(232, 245, 242, 235),
-            bottomRightBevelColor = Color.argb(220, 230, 184, 92),
+            rimWidthPx = 2.85f,
+            rimDarkColor = Color.parseColor("#6E4C10"),
+            rimMidColor = Color.parseColor("#E6B85C"),
+            rimBrightColor = Color.parseColor("#FFF5D6"),
+            rimDualAccentColor = Color.parseColor("#F5F2EB"),
+            perimeterAccentColor = Color.argb(242, 230, 184, 92),
+            specularBoost = 0.90f,
+            specularPower = 22f,
+            fresnelBoost = 0.28f,
+            specularTintRgb = intArrayOf(255, 242, 198),
+            anisotropyStrength = 0.20f,
+            extrusionWallColors = intArrayOf(
+                Color.argb(255, 194, 144, 54),
+                Color.argb(255, 146, 104, 34),
+                Color.argb(255, 96, 66, 20),
+                Color.argb(255, 48, 32, 10)
+            ),
+            extrusionStepX = 0.80f,
+            extrusionStepY = 0.96f,
+            aoShadowColor = Color.argb(232, 2, 2, 4),
+            aoBlurPx = 6.4f,
+            topLeftBevelColor = Color.argb(238, 245, 242, 235),
+            bottomRightBevelColor = Color.argb(228, 230, 184, 92),
             innerGlowColor = null,
-            catchlightCoreColor = Color.argb(210, 255, 248, 224),
-            catchlightRayColor = Color.argb(185, 230, 184, 92),
-            catchlightRadiusRatio = 0.056f
+            catchlightCoreColor = Color.argb(225, 255, 250, 228),
+            catchlightRayColor = Color.argb(195, 230, 184, 92),
+            catchlightRadiusRatio = 0.058f
+        )
+
+        // 4. Unified convex crystal urushi lacquer lens sheen tying obsidian base, gold fissures & gold emblem
+        drawThemeConvexGlassDomeOverlay(
+            canvas = canvas,
+            cx = cx,
+            cy = centerY,
+            domeClipPath = cavityClip,
+            domeRadius = innerSquircle.width() * 0.49f,
+            upperSpecularRgb = intArrayOf(255, 246, 224),
+            lowerBounceRgb = intArrayOf(230, 184, 92),
+            upperCrescentAlpha = 40,
+            lowerBounceAlpha = 28,
+            rimHighlightAlpha = 58
         )
 
         bitmapCache.put(cacheKey, out)
@@ -8876,16 +9523,16 @@ class IconPackManager(
 
     /**
      * Renders exclusive 3D CGI "Astral Horology" ("Relojoaria Astral") icons:
-     * Pre-rendered high-res circular Haute Horlogerie skeleton watch case in Champagne Gold (#F2D0A9)
-     * and Lunar Silver (#D8E2DC) with visible layered 3D micro-gears inside a deep Midnight Blue (#0B132B)
-     * dial cavity, paired with a sculpted 3D Lunar Silver & Champagne Gold emblem beneath a sapphire dome arc.
+     * Slim Champagne Gold (#F2D0A9) & brushed Lunar Silver (#D8E2DC) skeleton watch bezel showing
+     * layered 3D gears around a sunken Midnight Blue (#0B132B) dial well, true 3D extruded Geneva-brushed
+     * silver & champagne-chamfered timepiece emblem, and a unified domed sapphire watch crystal.
      */
     private fun renderUnifiedAstralHorologyIcon(
         cacheIdentity: String,
         fallback: Drawable
     ): Drawable {
         val size = 224
-        val cacheKey = "astral_horology_v2:$cacheIdentity#$size"
+        val cacheKey = "astral_horology_v3:$cacheIdentity#$size"
         bitmapCache.get(cacheKey)?.let { cached ->
             return BitmapDrawable(context.resources, cached)
         }
@@ -8911,14 +9558,14 @@ class IconPackManager(
         val baseRect = RectF(size * 0.03f, baseTop, size * 0.97f, baseTop + size * 0.94f)
         val centerY = baseRect.centerY()
 
-        // 1. Pre-rendered 3D CGI Skeleton Watch Case + crisp Midnight Blue contact shadow
+        // 1. Pre-rendered slim-bezel 3D CGI Skeleton Watch Case + deep Midnight Blue contact shadow
         val baseBitmap = loadThemeArtifactBaseBitmap("base_relojoaria_tourbillon.png", size)
         drawThemeBaseGroundedShadowAndReflection(
             canvas = canvas,
             size = size,
             baseBitmap = baseBitmap,
             baseRect = baseRect,
-            contactShadowColor = Color.argb(190, 3, 6, 18),
+            contactShadowColor = Color.argb(198, 3, 6, 18),
             floorReflectionColor = null,
             floorHorizonColor = null
         )
@@ -8931,99 +9578,80 @@ class IconPackManager(
             )
         }
 
-        // 2. Sculpted central Midnight Sapphire optical dial well so third-party icons pop sharply over gears
-        val dialWellR = size * 0.295f
-        canvas.drawCircle(
-            cx,
-            centerY,
-            dialWellR,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    cx,
-                    centerY,
-                    dialWellR,
-                    intArrayOf(
-                        Color.argb(214, 7, 13, 32),
-                        Color.argb(175, 11, 19, 43),
-                        Color.argb(95, 11, 19, 43),
-                        Color.TRANSPARENT
-                    ),
-                    floatArrayOf(0f, 0.56f, 0.78f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-        )
-        // Whisper-thin precision Champagne Gold inner dial sub-chapter ring
-        canvas.drawCircle(
-            cx,
-            centerY,
-            size * 0.258f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 1.05f
-                color = Color.argb(118, 242, 208, 169)
-            }
+        // 2. Deep sunken watch-dial inner-wall AO inside the silver inner ring + subtle champagne optical depth
+        val innerDialR = size * 0.252f
+        val dialClip = Path().apply { addCircle(cx, centerY, innerDialR, Path.Direction.CW) }
+        drawThemeCavityDepthAndVolumetricGlow(
+            canvas = canvas,
+            cx = cx,
+            cy = centerY,
+            cavityClipPath = dialClip,
+            cavityRadius = innerDialR,
+            innerWallAoColor = Color.argb(192, 3, 7, 22),
+            innerWallAoMidColor = Color.argb(72, 8, 15, 38),
+            volumetricCoreColor = Color.argb(46, 56, 128, 220),
+            volumetricMidColor = Color.argb(20, 242, 208, 169),
+            volumetricRadius = innerDialR * 0.90f
         )
 
-        // 3. 3D Sculpted Brushed Lunar Silver (#D8E2DC) & Champagne Gold (#F2D0A9) watchmaker emblem
-        drawThemeSculpted3DSymbol(
+        // 3. True 3D Z-extruded Geneva-brushed Lunar Silver (#D8E2DC) & Champagne Gold (#F2D0A9) emblem
+        drawThemeExtruded3DSymbol(
             canvas = canvas,
             size = size,
             fallback = fallback,
-            glyphSizeRatio = 0.43f,
+            glyphSizeRatio = 0.435f,
             centerOffsetY = centerY - size / 2f,
-            rimWidthPx = 2.6f,
-            rimDarkColor = Color.parseColor("#755E42"),
+            surfaceStopsT = floatArrayOf(0f, 0.24f, 0.50f, 0.78f, 1f),
+            surfaceStopsRgb = arrayOf(
+                intArrayOf(28, 38, 56),
+                intArrayOf(82, 98, 118),
+                intArrayOf(166, 182, 188),
+                intArrayOf(224, 232, 228),
+                intArrayOf(255, 255, 255)
+            ),
+            rimWidthPx = 2.65f,
+            rimDarkColor = Color.parseColor("#6E563A"),
             rimMidColor = Color.parseColor("#F2D0A9"),
             rimBrightColor = Color.parseColor("#FFF8EE"),
             rimDualAccentColor = Color.parseColor("#D8E2DC"),
-            perimeterAccentColor = Color.argb(235, 242, 208, 169),
-            surfaceStopsT = floatArrayOf(0f, 0.28f, 0.56f, 0.84f, 1f),
-            surfaceStopsRgb = arrayOf(
-                intArrayOf(62, 74, 92),
-                intArrayOf(132, 146, 156),
-                intArrayOf(196, 208, 206),
-                intArrayOf(216, 226, 220),
-                intArrayOf(248, 252, 250)
+            perimeterAccentColor = Color.argb(240, 242, 208, 169),
+            specularBoost = 0.94f,
+            specularPower = 26f,
+            fresnelBoost = 0.32f,
+            specularTintRgb = intArrayOf(255, 246, 232),
+            anisotropyStrength = 0.24f,
+            extrusionWallColors = intArrayOf(
+                Color.argb(255, 212, 180, 142),
+                Color.argb(255, 148, 124, 98),
+                Color.argb(255, 86, 78, 72),
+                Color.argb(255, 34, 38, 52)
             ),
-            specularBoost = 0.84f,
-            specularPower = 24f,
-            fresnelBoost = 0.28f,
-            specularTintRgb = intArrayOf(255, 244, 228),
-            prismaticHueBleed = 0.0f,
-            isDarkCeramic = false,
-            aoShadowColor = Color.argb(235, 3, 6, 18),
-            aoBlurPx = 3.8f,
-            topLeftBevelColor = Color.argb(235, 216, 226, 220),
-            bottomRightBevelColor = Color.argb(220, 242, 208, 169),
+            extrusionStepX = 0.74f,
+            extrusionStepY = 0.90f,
+            aoShadowColor = Color.argb(238, 2, 5, 16),
+            aoBlurPx = 5.6f,
+            topLeftBevelColor = Color.argb(242, 238, 244, 242),
+            bottomRightBevelColor = Color.argb(226, 242, 208, 169),
             innerGlowColor = null,
-            catchlightCoreColor = Color.argb(215, 255, 250, 240),
-            catchlightRayColor = Color.argb(185, 242, 208, 169),
+            catchlightCoreColor = Color.argb(230, 255, 250, 242),
+            catchlightRayColor = Color.argb(195, 242, 208, 169),
             catchlightRadiusRatio = 0.056f
         )
 
-        // 4. Clean curved sapphire crystal dome specular glass arc across upper-left dial face
-        val glassR = size * 0.305f
-        val glassArcRect = RectF(cx - glassR, centerY - glassR, cx + glassR, centerY + glassR)
-        canvas.drawArc(
-            glassArcRect,
-            198f,
-            78f,
-            false,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 3.2f
-                strokeCap = Paint.Cap.ROUND
-                shader = LinearGradient(
-                    cx - glassR,
-                    centerY - glassR * 0.4f,
-                    cx,
-                    centerY - glassR,
-                    intArrayOf(Color.TRANSPARENT, Color.argb(42, 216, 226, 220), Color.TRANSPARENT),
-                    floatArrayOf(0f, 0.5f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
+        // 4. Unified domed sapphire watch crystal spanning across BOTH peripheral gears AND central 3D emblem
+        val crystalR = size * 0.365f
+        val crystalClip = Path().apply { addCircle(cx, centerY, crystalR, Path.Direction.CW) }
+        drawThemeConvexGlassDomeOverlay(
+            canvas = canvas,
+            cx = cx,
+            cy = centerY,
+            domeClipPath = crystalClip,
+            domeRadius = crystalR,
+            upperSpecularRgb = intArrayOf(232, 242, 246),
+            lowerBounceRgb = intArrayOf(242, 208, 169),
+            upperCrescentAlpha = 52,
+            lowerBounceAlpha = 32,
+            rimHighlightAlpha = 76
         )
 
         bitmapCache.put(cacheKey, out)
@@ -10490,5 +11118,29 @@ class IconPackManager(
             "calculator" to listOf("calculator"),
             "calculadora" to listOf("calculator")
         )
+
+        private val RECOMMENDED_HUD_PALETTES: Map<String, HudAccentPalette> = mapOf(
+            IconPackInfo.STYLE_PLASMA_CHROME to HudAccentPalette("#0088FF", "#66CCFF"),
+            IconPackInfo.STYLE_LIQUID_GOLD_OBSIDIAN to HudAccentPalette("#D4AF37", "#FDE68A"),
+            IconPackInfo.LEGACY_STYLE_LIQUID_GOLD_OBSIDIAN to HudAccentPalette("#D4AF37", "#FDE68A"),
+            IconPackInfo.STYLE_OBSIDIAN_CORE to HudAccentPalette("#FFB020", "#EA580C"),
+            IconPackInfo.STYLE_CYBERPUNK_HOLO to HudAccentPalette("#F472B6", "#22D3EE"),
+            IconPackInfo.STYLE_TITANIUM_LIQUID to HudAccentPalette("#22D3EE", "#8B5CF6"),
+            IconPackInfo.STYLE_TRON_NEON to HudAccentPalette("#22D3EE", "#F59E0B"),
+            IconPackInfo.STYLE_AURA_ROSE to HudAccentPalette("#E5989B", "#FFB5A7"),
+            IconPackInfo.STYLE_CYBER_SAKURA to HudAccentPalette("#FF66C4", "#B388FF"),
+            IconPackInfo.STYLE_PEARL_IVORY to HudAccentPalette("#DFC29D", "#FFF8F0"),
+            IconPackInfo.STYLE_HEARTBEAT_PULSE to HudAccentPalette("#FF2A5F", "#FF6B8B"),
+            IconPackInfo.STYLE_HAGALEL_CARBON_STENCIL to HudAccentPalette("#FF6B00", "#FF2E2E"),
+            IconPackInfo.STYLE_AURA_QUARTZ to HudAccentPalette("#F4A2B8", "#E0AAFF"),
+            IconPackInfo.STYLE_FLORA_BIOLUMINESCENT to HudAccentPalette("#00F59B", "#FF8A7A"),
+            IconPackInfo.STYLE_KINTSUGI_LUNAR to HudAccentPalette("#E6B85C", "#F5F2EB"),
+            IconPackInfo.STYLE_ASTRAL_HOROLOGY to HudAccentPalette("#F2D0A9", "#D8E2DC")
+        )
+
+        fun getRecommendedHudAccentPalette(packId: String?): HudAccentPalette? {
+            val id = packId?.trim() ?: return null
+            return RECOMMENDED_HUD_PALETTES[id]
+        }
     }
 }

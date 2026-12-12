@@ -6,7 +6,8 @@
     android:clipToPadding="false"
     android:gravity="center"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="9dp">
 
     <com.nossouniverso.launcher.ui.views.ElectricIconTouchFrame
         android:id="@+id/electricIconFrame"
@@ -42,8 +43,10 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:ellipsize="end"
-        android:gravity="center"
-        android:maxLines="1"
+        android:gravity="center_horizontal|top"
+        android:lineSpacingMultiplier="1.05"
+        android:maxLines="2"
+        android:minLines="2"
         android:textColor="@color/hud_text_primary"
         android:textSize="12sp" />
 </LinearLayout>

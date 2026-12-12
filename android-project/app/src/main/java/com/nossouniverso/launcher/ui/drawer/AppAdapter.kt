@@ -3,6 +3,8 @@ package com.nossouniverso.launcher.ui.drawer
 import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.text.TextUtils
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -110,6 +112,15 @@ class AppAdapter(
         private val labelView: TextView = itemView.findViewById(R.id.txtAppLabel)
         private val notifBadgeView: TextView? = itemView.findViewById(R.id.txtAppNotifBadge)
         private val touchSlop = ViewConfiguration.get(itemView.context).scaledTouchSlop.toFloat()
+
+        init {
+            if (itemLayoutResId == R.layout.item_app_drawer) {
+                labelView.minLines = 2
+                labelView.maxLines = 2
+                labelView.ellipsize = TextUtils.TruncateAt.END
+                labelView.gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+            }
+        }
 
         @SuppressLint("ClickableViewAccessibility")
         fun bind(app: AppInfo, position: Int) {

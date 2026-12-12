@@ -822,4 +822,11 @@
 
     <!-- Low-Power Stealth Mode -->
     <string name="stealth_eco_badge_format">[ECO · %1$d%%]</string>
+
+    <!-- HUD Accent Sync with Icon Packs -->
+    <string name="hud_accent_sync_dialog_title">¿Sincronizar Colores del HUD?</string>
+    <string name="hud_accent_sync_dialog_msg">¿Deseas aplicar también la paleta de colores del HUD recomendada para %1$s?</string>
+    <string name="hud_accent_sync_positive">Sincronizar</string>
+    <string name="hud_accent_sync_negative">Mantener actual</string>
+    <string name="hud_accent_synced_toast">Colores del HUD sincronizados con %1$s.</string>
 </resources>
