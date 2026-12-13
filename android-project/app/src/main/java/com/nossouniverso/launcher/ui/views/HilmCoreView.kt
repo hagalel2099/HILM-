@@ -215,7 +215,7 @@ class HilmCoreView @JvmOverloads constructor(
         registerRenderer(CoreRendererIds.RELOJOARIA_ASTRAL_ORB) { RelojoariaAstralCoreRenderer() }
         registerRenderer(CoreRendererIds.SPHERE_PACKAGE) { SpherePackageCoreRenderer() }
         registerRenderer(CoreRendererIds.LUMEN_SOLAR_ENTITY) { LumenSolarCoreRenderer() }
-        registerRenderer(CoreRendererIds.DRAGAO_PLASMA_ENTITY) { DragaoPlasmaCoreRenderer() }
+        registerRenderer(CoreRendererIds.DRAGAO_PLASMA_ENTITY) { DragaoPlasmaCoreRenderer(context) }
         registerRenderer(CoreRendererIds.VORTICE_NEBULOSA_ENTITY) { VorticeNebulosaCoreRenderer() }
         registerRenderer(CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY) { SingularidadeAbissalCoreRenderer(context) }
     }
