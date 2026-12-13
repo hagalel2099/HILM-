@@ -203,7 +203,7 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
     }
 
     private fun confirmAcquire(entry: CoreSkinCatalogEntry) {
-        if (entry.skinId == REATOR_SOLAR_SKIN_ID) return
+        if (isEmbeddedBuiltInSkin(entry.skinId)) return
         val priceLabel = entry.commerce.priceLabel.ifBlank { getString(R.string.core_skin_tier_commercial) }
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.core_skin_acquire_dialog_title, entry.name))
@@ -297,7 +297,7 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
             applyAutoMode()
             return
         }
-        if (entry.skinId == REATOR_SOLAR_SKIN_ID && !entry.isInstalled) {
+        if (isEmbeddedBuiltInSkin(entry.skinId) && !entry.isInstalled) {
             if (applyingSkinId == entry.skinId) return
             applyingSkinId = entry.skinId
             adapter.notifyDataSetChanged()
@@ -401,7 +401,7 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
             fun bind(entry: CoreSkinCatalogEntry) {
                 val state = entry.availabilityState
                 val isAuto = entry.source == CoreSkinInstallSource.AUTO_THEME
-                val isReatorSolar = entry.skinId == REATOR_SOLAR_SKIN_ID
+                val isBuiltInCatalogSkin = isEmbeddedBuiltInSkin(entry.skinId)
 
                 root.setBackgroundResource(
                     if (state == CoreSkinAvailabilityState.ACTIVE) {
@@ -441,7 +441,7 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
                     }
                     txtMeta.text = getString(R.string.core_skin_card_meta_format, entry.author, entry.version, sourceTag)
 
-                    if (!isReatorSolar && entry.commerce.tier == CoreSkinTier.COMMERCIAL) {
+                    if (!isBuiltInCatalogSkin && entry.commerce.tier == CoreSkinTier.COMMERCIAL) {
                         val price = entry.commerce.priceLabel.ifBlank { getString(R.string.core_skin_tier_commercial) }
                         txtCommercial.text = if (entry.isOwned) {
                             getString(R.string.core_skin_commercial_owned_format, price)
@@ -455,7 +455,7 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
                     }
                 }
 
-                if (isReatorSolar) {
+                if (isBuiltInCatalogSkin) {
                     txtBadge.text = when {
                         !entry.isCompatible -> getString(R.string.core_skin_status_incompatible)
                         state == CoreSkinAvailabilityState.ACTIVE -> getString(R.string.core_skin_status_applied)
@@ -555,5 +555,16 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
 
     companion object {
         private const val REATOR_SOLAR_SKIN_ID = "reator_solar"
+        private const val LUMEN_SOLAR_SKIN_ID = "lumen_solar"
+        private const val DRAGAO_PLASMA_SKIN_ID = "dragao_plasma"
+        private val EMBEDDED_BUILTIN_SKIN_IDS = setOf(
+            REATOR_SOLAR_SKIN_ID,
+            LUMEN_SOLAR_SKIN_ID,
+            DRAGAO_PLASMA_SKIN_ID
+        )
+
+        private fun isEmbeddedBuiltInSkin(skinId: String): Boolean {
+            return skinId in EMBEDDED_BUILTIN_SKIN_IDS
+        }
     }
 }

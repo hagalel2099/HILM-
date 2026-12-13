@@ -98,6 +98,10 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
             }
         }
 
+        previewHilmCoreView.setOnClickListener {
+            previewHilmCoreView.triggerInteractionBurst()
+        }
+
         btnPreviewAcquire.setOnClickListener { handleAcquireClick() }
         btnPreviewInstall.setOnClickListener { handleInstallClick() }
         btnPreviewApply.setOnClickListener { handleApplyClick() }
@@ -160,8 +164,8 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
 
     private fun bindEntryMetadata(entry: CoreSkinCatalogEntry) {
         txtPreviewSkinName.text = entry.name
-        val isReatorSolar = entry.skinId == REATOR_SOLAR_SKIN_ID
-        val tierLabel = if (!isReatorSolar && entry.commerce.tier == CoreSkinTier.COMMERCIAL) {
+        val isBuiltInCatalogSkin = isEmbeddedBuiltInSkin(entry.skinId)
+        val tierLabel = if (!isBuiltInCatalogSkin && entry.commerce.tier == CoreSkinTier.COMMERCIAL) {
             entry.commerce.priceLabel.ifBlank { getString(R.string.core_skin_tier_commercial) }
         } else {
             getString(R.string.core_skin_tier_free)
@@ -216,7 +220,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         }
 
         val state = refreshed.availabilityState
-        if (refreshed.skinId == REATOR_SOLAR_SKIN_ID) {
+        if (isEmbeddedBuiltInSkin(refreshed.skinId)) {
             btnPreviewAcquire.visibility = View.GONE
             btnPreviewInstall.visibility = View.GONE
             btnPreviewRemove.visibility = View.GONE
@@ -262,7 +266,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
 
     private fun handleAcquireClick() {
         val entry = currentEntry ?: return
-        if (entry.skinId == REATOR_SOLAR_SKIN_ID) return
+        if (isEmbeddedBuiltInSkin(entry.skinId)) return
         val priceInfo = entry.commerce.priceLabel.ifBlank { getString(R.string.core_skin_tier_commercial) }
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.core_skin_acquire_dialog_title, entry.name))
@@ -317,7 +321,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
 
     private fun handleApplyClick() {
         val entry = currentEntry ?: return
-        if (entry.skinId == REATOR_SOLAR_SKIN_ID && !entry.isInstalled) {
+        if (isEmbeddedBuiltInSkin(entry.skinId) && !entry.isInstalled) {
             btnPreviewApply.isEnabled = false
             ioExecutor.execute {
                 val installRes = app.coreSkinManager.installCatalogSkin(entry.skinId)
@@ -374,5 +378,16 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_SKIN_ID = "extra_core_skin_id"
         private const val REATOR_SOLAR_SKIN_ID = "reator_solar"
+        private const val LUMEN_SOLAR_SKIN_ID = "lumen_solar"
+        private const val DRAGAO_PLASMA_SKIN_ID = "dragao_plasma"
+        private val EMBEDDED_BUILTIN_SKIN_IDS = setOf(
+            REATOR_SOLAR_SKIN_ID,
+            LUMEN_SOLAR_SKIN_ID,
+            DRAGAO_PLASMA_SKIN_ID
+        )
+
+        private fun isEmbeddedBuiltInSkin(skinId: String): Boolean {
+            return skinId in EMBEDDED_BUILTIN_SKIN_IDS
+        }
     }
 }

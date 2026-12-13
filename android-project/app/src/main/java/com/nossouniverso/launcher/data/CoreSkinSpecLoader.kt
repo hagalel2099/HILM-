@@ -11,6 +11,8 @@ import com.nossouniverso.launcher.model.CoreSkinCompatibility
 import com.nossouniverso.launcher.model.CoreSkinPackageManifest
 import com.nossouniverso.launcher.model.CoreSkinSpec
 import com.nossouniverso.launcher.model.CoreTelemetryStyle
+import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
+import com.nossouniverso.launcher.model.LumenSolarBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
 import org.json.JSONObject
 import java.io.File
@@ -33,11 +35,331 @@ object CoreSkinSpecLoader {
                 localizedTitle = localizedTitle,
                 decodeBitmaps = decodeBitmaps
             )
+            CoreSkinCompatibility.GEOMETRY_LUMEN_SOLAR_V1 -> loadLumenSolarV1Spec(
+                manifest = manifest,
+                localizedTitle = localizedTitle
+            )
+            CoreSkinCompatibility.GEOMETRY_DRAGAO_PLASMA_V1 -> loadDragaoPlasmaV1Spec(
+                manifest = manifest,
+                localizedTitle = localizedTitle
+            )
             else -> Result.failure(
                 IllegalStateException(
                     "Unsupported core geometryType '${manifest.compatibility.geometryType}'."
                 )
             )
+        }
+    }
+
+    private fun loadDragaoPlasmaV1Spec(
+        manifest: CoreSkinPackageManifest,
+        localizedTitle: String
+    ): Result<CoreSkinSpec> {
+        return try {
+            val visual = JSONObject(manifest.rawVisualJson)
+            val colors = visual.optJSONObject("colors") ?: JSONObject()
+            val dragonObj = visual.optJSONObject("dragon") ?: JSONObject()
+            val lighting = visual.optJSONObject("lighting") ?: JSONObject()
+            val particlesObj = visual.optJSONObject("particles")
+            val telemetryObj = visual.optJSONObject("telemetry")
+
+            val primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("primary"),
+                0xFF00F5D4.toInt()
+            )
+            val secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("secondary"),
+                0xFF9D4EDD.toInt()
+            )
+            val auraColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("aura"),
+                secondaryColor
+            )
+            val scaleDark = CoreSkinPackageValidator.parseHexColorInt(
+                dragonObj.optString("scaleDark"),
+                0xFF11131B.toInt()
+            )
+            val scaleMid = CoreSkinPackageValidator.parseHexColorInt(
+                dragonObj.optString("scaleMid"),
+                0xFF2A2E3F.toInt()
+            )
+            val scaleHighlight = CoreSkinPackageValidator.parseHexColorInt(
+                dragonObj.optString("scaleHighlight"),
+                0xFF565E78.toInt()
+            )
+            val plasmaCyan = CoreSkinPackageValidator.parseHexColorInt(
+                dragonObj.optString("plasmaCyan"),
+                primaryColor
+            )
+            val plasmaViolet = CoreSkinPackageValidator.parseHexColorInt(
+                dragonObj.optString("plasmaViolet"),
+                secondaryColor
+            )
+            val eyeCyan = CoreSkinPackageValidator.parseHexColorInt(
+                dragonObj.optString("eyeCyan"),
+                plasmaCyan
+            )
+
+            val particleSpec = if (particlesObj != null) {
+                CoreParticleSpec(
+                    enabled = particlesObj.optBoolean("enabled", true),
+                    count = particlesObj.optInt("count", 18).coerceIn(0, 24),
+                    primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("primaryColor"),
+                        plasmaCyan
+                    ),
+                    secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("secondaryColor"),
+                        plasmaViolet
+                    ),
+                    speedScale = particlesObj.optDouble("speedScale", 0.90).toFloat().coerceIn(0.2f, 2.5f),
+                    minRadiusDp = particlesObj.optDouble("minRadiusDp", 0.8).toFloat().coerceIn(0.5f, 4.0f),
+                    maxRadiusDp = particlesObj.optDouble("maxRadiusDp", 1.9).toFloat().coerceIn(0.8f, 5.0f),
+                    orbitDriftScale = particlesObj.optDouble("orbitDriftScale", 0.80).toFloat().coerceIn(0.1f, 2.5f),
+                    alphaScale = particlesObj.optDouble("alphaScale", 0.78).toFloat().coerceIn(0.1f, 1.0f)
+                )
+            } else {
+                CoreParticleSpec(
+                    enabled = true,
+                    count = 18,
+                    primaryColor = plasmaCyan,
+                    secondaryColor = plasmaViolet,
+                    alphaScale = 0.78f
+                )
+            }
+
+            val telemetryStyle = if (telemetryObj != null) {
+                CoreTelemetryStyle(
+                    batteryChargingColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryChargingColor"),
+                        plasmaCyan
+                    ),
+                    batteryLowColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryLowColor"),
+                        plasmaViolet
+                    ),
+                    pillBgColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillBgColor"),
+                        0xEB0D0B18.toInt()
+                    ),
+                    pillStrokeColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillStrokeColor"),
+                        plasmaCyan
+                    ),
+                    pillDotColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillDotColor"),
+                        plasmaViolet
+                    ),
+                    pillTextColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillTextColor"),
+                        0xFFECFEFF.toInt()
+                    )
+                )
+            } else {
+                CoreTelemetryStyle(
+                    batteryChargingColor = plasmaCyan,
+                    batteryLowColor = plasmaViolet,
+                    pillBgColor = 0xEB0D0B18.toInt(),
+                    pillStrokeColor = plasmaCyan,
+                    pillDotColor = plasmaViolet,
+                    pillTextColor = 0xFFECFEFF.toInt()
+                )
+            }
+
+            Result.success(
+                CoreSkinSpec(
+                    skinId = manifest.skinId,
+                    displayName = localizedTitle,
+                    bodyMode = CoreBodyMode.SKIN_PACKAGE,
+                    geometryType = manifest.compatibility.geometryType,
+                    rendererId = CoreRendererIds.DRAGAO_PLASMA_ENTITY,
+                    primaryColor = primaryColor,
+                    secondaryColor = secondaryColor,
+                    auraColor = auraColor,
+                    glowIntensity = lighting.optDouble("glowIntensity", 1.15).toFloat().coerceIn(0.2f, 1.6f),
+                    auraRadiusRatio = lighting.optDouble("auraRadiusRatio", 1.32).toFloat().coerceIn(1.02f, 1.52f),
+                    breathPeriodMs = lighting.optDouble("breathPeriodMs", 3600.0).toFloat().coerceIn(1500f, 9000f),
+                    breathScaleAmp = lighting.optDouble("breathScaleAmp", 0.028).toFloat().coerceIn(0f, 0.08f),
+                    orbs = emptyList(),
+                    particles = particleSpec,
+                    telemetry = telemetryStyle,
+                    allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    bodyConfig = DragaoPlasmaBodyConfig(
+                        geometryType = manifest.compatibility.geometryType,
+                        usesOrbitalSystem = false,
+                        scaleDarkColor = scaleDark,
+                        scaleMidColor = scaleMid,
+                        scaleHighlightColor = scaleHighlight,
+                        plasmaCyanColor = plasmaCyan,
+                        plasmaVioletColor = plasmaViolet,
+                        eyeCyanColor = eyeCyan,
+                        wingBeatPeriodMs = dragonObj.optDouble("wingBeatPeriodMs", 2600.0)
+                            .toFloat().coerceIn(1200f, 7000f),
+                        levitationPeriodMs = dragonObj.optDouble("levitationPeriodMs", 3400.0)
+                            .toFloat().coerceIn(1400f, 8000f),
+                        blinkIntervalMs = dragonObj.optDouble("blinkIntervalMs", 4200.0)
+                            .toFloat().coerceIn(1800f, 9000f)
+                    )
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun loadLumenSolarV1Spec(
+        manifest: CoreSkinPackageManifest,
+        localizedTitle: String
+    ): Result<CoreSkinSpec> {
+        return try {
+            val visual = JSONObject(manifest.rawVisualJson)
+            val colors = visual.optJSONObject("colors") ?: JSONObject()
+            val entityObj = visual.optJSONObject("entity") ?: JSONObject()
+            val lighting = visual.optJSONObject("lighting") ?: JSONObject()
+            val particlesObj = visual.optJSONObject("particles")
+            val telemetryObj = visual.optJSONObject("telemetry")
+
+            val primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("primary"),
+                0xFFFFD166.toInt()
+            )
+            val secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("secondary"),
+                0xFFFF9F1C.toInt()
+            )
+            val auraColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("aura"),
+                primaryColor
+            )
+            val coreGlowColor = CoreSkinPackageValidator.parseHexColorInt(
+                entityObj.optString("coreGlow"),
+                CoreSkinPackageValidator.parseHexColorInt(colors.optString("coreTint"), 0xFFFFF7D6.toInt())
+            )
+            val bodyLightColor = CoreSkinPackageValidator.parseHexColorInt(
+                entityObj.optString("bodyLight"),
+                primaryColor
+            )
+            val bodyAmberColor = CoreSkinPackageValidator.parseHexColorInt(
+                entityObj.optString("bodyAmber"),
+                secondaryColor
+            )
+            val cheekGlowColor = CoreSkinPackageValidator.parseHexColorInt(
+                entityObj.optString("cheekGlow"),
+                0xFFFF8C69.toInt()
+            )
+            val eyeIrisColor = CoreSkinPackageValidator.parseHexColorInt(
+                entityObj.optString("eyeIris"),
+                0xFF9A4608.toInt()
+            )
+            val eyePupilColor = CoreSkinPackageValidator.parseHexColorInt(
+                entityObj.optString("eyePupil"),
+                0xFF281004.toInt()
+            )
+
+            val particleSpec = if (particlesObj != null) {
+                CoreParticleSpec(
+                    enabled = particlesObj.optBoolean("enabled", true),
+                    count = particlesObj.optInt("count", 20).coerceIn(0, 24),
+                    primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("primaryColor"),
+                        primaryColor
+                    ),
+                    secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("secondaryColor"),
+                        secondaryColor
+                    ),
+                    speedScale = particlesObj.optDouble("speedScale", 0.95).toFloat().coerceIn(0.2f, 2.5f),
+                    minRadiusDp = particlesObj.optDouble("minRadiusDp", 0.9).toFloat().coerceIn(0.5f, 4.0f),
+                    maxRadiusDp = particlesObj.optDouble("maxRadiusDp", 2.3).toFloat().coerceIn(0.8f, 5.0f),
+                    orbitDriftScale = particlesObj.optDouble("orbitDriftScale", 0.85).toFloat().coerceIn(0.1f, 2.5f),
+                    alphaScale = particlesObj.optDouble("alphaScale", 0.82).toFloat().coerceIn(0.1f, 1.0f)
+                )
+            } else {
+                CoreParticleSpec(
+                    enabled = true,
+                    count = 20,
+                    primaryColor = primaryColor,
+                    secondaryColor = secondaryColor,
+                    alphaScale = 0.82f
+                )
+            }
+
+            val telemetryStyle = if (telemetryObj != null) {
+                CoreTelemetryStyle(
+                    batteryChargingColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryChargingColor"),
+                        primaryColor
+                    ),
+                    batteryLowColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryLowColor"),
+                        0xFFFF6B6B.toInt()
+                    ),
+                    pillBgColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillBgColor"),
+                        0xEB161006.toInt()
+                    ),
+                    pillStrokeColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillStrokeColor"),
+                        primaryColor
+                    ),
+                    pillDotColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillDotColor"),
+                        secondaryColor
+                    ),
+                    pillTextColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillTextColor"),
+                        0xFFFFFBEB.toInt()
+                    )
+                )
+            } else {
+                CoreTelemetryStyle(
+                    batteryChargingColor = primaryColor,
+                    batteryLowColor = 0xFFFF6B6B.toInt(),
+                    pillBgColor = 0xEB161006.toInt(),
+                    pillStrokeColor = primaryColor,
+                    pillDotColor = secondaryColor,
+                    pillTextColor = 0xFFFFFBEB.toInt()
+                )
+            }
+
+            Result.success(
+                CoreSkinSpec(
+                    skinId = manifest.skinId,
+                    displayName = localizedTitle,
+                    bodyMode = CoreBodyMode.SKIN_PACKAGE,
+                    geometryType = manifest.compatibility.geometryType,
+                    rendererId = CoreRendererIds.LUMEN_SOLAR_ENTITY,
+                    primaryColor = primaryColor,
+                    secondaryColor = secondaryColor,
+                    auraColor = auraColor,
+                    glowIntensity = lighting.optDouble("glowIntensity", 1.14).toFloat().coerceIn(0.2f, 1.6f),
+                    auraRadiusRatio = lighting.optDouble("auraRadiusRatio", 1.34).toFloat().coerceIn(1.02f, 1.52f),
+                    breathPeriodMs = lighting.optDouble("breathPeriodMs", 3400.0).toFloat().coerceIn(1500f, 9000f),
+                    breathScaleAmp = lighting.optDouble("breathScaleAmp", 0.036).toFloat().coerceIn(0f, 0.08f),
+                    orbs = emptyList(),
+                    particles = particleSpec,
+                    telemetry = telemetryStyle,
+                    allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    bodyConfig = LumenSolarBodyConfig(
+                        geometryType = manifest.compatibility.geometryType,
+                        usesOrbitalSystem = false,
+                        bodyLightColor = bodyLightColor,
+                        bodyAmberColor = bodyAmberColor,
+                        coreGlowColor = coreGlowColor,
+                        cheekGlowColor = cheekGlowColor,
+                        eyeIrisColor = eyeIrisColor,
+                        eyePupilColor = eyePupilColor,
+                        levitationAmplitudeRatio = entityObj.optDouble("levitationAmplitudeRatio", 0.055)
+                            .toFloat().coerceIn(0.01f, 0.12f),
+                        levitationPeriodMs = entityObj.optDouble("levitationPeriodMs", 3200.0)
+                            .toFloat().coerceIn(1400f, 8000f),
+                        blinkIntervalMs = entityObj.optDouble("blinkIntervalMs", 3900.0)
+                            .toFloat().coerceIn(1800f, 9000f)
+                    )
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

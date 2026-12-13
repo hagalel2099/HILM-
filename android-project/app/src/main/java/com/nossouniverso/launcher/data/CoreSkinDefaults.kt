@@ -6,6 +6,8 @@ import com.nossouniverso.launcher.model.CoreOrbVisualSpec
 import com.nossouniverso.launcher.model.CoreParticleSpec
 import com.nossouniverso.launcher.model.CoreSkinSpec
 import com.nossouniverso.launcher.model.CoreTelemetryStyle
+import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
+import com.nossouniverso.launcher.model.LumenSolarBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
 
 object CoreSkinDefaults {
@@ -700,6 +702,16 @@ object CoreSkinColorHarmonizer {
                 coreTintColor = blend(hudPrimaryColor, COLOR_WHITE, 0.65f),
                 specularColor = blend(hudSecondaryColor, COLOR_WHITE, 0.55f),
                 rimHighlightColor = blend(hudPrimaryColor, COLOR_WHITE, 0.35f)
+            )
+            is LumenSolarBodyConfig -> body.copy(
+                bodyLightColor = blend(hudPrimaryColor, COLOR_WHITE, 0.32f),
+                bodyAmberColor = hudSecondaryColor,
+                coreGlowColor = blend(hudPrimaryColor, COLOR_WHITE, 0.78f)
+            )
+            is DragaoPlasmaBodyConfig -> body.copy(
+                plasmaCyanColor = hudPrimaryColor,
+                plasmaVioletColor = hudSecondaryColor,
+                eyeCyanColor = blend(hudPrimaryColor, COLOR_WHITE, 0.25f)
             )
             else -> body
         }

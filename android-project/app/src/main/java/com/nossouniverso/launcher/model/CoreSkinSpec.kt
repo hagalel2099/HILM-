@@ -94,6 +94,8 @@ object CoreRendererIds {
     const val KINTSUGI_LUNAR_ORB = "kintsugi_lunar_orb_v1"
     const val RELOJOARIA_ASTRAL_ORB = "relojoaria_astral_orb_v1"
     const val SPHERE_PACKAGE = "sphere_package_v1"
+    const val LUMEN_SOLAR_ENTITY = "lumen_solar_v1"
+    const val DRAGAO_PLASMA_ENTITY = "dragao_plasma_v1"
 
     fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
         if (bodyMode == CoreBodyMode.SKIN_PACKAGE &&
@@ -139,6 +141,34 @@ data class SphereBodyConfig(
     val specularMaskBitmap: Bitmap? = null
 ) : CoreBodyConfig
 
+data class LumenSolarBodyConfig(
+    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_LUMEN_SOLAR_V1,
+    override val usesOrbitalSystem: Boolean = false,
+    val bodyLightColor: Int = 0xFFFFD166.toInt(),
+    val bodyAmberColor: Int = 0xFFFF9F1C.toInt(),
+    val coreGlowColor: Int = 0xFFFFF7D6.toInt(),
+    val cheekGlowColor: Int = 0xFFFF8C69.toInt(),
+    val eyeIrisColor: Int = 0xFF9A4608.toInt(),
+    val eyePupilColor: Int = 0xFF281004.toInt(),
+    val levitationAmplitudeRatio: Float = 0.055f,
+    val levitationPeriodMs: Float = 3200f,
+    val blinkIntervalMs: Float = 3900f
+) : CoreBodyConfig
+
+data class DragaoPlasmaBodyConfig(
+    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_DRAGAO_PLASMA_V1,
+    override val usesOrbitalSystem: Boolean = false,
+    val scaleDarkColor: Int = 0xFF11131B.toInt(),
+    val scaleMidColor: Int = 0xFF2A2E3F.toInt(),
+    val scaleHighlightColor: Int = 0xFF565E78.toInt(),
+    val plasmaCyanColor: Int = 0xFF00F5D4.toInt(),
+    val plasmaVioletColor: Int = 0xFF9D4EDD.toInt(),
+    val eyeCyanColor: Int = 0xFF00F5D4.toInt(),
+    val wingBeatPeriodMs: Float = 2600f,
+    val levitationPeriodMs: Float = 3400f,
+    val blinkIntervalMs: Float = 4200f
+) : CoreBodyConfig
+
 data class CoreSkinSpec(
     val skinId: String,
     val displayName: String,
@@ -168,6 +198,14 @@ data class CoreSkinSpec(
     fun sphereBodyOrDefault(): SphereBodyConfig {
         return (bodyConfig as? SphereBodyConfig) ?: SphereBodyConfig()
     }
+
+    fun lumenSolarBodyOrDefault(): LumenSolarBodyConfig {
+        return (bodyConfig as? LumenSolarBodyConfig) ?: LumenSolarBodyConfig()
+    }
+
+    fun dragaoPlasmaBodyOrDefault(): DragaoPlasmaBodyConfig {
+        return (bodyConfig as? DragaoPlasmaBodyConfig) ?: DragaoPlasmaBodyConfig()
+    }
 }
 
 data class CoreSkinCompatibility(
@@ -178,7 +216,13 @@ data class CoreSkinCompatibility(
 ) {
     companion object {
         const val GEOMETRY_SPHERE_V1 = "sphere_v1"
-        val SUPPORTED_GEOMETRY_TYPES = setOf(GEOMETRY_SPHERE_V1)
+        const val GEOMETRY_LUMEN_SOLAR_V1 = "lumen_solar_v1"
+        const val GEOMETRY_DRAGAO_PLASMA_V1 = "dragao_plasma_v1"
+        val SUPPORTED_GEOMETRY_TYPES = setOf(
+            GEOMETRY_SPHERE_V1,
+            GEOMETRY_LUMEN_SOLAR_V1,
+            GEOMETRY_DRAGAO_PLASMA_V1
+        )
     }
 }
 

@@ -815,7 +815,8 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="7dp"
                         android:text="@string/keyboard_style_luna"
-                        android:textColor="@color/luna_white_blue" />
+                        android:textColor="@color/luna_white_blue"
+                        android:visibility="gone" />
 
                     <RadioButton
                         android:id="@+id/rbKeyboardMaya"
@@ -824,7 +825,8 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="7dp"
                         android:text="@string/keyboard_style_maya"
-                        android:textColor="@color/maya_gold_light" />
+                        android:textColor="@color/maya_gold_light"
+                        android:visibility="gone" />
 
                     <RadioButton
                         android:id="@+id/rbKeyboardIrisLumen"
@@ -833,7 +835,8 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="7dp"
                         android:text="@string/keyboard_style_iris_lumen"
-                        android:textColor="@color/iris_cyan" />
+                        android:textColor="@color/iris_cyan"
+                        android:visibility="gone" />
 
                     <RadioButton
                         android:id="@+id/rbKeyboardHagalel"
@@ -842,7 +845,8 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="7dp"
                         android:text="@string/keyboard_style_hagalel"
-                        android:textColor="@color/hagalel_ember_orange" />
+                        android:textColor="@color/hagalel_ember_orange"
+                        android:visibility="gone" />
 
                     <RadioButton
                         android:id="@+id/rbKeyboardAuraQuartz"
@@ -851,7 +855,8 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="7dp"
                         android:text="@string/keyboard_style_aura_quartz"
-                        android:textColor="@color/aura_quartz_rose_gold" />
+                        android:textColor="@color/aura_quartz_rose_gold"
+                        android:visibility="gone" />
 
                     <RadioButton
                         android:id="@+id/rbKeyboardFloraEterea"
@@ -860,7 +865,8 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="7dp"
                         android:text="@string/keyboard_style_flora_eterea"
-                        android:textColor="@color/flora_emerald_glow" />
+                        android:textColor="@color/flora_emerald_glow"
+                        android:visibility="gone" />
 
                     <RadioButton
                         android:id="@+id/rbKeyboardKintsugiLunar"
@@ -869,7 +875,8 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="7dp"
                         android:text="@string/keyboard_style_kintsugi_lunar"
-                        android:textColor="@color/kintsugi_liquid_gold" />
+                        android:textColor="@color/kintsugi_liquid_gold"
+                        android:visibility="gone" />
 
                     <RadioButton
                         android:id="@+id/rbKeyboardRelojoariaAstral"
@@ -878,7 +885,8 @@
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="7dp"
                         android:text="@string/keyboard_style_relojoaria_astral"
-                        android:textColor="@color/relojoaria_champagne_gold" />
+                        android:textColor="@color/relojoaria_champagne_gold"
+                        android:visibility="gone" />
 
                     <RadioButton
                         android:id="@+id/rbKeyboardIris"

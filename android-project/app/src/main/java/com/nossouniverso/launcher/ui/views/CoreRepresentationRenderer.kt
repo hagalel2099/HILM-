@@ -47,6 +47,9 @@ class CoreRenderState {
     var isPressed: Boolean = false
     var isReducedMotion: Boolean = false
     var isStealthLowPowerMode: Boolean = false
+    var voiceAmplitude: Float = 0f
+    var isVoiceListening: Boolean = false
+    var tapBurstElapsedMs: Float = -1f
 }
 
 /**

@@ -244,12 +244,56 @@ object CoreSkinPackageValidator {
     ): String? {
         return when (geometryType) {
             CoreSkinCompatibility.GEOMETRY_SPHERE_V1 -> validateSphereVisualSchema(visual, checksums)
+            CoreSkinCompatibility.GEOMETRY_LUMEN_SOLAR_V1 -> validateLumenSolarVisualSchema(visual)
+            CoreSkinCompatibility.GEOMETRY_DRAGAO_PLASMA_V1 -> validateDragaoPlasmaVisualSchema(visual)
             else -> if (enforceCompatibility) {
                 "Unsupported core geometryType: $geometryType"
             } else {
                 null
             }
         }
+    }
+
+    private fun validateDragaoPlasmaVisualSchema(visual: JSONObject): String? {
+        val colors = visual.optJSONObject("colors") ?: return "Missing visual.colors section."
+        listOf("primary", "secondary", "coreTint", "aura", "specular").forEach { colorField ->
+            val raw = colors.optString(colorField, "")
+            if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                return "Invalid hex color in visual.colors.$colorField"
+            }
+        }
+        val dragon = visual.optJSONObject("dragon")
+        if (dragon != null) {
+            listOf("scaleDark", "scaleMid", "scaleHighlight", "plasmaCyan", "plasmaViolet", "eyeCyan")
+                .forEach { colorField ->
+                    val raw = dragon.optString(colorField, "")
+                    if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                        return "Invalid hex color in visual.dragon.$colorField"
+                    }
+                }
+        }
+        return null
+    }
+
+    private fun validateLumenSolarVisualSchema(visual: JSONObject): String? {
+        val colors = visual.optJSONObject("colors") ?: return "Missing visual.colors section."
+        listOf("primary", "secondary", "coreTint", "aura", "specular").forEach { colorField ->
+            val raw = colors.optString(colorField, "")
+            if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                return "Invalid hex color in visual.colors.$colorField"
+            }
+        }
+        val entity = visual.optJSONObject("entity")
+        if (entity != null) {
+            listOf("bodyLight", "bodyAmber", "coreGlow", "cheekGlow", "eyeIris", "eyePupil")
+                .forEach { colorField ->
+                    val raw = entity.optString(colorField, "")
+                    if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                        return "Invalid hex color in visual.entity.$colorField"
+                    }
+                }
+        }
+        return null
     }
 
     private fun validateSphereVisualSchema(

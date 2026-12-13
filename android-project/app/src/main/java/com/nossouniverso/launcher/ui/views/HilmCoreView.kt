@@ -15,7 +15,9 @@ import android.os.Build
 import android.provider.Settings
 import android.util.AttributeSet
 import android.view.Choreographer
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import com.nossouniverso.launcher.data.CoreSkinDefaults
 import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.CoreOrbVisualSpec
@@ -212,6 +214,8 @@ class HilmCoreView @JvmOverloads constructor(
         registerRenderer(CoreRendererIds.KINTSUGI_LUNAR_ORB) { KintsugiLunarCoreRenderer() }
         registerRenderer(CoreRendererIds.RELOJOARIA_ASTRAL_ORB) { RelojoariaAstralCoreRenderer() }
         registerRenderer(CoreRendererIds.SPHERE_PACKAGE) { SpherePackageCoreRenderer() }
+        registerRenderer(CoreRendererIds.LUMEN_SOLAR_ENTITY) { LumenSolarCoreRenderer() }
+        registerRenderer(CoreRendererIds.DRAGAO_PLASMA_ENTITY) { DragaoPlasmaCoreRenderer() }
     }
 
     fun registerRenderer(rendererId: String, factory: () -> CoreRepresentationRenderer) {
@@ -345,6 +349,14 @@ class HilmCoreView @JvmOverloads constructor(
     private var simulationTimeMs: Double = 0.0
     private var isLoopRunning: Boolean = false
     private var isHostResumed: Boolean = true
+    private var targetVoiceAmplitude: Float = 0f
+    private var smoothedVoiceAmplitude: Float = 0f
+    private var voiceListeningActive: Boolean = false
+    private var tapBurstStartSimMs: Double = -1.0
+    private var touchDownX: Float = 0f
+    private var touchDownY: Float = 0f
+    private var touchDownUptimeMs: Long = 0L
+    private val touchSlopPx: Float = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -353,6 +365,11 @@ class HilmCoreView @JvmOverloads constructor(
             if (lastFrameTimeMs >= 0.0) {
                 val deltaMs = (nowMs - lastFrameTimeMs).coerceIn(0.0, 100.0)
                 simulationTimeMs += deltaMs
+                val alpha = (deltaMs / 85.0).toFloat().coerceIn(0.08f, 0.65f)
+                smoothedVoiceAmplitude += (targetVoiceAmplitude - smoothedVoiceAmplitude) * alpha
+                if (smoothedVoiceAmplitude < 0.002f && targetVoiceAmplitude <= 0f) {
+                    smoothedVoiceAmplitude = 0f
+                }
             }
             lastFrameTimeMs = nowMs
             invalidate()
@@ -511,6 +528,56 @@ class HilmCoreView @JvmOverloads constructor(
     fun setHostResumed(resumed: Boolean) {
         isHostResumed = resumed
         syncOrbitLoopState()
+    }
+
+    /**
+     * Updates normalized voice command audio amplitude (0f..1f) so reactive core skins
+     * (such as LUMEN SOLAR) can pulse their golden aura proportionally to voice volume.
+     */
+    fun updateVoiceAmplitude(amplitude: Float) {
+        targetVoiceAmplitude = amplitude.coerceIn(0f, 1f)
+        if (isReducedMotionEnabled() || stealthLowPowerMode) {
+            smoothedVoiceAmplitude = 0f
+        }
+        invalidate()
+    }
+
+    fun setVoiceListening(listening: Boolean) {
+        if (voiceListeningActive != listening) {
+            voiceListeningActive = listening
+            if (!listening) {
+                targetVoiceAmplitude = 0f
+            }
+            invalidate()
+        }
+    }
+
+    fun triggerInteractionBurst() {
+        if (isReducedMotionEnabled() || stealthLowPowerMode) return
+        tapBurstStartSimMs = simulationTimeMs
+        invalidate()
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                touchDownX = event.x
+                touchDownY = event.y
+                touchDownUptimeMs = event.eventTime
+            }
+            MotionEvent.ACTION_UP -> {
+                val dx = event.x - touchDownX
+                val dy = event.y - touchDownY
+                val movedSq = dx * dx + dy * dy
+                val pressDuration = event.eventTime - touchDownUptimeMs
+                if (movedSq <= touchSlopPx * touchSlopPx &&
+                    pressDuration < ViewConfiguration.getLongPressTimeout()
+                ) {
+                    triggerInteractionBurst()
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     private fun shouldRunOrbitLoop(): Boolean {
@@ -748,13 +815,26 @@ class HilmCoreView @JvmOverloads constructor(
             this.isPressed = this@HilmCoreView.isPressed
             this.isReducedMotion = reducedMotion
             this.isStealthLowPowerMode = this@HilmCoreView.stealthLowPowerMode
+            this.voiceAmplitude = if (staticFrame) 0f else smoothedVoiceAmplitude
+            this.isVoiceListening = !staticFrame && voiceListeningActive
+            val burstStart = tapBurstStartSimMs
+            this.tapBurstElapsedMs = if (!staticFrame && burstStart >= 0.0) {
+                (simulationTimeMs - burstStart).toFloat()
+            } else {
+                -1f
+            }
         }
 
         // Pass 2: Central HILM nucleus via extensible CoreRepresentationRenderer
         renderer.drawBody(canvas, renderState, spec)
 
         // Pass 2.5: Subtle skin particles around the nucleus (paused in Stealth Mode)
-        if (!stealthLowPowerMode && spec.particles.enabled && spec.particles.count > 0) {
+        if (!stealthLowPowerMode &&
+            renderer.rendererId != CoreRendererIds.LUMEN_SOLAR_ENTITY &&
+            renderer.rendererId != CoreRendererIds.DRAGAO_PLASMA_ENTITY &&
+            spec.particles.enabled &&
+            spec.particles.count > 0
+        ) {
             drawSkinParticles(
                 canvas,
                 cx,
