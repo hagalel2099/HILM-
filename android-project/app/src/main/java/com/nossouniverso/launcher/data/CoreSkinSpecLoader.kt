@@ -14,6 +14,7 @@ import com.nossouniverso.launcher.model.CoreTelemetryStyle
 import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
 import com.nossouniverso.launcher.model.LumenSolarBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
+import com.nossouniverso.launcher.model.VorticeNebulosaBodyConfig
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.max
@@ -43,11 +44,169 @@ object CoreSkinSpecLoader {
                 manifest = manifest,
                 localizedTitle = localizedTitle
             )
+            CoreSkinCompatibility.GEOMETRY_VORTICE_NEBULOSA_V1 -> loadVorticeNebulosaV1Spec(
+                manifest = manifest,
+                localizedTitle = localizedTitle
+            )
             else -> Result.failure(
                 IllegalStateException(
                     "Unsupported core geometryType '${manifest.compatibility.geometryType}'."
                 )
             )
+        }
+    }
+
+    private fun loadVorticeNebulosaV1Spec(
+        manifest: CoreSkinPackageManifest,
+        localizedTitle: String
+    ): Result<CoreSkinSpec> {
+        return try {
+            val visual = JSONObject(manifest.rawVisualJson)
+            val colors = visual.optJSONObject("colors") ?: JSONObject()
+            val vortexObj = visual.optJSONObject("vortex") ?: JSONObject()
+            val lighting = visual.optJSONObject("lighting") ?: JSONObject()
+            val particlesObj = visual.optJSONObject("particles")
+            val telemetryObj = visual.optJSONObject("telemetry")
+
+            val primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("primary"),
+                0xFF9D4EDD.toInt()
+            )
+            val secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("secondary"),
+                0xFFFF007F.toInt()
+            )
+            val auraColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("aura"),
+                primaryColor
+            )
+            val voidColor = CoreSkinPackageValidator.parseHexColorInt(
+                vortexObj.optString("voidColor"),
+                0xFF05040D.toInt()
+            )
+            val violetColor = CoreSkinPackageValidator.parseHexColorInt(
+                vortexObj.optString("violet"),
+                primaryColor
+            )
+            val magentaColor = CoreSkinPackageValidator.parseHexColorInt(
+                vortexObj.optString("magenta"),
+                secondaryColor
+            )
+            val cyanSparkColor = CoreSkinPackageValidator.parseHexColorInt(
+                vortexObj.optString("cyanSpark"),
+                0xFF00F5D4.toInt()
+            )
+            val stellarBlueColor = CoreSkinPackageValidator.parseHexColorInt(
+                vortexObj.optString("stellarBlue"),
+                0xFF0B74FF.toInt()
+            )
+            val stellarCoreColor = CoreSkinPackageValidator.parseHexColorInt(
+                vortexObj.optString("stellarCore"),
+                0xFFB8E8FF.toInt()
+            )
+
+            val particleSpec = if (particlesObj != null) {
+                CoreParticleSpec(
+                    enabled = particlesObj.optBoolean("enabled", true),
+                    count = particlesObj.optInt("count", 22).coerceIn(0, 24),
+                    primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("primaryColor"),
+                        magentaColor
+                    ),
+                    secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("secondaryColor"),
+                        cyanSparkColor
+                    ),
+                    speedScale = particlesObj.optDouble("speedScale", 1.0).toFloat().coerceIn(0.2f, 2.5f),
+                    minRadiusDp = particlesObj.optDouble("minRadiusDp", 0.9).toFloat().coerceIn(0.5f, 4.0f),
+                    maxRadiusDp = particlesObj.optDouble("maxRadiusDp", 2.2).toFloat().coerceIn(0.8f, 5.0f),
+                    orbitDriftScale = particlesObj.optDouble("orbitDriftScale", 1.0).toFloat().coerceIn(0.1f, 2.5f),
+                    alphaScale = particlesObj.optDouble("alphaScale", 0.85).toFloat().coerceIn(0.1f, 1.0f)
+                )
+            } else {
+                CoreParticleSpec(
+                    enabled = true,
+                    count = 22,
+                    primaryColor = magentaColor,
+                    secondaryColor = cyanSparkColor,
+                    alphaScale = 0.85f
+                )
+            }
+
+            val telemetryStyle = if (telemetryObj != null) {
+                CoreTelemetryStyle(
+                    batteryChargingColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryChargingColor"),
+                        cyanSparkColor
+                    ),
+                    batteryLowColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryLowColor"),
+                        magentaColor
+                    ),
+                    pillBgColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillBgColor"),
+                        0xEB0A0716.toInt()
+                    ),
+                    pillStrokeColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillStrokeColor"),
+                        violetColor
+                    ),
+                    pillDotColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillDotColor"),
+                        cyanSparkColor
+                    ),
+                    pillTextColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillTextColor"),
+                        0xFFF5F3FF.toInt()
+                    )
+                )
+            } else {
+                CoreTelemetryStyle(
+                    batteryChargingColor = cyanSparkColor,
+                    batteryLowColor = magentaColor,
+                    pillBgColor = 0xEB0A0716.toInt(),
+                    pillStrokeColor = violetColor,
+                    pillDotColor = cyanSparkColor,
+                    pillTextColor = 0xFFF5F3FF.toInt()
+                )
+            }
+
+            Result.success(
+                CoreSkinSpec(
+                    skinId = manifest.skinId,
+                    displayName = localizedTitle,
+                    bodyMode = CoreBodyMode.SKIN_PACKAGE,
+                    geometryType = manifest.compatibility.geometryType,
+                    rendererId = CoreRendererIds.VORTICE_NEBULOSA_ENTITY,
+                    primaryColor = primaryColor,
+                    secondaryColor = secondaryColor,
+                    auraColor = auraColor,
+                    glowIntensity = lighting.optDouble("glowIntensity", 1.16).toFloat().coerceIn(0.2f, 1.6f),
+                    auraRadiusRatio = lighting.optDouble("auraRadiusRatio", 1.34).toFloat().coerceIn(1.02f, 1.52f),
+                    breathPeriodMs = lighting.optDouble("breathPeriodMs", 3600.0).toFloat().coerceIn(1500f, 9000f),
+                    breathScaleAmp = lighting.optDouble("breathScaleAmp", 0.026).toFloat().coerceIn(0f, 0.08f),
+                    orbs = emptyList(),
+                    particles = particleSpec,
+                    telemetry = telemetryStyle,
+                    allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    bodyConfig = VorticeNebulosaBodyConfig(
+                        geometryType = manifest.compatibility.geometryType,
+                        usesOrbitalSystem = false,
+                        voidColor = voidColor,
+                        violetColor = violetColor,
+                        magentaColor = magentaColor,
+                        cyanSparkColor = cyanSparkColor,
+                        stellarBlueColor = stellarBlueColor,
+                        stellarCoreColor = stellarCoreColor,
+                        rotationPeriodMs = vortexObj.optDouble("rotationPeriodMs", 5800.0)
+                            .toFloat().coerceIn(2000f, 14000f),
+                        corePulsePeriodMs = vortexObj.optDouble("corePulsePeriodMs", 2900.0)
+                            .toFloat().coerceIn(1200f, 8000f)
+                    )
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

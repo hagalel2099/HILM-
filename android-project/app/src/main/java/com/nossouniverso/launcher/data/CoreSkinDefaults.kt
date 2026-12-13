@@ -9,6 +9,7 @@ import com.nossouniverso.launcher.model.CoreTelemetryStyle
 import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
 import com.nossouniverso.launcher.model.LumenSolarBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
+import com.nossouniverso.launcher.model.VorticeNebulosaBodyConfig
 
 object CoreSkinDefaults {
 
@@ -712,6 +713,13 @@ object CoreSkinColorHarmonizer {
                 plasmaCyanColor = hudPrimaryColor,
                 plasmaVioletColor = hudSecondaryColor,
                 eyeCyanColor = blend(hudPrimaryColor, COLOR_WHITE, 0.25f)
+            )
+            is VorticeNebulosaBodyConfig -> body.copy(
+                violetColor = hudPrimaryColor,
+                magentaColor = hudSecondaryColor,
+                cyanSparkColor = blend(hudPrimaryColor, COLOR_WHITE, 0.35f),
+                stellarBlueColor = blend(hudPrimaryColor, hudSecondaryColor, 0.35f),
+                stellarCoreColor = blend(hudPrimaryColor, COLOR_WHITE, 0.78f)
             )
             else -> body
         }

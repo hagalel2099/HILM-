@@ -246,12 +246,34 @@ object CoreSkinPackageValidator {
             CoreSkinCompatibility.GEOMETRY_SPHERE_V1 -> validateSphereVisualSchema(visual, checksums)
             CoreSkinCompatibility.GEOMETRY_LUMEN_SOLAR_V1 -> validateLumenSolarVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_DRAGAO_PLASMA_V1 -> validateDragaoPlasmaVisualSchema(visual)
+            CoreSkinCompatibility.GEOMETRY_VORTICE_NEBULOSA_V1 -> validateVorticeNebulosaVisualSchema(visual)
             else -> if (enforceCompatibility) {
                 "Unsupported core geometryType: $geometryType"
             } else {
                 null
             }
         }
+    }
+
+    private fun validateVorticeNebulosaVisualSchema(visual: JSONObject): String? {
+        val colors = visual.optJSONObject("colors") ?: return "Missing visual.colors section."
+        listOf("primary", "secondary", "coreTint", "aura", "specular").forEach { colorField ->
+            val raw = colors.optString(colorField, "")
+            if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                return "Invalid hex color in visual.colors.$colorField"
+            }
+        }
+        val vortex = visual.optJSONObject("vortex")
+        if (vortex != null) {
+            listOf("voidColor", "violet", "magenta", "cyanSpark", "stellarBlue", "stellarCore")
+                .forEach { colorField ->
+                    val raw = vortex.optString(colorField, "")
+                    if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                        return "Invalid hex color in visual.vortex.$colorField"
+                    }
+                }
+        }
+        return null
     }
 
     private fun validateDragaoPlasmaVisualSchema(visual: JSONObject): String? {

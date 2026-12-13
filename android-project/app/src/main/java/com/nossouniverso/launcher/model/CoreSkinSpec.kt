@@ -96,6 +96,7 @@ object CoreRendererIds {
     const val SPHERE_PACKAGE = "sphere_package_v1"
     const val LUMEN_SOLAR_ENTITY = "lumen_solar_v1"
     const val DRAGAO_PLASMA_ENTITY = "dragao_plasma_v1"
+    const val VORTICE_NEBULOSA_ENTITY = "vortice_nebulosa_v1"
 
     fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
         if (bodyMode == CoreBodyMode.SKIN_PACKAGE &&
@@ -169,6 +170,19 @@ data class DragaoPlasmaBodyConfig(
     val blinkIntervalMs: Float = 4200f
 ) : CoreBodyConfig
 
+data class VorticeNebulosaBodyConfig(
+    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_VORTICE_NEBULOSA_V1,
+    override val usesOrbitalSystem: Boolean = false,
+    val voidColor: Int = 0xFF05040D.toInt(),
+    val violetColor: Int = 0xFF9D4EDD.toInt(),
+    val magentaColor: Int = 0xFFFF007F.toInt(),
+    val cyanSparkColor: Int = 0xFF00F5D4.toInt(),
+    val stellarBlueColor: Int = 0xFF0B74FF.toInt(),
+    val stellarCoreColor: Int = 0xFFB8E8FF.toInt(),
+    val rotationPeriodMs: Float = 5800f,
+    val corePulsePeriodMs: Float = 2900f
+) : CoreBodyConfig
+
 data class CoreSkinSpec(
     val skinId: String,
     val displayName: String,
@@ -206,6 +220,10 @@ data class CoreSkinSpec(
     fun dragaoPlasmaBodyOrDefault(): DragaoPlasmaBodyConfig {
         return (bodyConfig as? DragaoPlasmaBodyConfig) ?: DragaoPlasmaBodyConfig()
     }
+
+    fun vorticeNebulosaBodyOrDefault(): VorticeNebulosaBodyConfig {
+        return (bodyConfig as? VorticeNebulosaBodyConfig) ?: VorticeNebulosaBodyConfig()
+    }
 }
 
 data class CoreSkinCompatibility(
@@ -218,10 +236,12 @@ data class CoreSkinCompatibility(
         const val GEOMETRY_SPHERE_V1 = "sphere_v1"
         const val GEOMETRY_LUMEN_SOLAR_V1 = "lumen_solar_v1"
         const val GEOMETRY_DRAGAO_PLASMA_V1 = "dragao_plasma_v1"
+        const val GEOMETRY_VORTICE_NEBULOSA_V1 = "vortice_nebulosa_v1"
         val SUPPORTED_GEOMETRY_TYPES = setOf(
             GEOMETRY_SPHERE_V1,
             GEOMETRY_LUMEN_SOLAR_V1,
-            GEOMETRY_DRAGAO_PLASMA_V1
+            GEOMETRY_DRAGAO_PLASMA_V1,
+            GEOMETRY_VORTICE_NEBULOSA_V1
         )
     }
 }

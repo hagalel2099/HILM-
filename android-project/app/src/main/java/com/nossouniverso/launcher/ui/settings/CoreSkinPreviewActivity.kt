@@ -380,10 +380,12 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         private const val REATOR_SOLAR_SKIN_ID = "reator_solar"
         private const val LUMEN_SOLAR_SKIN_ID = "lumen_solar"
         private const val DRAGAO_PLASMA_SKIN_ID = "dragao_plasma"
+        private const val VORTICE_NEBULOSA_SKIN_ID = "vortice_nebulosa"
         private val EMBEDDED_BUILTIN_SKIN_IDS = setOf(
             REATOR_SOLAR_SKIN_ID,
             LUMEN_SOLAR_SKIN_ID,
-            DRAGAO_PLASMA_SKIN_ID
+            DRAGAO_PLASMA_SKIN_ID,
+            VORTICE_NEBULOSA_SKIN_ID
         )
 
         private fun isEmbeddedBuiltInSkin(skinId: String): Boolean {
