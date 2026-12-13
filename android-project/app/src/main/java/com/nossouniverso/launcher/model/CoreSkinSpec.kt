@@ -98,6 +98,7 @@ object CoreRendererIds {
     const val DRAGAO_PLASMA_ENTITY = "dragao_plasma_v1"
     const val VORTICE_NEBULOSA_ENTITY = "vortice_nebulosa_v1"
     const val SINGULARIDADE_ABISSAL_ENTITY = "singularidade_abissal_v1"
+    const val KITSUNE_ASTRAL_ENTITY = "kitsune_astral_v1"
 
     fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
         if (bodyMode == CoreBodyMode.SKIN_PACKAGE &&
@@ -197,6 +198,15 @@ data class SingularidadeAbissalBodyConfig(
     val suctionCyclePeriodMs: Float = 4200f
 ) : CoreBodyConfig
 
+data class KitsuneAstralBodyConfig(
+    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_KITSUNE_ASTRAL_V1,
+    override val usesOrbitalSystem: Boolean = false,
+    val astralCyanColor: Int = 0xFF72EFDD.toInt(),
+    val astralVioletColor: Int = 0xFF7B2CBF.toInt(),
+    val runeGlowColor: Int = 0xFFE0FCFF.toInt(),
+    val levitationPeriodMs: Float = 3500f
+) : CoreBodyConfig
+
 data class CoreSkinSpec(
     val skinId: String,
     val displayName: String,
@@ -242,6 +252,10 @@ data class CoreSkinSpec(
     fun singularidadeAbissalBodyOrDefault(): SingularidadeAbissalBodyConfig {
         return (bodyConfig as? SingularidadeAbissalBodyConfig) ?: SingularidadeAbissalBodyConfig()
     }
+
+    fun kitsuneAstralBodyOrDefault(): KitsuneAstralBodyConfig {
+        return (bodyConfig as? KitsuneAstralBodyConfig) ?: KitsuneAstralBodyConfig()
+    }
 }
 
 data class CoreSkinCompatibility(
@@ -256,12 +270,14 @@ data class CoreSkinCompatibility(
         const val GEOMETRY_DRAGAO_PLASMA_V1 = "dragao_plasma_v1"
         const val GEOMETRY_VORTICE_NEBULOSA_V1 = "vortice_nebulosa_v1"
         const val GEOMETRY_SINGULARIDADE_ABISSAL_V1 = "singularidade_abissal_v1"
+        const val GEOMETRY_KITSUNE_ASTRAL_V1 = "kitsune_astral_v1"
         val SUPPORTED_GEOMETRY_TYPES = setOf(
             GEOMETRY_SPHERE_V1,
             GEOMETRY_LUMEN_SOLAR_V1,
             GEOMETRY_DRAGAO_PLASMA_V1,
             GEOMETRY_VORTICE_NEBULOSA_V1,
-            GEOMETRY_SINGULARIDADE_ABISSAL_V1
+            GEOMETRY_SINGULARIDADE_ABISSAL_V1,
+            GEOMETRY_KITSUNE_ASTRAL_V1
         )
     }
 }

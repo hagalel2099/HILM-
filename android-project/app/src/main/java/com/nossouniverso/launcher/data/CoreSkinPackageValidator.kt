@@ -248,12 +248,33 @@ object CoreSkinPackageValidator {
             CoreSkinCompatibility.GEOMETRY_DRAGAO_PLASMA_V1 -> validateDragaoPlasmaVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_VORTICE_NEBULOSA_V1 -> validateVorticeNebulosaVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_SINGULARIDADE_ABISSAL_V1 -> validateSingularidadeAbissalVisualSchema(visual)
+            CoreSkinCompatibility.GEOMETRY_KITSUNE_ASTRAL_V1 -> validateKitsuneAstralVisualSchema(visual)
             else -> if (enforceCompatibility) {
                 "Unsupported core geometryType: $geometryType"
             } else {
                 null
             }
         }
+    }
+
+    private fun validateKitsuneAstralVisualSchema(visual: JSONObject): String? {
+        val colors = visual.optJSONObject("colors") ?: return "Missing visual.colors section."
+        listOf("primary", "secondary", "coreTint", "aura", "specular").forEach { colorField ->
+            val raw = colors.optString(colorField, "")
+            if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                return "Invalid hex color in visual.colors.$colorField"
+            }
+        }
+        val kitsune = visual.optJSONObject("kitsune")
+        if (kitsune != null) {
+            listOf("astralCyan", "astralViolet", "runeGlow").forEach { colorField ->
+                val raw = kitsune.optString(colorField, "")
+                if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                    return "Invalid hex color in visual.kitsune.$colorField"
+                }
+            }
+        }
+        return null
     }
 
     private fun validateSingularidadeAbissalVisualSchema(visual: JSONObject): String? {

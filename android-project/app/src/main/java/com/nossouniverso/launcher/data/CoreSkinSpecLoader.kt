@@ -12,6 +12,7 @@ import com.nossouniverso.launcher.model.CoreSkinPackageManifest
 import com.nossouniverso.launcher.model.CoreSkinSpec
 import com.nossouniverso.launcher.model.CoreTelemetryStyle
 import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
+import com.nossouniverso.launcher.model.KitsuneAstralBodyConfig
 import com.nossouniverso.launcher.model.LumenSolarBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
 import com.nossouniverso.launcher.model.VorticeNebulosaBodyConfig
@@ -53,11 +54,152 @@ object CoreSkinSpecLoader {
                 manifest = manifest,
                 localizedTitle = localizedTitle
             )
+            CoreSkinCompatibility.GEOMETRY_KITSUNE_ASTRAL_V1 -> loadKitsuneAstralV1Spec(
+                manifest = manifest,
+                localizedTitle = localizedTitle
+            )
             else -> Result.failure(
                 IllegalStateException(
                     "Unsupported core geometryType '${manifest.compatibility.geometryType}'."
                 )
             )
+        }
+    }
+
+    private fun loadKitsuneAstralV1Spec(
+        manifest: CoreSkinPackageManifest,
+        localizedTitle: String
+    ): Result<CoreSkinSpec> {
+        return try {
+            val visual = JSONObject(manifest.rawVisualJson)
+            val colors = visual.optJSONObject("colors") ?: JSONObject()
+            val kitsuneObj = visual.optJSONObject("kitsune") ?: JSONObject()
+            val lighting = visual.optJSONObject("lighting") ?: JSONObject()
+            val particlesObj = visual.optJSONObject("particles")
+            val telemetryObj = visual.optJSONObject("telemetry")
+
+            val primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("primary"),
+                0xFF72EFDD.toInt()
+            )
+            val secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("secondary"),
+                0xFF7B2CBF.toInt()
+            )
+            val auraColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("aura"),
+                secondaryColor
+            )
+            val astralCyan = CoreSkinPackageValidator.parseHexColorInt(
+                kitsuneObj.optString("astralCyan"),
+                primaryColor
+            )
+            val astralViolet = CoreSkinPackageValidator.parseHexColorInt(
+                kitsuneObj.optString("astralViolet"),
+                secondaryColor
+            )
+            val runeGlow = CoreSkinPackageValidator.parseHexColorInt(
+                kitsuneObj.optString("runeGlow"),
+                0xFFE0FCFF.toInt()
+            )
+
+            val particleSpec = if (particlesObj != null) {
+                CoreParticleSpec(
+                    enabled = particlesObj.optBoolean("enabled", true),
+                    count = particlesObj.optInt("count", 22).coerceIn(0, 28),
+                    primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("primaryColor"),
+                        astralCyan
+                    ),
+                    secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("secondaryColor"),
+                        astralViolet
+                    ),
+                    speedScale = particlesObj.optDouble("speedScale", 0.85).toFloat().coerceIn(0.2f, 2.5f),
+                    minRadiusDp = particlesObj.optDouble("minRadiusDp", 0.8).toFloat().coerceIn(0.5f, 4.0f),
+                    maxRadiusDp = particlesObj.optDouble("maxRadiusDp", 1.9).toFloat().coerceIn(0.8f, 5.0f),
+                    orbitDriftScale = particlesObj.optDouble("orbitDriftScale", 0.80).toFloat().coerceIn(0.1f, 2.5f),
+                    alphaScale = particlesObj.optDouble("alphaScale", 0.82).toFloat().coerceIn(0.1f, 1.0f)
+                )
+            } else {
+                CoreParticleSpec(
+                    enabled = true,
+                    count = 22,
+                    primaryColor = astralCyan,
+                    secondaryColor = astralViolet,
+                    alphaScale = 0.82f
+                )
+            }
+
+            val telemetryStyle = if (telemetryObj != null) {
+                CoreTelemetryStyle(
+                    batteryChargingColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryChargingColor"),
+                        astralCyan
+                    ),
+                    batteryLowColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryLowColor"),
+                        astralViolet
+                    ),
+                    pillBgColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillBgColor"),
+                        0xEB0B0A1A.toInt()
+                    ),
+                    pillStrokeColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillStrokeColor"),
+                        astralCyan
+                    ),
+                    pillDotColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillDotColor"),
+                        astralViolet
+                    ),
+                    pillTextColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillTextColor"),
+                        0xFFECFEFF.toInt()
+                    )
+                )
+            } else {
+                CoreTelemetryStyle(
+                    batteryChargingColor = astralCyan,
+                    batteryLowColor = astralViolet,
+                    pillBgColor = 0xEB0B0A1A.toInt(),
+                    pillStrokeColor = astralCyan,
+                    pillDotColor = astralViolet,
+                    pillTextColor = 0xFFECFEFF.toInt()
+                )
+            }
+
+            Result.success(
+                CoreSkinSpec(
+                    skinId = manifest.skinId,
+                    displayName = localizedTitle,
+                    bodyMode = CoreBodyMode.SKIN_PACKAGE,
+                    geometryType = manifest.compatibility.geometryType,
+                    rendererId = CoreRendererIds.KITSUNE_ASTRAL_ENTITY,
+                    primaryColor = primaryColor,
+                    secondaryColor = secondaryColor,
+                    auraColor = auraColor,
+                    glowIntensity = lighting.optDouble("glowIntensity", 1.12).toFloat().coerceIn(0.2f, 1.6f),
+                    auraRadiusRatio = lighting.optDouble("auraRadiusRatio", 1.32).toFloat().coerceIn(1.02f, 1.52f),
+                    breathPeriodMs = lighting.optDouble("breathPeriodMs", 3700.0).toFloat().coerceIn(1500f, 9000f),
+                    breathScaleAmp = lighting.optDouble("breathScaleAmp", 0.025).toFloat().coerceIn(0f, 0.08f),
+                    orbs = emptyList(),
+                    particles = particleSpec,
+                    telemetry = telemetryStyle,
+                    allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    bodyConfig = KitsuneAstralBodyConfig(
+                        geometryType = manifest.compatibility.geometryType,
+                        usesOrbitalSystem = false,
+                        astralCyanColor = astralCyan,
+                        astralVioletColor = astralViolet,
+                        runeGlowColor = runeGlow,
+                        levitationPeriodMs = kitsuneObj.optDouble("levitationPeriodMs", 3500.0)
+                            .toFloat().coerceIn(1400f, 8000f)
+                    )
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

@@ -7,6 +7,7 @@ import com.nossouniverso.launcher.model.CoreParticleSpec
 import com.nossouniverso.launcher.model.CoreSkinSpec
 import com.nossouniverso.launcher.model.CoreTelemetryStyle
 import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
+import com.nossouniverso.launcher.model.KitsuneAstralBodyConfig
 import com.nossouniverso.launcher.model.LumenSolarBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
 import com.nossouniverso.launcher.model.VorticeNebulosaBodyConfig
@@ -728,6 +729,11 @@ object CoreSkinColorHarmonizer {
                 copperDustColor = blend(hudPrimaryColor, COLOR_BLACK, 0.25f),
                 nebulaCyanColor = hudSecondaryColor,
                 nebulaDeepBlueColor = blend(hudSecondaryColor, COLOR_BLACK, 0.45f)
+            )
+            is KitsuneAstralBodyConfig -> body.copy(
+                astralCyanColor = hudPrimaryColor,
+                astralVioletColor = hudSecondaryColor,
+                runeGlowColor = blend(hudPrimaryColor, COLOR_WHITE, 0.55f)
             )
             else -> body
         }
