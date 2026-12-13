@@ -217,6 +217,7 @@ class HilmCoreView @JvmOverloads constructor(
         registerRenderer(CoreRendererIds.LUMEN_SOLAR_ENTITY) { LumenSolarCoreRenderer() }
         registerRenderer(CoreRendererIds.DRAGAO_PLASMA_ENTITY) { DragaoPlasmaCoreRenderer() }
         registerRenderer(CoreRendererIds.VORTICE_NEBULOSA_ENTITY) { VorticeNebulosaCoreRenderer() }
+        registerRenderer(CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY) { SingularidadeAbissalCoreRenderer() }
     }
 
     fun registerRenderer(rendererId: String, factory: () -> CoreRepresentationRenderer) {
@@ -834,6 +835,7 @@ class HilmCoreView @JvmOverloads constructor(
             renderer.rendererId != CoreRendererIds.LUMEN_SOLAR_ENTITY &&
             renderer.rendererId != CoreRendererIds.DRAGAO_PLASMA_ENTITY &&
             renderer.rendererId != CoreRendererIds.VORTICE_NEBULOSA_ENTITY &&
+            renderer.rendererId != CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY &&
             spec.particles.enabled &&
             spec.particles.count > 0
         ) {

@@ -97,6 +97,7 @@ object CoreRendererIds {
     const val LUMEN_SOLAR_ENTITY = "lumen_solar_v1"
     const val DRAGAO_PLASMA_ENTITY = "dragao_plasma_v1"
     const val VORTICE_NEBULOSA_ENTITY = "vortice_nebulosa_v1"
+    const val SINGULARIDADE_ABISSAL_ENTITY = "singularidade_abissal_v1"
 
     fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
         if (bodyMode == CoreBodyMode.SKIN_PACKAGE &&
@@ -183,6 +184,19 @@ data class VorticeNebulosaBodyConfig(
     val corePulsePeriodMs: Float = 2900f
 ) : CoreBodyConfig
 
+data class SingularidadeAbissalBodyConfig(
+    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_SINGULARIDADE_ABISSAL_V1,
+    override val usesOrbitalSystem: Boolean = false,
+    val horizonColor: Int = 0xFF000000.toInt(),
+    val rimHighlightColor: Int = 0xFFFFF3B0.toInt(),
+    val rimAmberColor: Int = 0xFFFF9E00.toInt(),
+    val copperDustColor: Int = 0xFFC47A48.toInt(),
+    val nebulaCyanColor: Int = 0xFF0096C7.toInt(),
+    val nebulaDeepBlueColor: Int = 0xFF023E8A.toInt(),
+    val rotationPeriodMs: Float = 8600f,
+    val suctionCyclePeriodMs: Float = 4200f
+) : CoreBodyConfig
+
 data class CoreSkinSpec(
     val skinId: String,
     val displayName: String,
@@ -224,6 +238,10 @@ data class CoreSkinSpec(
     fun vorticeNebulosaBodyOrDefault(): VorticeNebulosaBodyConfig {
         return (bodyConfig as? VorticeNebulosaBodyConfig) ?: VorticeNebulosaBodyConfig()
     }
+
+    fun singularidadeAbissalBodyOrDefault(): SingularidadeAbissalBodyConfig {
+        return (bodyConfig as? SingularidadeAbissalBodyConfig) ?: SingularidadeAbissalBodyConfig()
+    }
 }
 
 data class CoreSkinCompatibility(
@@ -237,11 +255,13 @@ data class CoreSkinCompatibility(
         const val GEOMETRY_LUMEN_SOLAR_V1 = "lumen_solar_v1"
         const val GEOMETRY_DRAGAO_PLASMA_V1 = "dragao_plasma_v1"
         const val GEOMETRY_VORTICE_NEBULOSA_V1 = "vortice_nebulosa_v1"
+        const val GEOMETRY_SINGULARIDADE_ABISSAL_V1 = "singularidade_abissal_v1"
         val SUPPORTED_GEOMETRY_TYPES = setOf(
             GEOMETRY_SPHERE_V1,
             GEOMETRY_LUMEN_SOLAR_V1,
             GEOMETRY_DRAGAO_PLASMA_V1,
-            GEOMETRY_VORTICE_NEBULOSA_V1
+            GEOMETRY_VORTICE_NEBULOSA_V1,
+            GEOMETRY_SINGULARIDADE_ABISSAL_V1
         )
     }
 }

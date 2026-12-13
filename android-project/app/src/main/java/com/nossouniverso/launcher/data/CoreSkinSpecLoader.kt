@@ -15,6 +15,7 @@ import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
 import com.nossouniverso.launcher.model.LumenSolarBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
 import com.nossouniverso.launcher.model.VorticeNebulosaBodyConfig
+import com.nossouniverso.launcher.model.SingularidadeAbissalBodyConfig
 import org.json.JSONObject
 import java.io.File
 import kotlin.math.max
@@ -48,11 +49,169 @@ object CoreSkinSpecLoader {
                 manifest = manifest,
                 localizedTitle = localizedTitle
             )
+            CoreSkinCompatibility.GEOMETRY_SINGULARIDADE_ABISSAL_V1 -> loadSingularidadeAbissalV1Spec(
+                manifest = manifest,
+                localizedTitle = localizedTitle
+            )
             else -> Result.failure(
                 IllegalStateException(
                     "Unsupported core geometryType '${manifest.compatibility.geometryType}'."
                 )
             )
+        }
+    }
+
+    private fun loadSingularidadeAbissalV1Spec(
+        manifest: CoreSkinPackageManifest,
+        localizedTitle: String
+    ): Result<CoreSkinSpec> {
+        return try {
+            val visual = JSONObject(manifest.rawVisualJson)
+            val colors = visual.optJSONObject("colors") ?: JSONObject()
+            val singObj = visual.optJSONObject("singularity") ?: JSONObject()
+            val lighting = visual.optJSONObject("lighting") ?: JSONObject()
+            val particlesObj = visual.optJSONObject("particles")
+            val telemetryObj = visual.optJSONObject("telemetry")
+
+            val primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("primary"),
+                0xFFFF9E00.toInt()
+            )
+            val secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("secondary"),
+                0xFF0096C7.toInt()
+            )
+            val auraColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("aura"),
+                secondaryColor
+            )
+            val horizonColor = CoreSkinPackageValidator.parseHexColorInt(
+                singObj.optString("horizonColor"),
+                0xFF000000.toInt()
+            )
+            val rimHighlight = CoreSkinPackageValidator.parseHexColorInt(
+                singObj.optString("rimHighlight"),
+                0xFFFFF3B0.toInt()
+            )
+            val rimAmber = CoreSkinPackageValidator.parseHexColorInt(
+                singObj.optString("rimAmber"),
+                primaryColor
+            )
+            val copperDust = CoreSkinPackageValidator.parseHexColorInt(
+                singObj.optString("copperDust"),
+                0xFFC47A48.toInt()
+            )
+            val nebulaCyan = CoreSkinPackageValidator.parseHexColorInt(
+                singObj.optString("nebulaCyan"),
+                secondaryColor
+            )
+            val nebulaDeepBlue = CoreSkinPackageValidator.parseHexColorInt(
+                singObj.optString("nebulaDeepBlue"),
+                0xFF023E8A.toInt()
+            )
+
+            val particleSpec = if (particlesObj != null) {
+                CoreParticleSpec(
+                    enabled = particlesObj.optBoolean("enabled", true),
+                    count = particlesObj.optInt("count", 22).coerceIn(0, 24),
+                    primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("primaryColor"),
+                        rimHighlight
+                    ),
+                    secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("secondaryColor"),
+                        nebulaCyan
+                    ),
+                    speedScale = particlesObj.optDouble("speedScale", 0.85).toFloat().coerceIn(0.2f, 2.5f),
+                    minRadiusDp = particlesObj.optDouble("minRadiusDp", 0.8).toFloat().coerceIn(0.5f, 4.0f),
+                    maxRadiusDp = particlesObj.optDouble("maxRadiusDp", 1.9).toFloat().coerceIn(0.8f, 5.0f),
+                    orbitDriftScale = particlesObj.optDouble("orbitDriftScale", 0.90).toFloat().coerceIn(0.1f, 2.5f),
+                    alphaScale = particlesObj.optDouble("alphaScale", 0.82).toFloat().coerceIn(0.1f, 1.0f)
+                )
+            } else {
+                CoreParticleSpec(
+                    enabled = true,
+                    count = 22,
+                    primaryColor = rimHighlight,
+                    secondaryColor = nebulaCyan,
+                    alphaScale = 0.82f
+                )
+            }
+
+            val telemetryStyle = if (telemetryObj != null) {
+                CoreTelemetryStyle(
+                    batteryChargingColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryChargingColor"),
+                        nebulaCyan
+                    ),
+                    batteryLowColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryLowColor"),
+                        rimAmber
+                    ),
+                    pillBgColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillBgColor"),
+                        0xEB050812.toInt()
+                    ),
+                    pillStrokeColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillStrokeColor"),
+                        rimAmber
+                    ),
+                    pillDotColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillDotColor"),
+                        nebulaCyan
+                    ),
+                    pillTextColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillTextColor"),
+                        0xFFFFF8E7.toInt()
+                    )
+                )
+            } else {
+                CoreTelemetryStyle(
+                    batteryChargingColor = nebulaCyan,
+                    batteryLowColor = rimAmber,
+                    pillBgColor = 0xEB050812.toInt(),
+                    pillStrokeColor = rimAmber,
+                    pillDotColor = nebulaCyan,
+                    pillTextColor = 0xFFFFF8E7.toInt()
+                )
+            }
+
+            Result.success(
+                CoreSkinSpec(
+                    skinId = manifest.skinId,
+                    displayName = localizedTitle,
+                    bodyMode = CoreBodyMode.SKIN_PACKAGE,
+                    geometryType = manifest.compatibility.geometryType,
+                    rendererId = CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY,
+                    primaryColor = primaryColor,
+                    secondaryColor = secondaryColor,
+                    auraColor = auraColor,
+                    glowIntensity = lighting.optDouble("glowIntensity", 1.14).toFloat().coerceIn(0.2f, 1.6f),
+                    auraRadiusRatio = lighting.optDouble("auraRadiusRatio", 1.36).toFloat().coerceIn(1.02f, 1.52f),
+                    breathPeriodMs = lighting.optDouble("breathPeriodMs", 4200.0).toFloat().coerceIn(1500f, 9000f),
+                    breathScaleAmp = lighting.optDouble("breathScaleAmp", 0.022).toFloat().coerceIn(0f, 0.08f),
+                    orbs = emptyList(),
+                    particles = particleSpec,
+                    telemetry = telemetryStyle,
+                    allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    bodyConfig = SingularidadeAbissalBodyConfig(
+                        geometryType = manifest.compatibility.geometryType,
+                        usesOrbitalSystem = false,
+                        horizonColor = horizonColor,
+                        rimHighlightColor = rimHighlight,
+                        rimAmberColor = rimAmber,
+                        copperDustColor = copperDust,
+                        nebulaCyanColor = nebulaCyan,
+                        nebulaDeepBlueColor = nebulaDeepBlue,
+                        rotationPeriodMs = singObj.optDouble("rotationPeriodMs", 8600.0)
+                            .toFloat().coerceIn(2400f, 18000f),
+                        suctionCyclePeriodMs = singObj.optDouble("suctionCyclePeriodMs", 4200.0)
+                            .toFloat().coerceIn(1500f, 9000f)
+                    )
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

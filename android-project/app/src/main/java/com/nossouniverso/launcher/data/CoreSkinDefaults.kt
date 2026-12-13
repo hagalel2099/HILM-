@@ -10,6 +10,7 @@ import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
 import com.nossouniverso.launcher.model.LumenSolarBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
 import com.nossouniverso.launcher.model.VorticeNebulosaBodyConfig
+import com.nossouniverso.launcher.model.SingularidadeAbissalBodyConfig
 
 object CoreSkinDefaults {
 
@@ -720,6 +721,13 @@ object CoreSkinColorHarmonizer {
                 cyanSparkColor = blend(hudPrimaryColor, COLOR_WHITE, 0.35f),
                 stellarBlueColor = blend(hudPrimaryColor, hudSecondaryColor, 0.35f),
                 stellarCoreColor = blend(hudPrimaryColor, COLOR_WHITE, 0.78f)
+            )
+            is SingularidadeAbissalBodyConfig -> body.copy(
+                rimHighlightColor = blend(hudPrimaryColor, COLOR_WHITE, 0.72f),
+                rimAmberColor = hudPrimaryColor,
+                copperDustColor = blend(hudPrimaryColor, COLOR_BLACK, 0.25f),
+                nebulaCyanColor = hudSecondaryColor,
+                nebulaDeepBlueColor = blend(hudSecondaryColor, COLOR_BLACK, 0.45f)
             )
             else -> body
         }
