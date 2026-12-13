@@ -84,8 +84,22 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
     private val workRect = RectF()
     private val eyeRect = RectF()
 
-    private val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val floorGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            blendMode = android.graphics.BlendMode.SCREEN
+        } else {
+            @Suppress("DEPRECATION")
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SCREEN)
+        }
+    }
+    private val floorGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            blendMode = android.graphics.BlendMode.SCREEN
+        } else {
+            @Suppress("DEPRECATION")
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SCREEN)
+        }
+    }
     private val voiceRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
     }
@@ -180,30 +194,37 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         cachedCheekGlow = cheekGlow
         cachedIris = irisColor
 
+        // Wide, borderless golden halo (#FFD166 -> #FF9F1C) with smooth multi-stop exponential fade to 0%
+        val goldenLight = lerpRgb(bodyLight, GOLDEN_LIGHT, 0.55f)
+        val goldenAmber = lerpRgb(bodyAmber, GOLDEN_AMBER, 0.55f)
         ambientAuraShader = RadialGradient(
             cx,
-            cy - r * 0.04f,
-            max(1f, r * 1.48f),
+            cy - r * 0.02f,
+            max(1f, r * 2.15f),
             intArrayOf(
-                withColorAlpha(coreGlow, 235),
-                withColorAlpha(bodyLight, 170),
-                withColorAlpha(bodyAmber, 84),
+                withColorAlpha(coreGlow, 232),
+                withColorAlpha(goldenLight, 182),
+                withColorAlpha(goldenLight, 112),
+                withColorAlpha(goldenAmber, 56),
+                withColorAlpha(goldenAmber, 20),
+                withColorAlpha(goldenAmber, 6),
                 Color.TRANSPARENT
             ),
-            floatArrayOf(0.18f, 0.46f, 0.76f, 1f),
+            floatArrayOf(0f, 0.22f, 0.42f, 0.60f, 0.76f, 0.89f, 1f),
             Shader.TileMode.CLAMP
         )
 
         floorGlowShader = RadialGradient(
             cx,
             cy + r * 1.12f,
-            max(1f, r * 0.88f),
+            max(1f, r * 0.96f),
             intArrayOf(
-                withColorAlpha(coreGlow, 175),
-                withColorAlpha(bodyAmber, 92),
+                withColorAlpha(coreGlow, 155),
+                withColorAlpha(goldenLight, 88),
+                withColorAlpha(goldenAmber, 34),
                 Color.TRANSPARENT
             ),
-            floatArrayOf(0f, 0.48f, 1f),
+            floatArrayOf(0f, 0.34f, 0.68f, 1f),
             Shader.TileMode.CLAMP
         )
 
@@ -354,46 +375,48 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
 
         // 1. Soft golden floor reflection pool beneath the floating entity
         if (!stealth) {
-            val floorScaleX = 1f - levWave * 0.06f + voiceAmp * 0.20f
-            val floorAlpha = ((92f + 40f * pulse + 90f * voiceAmp + 55f * jumpArc) * glowFactor)
-                .toInt().coerceIn(0, 225)
+            val floorScaleX = 1f - levWave * 0.06f + voiceAmp * 0.16f
+            val floorAlpha = ((86f + 38f * pulse + 88f * voiceAmp + 52f * jumpArc) * glowFactor)
+                .toInt().coerceIn(0, 220)
             canvas.save()
-            canvas.scale(floorScaleX, 0.30f, cx, cy + r * 1.12f)
+            canvas.scale(floorScaleX, 0.28f, cx, cy + r * 1.12f)
             floorGlowPaint.shader = floorGlowShader
             floorGlowPaint.alpha = floorAlpha
-            canvas.drawCircle(cx, cy + r * 1.12f, r * 0.88f, floorGlowPaint)
+            canvas.drawCircle(cx, cy + r * 1.12f, r * 0.96f, floorGlowPaint)
             floorGlowPaint.shader = null
             canvas.restore()
         }
 
-        // 2. Radiant golden aura (reacts smoothly to breath pulse, tap burst, and voice volume)
-        val voiceExpand = 1f + voiceAmp * 0.36f + (if (state.isVoiceListening) 0.04f else 0f)
-        val auraScale = (1f + 0.05f * pulse + 0.18f * jumpArc) * voiceExpand
-        val auraAlpha = ((132f + 54f * pulse + 96f * voiceAmp + 70f * jumpArc) * glowFactor)
-            .toInt().coerceIn(0, 248)
+        // 2. Wide, seamless golden aura (#FFD166 -> #FF9F1C) clamped strictly inside component bounds
+        val auraShiftY = (levOffsetY + jumpOffsetY) * 0.40f
+        val desiredAuraR = r * 2.15f * (1f + 0.04f * pulse + 0.12f * jumpArc + 0.18f * voiceAmp)
+        val maxSafeAuraR = max(1f, minDim * 0.492f - kotlin.math.abs(auraShiftY - r * 0.02f))
+        val safeAuraScale = min(desiredAuraR, maxSafeAuraR) / max(1f, r * 2.15f)
+        val auraAlpha = ((148f + 48f * pulse + 92f * voiceAmp + 72f * jumpArc) * glowFactor)
+            .toInt().coerceIn(0, 250)
         if (auraAlpha > 2) {
             canvas.save()
-            canvas.translate(0f, (levOffsetY + jumpOffsetY) * 0.55f)
-            canvas.scale(auraScale, auraScale, cx, cy)
+            canvas.translate(0f, auraShiftY)
+            canvas.scale(safeAuraScale, safeAuraScale, cx, cy - r * 0.02f)
             auraPaint.shader = ambientAuraShader
             auraPaint.alpha = auraAlpha
-            canvas.drawCircle(cx, cy - r * 0.04f, r * 1.44f, auraPaint)
+            canvas.drawCircle(cx, cy - r * 0.02f, r * 2.15f, auraPaint)
             auraPaint.shader = null
             canvas.restore()
         }
 
-        // Voice-volume harmonic pulse rings when speaking in voice command
+        // Voice-volume golden light pulse rings when speaking in voice command
         if (!stealth && (voiceAmp > 0.025f || state.isVoiceListening)) {
             val effectiveVoice = max(voiceAmp, if (state.isVoiceListening) 0.12f else 0f)
             val ringProgress = (tSec * 1.9f) % 1f
             for (waveIdx in 0 until 2) {
                 val p = (ringProgress + waveIdx * 0.5f) % 1f
-                val fade = (1f - p).pow(1.4f)
-                val ringR = r * (0.92f + (0.48f + 0.34f * effectiveVoice) * p)
+                val fade = (1f - p).pow(1.45f)
+                val ringR = min(minDim * 0.47f, r * (0.94f + (0.58f + 0.34f * effectiveVoice) * p))
                 voiceRingPaint.strokeWidth = max(1.2f, minDim * 0.008f * (1f + effectiveVoice * 1.1f) * (1f - 0.45f * p))
                 voiceRingPaint.color = withColorAlpha(
-                    if (waveIdx == 0) bodyLight else bodyAmber,
-                    ((85f + 150f * effectiveVoice) * fade * glowFactor).toInt().coerceIn(0, 235)
+                    if (waveIdx == 0) GOLDEN_LIGHT else GOLDEN_AMBER,
+                    ((88f + 150f * effectiveVoice) * fade * glowFactor).toInt().coerceIn(0, 235)
                 )
                 canvas.drawCircle(cx, cy + levOffsetY * 0.5f, ringR, voiceRingPaint)
             }
@@ -445,8 +468,9 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         canvas.rotate(swayTiltDeg + jumpTiltDeg, cx, cy)
         canvas.scale(totalScaleX * pressScale, totalScaleY * pressScale, cx, cy)
 
-        val tailSway = if (staticFrame) 0f else sin(tSec * 2.65f) * r * 0.055f
-        val armLift = if (hasTapBurst) jumpArc * r * 0.10f else levWave * r * 0.025f
+        val tailSway = if (staticFrame) 0f else sin(tSec * 2.65f) * r * 0.068f
+        val tailTipWave = if (staticFrame) 0f else cos(tSec * 2.65f - 0.85f) * r * 0.042f
+        val armLift = if (hasTapBurst) jumpArc * r * 0.11f else levWave * r * 0.028f
 
         // 5a. Small glowing nub arms behind torso curve
         buildArmPaths(cx, cy, r, armLift)
@@ -464,7 +488,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         }
 
         // 5c. Main luminous head + torso + swirling tail silhouette
-        buildEntitySilhouettePath(cx, cy, r, tailSway)
+        buildEntitySilhouettePath(cx, cy, r, tailSway, tailTipWave)
         bodyPaint.shader = bodyFillShader
         bodyPaint.alpha = if (stealth) 222 else 255
         canvas.drawPath(bodyPath, bodyPaint)
@@ -495,10 +519,10 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             cheekPaint.shader = null
         }
 
-        // 5e. Expressive eyes (with periodic blinking & cheerful tap sparkle)
+        // 5e. Expressive eyes (natural blink + cheerful ^ ^ closed eyes on tap + voice glow)
         val blinkClosedFactor = computeBlinkFactor(elapsedMs, bodyCfg.blinkIntervalMs, staticFrame)
-        val happySquint = if (hasTapBurst && tapP in 0.20f..0.46f) {
-            sin(((tapP - 0.20f) / 0.26f) * PI.toFloat()) * 0.85f
+        val happySquint = if (hasTapBurst && tapP in 0.08f..0.72f) {
+            sin(((tapP - 0.08f) / 0.64f) * PI.toFloat()).pow(0.45f)
         } else {
             0f
         }
@@ -516,7 +540,8 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             coreGlow = coreGlow,
             bodyAmber = bodyAmber,
             stealth = stealth,
-            jumpSparkle = jumpArc
+            jumpSparkle = jumpArc,
+            voiceAmp = voiceAmp
         )
         drawEntityEye(
             canvas = canvas,
@@ -530,7 +555,8 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             coreGlow = coreGlow,
             bodyAmber = bodyAmber,
             stealth = stealth,
-            jumpSparkle = jumpArc
+            jumpSparkle = jumpArc,
+            voiceAmp = voiceAmp
         )
 
         // 5f. Gentle happy curved smile
@@ -584,7 +610,13 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         return 0f
     }
 
-    private fun buildEntitySilhouettePath(cx: Float, cy: Float, r: Float, tailSway: Float) {
+    private fun buildEntitySilhouettePath(
+        cx: Float,
+        cy: Float,
+        r: Float,
+        tailSway: Float,
+        tailTipWave: Float
+    ) {
         bodyPath.reset()
         // Start near top-center crest and build the curved hair tuft + rounded head + swirling tail
         bodyPath.moveTo(cx - r * 0.04f, cy - r * 0.69f)
@@ -620,13 +652,13 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         // Right side of torso tapering into swirling wisp tail
         bodyPath.cubicTo(
             cx + r * 0.44f, cy + r * 0.49f,
-            cx + r * 0.38f + tailSway * 0.4f, cy + r * 0.78f,
-            cx + r * 0.11f + tailSway, cy + r * 0.99f
+            cx + r * 0.38f + tailSway * 0.45f, cy + r * 0.78f,
+            cx + r * 0.11f + tailSway + tailTipWave * 0.6f, cy + r * 0.99f + tailTipWave * 0.35f
         )
-        // Curled tip of the tail
+        // Curled tip of the tail oscillating gently
         bodyPath.cubicTo(
-            cx + r * 0.02f + tailSway, cy + r * 1.04f,
-            cx - r * 0.04f + tailSway * 0.8f, cy + r * 1.00f,
+            cx + r * 0.02f + tailSway + tailTipWave, cy + r * 1.04f + tailTipWave * 0.45f,
+            cx - r * 0.04f + tailSway * 0.8f + tailTipWave * 0.7f, cy + r * 1.00f + tailTipWave * 0.25f,
             cx + r * 0.04f + tailSway * 0.6f, cy + r * 0.92f
         )
         // Left inner curve of swirling tail back up to torso
@@ -708,7 +740,8 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         coreGlow: Int,
         bodyAmber: Int,
         stealth: Boolean,
-        jumpSparkle: Float
+        jumpSparkle: Float,
+        voiceAmp: Float
     ) {
         val eyeRx = r * 0.165f
         val eyeRy = r * 0.195f
@@ -733,17 +766,21 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         canvas.drawPath(browPath, featureStrokePaint)
 
         if (blinkClosed >= 0.72f) {
-            // Happy closed-eye curve during blink or tap apex
+            // Happy closed-eye arc (^ ^) during blink or cheerful tap hop
             blinkArcPath.reset()
-            blinkArcPath.moveTo(eyeCx - eyeRx * 0.85f, eyeCy + eyeRy * 0.08f)
+            blinkArcPath.moveTo(eyeCx - eyeRx * 0.88f, eyeCy + eyeRy * 0.10f)
             blinkArcPath.quadTo(
                 eyeCx,
-                eyeCy - eyeRy * 0.38f,
-                eyeCx + eyeRx * 0.85f,
-                eyeCy + eyeRy * 0.08f
+                eyeCy - eyeRy * 0.46f,
+                eyeCx + eyeRx * 0.88f,
+                eyeCy + eyeRy * 0.10f
             )
-            featureStrokePaint.strokeWidth = max(1.9f, r * 0.036f)
-            featureStrokePaint.color = pupilColor
+            featureStrokePaint.strokeWidth = max(2.0f, r * 0.038f)
+            featureStrokePaint.color = if (voiceAmp > 0.08f && !stealth) {
+                lerpRgb(pupilColor, GOLDEN_LIGHT, voiceAmp * 0.55f)
+            } else {
+                pupilColor
+            }
             canvas.drawPath(blinkArcPath, featureStrokePaint)
             return
         }
@@ -773,24 +810,34 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         pupilPaint.color = pupilColor
         canvas.drawOval(eyeRect, pupilPaint)
 
-        // Lower warm amber iris crescent (matching the reference artwork)
+        // Lower warm amber iris crescent (brightens smoothly with voice volume)
         eyeRect.set(-eyeRx * 0.78f, -eyeRy * 0.10f, eyeRx * 0.78f, eyeRy * 0.88f)
         irisPaint.shader = irisGlowShader
-        irisPaint.alpha = StealthVisualPalette.scaleAlpha(235, stealth)
+        irisPaint.alpha = StealthVisualPalette.scaleAlpha((225f + 30f * voiceAmp).toInt().coerceIn(0, 255), stealth)
         canvas.drawOval(eyeRect, irisPaint)
         irisPaint.shader = null
+
+        // Voice-reactive golden iris inner shimmer
+        if (voiceAmp > 0.04f && !stealth) {
+            eyeRect.set(-eyeRx * 0.72f, -eyeRy * 0.04f, eyeRx * 0.72f, eyeRy * 0.82f)
+            catchlightPaint.color = withColorAlpha(GOLDEN_LIGHT, (125f * voiceAmp).toInt().coerceIn(0, 165))
+            canvas.drawOval(eyeRect, catchlightPaint)
+        }
 
         // Inner dark pupil center overlapping upper part of iris
         eyeRect.set(-eyeRx * 0.62f, -eyeRy * 0.72f, eyeRx * 0.62f, eyeRy * 0.56f)
         pupilPaint.color = pupilColor
         canvas.drawOval(eyeRect, pupilPaint)
 
-        // Crisp white specular catchlights
+        // Crisp white & golden voice-reactive specular catchlights
         catchlightPaint.color = if (stealth) StealthVisualPalette.COLOR_STEALTH_CYAN else Color.WHITE
-        val catchR = eyeRx * (0.31f + 0.08f * jumpSparkle)
+        val catchR = eyeRx * (0.31f + 0.08f * jumpSparkle + 0.09f * voiceAmp)
         canvas.drawCircle(-eyeRx * 0.28f, -eyeRy * 0.34f, catchR, catchlightPaint)
-        catchlightPaint.color = withColorAlpha(coreGlow, StealthVisualPalette.scaleAlpha(210, stealth))
-        canvas.drawCircle(eyeRx * 0.30f, eyeRy * 0.36f, eyeRx * 0.12f, catchlightPaint)
+        catchlightPaint.color = withColorAlpha(
+            if (voiceAmp > 0.10f && !stealth) GOLDEN_LIGHT else coreGlow,
+            StealthVisualPalette.scaleAlpha((205f + 50f * voiceAmp).toInt().coerceIn(0, 255), stealth)
+        )
+        canvas.drawCircle(eyeRx * 0.30f, eyeRy * 0.36f, eyeRx * (0.12f + 0.08f * voiceAmp), catchlightPaint)
 
         canvas.restore()
     }
@@ -903,5 +950,10 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         starPath.lineTo(x - inner, y - inner)
         starPath.close()
         canvas.drawPath(starPath, paint)
+    }
+
+    companion object {
+        private val GOLDEN_LIGHT = Color.parseColor("#FFD166")
+        private val GOLDEN_AMBER = Color.parseColor("#FF9F1C")
     }
 }
