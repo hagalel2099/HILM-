@@ -2,7 +2,6 @@ package com.nossouniverso.launcher.ui.views
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.BlendMode
 import android.graphics.Canvas
@@ -29,7 +28,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * Cinematic, interactive hybrid raster + Polar AGSL RuntimeShader renderer for
@@ -41,9 +39,10 @@ import kotlin.math.sqrt
  *    - Consecutive taps immediately surge `threatLevel` upward (accumulating to 1.0f)
  *      and voice input dynamically elevates threat.
  *    - After 3–4 seconds without interaction, `threatLevel` decays smoothly back to 0.0f.
- * 2. Static Nebula Base + Border Fusion:
+ * 2. Static Nebula Base + Border Fusion & Solid Luma-to-Alpha:
  *    - Never rotates the base artwork as a rigid disk (zero `canvas.rotate` on bitmap).
- *    - Composited via BlendMode.SCREEN with a smooth RadialGradient BlendMode.DST_IN mask.
+ *    - Pre-processed via convertBlackToAlpha while preserving the central dark abyss ellipse
+ *      (#050508, alpha = 255), composited via BlendMode.SRC_OVER with RadialGradient DST_IN mask.
  * 3. Polar AGSL Gravitational Lensing & Suction (API 33+) + API < 33 Fallback:
  *    - Polar (r, theta) shader bends spacetime near the photon ring and pulls golden/cyan
  *      plasma smoothly inward at speeds governed by `threatLevel`.
@@ -80,7 +79,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         )
     }
 
-    private val sourceBitmap: Bitmap? = decodeSourceArtwork(context)
+    private val appContext: Context = context.applicationContext
     private var processedVortexBitmap: Bitmap? = null
     private var processedTargetPx: Int = 0
     private var vortexBitmapShader: BitmapShader? = null
@@ -95,16 +94,23 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
     private val shaderLocalMatrix = Matrix()
     private val sweepMatrix = Matrix()
 
-    private val screenLayerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+    private val singularityLayerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            blendMode = BlendMode.SCREEN
+            blendMode = BlendMode.SRC_OVER
         } else {
             @Suppress("DEPRECATION")
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_OVER)
         }
     }
 
-    private val vortexDrawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val vortexDrawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            blendMode = BlendMode.SRC_OVER
+        } else {
+            @Suppress("DEPRECATION")
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_OVER)
+        }
+    }
 
     private val dstInMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -207,6 +213,11 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
     private var shockwaveAgeSec = 99f
 
     init {
+        HybridSkinBitmapCache.prewarmAsync(
+            appContext,
+            R.drawable.core_skin_singularidade_abissal,
+            preserveAbyssCenter = true
+        )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runtimeSuctionShader = try {
                 RuntimeShader(AGSL_POLAR_SINGULARITY)
@@ -252,104 +263,29 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         return coreRect.width() * 0.96f
     }
 
-    private fun decodeSourceArtwork(context: Context): Bitmap? {
-        return try {
-            val opts = BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            BitmapFactory.decodeResource(
-                context.resources,
-                R.drawable.core_skin_singularidade_abissal,
-                opts
-            )
-        } catch (_: Exception) {
-            null
-        }
-    }
-
     private fun ensureProcessedBitmap(targetPx: Int) {
         if (targetPx <= 0) return
         val existing = processedVortexBitmap
         if (existing != null && !existing.isRecycled && processedTargetPx == targetPx) {
             return
         }
-        val src = sourceBitmap?.takeIf { !it.isRecycled } ?: return
-        val scaled = Bitmap.createScaledBitmap(src, targetPx, targetPx, true)
-        val total = targetPx * targetPx
-        val pixels = IntArray(total)
-        scaled.getPixels(pixels, 0, targetPx, 0, 0, targetPx, targetPx)
-
-        val center = (targetPx - 1) * 0.5f
-        val invHalf = 1f / max(1f, targetPx * 0.5f)
-        val featherStart = 0.72f
-        val featherEnd = 0.995f
-        val featherSpan = featherEnd - featherStart
-
-        for (y in 0 until targetPx) {
-            val dy = (y - center) * invHalf
-            val rowOffset = y * targetPx
-            for (x in 0 until targetPx) {
-                val dx = (x - center) * invHalf
-                val dist = sqrt(dx * dx + dy * dy)
-
-                val radialMask = when {
-                    dist >= featherEnd -> 0f
-                    dist <= featherStart -> 1f
-                    else -> {
-                        val t = (dist - featherStart) / featherSpan
-                        0.5f + 0.5f * cos(t * PI.toFloat())
-                    }
-                }
-
-                if (radialMask <= 0.002f) {
-                    pixels[rowOffset + x] = 0
-                    continue
-                }
-
-                val c = pixels[rowOffset + x]
-                val r = (c ushr 16) and 0xFF
-                val g = (c ushr 8) and 0xFF
-                val b = c and 0xFF
-
-                val peak = max(r, max(g, b)) / 255f
-                val luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-                val energy = max(peak * 0.88f, luma)
-
-                val lumAlpha = when {
-                    energy <= 0.032f -> 0f
-                    energy >= 0.32f -> 1f
-                    else -> {
-                        val u = (energy - 0.032f) / (0.32f - 0.032f)
-                        (u * u * (3f - 2f * u)).pow(0.76f)
-                    }
-                }
-
-                val finalAlpha = (255f * radialMask * lumAlpha).toInt().coerceIn(0, 255)
-                if (finalAlpha <= 1) {
-                    pixels[rowOffset + x] = 0
-                } else {
-                    val boost = if (lumAlpha in 0.05f..0.99f) {
-                        min(1.55f, 1f / lumAlpha.pow(0.32f))
-                    } else {
-                        1f
-                    }
-                    val outR = (r * boost).toInt().coerceIn(0, 255)
-                    val outG = (g * boost).toInt().coerceIn(0, 255)
-                    val outB = (b * boost).toInt().coerceIn(0, 255)
-                    pixels[rowOffset + x] = (finalAlpha shl 24) or (outR shl 16) or (outG shl 8) or outB
-                }
-            }
+        val master = HybridSkinBitmapCache.getOrLoad(
+            appContext,
+            R.drawable.core_skin_singularidade_abissal,
+            preserveAbyssCenter = true
+        )?.takeIf { !it.isRecycled } ?: return
+        val scaled = if (master.width == targetPx && master.height == targetPx) {
+            master
+        } else {
+            Bitmap.createScaledBitmap(master, targetPx, targetPx, true)
         }
-
-        val outBitmap = Bitmap.createBitmap(targetPx, targetPx, Bitmap.Config.ARGB_8888)
-        outBitmap.setPixels(pixels, 0, targetPx, 0, 0, targetPx, targetPx)
-        if (scaled !== src) {
-            scaled.recycle()
+        val prev = processedVortexBitmap
+        if (prev != null && prev !== master && prev !== scaled && !prev.isRecycled) {
+            prev.recycle()
         }
-        processedVortexBitmap?.recycle()
-        processedVortexBitmap = outBitmap
+        processedVortexBitmap = scaled
         processedTargetPx = targetPx
-        vortexBitmapShader = BitmapShader(outBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        vortexBitmapShader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     }
 
     private fun ensureShaders(
@@ -402,9 +338,9 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
             horizonCy,
             max(1f, horizonRx * 1.08f),
             intArrayOf(
-                Color.BLACK,
-                Color.BLACK,
-                Color.argb(238, 0, 0, 0),
+                ABYSS_CORE_COLOR,
+                ABYSS_CORE_COLOR,
+                Color.argb(238, 5, 5, 8),
                 Color.TRANSPARENT
             ),
             floatArrayOf(0f, 0.72f, 0.89f, 1f),
@@ -558,9 +494,9 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         val activeThreat = if (staticFrame) 0f else threatLevel
         val tapWave = if (staticFrame) 0f else currentShockwaveFactor()
 
-        // 1. Static 100%-Framed Nebula Base + Polar AGSL Gravitational Distortion + Soft Edge Fusion
-        screenLayerPaint.alpha = if (stealth) 205 else 255
-        canvas.saveLayer(fullLayerRect, screenLayerPaint)
+        // 1. Static Nebula Base + Polar AGSL Gravitational Distortion + Soft Edge Fusion (SRC_OVER)
+        singularityLayerPaint.alpha = if (stealth) 205 else 255
+        canvas.saveLayer(fullLayerRect, singularityLayerPaint)
 
         vortexDrawPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
         val agsl = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !staticFrame) {
@@ -630,7 +566,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         horizonAbyssPaint.shader = horizonAbyssShader
         canvas.drawOval(horizonRect, horizonAbyssPaint)
         horizonAbyssPaint.shader = null
-        horizonAbyssPaint.color = Color.BLACK
+        horizonAbyssPaint.color = ABYSS_CORE_COLOR
         canvas.drawOval(
             horizonCx - abyssRx * abyssContract * 0.78f,
             horizonCy - abyssRy * abyssContract * 0.78f,
@@ -948,6 +884,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
     }
 
     companion object {
+        private val ABYSS_CORE_COLOR = Color.rgb(5, 5, 8) // #050508 opaque abyss center
         private const val PARTICLE_COUNT = 48
         private const val THREAT_DECAY_TAU_SEC = 1.62f
         private const val SHOCKWAVE_DURATION_SEC = 0.88f

@@ -21,8 +21,16 @@ import com.nossouniverso.launcher.data.CoreSkinColorHarmonizer
 import com.nossouniverso.launcher.model.CoreMaterialFinish
 import com.nossouniverso.launcher.model.CoreRendererIds
 import com.nossouniverso.launcher.model.CoreSkinSpec
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Reusable pre-allocated frame state passed from HilmCoreView to the active
@@ -102,6 +110,176 @@ internal fun lerpRgb(c0: Int, c1: Int, t: Float): Int {
         (g0 + (g1 - g0) * f).toInt(),
         (b0 + (b1 - b0) * f).toInt()
     )
+}
+
+/**
+ * Converts a dark-background hybrid skin bitmap to a true transparent ARGB_8888 bitmap using
+ * max-RGB Luma-to-Alpha extraction with un-premultiplied color recovery:
+ * - Pure black background & noise (maxRGB < 12) -> alpha = 0
+ * - Smooth contrast curve: ((maxRGB / 255f)^0.65f * 255).toInt()
+ * - Un-premultiplies RGB by (255f / alpha) so bodies render solid and vibrant with BlendMode.SRC_OVER
+ */
+internal fun convertBlackToAlpha(bitmap: Bitmap): Bitmap {
+    val w = bitmap.width
+    val h = bitmap.height
+    val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    if (w <= 0 || h <= 0) return out
+
+    val total = w * h
+    val pixels = IntArray(total)
+    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+
+    for (i in 0 until total) {
+        val c = pixels[i]
+        val r = (c ushr 16) and 0xFF
+        val g = (c ushr 8) and 0xFF
+        val b = c and 0xFF
+
+        val maxRGB = max(r, max(g, b))
+        if (maxRGB < 12) {
+            pixels[i] = 0
+            continue
+        }
+
+        val alpha = ((maxRGB / 255f).pow(0.65f) * 255f).toInt().coerceIn(0, 255)
+        if (alpha <= 0) {
+            pixels[i] = 0
+        } else {
+            val invAlpha = 255f / alpha
+            val outR = (r * invAlpha).toInt().coerceIn(0, 255)
+            val outG = (g * invAlpha).toInt().coerceIn(0, 255)
+            val outB = (b * invAlpha).toInt().coerceIn(0, 255)
+            pixels[i] = (alpha shl 24) or (outR shl 16) or (outG shl 8) or outB
+        }
+    }
+
+    out.setPixels(pixels, 0, w, 0, 0, w, h)
+    return out
+}
+
+/**
+ * Preserves the central elliptical abyss of SINGULARIDADE ABISSAL with full opacity (alpha = 255,
+ * color #050508) after convertBlackToAlpha so the event horizon remains deep even over light
+ * or brightly colored wallpapers.
+ */
+internal fun preserveSingularityAbyssCenter(bitmap: Bitmap) {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return
+
+    val minDim = min(w, h).toFloat()
+    val horizonCx = w * 0.5f - minDim * 0.021f
+    val horizonCy = h * 0.5f - minDim * 0.055f
+    val abyssRx = max(1f, minDim * 0.100f)
+    val abyssRy = max(1f, minDim * 0.082f)
+    val angleRad = Math.toRadians(14.0) // inverse of -14 deg canvas rotation
+    val cosA = cos(angleRad).toFloat()
+    val sinA = sin(angleRad).toFloat()
+
+    val scanMarginX = (abyssRx * 1.35f).toInt()
+    val scanMarginY = (abyssRy * 1.35f).toInt()
+    val startX = (horizonCx.toInt() - scanMarginX).coerceIn(0, w - 1)
+    val endX = (horizonCx.toInt() + scanMarginX).coerceIn(startX, w - 1)
+    val startY = (horizonCy.toInt() - scanMarginY).coerceIn(0, h - 1)
+    val endY = (horizonCy.toInt() + scanMarginY).coerceIn(startY, h - 1)
+    val boxW = endX - startX + 1
+    val boxH = endY - startY + 1
+
+    val patch = IntArray(boxW * boxH)
+    bitmap.getPixels(patch, 0, boxW, startX, startY, boxW, boxH)
+
+    for (py in 0 until boxH) {
+        val dy = (startY + py) - horizonCy
+        val rowOff = py * boxW
+        for (px in 0 until boxW) {
+            val dx = (startX + px) - horizonCx
+            val rotX = dx * cosA - dy * sinA
+            val rotY = dx * sinA + dy * cosA
+            val normDist = sqrt((rotX / abyssRx) * (rotX / abyssRx) + (rotY / abyssRy) * (rotY / abyssRy))
+
+            if (normDist <= 0.86f) {
+                patch[rowOff + px] = (255 shl 24) or (5 shl 16) or (5 shl 8) or 8 // #FF050508
+            } else if (normDist < 1.06f) {
+                val blend = 1f - ((normDist - 0.86f) / 0.20f).coerceIn(0f, 1f)
+                val smooth = blend * blend * (3f - 2f * blend)
+                val c = patch[rowOff + px]
+                val a0 = (c ushr 24) and 0xFF
+                val r0 = (c ushr 16) and 0xFF
+                val g0 = (c ushr 8) and 0xFF
+                val b0 = c and 0xFF
+
+                val outA = (a0 + (255 - a0) * smooth).toInt().coerceIn(0, 255)
+                val outR = (r0 + (5 - r0) * smooth).toInt().coerceIn(0, 255)
+                val outG = (g0 + (5 - g0) * smooth).toInt().coerceIn(0, 255)
+                val outB = (b0 + (8 - b0) * smooth).toInt().coerceIn(0, 255)
+                patch[rowOff + px] = (outA shl 24) or (outR shl 16) or (outG shl 8) or outB
+            }
+        }
+    }
+
+    bitmap.setPixels(patch, 0, boxW, startX, startY, boxW, boxH)
+}
+
+/**
+ * Single-pass process-wide background cache for hybrid skin alpha bitmaps.
+ * Avoids repeating decode + pixel-loop work across Catalog, Preview, and Home view instances.
+ */
+internal object HybridSkinBitmapCache {
+    private val workerExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "hilm-skin-alpha-cache").apply { isDaemon = true }
+    }
+    private val tasks = ConcurrentHashMap<Int, FutureTask<Bitmap?>>()
+
+    fun prewarmAsync(context: Context, drawableResId: Int, preserveAbyssCenter: Boolean = false) {
+        val appContext = context.applicationContext
+        if (tasks.containsKey(drawableResId)) return
+        val created = FutureTask<Bitmap?> {
+            decodeAndConvert(appContext, drawableResId, preserveAbyssCenter)
+        }
+        val existing = tasks.putIfAbsent(drawableResId, created)
+        if (existing == null) {
+            workerExecutor.execute(created)
+        }
+    }
+
+    fun getOrLoad(
+        context: Context,
+        drawableResId: Int,
+        preserveAbyssCenter: Boolean = false
+    ): Bitmap? {
+        prewarmAsync(context, drawableResId, preserveAbyssCenter)
+        val task = tasks[drawableResId] ?: return null
+        return try {
+            task.get()
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun decodeAndConvert(
+        context: Context,
+        drawableResId: Int,
+        preserveAbyssCenter: Boolean
+    ): Bitmap? {
+        return try {
+            val opts = BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inMutable = false
+            }
+            val src = BitmapFactory.decodeResource(context.resources, drawableResId, opts)
+                ?: return null
+            val converted = convertBlackToAlpha(src)
+            if (preserveAbyssCenter) {
+                preserveSingularityAbyssCenter(converted)
+            }
+            if (converted !== src && !src.isRecycled) {
+                src.recycle()
+            }
+            converted
+        } catch (_: Throwable) {
+            null
+        }
+    }
 }
 
 internal class ClassicCoreRenderer(context: Context) : CoreRepresentationRenderer {

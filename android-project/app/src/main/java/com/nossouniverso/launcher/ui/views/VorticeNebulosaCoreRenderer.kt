@@ -2,7 +2,6 @@ package com.nossouniverso.launcher.ui.views
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.BlendMode
 import android.graphics.Canvas
@@ -27,16 +26,15 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * Hybrid raster + AGSL RuntimeShader renderer for the built-in VÓRTICE NEBULOSA core skin.
  *
  * Visual architecture (fluid cosmic whirlpool, zero rigid plate rotation):
- * 1. Smooth Edge Fusion:
- *    Draws the high-res reference artwork inside an offscreen BlendMode.SCREEN layer masked at
- *    the outer perimeter by a wide RadialGradient with BlendMode.DST_IN / PorterDuff.Mode.DST_IN,
- *    dissolving the purple, magenta, and cyan spiral tips seamlessly into any wallpaper.
+ * 1. Smooth Edge Fusion & Solid Luma-to-Alpha:
+ *    Pre-processes the artwork via convertBlackToAlpha and draws it inside an offscreen
+ *    BlendMode.SRC_OVER layer masked at the outer perimeter by a wide RadialGradient with
+ *    BlendMode.DST_IN / PorterDuff.Mode.DST_IN, keeping spiral arms vivid on light wallpapers.
  * 2. Fluid Spiral Swirl (RuntimeShader AGSL with non-rotating fallback):
  *    - API 33+: Uses an AGSL RuntimeShader performing continuous dual-phase vortex swirl & inward
  *      filament advection so magenta (#FF007F), violet (#9D4EDD), and cyan (#00F5D4) streams
@@ -85,7 +83,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         )
     }
 
-    private val sourceBitmap: Bitmap? = decodeSourceArtwork(context)
+    private val appContext: Context = context.applicationContext
     private var processedVortexBitmap: Bitmap? = null
     private var processedTargetPx: Int = 0
     private var vortexBitmapShader: BitmapShader? = null
@@ -97,16 +95,23 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
     private val rayPath = Path()
     private val shaderLocalMatrix = Matrix()
 
-    private val screenLayerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+    private val vortexLayerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            blendMode = BlendMode.SCREEN
+            blendMode = BlendMode.SRC_OVER
         } else {
             @Suppress("DEPRECATION")
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_OVER)
         }
     }
 
-    private val vortexDrawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val vortexDrawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            blendMode = BlendMode.SRC_OVER
+        } else {
+            @Suppress("DEPRECATION")
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_OVER)
+        }
+    }
 
     private val dstInMaskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -186,6 +191,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
     private var flowPhase = 0f
 
     init {
+        HybridSkinBitmapCache.prewarmAsync(appContext, R.drawable.core_skin_vortice_nebulosa)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             runtimeSwirlShader = try {
                 RuntimeShader(AGSL_NEBULA_VORTEX_SWIRL)
@@ -215,109 +221,28 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         return coreRect.width() * 0.92f
     }
 
-    private fun decodeSourceArtwork(context: Context): Bitmap? {
-        return try {
-            val opts = BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            BitmapFactory.decodeResource(
-                context.resources,
-                R.drawable.core_skin_vortice_nebulosa,
-                opts
-            )
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    /**
-     * Scales the high-res reference artwork outside onDraw() and computes luminance keying so
-     * pure #000000 disappears cleanly over any wallpaper while keeping violet, magenta, and cyan
-     * filaments vivid. Outer perimeter smoothness is reinforced dynamically via DST_IN RadialGradient.
-     */
     private fun ensureProcessedBitmap(targetPx: Int) {
         if (targetPx <= 0) return
         val existing = processedVortexBitmap
         if (existing != null && !existing.isRecycled && processedTargetPx == targetPx) {
             return
         }
-        val src = sourceBitmap?.takeIf { !it.isRecycled } ?: return
-        val scaled = Bitmap.createScaledBitmap(src, targetPx, targetPx, true)
-        val total = targetPx * targetPx
-        val pixels = IntArray(total)
-        scaled.getPixels(pixels, 0, targetPx, 0, 0, targetPx, targetPx)
-
-        val center = (targetPx - 1) * 0.5f
-        val invHalf = 1f / max(1f, targetPx * 0.5f)
-        val featherStart = 0.64f
-        val featherEnd = 0.99f
-        val featherSpan = featherEnd - featherStart
-
-        for (y in 0 until targetPx) {
-            val dy = (y - center) * invHalf
-            val rowOffset = y * targetPx
-            for (x in 0 until targetPx) {
-                val dx = (x - center) * invHalf
-                val dist = sqrt(dx * dx + dy * dy)
-
-                val radialMask = when {
-                    dist >= featherEnd -> 0f
-                    dist <= featherStart -> 1f
-                    else -> {
-                        val t = (dist - featherStart) / featherSpan
-                        0.5f + 0.5f * cos(t * PI.toFloat())
-                    }
-                }
-
-                if (radialMask <= 0.002f) {
-                    pixels[rowOffset + x] = 0
-                    continue
-                }
-
-                val c = pixels[rowOffset + x]
-                val r = (c ushr 16) and 0xFF
-                val g = (c ushr 8) and 0xFF
-                val b = c and 0xFF
-
-                val peak = max(r, max(g, b)) / 255f
-                val luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-                val energy = max(peak * 0.90f, luma)
-
-                val lumAlpha = when {
-                    energy <= 0.030f -> 0f
-                    energy >= 0.30f -> 1f
-                    else -> {
-                        val u = (energy - 0.030f) / (0.30f - 0.030f)
-                        (u * u * (3f - 2f * u)).pow(0.74f)
-                    }
-                }
-
-                val finalAlpha = (255f * radialMask * lumAlpha).toInt().coerceIn(0, 255)
-                if (finalAlpha <= 1) {
-                    pixels[rowOffset + x] = 0
-                } else {
-                    val boost = if (lumAlpha in 0.05f..0.99f) {
-                        min(1.55f, 1f / lumAlpha.pow(0.32f))
-                    } else {
-                        1f
-                    }
-                    val outR = (r * boost).toInt().coerceIn(0, 255)
-                    val outG = (g * boost).toInt().coerceIn(0, 255)
-                    val outB = (b * boost).toInt().coerceIn(0, 255)
-                    pixels[rowOffset + x] = (finalAlpha shl 24) or (outR shl 16) or (outG shl 8) or outB
-                }
-            }
+        val master = HybridSkinBitmapCache.getOrLoad(
+            appContext,
+            R.drawable.core_skin_vortice_nebulosa
+        )?.takeIf { !it.isRecycled } ?: return
+        val scaled = if (master.width == targetPx && master.height == targetPx) {
+            master
+        } else {
+            Bitmap.createScaledBitmap(master, targetPx, targetPx, true)
         }
-
-        val outBitmap = Bitmap.createBitmap(targetPx, targetPx, Bitmap.Config.ARGB_8888)
-        outBitmap.setPixels(pixels, 0, targetPx, 0, 0, targetPx, targetPx)
-        if (scaled !== src) {
-            scaled.recycle()
+        val prev = processedVortexBitmap
+        if (prev != null && prev !== master && prev !== scaled && !prev.isRecycled) {
+            prev.recycle()
         }
-        processedVortexBitmap?.recycle()
-        processedVortexBitmap = outBitmap
+        processedVortexBitmap = scaled
         processedTargetPx = targetPx
-        vortexBitmapShader = BitmapShader(outBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        vortexBitmapShader = BitmapShader(scaled, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     }
 
     private fun ensureShaders(
@@ -472,9 +397,9 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         val breathScale = 1.0f + 0.018f * breathWave + 0.016f * tapIntensity
         val pressScale = if (state.isPressed && !hasTapBurst) 0.96f else 1f
 
-        // 1. Fluid Spiral Vortex Layer (BlendMode.SCREEN + RadialGradient BlendMode.DST_IN + Swirl Shader)
-        screenLayerPaint.alpha = if (stealth) 205 else 255
-        canvas.saveLayer(vortexDestRect, screenLayerPaint)
+        // 1. Fluid Spiral Vortex Layer (BlendMode.SRC_OVER + RadialGradient BlendMode.DST_IN + Swirl Shader)
+        vortexLayerPaint.alpha = if (stealth) 205 else 255
+        canvas.saveLayer(vortexDestRect, vortexLayerPaint)
         canvas.save()
         canvas.scale(breathScale * pressScale, breathScale * pressScale, cx, cy)
 

@@ -2,7 +2,6 @@ package com.nossouniverso.launcher.ui.views
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
@@ -26,7 +25,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
-import kotlin.math.sqrt
 
 /**
  * Hybrid raster + articulated mesh renderer for the built-in DRAGÃO BEBÊ DE PLASMA core skin.
@@ -76,9 +74,13 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         )
     }
 
-    private val sourceBitmap: Bitmap? = decodeSourceArtwork(context)
+    private val appContext: Context = context.applicationContext
     private var processedDragonBitmap: Bitmap? = null
     private var processedTargetPx: Int = 0
+
+    init {
+        HybridSkinBitmapCache.prewarmAsync(appContext, R.drawable.core_skin_dragao_plasma)
+    }
 
     // Pre-allocated 16x16 articulated mesh vertex buffer (17 * 17 * 2 = 578 floats, zero per-frame alloc)
     private val meshVerts = FloatArray((MESH_COLS + 1) * (MESH_ROWS + 1) * 2)
@@ -210,112 +212,26 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         return coreRect.width() * 0.88f
     }
 
-    private fun decodeSourceArtwork(context: Context): Bitmap? {
-        return try {
-            val opts = BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            }
-            BitmapFactory.decodeResource(
-                context.resources,
-                R.drawable.core_skin_dragao_plasma,
-                opts
-            )
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    /**
-     * Converts pure black (#000000) background pixels to clean alpha transparency (convertBlackToAlpha)
-     * with a soft outer border feather mask so BlendMode.SRC_OVER renders solid obsidian scales and
-     * vibrant plasma over any wallpaper without rectangular seams or washed-out opacity.
-     */
     private fun ensureProcessedBitmap(targetPx: Int) {
         if (targetPx <= 0) return
         val existing = processedDragonBitmap
         if (existing != null && !existing.isRecycled && processedTargetPx == targetPx) {
             return
         }
-        val src = sourceBitmap?.takeIf { !it.isRecycled } ?: return
-        val scaled = Bitmap.createScaledBitmap(src, targetPx, targetPx, true)
-        val total = targetPx * targetPx
-        val pixels = IntArray(total)
-        scaled.getPixels(pixels, 0, targetPx, 0, 0, targetPx, targetPx)
-
-        val center = (targetPx - 1) * 0.5f
-        val invHalf = 1f / max(1f, targetPx * 0.5f)
-        val featherStart = 0.940f
-        val featherEnd = 0.998f
-        val featherSpan = featherEnd - featherStart
-
-        for (y in 0 until targetPx) {
-            val dy = (y - center) * invHalf
-            val absDy = abs(dy)
-            val rowOffset = y * targetPx
-            for (x in 0 until targetPx) {
-                val dx = (x - center) * invHalf
-                val absDx = abs(dx)
-                val boxEdge = max(absDx, absDy)
-                val radial = sqrt(dx * dx + dy * dy)
-                val edgeMetric = max(boxEdge, radial * 0.86f)
-
-                val edgeMask = when {
-                    edgeMetric >= featherEnd -> 0f
-                    edgeMetric <= featherStart -> 1f
-                    else -> {
-                        val t = (edgeMetric - featherStart) / featherSpan
-                        0.5f + 0.5f * cos(t * PI.toFloat())
-                    }
-                }
-
-                if (edgeMask <= 0.002f) {
-                    pixels[rowOffset + x] = 0
-                    continue
-                }
-
-                val c = pixels[rowOffset + x]
-                val r = (c ushr 16) and 0xFF
-                val g = (c ushr 8) and 0xFF
-                val b = c and 0xFF
-
-                val peak = max(r, max(g, b)) / 255f
-                val luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-                val energy = max(peak * 0.92f, luma)
-
-                // Clean black-to-alpha extraction: #000000 -> 0 alpha, obsidian scales -> solid 255
-                val lumAlpha = when {
-                    energy <= 0.022f -> 0f
-                    energy >= 0.132f -> 1f
-                    else -> {
-                        val u = (energy - 0.022f) / (0.132f - 0.022f)
-                        (u * u * (3f - 2f * u)).pow(0.64f)
-                    }
-                }
-
-                val finalAlpha = (255f * edgeMask * lumAlpha).toInt().coerceIn(0, 255)
-                if (finalAlpha <= 1) {
-                    pixels[rowOffset + x] = 0
-                } else {
-                    val boost = if (lumAlpha in 0.06f..0.98f) {
-                        min(1.28f, 1f / lumAlpha.pow(0.22f))
-                    } else {
-                        1f
-                    }
-                    val outR = (r * boost).toInt().coerceIn(0, 255)
-                    val outG = (g * boost).toInt().coerceIn(0, 255)
-                    val outB = (b * boost).toInt().coerceIn(0, 255)
-                    pixels[rowOffset + x] = (finalAlpha shl 24) or (outR shl 16) or (outG shl 8) or outB
-                }
-            }
+        val master = HybridSkinBitmapCache.getOrLoad(
+            appContext,
+            R.drawable.core_skin_dragao_plasma
+        )?.takeIf { !it.isRecycled } ?: return
+        val scaled = if (master.width == targetPx && master.height == targetPx) {
+            master
+        } else {
+            Bitmap.createScaledBitmap(master, targetPx, targetPx, true)
         }
-
-        val outBitmap = Bitmap.createBitmap(targetPx, targetPx, Bitmap.Config.ARGB_8888)
-        outBitmap.setPixels(pixels, 0, targetPx, 0, 0, targetPx, targetPx)
-        if (scaled !== src) {
-            scaled.recycle()
+        val prev = processedDragonBitmap
+        if (prev != null && prev !== master && prev !== scaled && !prev.isRecycled) {
+            prev.recycle()
         }
-        processedDragonBitmap?.recycle()
-        processedDragonBitmap = outBitmap
+        processedDragonBitmap = scaled
         processedTargetPx = targetPx
     }
 
