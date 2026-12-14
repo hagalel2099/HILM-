@@ -4,8 +4,12 @@ import java.text.Normalizer
 
 /**
  * Unicode styled text transformer and aesthetic symbol palette for the HILM keyboard.
- * Maps Latin letters (and digits where defined in Unicode blocks) without breaking
- * surrogate pairs, punctuation, or spacing.
+ *
+ * Guarantees:
+ * 1. PT-BR/ES accented characters (ã, õ, ç, á, é, í, ó, ú, ñ, ¿, ¡, etc.) and emojis are
+ *    preserved intact when no native Unicode styled equivalent exists (never stripped).
+ * 2. Already-styled Unicode characters are detected and never double-converted.
+ * 3. Iteration & conversion operate strictly on full Unicode code points (UTF-16 surrogate safe).
  */
 enum class HilmUnicodeFont(
     val id: String,
@@ -16,7 +20,13 @@ enum class HilmUnicodeFont(
     BOLD("bold", "𝐁𝐨𝐥𝐝"),
     SMALL_CAPS("small_caps", "ˢᵐᵃˡˡ ᶜᵃᵖˢ"),
     AESTHETIC("aesthetic", "ａｅｓｔｈｅｔｉｃ"),
-    FRAKTUR("fraktur", "𝔉𝔯𝔞𝔨𝔱𝔲𝔯")
+    FRAKTUR("fraktur", "𝔉𝔯𝔞𝔨𝔱𝔲𝔯");
+
+    companion object {
+        fun fromId(id: String?): HilmUnicodeFont {
+            return values().firstOrNull { it.id == id } ?: NORMAL
+        }
+    }
 }
 
 object HilmUnicodeFontStyler {
@@ -28,8 +38,6 @@ object HilmUnicodeFontStyler {
         "❀",
         "⋆｡°✩"
     )
-
-    private val diacriticRegex = Regex("\\p{InCombiningDiacriticalMarks}+")
 
     private val smallCapsMap: Map<Char, Char> = mapOf(
         'a' to 'ᴀ',
@@ -60,97 +68,155 @@ object HilmUnicodeFontStyler {
         'z' to 'ᴢ'
     )
 
-    fun styleText(input: String, font: HilmUnicodeFont): String {
-        if (font == HilmUnicodeFont.NORMAL || input.isEmpty()) return input
-        val normalized = stripLatinDiacritics(input)
-        val out = StringBuilder(normalized.length * 2)
-        for (i in normalized.indices) {
-            val ch = normalized[i]
-            appendStyledChar(out, ch, font)
+    private val styledCodePoints = HashSet<Int>(512)
+    private val styledToPlainMap = HashMap<Int, Char>(512)
+
+    init {
+        val samplePool = ('A'..'Z') + ('a'..'z') + ('0'..'9')
+        for (font in HilmUnicodeFont.values()) {
+            if (font == HilmUnicodeFont.NORMAL) continue
+            for (ch in samplePool) {
+                val styledCp = mapAsciiCodePoint(ch.code, font)
+                if (styledCp != ch.code && styledCp > 127) {
+                    styledCodePoints.add(styledCp)
+                    styledToPlainMap.putIfAbsent(styledCp, ch)
+                }
+            }
+        }
+    }
+
+    fun isStyledCodePoint(cp: Int): Boolean {
+        return styledCodePoints.contains(cp)
+    }
+
+    fun containsStyledUnicode(text: CharSequence): Boolean {
+        var i = 0
+        val len = text.length
+        while (i < len) {
+            val cp = Character.codePointAt(text, i)
+            if (styledCodePoints.contains(cp)) return true
+            i += Character.charCount(cp)
+        }
+        return false
+    }
+
+    fun toPlainText(input: CharSequence): String {
+        if (input.isEmpty()) return ""
+        if (!containsStyledUnicode(input)) return input.toString()
+        val out = StringBuilder(input.length)
+        var i = 0
+        val len = input.length
+        while (i < len) {
+            val cp = Character.codePointAt(input, i)
+            val plain = styledToPlainMap[cp]
+            if (plain != null) {
+                out.append(plain)
+            } else {
+                out.appendCodePoint(cp)
+            }
+            i += Character.charCount(cp)
         }
         return out.toString()
     }
 
-    private fun stripLatinDiacritics(input: String): String {
-        var needsNormalize = false
+    fun styleText(input: String, font: HilmUnicodeFont): String {
+        if (font == HilmUnicodeFont.NORMAL || input.isEmpty()) return input
+
+        // Compose any NFD sequences into NFC so accented characters (ã, õ, ç, á, ñ, etc.)
+        // are evaluated as intact precomposed characters and preserved via fallback.
+        val source = ensureNfcIfNonAscii(input)
+        val out = StringBuilder(source.length * 2)
+        var i = 0
+        val len = source.length
+        while (i < len) {
+            val cp = Character.codePointAt(source, i)
+            if (styledCodePoints.contains(cp)) {
+                // Double-conversion guard: already-styled Unicode characters stay untouched.
+                out.appendCodePoint(cp)
+            } else {
+                out.appendCodePoint(mapAsciiCodePoint(cp, font))
+            }
+            i += Character.charCount(cp)
+        }
+        return out.toString()
+    }
+
+    private fun ensureNfcIfNonAscii(input: String): String {
+        var hasNonAscii = false
         for (i in input.indices) {
             if (input[i].code > 127) {
-                needsNormalize = true
+                hasNonAscii = true
                 break
             }
         }
-        if (!needsNormalize) return input
-        val decomposed = Normalizer.normalize(input, Normalizer.Form.NFD)
-        return diacriticRegex.replace(decomposed, "")
-    }
-
-    private fun appendStyledChar(out: StringBuilder, ch: Char, font: HilmUnicodeFont) {
-        when (font) {
-            HilmUnicodeFont.NORMAL -> out.append(ch)
-            HilmUnicodeFont.SCRIPT -> appendScriptChar(out, ch)
-            HilmUnicodeFont.BOLD -> appendBoldChar(out, ch)
-            HilmUnicodeFont.SMALL_CAPS -> appendSmallCapsChar(out, ch)
-            HilmUnicodeFont.AESTHETIC -> appendAestheticChar(out, ch)
-            HilmUnicodeFont.FRAKTUR -> appendFrakturChar(out, ch)
-        }
-    }
-
-    private fun appendScriptChar(out: StringBuilder, ch: Char) {
-        when (ch) {
-            'B' -> out.append('\u212C')
-            'E' -> out.append('\u2130')
-            'F' -> out.append('\u2131')
-            'H' -> out.append('\u210B')
-            'I' -> out.append('\u2110')
-            'L' -> out.append('\u2112')
-            'M' -> out.append('\u2133')
-            'R' -> out.append('\u211B')
-            'e' -> out.append('\u212F')
-            'g' -> out.append('\u210A')
-            'o' -> out.append('\u2134')
-            in 'A'..'Z' -> out.appendCodePoint(0x1D49C + (ch - 'A'))
-            in 'a'..'z' -> out.appendCodePoint(0x1D4B6 + (ch - 'a'))
-            else -> out.append(ch)
-        }
-    }
-
-    private fun appendBoldChar(out: StringBuilder, ch: Char) {
-        when (ch) {
-            in 'A'..'Z' -> out.appendCodePoint(0x1D400 + (ch - 'A'))
-            in 'a'..'z' -> out.appendCodePoint(0x1D41A + (ch - 'a'))
-            in '0'..'9' -> out.appendCodePoint(0x1D7CE + (ch - '0'))
-            else -> out.append(ch)
-        }
-    }
-
-    private fun appendSmallCapsChar(out: StringBuilder, ch: Char) {
-        val mapped = smallCapsMap[ch]
-        if (mapped != null) {
-            out.append(mapped)
+        if (!hasNonAscii) return input
+        return if (Normalizer.isNormalized(input, Normalizer.Form.NFC)) {
+            input
         } else {
-            out.append(ch)
+            Normalizer.normalize(input, Normalizer.Form.NFC)
         }
     }
 
-    private fun appendAestheticChar(out: StringBuilder, ch: Char) {
-        when (ch) {
-            in 'A'..'Z' -> out.append((0xFF21 + (ch - 'A')).toChar())
-            in 'a'..'z' -> out.append((0xFF41 + (ch - 'a')).toChar())
-            in '0'..'9' -> out.append((0xFF10 + (ch - '0')).toChar())
-            else -> out.append(ch)
+    private fun mapAsciiCodePoint(cp: Int, font: HilmUnicodeFont): Int {
+        if (cp > 127) return cp
+        val ch = cp.toChar()
+        return when (font) {
+            HilmUnicodeFont.NORMAL -> cp
+            HilmUnicodeFont.SCRIPT -> mapScriptCodePoint(ch)
+            HilmUnicodeFont.BOLD -> mapBoldCodePoint(ch)
+            HilmUnicodeFont.SMALL_CAPS -> smallCapsMap[ch]?.code ?: cp
+            HilmUnicodeFont.AESTHETIC -> mapAestheticCodePoint(ch)
+            HilmUnicodeFont.FRAKTUR -> mapFrakturCodePoint(ch)
         }
     }
 
-    private fun appendFrakturChar(out: StringBuilder, ch: Char) {
-        when (ch) {
-            'C' -> out.append('\u212D')
-            'H' -> out.append('\u210C')
-            'I' -> out.append('\u2111')
-            'R' -> out.append('\u211C')
-            'Z' -> out.append('\u2128')
-            in 'A'..'Z' -> out.appendCodePoint(0x1D504 + (ch - 'A'))
-            in 'a'..'z' -> out.appendCodePoint(0x1D51E + (ch - 'a'))
-            else -> out.append(ch)
+    private fun mapScriptCodePoint(ch: Char): Int {
+        return when (ch) {
+            'B' -> 0x212C
+            'E' -> 0x2130
+            'F' -> 0x2131
+            'H' -> 0x210B
+            'I' -> 0x2110
+            'L' -> 0x2112
+            'M' -> 0x2133
+            'R' -> 0x211B
+            'e' -> 0x212F
+            'g' -> 0x210A
+            'o' -> 0x2134
+            in 'A'..'Z' -> 0x1D49C + (ch - 'A')
+            in 'a'..'z' -> 0x1D4B6 + (ch - 'a')
+            else -> ch.code
+        }
+    }
+
+    private fun mapBoldCodePoint(ch: Char): Int {
+        return when (ch) {
+            in 'A'..'Z' -> 0x1D400 + (ch - 'A')
+            in 'a'..'z' -> 0x1D41A + (ch - 'a')
+            in '0'..'9' -> 0x1D7CE + (ch - '0')
+            else -> ch.code
+        }
+    }
+
+    private fun mapAestheticCodePoint(ch: Char): Int {
+        return when (ch) {
+            in 'A'..'Z' -> 0xFF21 + (ch - 'A')
+            in 'a'..'z' -> 0xFF41 + (ch - 'a')
+            in '0'..'9' -> 0xFF10 + (ch - '0')
+            else -> ch.code
+        }
+    }
+
+    private fun mapFrakturCodePoint(ch: Char): Int {
+        return when (ch) {
+            'C' -> 0x212D
+            'H' -> 0x210C
+            'I' -> 0x2111
+            'R' -> 0x211C
+            'Z' -> 0x2128
+            in 'A'..'Z' -> 0x1D504 + (ch - 'A')
+            in 'a'..'z' -> 0x1D51E + (ch - 'a')
+            else -> ch.code
         }
     }
 }

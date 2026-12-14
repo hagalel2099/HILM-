@@ -51,11 +51,14 @@ class HilmInputMethodService : InputMethodService(),
     private var currentAutoCorrectTarget: String? = null
     private var lastAutoCorrection: Pair<String, String>? = null
     private var suppressAutoCorrectForCurrentWord = false
+    private var isPasswordField = false
+    private var isNumericOrPhoneField = false
     private var suggestionsEnabledForField = true
     private var personalizedLearningAllowed = true
     private var commandHudMode = false
     private var commandHudTargets: List<KeyboardTargetChip> = emptyList()
     private var activeSnippetMatches: List<HilmKeyboardSnippet> = emptyList()
+    private var activeUnicodeFont: HilmUnicodeFont = HilmUnicodeFont.NORMAL
 
     // Instant translator session state (kept ephemeral in RAM only; zero disk logging or history)
     private var isTranslatorOpen = false
@@ -78,7 +81,8 @@ class HilmInputMethodService : InputMethodService(),
             ShortcutStorage.KEY_KEYBOARD_STYLE,
             ShortcutStorage.KEY_KEYBOARD_SHAPE,
             ShortcutStorage.KEY_KEYBOARD_AUTOCORRECT,
-            ShortcutStorage.KEY_KEYBOARD_PRESS_EFFECT -> syncKeyboardAppearanceAndPrefs()
+            ShortcutStorage.KEY_KEYBOARD_PRESS_EFFECT,
+            ShortcutStorage.KEY_KEYBOARD_UNICODE_FONT -> syncKeyboardAppearanceAndPrefs()
         }
     }
 
@@ -91,6 +95,7 @@ class HilmInputMethodService : InputMethodService(),
         clipboardHelper = HilmClipboardHelper(applicationContext, shortcutStorage)
         translatorManager = HilmTranslatorManager(applicationContext)
         activeTranslatorPair = HilmTranslatorCatalog.findById(shortcutStorage.getKeyboardTranslatorPairId())
+        activeUnicodeFont = HilmUnicodeFont.fromId(shortcutStorage.getKeyboardUnicodeFontId())
         appPrefs = applicationContext.getSharedPreferences(ShortcutStorage.PREFS_NAME, Context.MODE_PRIVATE)
         appPrefs?.registerOnSharedPreferenceChangeListener(prefsListener)
         systemClipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -113,6 +118,8 @@ class HilmInputMethodService : InputMethodService(),
 
     private fun syncKeyboardAppearanceAndPrefs() {
         if (!::shortcutStorage.isInitialized) return
+        val storedFont = HilmUnicodeFont.fromId(shortcutStorage.getKeyboardUnicodeFontId())
+        activeUnicodeFont = storedFont
         val view = keyboardView ?: return
         val effectiveTheme = shortcutStorage.resolveEffectiveKeyboardThemeForPackage(currentEditorInfo?.packageName)
         val palette = HilmKeyboardThemeProvider.forTheme(effectiveTheme)
@@ -129,6 +136,7 @@ class HilmInputMethodService : InputMethodService(),
             autocorrectEnabled = autocorrect,
             pressEffect = pressEffect
         )
+        view.setActiveUnicodeFont(storedFont)
         view.setSnippets(shortcutStorage.getKeyboardSnippets())
         translatorBarView?.applyPalette(palette)
     }
@@ -137,6 +145,7 @@ class HilmInputMethodService : InputMethodService(),
         val root = FrameLayout(localizedContext)
         val effectiveTheme = shortcutStorage.resolveEffectiveKeyboardThemeForPackage(currentEditorInfo?.packageName)
         val palette = HilmKeyboardThemeProvider.forTheme(effectiveTheme)
+        activeUnicodeFont = HilmUnicodeFont.fromId(shortcutStorage.getKeyboardUnicodeFontId())
 
         val view = HilmKeyboardView(localizedContext).apply {
             listener = this@HilmInputMethodService
@@ -149,6 +158,7 @@ class HilmInputMethodService : InputMethodService(),
                 autocorrectEnabled = shortcutStorage.isKeyboardAutocorrectEnabled(),
                 pressEffect = shortcutStorage.isKeyboardPressEffectEnabled()
             )
+            setActiveUnicodeFont(activeUnicodeFont)
             setRecentEmojis(shortcutStorage.getRecentEmojis())
             setClipboardEntries(clipboardHelper.getEntries())
             setSnippets(shortcutStorage.getKeyboardSnippets())
@@ -204,10 +214,17 @@ class HilmInputMethodService : InputMethodService(),
         val flags = info?.inputType ?: 0
         val imeOptions = info?.imeOptions ?: 0
 
-        val isPasswordOrPrivate =
+        isPasswordField =
             variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
                 variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD ||
-                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+                variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+
+        isNumericOrPhoneField =
+            inputClass == InputType.TYPE_CLASS_NUMBER ||
+                inputClass == InputType.TYPE_CLASS_PHONE
+
+        val isPasswordOrPrivate =
+            isPasswordField ||
                 variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
                 variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
                 variation == InputType.TYPE_TEXT_VARIATION_URI ||
@@ -301,10 +318,11 @@ class HilmInputMethodService : InputMethodService(),
         }
 
         if (composingWord.isNotEmpty()) {
+            val expectedStyled = styleForOutput(composingWord.toString())
             if (candidatesStart == -1 || candidatesEnd == -1) {
                 // Guard against stale async callbacks when user already typed the next word
-                val before = ic?.getTextBeforeCursor(composingWord.length, 0)?.toString()
-                if (before != null && before != composingWord.toString()) {
+                val before = ic?.getTextBeforeCursor(expectedStyled.length, 0)?.toString()
+                if (before != null && before != expectedStyled) {
                     composingWord.clear()
                     currentAutoCorrectTarget = null
                     suppressAutoCorrectForCurrentWord = false
@@ -379,22 +397,25 @@ class HilmInputMethodService : InputMethodService(),
         }
 
         val ic = currentInputConnection ?: return
+        val plainText = HilmUnicodeFontStyler.toPlainText(text)
 
         if (!suggestionsEnabledForField) {
             lastAutoCorrection = null
             activeSnippetMatches = emptyList()
-            ic.commitText(text, 1)
+            ic.commitText(styleForOutput(plainText), 1)
             return
         }
 
-        if (text.length == 1) {
-            val ch = text[0]
-            val afterChar = ic.getTextAfterCursor(1, 0)?.firstOrNull()
-            val insideWord = afterChar != null && isSnippetTriggerChar(afterChar)
+        if (isSingleCodePoint(plainText)) {
+            val inputCp = Character.codePointAt(plainText, 0)
+            val afterSlashCheck = ic.getTextAfterCursor(4, 0)?.toString().orEmpty()
+            val afterCp = firstCodePointOrNull(afterSlashCheck)
+            val insideWord = afterCp != null && isSnippetTriggerCodePoint(afterCp)
             val existingSlash = if (!insideWord) readTrailingSlashToken(ic) else ""
-            if (ch == '/' && !insideWord && existingSlash.isEmpty()) {
-                val prevChar = ic.getTextBeforeCursor(1, 0)?.firstOrNull()
-                if (prevChar == null || prevChar.isWhitespace() || prevChar == '\n') {
+            if (inputCp == '/'.code && !insideWord && existingSlash.isEmpty()) {
+                val beforePrev = ic.getTextBeforeCursor(4, 0)?.toString().orEmpty()
+                val prevCp = lastCodePointOrNull(beforePrev)
+                if (prevCp == null || Character.isWhitespace(prevCp) || prevCp == '\n'.code) {
                     lastAutoCorrection = null
                     ic.beginBatchEdit()
                     try {
@@ -402,7 +423,7 @@ class HilmInputMethodService : InputMethodService(),
                             ic.finishComposingText()
                             composingWord.clear()
                         }
-                        ic.commitText(text, 1)
+                        ic.commitText(plainText, 1)
                     } finally {
                         ic.endBatchEdit()
                     }
@@ -411,7 +432,7 @@ class HilmInputMethodService : InputMethodService(),
                     refreshSlashSnippetSuggestions(ic)
                     return
                 }
-            } else if (existingSlash.isNotEmpty() && isSnippetTriggerChar(ch)) {
+            } else if (existingSlash.isNotEmpty() && isSnippetTriggerCodePoint(inputCp)) {
                 lastAutoCorrection = null
                 ic.beginBatchEdit()
                 try {
@@ -419,7 +440,7 @@ class HilmInputMethodService : InputMethodService(),
                         ic.finishComposingText()
                         composingWord.clear()
                     }
-                    ic.commitText(text, 1)
+                    ic.commitText(plainText, 1)
                 } finally {
                     ic.endBatchEdit()
                 }
@@ -432,9 +453,8 @@ class HilmInputMethodService : InputMethodService(),
 
         activeSnippetMatches = emptyList()
 
-        val afterText = ic.getTextAfterCursor(2, 0)?.toString().orEmpty()
-        val afterFirst = afterText.firstOrNull()
-        if (text.length == 1 && isComposingInputChar(text[0], afterFirst)) {
+        val afterText = ic.getTextAfterCursor(4, 0)?.toString().orEmpty()
+        if (isComposingInputText(plainText, afterText)) {
             lastAutoCorrection = null
 
             val editingMiddleOfWord = isCharInsideExistingWord(afterText)
@@ -447,7 +467,7 @@ class HilmInputMethodService : InputMethodService(),
                         ic.finishComposingText()
                         composingWord.clear()
                     }
-                    ic.commitText(text, 1)
+                    ic.commitText(styleForOutput(plainText), 1)
                 } finally {
                     ic.endBatchEdit()
                 }
@@ -458,27 +478,29 @@ class HilmInputMethodService : InputMethodService(),
             }
 
             if (composingWord.isEmpty()) {
-                val trailingWord = readTrailingWordBeforeCursor(ic)
-                if (trailingWord.isNotEmpty()) {
+                val trailingRaw = readTrailingWordBeforeCursor(ic)
+                if (trailingRaw.isNotEmpty()) {
                     // User returned to the end of an already-committed word and is editing it manually:
-                    // never overwrite it with auto-correction when Space is pressed.
+                    // keep plain text for suggestions and output styled text at cursor.
                     suppressAutoCorrectForCurrentWord = true
-                    ic.commitText(text, 1)
-                    refreshReadOnlySuggestions(trailingWord + text)
+                    ic.commitText(styleForOutput(plainText), 1)
+                    val trailingPlain = HilmUnicodeFontStyler.toPlainText(trailingRaw)
+                    refreshReadOnlySuggestions(trailingPlain + plainText)
                     return
                 }
-                // Starting a brand-new word at a clean boundary
-                composingWord.append(text)
-                ic.setComposingText(composingWord, 1)
+                // Starting a brand-new word at a clean boundary: internal buffer stays plain, editor sees styled text
+                composingWord.append(plainText)
+                ic.setComposingText(styleForOutput(composingWord.toString()), 1)
                 refreshSuggestions(suppressAutoCorrect = suppressAutoCorrectForCurrentWord)
                 return
             }
 
-            // Verify composing buffer still matches editor text before mutating it
-            val before = ic.getTextBeforeCursor(composingWord.length, 0)?.toString()
-            if (before == composingWord.toString()) {
-                composingWord.append(text)
-                ic.setComposingText(composingWord, 1)
+            // Verify composing buffer still matches editor text (comparing styled output) before mutating it
+            val expectedStyled = styleForOutput(composingWord.toString())
+            val before = ic.getTextBeforeCursor(expectedStyled.length, 0)?.toString()
+            if (before == expectedStyled) {
+                composingWord.append(plainText)
+                ic.setComposingText(styleForOutput(composingWord.toString()), 1)
                 refreshSuggestions(suppressAutoCorrect = suppressAutoCorrectForCurrentWord)
             } else {
                 // Editor was modified externally -> detach safely & keep user text intact
@@ -486,25 +508,28 @@ class HilmInputMethodService : InputMethodService(),
                 try {
                     ic.finishComposingText()
                     composingWord.clear()
-                    ic.commitText(text, 1)
+                    ic.commitText(styleForOutput(plainText), 1)
                 } finally {
                     ic.endBatchEdit()
                 }
                 currentAutoCorrectTarget = null
                 suppressAutoCorrectForCurrentWord = true
-                refreshReadOnlySuggestions(readTrailingWordBeforeCursor(ic))
+                refreshReadOnlySuggestions(HilmUnicodeFontStyler.toPlainText(readTrailingWordBeforeCursor(ic)))
             }
             return
         }
 
         // Delimiter / Space / Punctuation
+        val styledDelimiter = styleForOutput(plainText)
         if (composingWord.isNotEmpty()) {
             val originalWord = composingWord.toString()
+            val expectedStyled = styleForOutput(originalWord)
             val autoTarget = currentAutoCorrectTarget
             val isAutoCorrectDelimiter =
-                text == " " || text == "." || text == "," || text == "!" || text == "?" || text == ";" || text == ":"
-            val before = ic.getTextBeforeCursor(originalWord.length, 0)?.toString()
-            val bufferMatches = before == originalWord
+                plainText == " " || plainText == "." || plainText == "," ||
+                    plainText == "!" || plainText == "?" || plainText == ";" || plainText == ":"
+            val before = ic.getTextBeforeCursor(expectedStyled.length, 0)?.toString()
+            val bufferMatches = before == expectedStyled
             val shouldAutoCorrect =
                 bufferMatches &&
                     !suppressAutoCorrectForCurrentWord &&
@@ -516,19 +541,24 @@ class HilmInputMethodService : InputMethodService(),
             ic.beginBatchEdit()
             try {
                 if (shouldAutoCorrect && autoTarget != null) {
-                    val replaced = autoTarget + text
-                    ic.commitText(replaced, 1)
-                    lastAutoCorrection = (originalWord + text) to replaced
+                    val styledReplaced = styleForOutput(autoTarget + plainText)
+                    ic.commitText(styledReplaced, 1)
+                    // Keep plain original+delimiter paired with exact editor UTF-16 styled string for undo
+                    lastAutoCorrection = (originalWord + plainText) to styledReplaced
                     if (personalizedLearningAllowed) {
                         wordSuggester.recordUserWord(autoTarget)
                     }
                 } else {
                     ic.finishComposingText()
-                    ic.commitText(text, 1)
+                    ic.commitText(styledDelimiter, 1)
                     lastAutoCorrection = null
-                    if (personalizedLearningAllowed && text == " ") {
-                        val wordToLearn = if (bufferMatches) originalWord else readWordBeforeDelimiter(ic, text)
-                        if (wordToLearn.length >= 2) {
+                    if (personalizedLearningAllowed && plainText == " ") {
+                        val wordToLearn = if (bufferMatches) {
+                            originalWord
+                        } else {
+                            HilmUnicodeFontStyler.toPlainText(readWordBeforeDelimiter(ic, styledDelimiter))
+                        }
+                        if (wordToLearn.codePointCount(0, wordToLearn.length) >= 2) {
                             wordSuggester.recordUserWord(wordToLearn)
                         }
                     }
@@ -545,13 +575,13 @@ class HilmInputMethodService : InputMethodService(),
             ic.beginBatchEdit()
             try {
                 ic.finishComposingText()
-                if (personalizedLearningAllowed && text == " ") {
-                    val manualWord = readTrailingWordBeforeCursor(ic)
-                    if (manualWord.length >= 2) {
+                if (personalizedLearningAllowed && plainText == " ") {
+                    val manualWord = HilmUnicodeFontStyler.toPlainText(readTrailingWordBeforeCursor(ic))
+                    if (manualWord.codePointCount(0, manualWord.length) >= 2) {
                         wordSuggester.recordUserWord(manualWord)
                     }
                 }
-                ic.commitText(text, 1)
+                ic.commitText(styledDelimiter, 1)
             } finally {
                 ic.endBatchEdit()
             }
@@ -651,27 +681,28 @@ class HilmInputMethodService : InputMethodService(),
             keyboardView?.updateAutoShift(shouldAutoCapitalize(currentEditorInfo))
             return
         }
-        val committed = "$word "
+        val plainWord = HilmUnicodeFontStyler.toPlainText(word)
+        val styledCommitted = styleForOutput(plainWord) + " "
         ic.beginBatchEdit()
         try {
             if (composingWord.isNotEmpty()) {
-                val expected = composingWord.toString()
-                val before = ic.getTextBeforeCursor(expected.length, 0)?.toString()
-                if (before == expected) {
-                    ic.commitText(committed, 1)
+                val expectedStyled = styleForOutput(composingWord.toString())
+                val before = ic.getTextBeforeCursor(expectedStyled.length, 0)?.toString()
+                if (before == expectedStyled) {
+                    ic.commitText(styledCommitted, 1)
                 } else {
                     ic.finishComposingText()
-                    replaceTrailingWordWith(ic, committed)
+                    replaceTrailingWordWith(ic, styledCommitted)
                 }
             } else {
                 ic.finishComposingText()
-                replaceTrailingWordWith(ic, committed)
+                replaceTrailingWordWith(ic, styledCommitted)
             }
         } finally {
             ic.endBatchEdit()
         }
         if (personalizedLearningAllowed) {
-            wordSuggester.recordUserWord(word)
+            wordSuggester.recordUserWord(plainWord)
         }
         composingWord.clear()
         currentAutoCorrectTarget = null
@@ -698,11 +729,11 @@ class HilmInputMethodService : InputMethodService(),
                 ic.beginBatchEdit()
                 try {
                     ic.deleteSurroundingText(undoPair.second.length, 0)
-                    val restoredWord = undoPair.first.dropLast(1)
+                    val restoredWord = dropLastCodePoint(undoPair.first)
                     composingWord.clear()
                     composingWord.append(restoredWord)
                     suppressAutoCorrectForCurrentWord = true
-                    ic.setComposingText(composingWord, 1)
+                    ic.setComposingText(styleForOutput(composingWord.toString()), 1)
                 } finally {
                     ic.endBatchEdit()
                 }
@@ -712,16 +743,16 @@ class HilmInputMethodService : InputMethodService(),
         }
 
         if (composingWord.isNotEmpty()) {
-            val expected = composingWord.toString()
-            val before = ic.getTextBeforeCursor(expected.length, 0)?.toString()
-            val afterText = ic.getTextAfterCursor(2, 0)?.toString().orEmpty()
+            val expectedStyled = styleForOutput(composingWord.toString())
+            val before = ic.getTextBeforeCursor(expectedStyled.length, 0)?.toString()
+            val afterText = ic.getTextAfterCursor(4, 0)?.toString().orEmpty()
             val cursorInsideWord = isCharInsideExistingWord(afterText)
 
-            if (before == expected && !cursorInsideWord) {
-                composingWord.deleteCharAt(composingWord.length - 1)
+            if (before == expectedStyled && !cursorInsideWord) {
+                deleteLastCodePoint(composingWord)
                 if (composingWord.isNotEmpty()) {
                     // Deleting inside a word suppresses aggressive auto-correction if user already undid it
-                    ic.setComposingText(composingWord, 1)
+                    ic.setComposingText(styleForOutput(composingWord.toString()), 1)
                     refreshSuggestions(suppressAutoCorrect = suppressAutoCorrectForCurrentWord)
                 } else {
                     ic.setComposingText("", 1)
@@ -732,7 +763,7 @@ class HilmInputMethodService : InputMethodService(),
                 }
                 return
             } else {
-                // Diverged or cursor moved mid-word: detach composing safely and delete single char before cursor
+                // Diverged or cursor moved mid-word: detach composing safely and delete full grapheme/code point
                 ic.finishComposingText()
                 composingWord.clear()
                 currentAutoCorrectTarget = null
@@ -747,22 +778,13 @@ class HilmInputMethodService : InputMethodService(),
             activeSnippetMatches = emptyList()
             keyboardView?.setSuggestions(emptyList())
         } else {
-            val before = ic.getTextBeforeCursor(16, 0)
+            val before = ic.getTextBeforeCursor(32, 0)
             if (!before.isNullOrEmpty()) {
-                val str = before.toString()
-                val breakIt = BreakIterator.getCharacterInstance()
-                breakIt.setText(str)
-                val end = breakIt.last()
-                val prev = breakIt.previous()
-                val deleteCount = if (prev != BreakIterator.DONE && end > prev) {
-                    end - prev
-                } else {
-                    1
-                }
+                val deleteCount = computeTrailingBackspaceDeleteCount(before.toString())
                 ic.deleteSurroundingText(deleteCount, 0)
-                val afterText = ic.getTextAfterCursor(2, 0)?.toString().orEmpty()
-                val afterCursorChar = afterText.firstOrNull()
-                val slashAfterDelete = if (afterCursorChar == null || !isSnippetTriggerChar(afterCursorChar)) {
+                val afterText = ic.getTextAfterCursor(4, 0)?.toString().orEmpty()
+                val afterCursorCp = firstCodePointOrNull(afterText)
+                val slashAfterDelete = if (afterCursorCp == null || !isSnippetTriggerCodePoint(afterCursorCp)) {
                     readTrailingSlashToken(ic)
                 } else {
                     ""
@@ -772,7 +794,7 @@ class HilmInputMethodService : InputMethodService(),
                     refreshSlashSnippetSuggestions(ic)
                 } else {
                     activeSnippetMatches = emptyList()
-                    val trailingAfterDelete = readTrailingWordBeforeCursor(ic)
+                    val trailingAfterDelete = HilmUnicodeFontStyler.toPlainText(readTrailingWordBeforeCursor(ic))
                     if (trailingAfterDelete.isNotEmpty() && !isCharInsideExistingWord(afterText)) {
                         suppressAutoCorrectForCurrentWord = true
                         refreshReadOnlySuggestions(trailingAfterDelete)
@@ -801,17 +823,18 @@ class HilmInputMethodService : InputMethodService(),
         val ic = currentInputConnection ?: return
         if (composingWord.isNotEmpty()) {
             val originalWord = composingWord.toString()
+            val expectedStyled = styleForOutput(originalWord)
             val autoTarget = currentAutoCorrectTarget
-            val before = ic.getTextBeforeCursor(originalWord.length, 0)?.toString()
+            val before = ic.getTextBeforeCursor(expectedStyled.length, 0)?.toString()
             ic.beginBatchEdit()
             try {
-                if (before == originalWord &&
+                if (before == expectedStyled &&
                     !suppressAutoCorrectForCurrentWord &&
                     shortcutStorage.isKeyboardAutocorrectEnabled() &&
                     !autoTarget.isNullOrEmpty() &&
                     autoTarget != originalWord
                 ) {
-                    ic.commitText(autoTarget, 1)
+                    ic.commitText(styleForOutput(autoTarget), 1)
                 } else {
                     ic.finishComposingText()
                 }
@@ -947,6 +970,21 @@ class HilmInputMethodService : InputMethodService(),
 
     override fun onHeaderBackFromSuggestions() {
         // Text & composingWord remain intact while user views the 6 quick shortcuts
+    }
+
+    override fun onSelectUnicodeFont(font: HilmUnicodeFont) {
+        val previousStyled = styleForOutput(composingWord.toString())
+        activeUnicodeFont = font
+        shortcutStorage.setKeyboardUnicodeFontId(font.id)
+        keyboardView?.setActiveUnicodeFont(font)
+
+        if (!isTranslatorOpen && composingWord.isNotEmpty()) {
+            val ic = currentInputConnection ?: return
+            val before = ic.getTextBeforeCursor(previousStyled.length, 0)?.toString()
+            if (before == previousStyled) {
+                ic.setComposingText(styleForOutput(composingWord.toString()), 1)
+            }
+        }
     }
 
     // HilmTranslatorBarView.Listener
@@ -1122,56 +1160,137 @@ class HilmInputMethodService : InputMethodService(),
         }
     }
 
-    private fun isComposingInputChar(ch: Char, afterChar: Char?): Boolean {
-        if (Character.isLetter(ch)) return true
+    private fun shouldApplyUnicodeFont(): Boolean {
+        return activeUnicodeFont != HilmUnicodeFont.NORMAL &&
+            !isPasswordField &&
+            !isNumericOrPhoneField
+    }
+
+    private fun styleForOutput(plainText: String): String {
+        if (plainText.isEmpty() || !shouldApplyUnicodeFont()) return plainText
+        return HilmUnicodeFontStyler.styleText(plainText, activeUnicodeFont)
+    }
+
+    private fun isSingleCodePoint(text: String): Boolean {
+        if (text.isEmpty()) return false
+        return Character.charCount(Character.codePointAt(text, 0)) == text.length
+    }
+
+    private fun firstCodePointOrNull(text: String): Int? {
+        return if (text.isEmpty()) null else Character.codePointAt(text, 0)
+    }
+
+    private fun lastCodePointOrNull(text: String): Int? {
+        return if (text.isEmpty()) null else Character.codePointBefore(text, text.length)
+    }
+
+    private fun deleteLastCodePoint(sb: StringBuilder) {
+        if (sb.isEmpty()) return
+        val newEnd = Character.offsetByCodePoints(sb, sb.length, -1)
+        sb.setLength(newEnd.coerceAtLeast(0))
+    }
+
+    private fun dropLastCodePoint(text: String): String {
+        if (text.isEmpty()) return ""
+        val cut = Character.offsetByCodePoints(text, text.length, -1)
+        return text.substring(0, cut.coerceAtLeast(0))
+    }
+
+    private fun computeTrailingBackspaceDeleteCount(beforeText: String): Int {
+        if (beforeText.isEmpty()) return 0
+        val lastCp = Character.codePointBefore(beforeText, beforeText.length)
+        val lastCpLen = Character.charCount(lastCp)
+
+        val breakIt = BreakIterator.getCharacterInstance()
+        breakIt.setText(beforeText)
+        val end = breakIt.last()
+        val prev = breakIt.previous()
+        if (prev != BreakIterator.DONE && end > prev) {
+            var clusterStart = prev
+            if (clusterStart > 0 &&
+                Character.isLowSurrogate(beforeText[clusterStart]) &&
+                Character.isHighSurrogate(beforeText[clusterStart - 1])
+            ) {
+                clusterStart--
+            }
+            return (end - clusterStart).coerceAtLeast(lastCpLen).coerceAtMost(beforeText.length)
+        }
+
+        val targetOffset = Character.offsetByCodePoints(beforeText, beforeText.length, -1)
+        return (beforeText.length - targetOffset).coerceAtLeast(lastCpLen)
+    }
+
+    private fun isComposingInputText(plainText: String, afterText: String): Boolean {
+        if (!isSingleCodePoint(plainText)) return false
+        val cp = Character.codePointAt(plainText, 0)
+        if (Character.isLetter(cp)) return true
         if (activeLanguage == HilmLanguageId.EN_US &&
-            (ch == '\'' || ch == '’') &&
-            composingWord.isNotEmpty() &&
-            Character.isLetter(composingWord.last()) &&
-            !composingWord.contains('\'') &&
-            !composingWord.contains('’') &&
-            (afterChar == null || !Character.isLetter(afterChar))
+            (cp == '\''.code || cp == '’'.code) &&
+            composingWord.isNotEmpty()
         ) {
-            return true
+            val lastCp = Character.codePointBefore(composingWord, composingWord.length)
+            val afterCp = firstCodePointOrNull(afterText)
+            if (Character.isLetter(lastCp) &&
+                !composingWord.contains('\'') &&
+                !composingWord.contains('’') &&
+                (afterCp == null || !Character.isLetter(afterCp))
+            ) {
+                return true
+            }
         }
         return false
     }
 
     private fun isCharInsideExistingWord(afterText: String): Boolean {
-        val ch = afterText.firstOrNull() ?: return false
-        if (Character.isLetter(ch)) return true
+        val firstCp = firstCodePointOrNull(afterText) ?: return false
+        if (Character.isLetter(firstCp)) return true
+        val firstLen = Character.charCount(firstCp)
         if (activeLanguage == HilmLanguageId.EN_US &&
-            (ch == '\'' || ch == '’') &&
-            afterText.length >= 2 &&
-            Character.isLetter(afterText[1])
+            (firstCp == '\''.code || firstCp == '’'.code) &&
+            afterText.length > firstLen
         ) {
-            return true
+            val secondCp = Character.codePointAt(afterText, firstLen)
+            if (Character.isLetter(secondCp)) return true
         }
         return false
     }
 
-    private fun readTrailingWordBeforeCursor(ic: android.view.inputmethod.InputConnection): String {
-        val before = ic.getTextBeforeCursor(32, 0)?.toString() ?: return ""
-        if (before.isEmpty()) return ""
-        var idx = before.length
-        while (idx > 0 && HilmWordSuggester.isWordTokenChar(before[idx - 1], before, idx - 1, activeLanguage)) {
-            idx--
+    private fun extractTrailingWordToken(text: String): String {
+        if (text.isEmpty()) return ""
+        var idx = text.length
+        while (idx > 0) {
+            val cp = Character.codePointBefore(text, idx)
+            val count = Character.charCount(cp)
+            val cpStart = idx - count
+            val isLetter = Character.isLetter(cp)
+            val isEnApostrophe =
+                activeLanguage == HilmLanguageId.EN_US &&
+                    (cp == '\''.code || cp == '’'.code) &&
+                    cpStart > 0 &&
+                    idx < text.length &&
+                    Character.isLetter(Character.codePointBefore(text, cpStart)) &&
+                    Character.isLetter(Character.codePointAt(text, idx))
+            if (!isLetter && !isEnApostrophe) {
+                break
+            }
+            idx = cpStart
         }
-        return before.substring(idx)
+        return text.substring(idx)
+    }
+
+    private fun readTrailingWordBeforeCursor(ic: android.view.inputmethod.InputConnection): String {
+        val before = ic.getTextBeforeCursor(64, 0)?.toString() ?: return ""
+        return extractTrailingWordToken(before)
     }
 
     private fun readWordBeforeDelimiter(ic: android.view.inputmethod.InputConnection, delimiter: String): String {
-        val before = ic.getTextBeforeCursor(36, 0)?.toString() ?: return ""
+        val before = ic.getTextBeforeCursor(68, 0)?.toString() ?: return ""
         val withoutDelim = if (before.endsWith(delimiter)) before.dropLast(delimiter.length) else before
-        var idx = withoutDelim.length
-        while (idx > 0 && HilmWordSuggester.isWordTokenChar(withoutDelim[idx - 1], withoutDelim, idx - 1, activeLanguage)) {
-            idx--
-        }
-        return withoutDelim.substring(idx)
+        return extractTrailingWordToken(withoutDelim)
     }
 
     private fun replaceTrailingWordWith(ic: android.view.inputmethod.InputConnection, committed: String) {
-        val afterText = ic.getTextAfterCursor(2, 0)?.toString().orEmpty()
+        val afterText = ic.getTextAfterCursor(4, 0)?.toString().orEmpty()
         if (isCharInsideExistingWord(afterText)) {
             ic.commitText(committed, 1)
             return
@@ -1183,13 +1302,13 @@ class HilmInputMethodService : InputMethodService(),
         ic.commitText(committed, 1)
     }
 
-        private fun refreshReadOnlySuggestions(word: String) {
+    private fun refreshReadOnlySuggestions(word: String) {
         if (word.isEmpty() || !suggestionsEnabledForField) {
             currentAutoCorrectTarget = null
             keyboardView?.setSuggestions(emptyList())
             return
         }
-        val suggestions = wordSuggester.suggest(word)
+        val suggestions = wordSuggester.suggest(HilmUnicodeFontStyler.toPlainText(word))
         currentAutoCorrectTarget = null
         keyboardView?.setSuggestions(suggestions.map { it.copy(isPrimaryCorrection = false) })
     }
@@ -1216,9 +1335,9 @@ class HilmInputMethodService : InputMethodService(),
         keyboardView?.setSuggestions(displayList)
     }
 
-
-    private fun isSnippetTriggerChar(ch: Char): Boolean {
-        val lower = ch.lowercaseChar()
+    private fun isSnippetTriggerCodePoint(cp: Int): Boolean {
+        if (cp > 127) return false
+        val lower = cp.toChar().lowercaseChar()
         return (lower in 'a'..'z') || (lower in '0'..'9') || lower == '_' || lower == '-'
     }
 
@@ -1226,14 +1345,16 @@ class HilmInputMethodService : InputMethodService(),
         val before = ic.getTextBeforeCursor(26, 0)?.toString() ?: return ""
         if (before.isEmpty()) return ""
         var idx = before.length
-        while (idx > 0 && isSnippetTriggerChar(before[idx - 1])) {
-            idx--
+        while (idx > 0) {
+            val cp = Character.codePointBefore(before, idx)
+            if (!isSnippetTriggerCodePoint(cp)) break
+            idx -= Character.charCount(cp)
         }
         if (idx <= 0 || before[idx - 1] != '/') return ""
         val slashPos = idx - 1
         if (slashPos > 0) {
-            val charBeforeSlash = before[slashPos - 1]
-            if (!charBeforeSlash.isWhitespace() && charBeforeSlash != '\n') {
+            val prevCp = Character.codePointBefore(before, slashPos)
+            if (!Character.isWhitespace(prevCp) && prevCp != '\n'.code) {
                 return ""
             }
         }

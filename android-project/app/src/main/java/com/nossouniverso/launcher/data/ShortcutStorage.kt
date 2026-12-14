@@ -6,6 +6,7 @@ import android.graphics.Color
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.i18n.HilmLanguageId
 import com.nossouniverso.launcher.i18n.withHilmLocale
+import com.nossouniverso.launcher.ime.HilmUnicodeFont
 import com.nossouniverso.launcher.model.CoreSkinHudColorMode
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.HilmTransitionEffect
@@ -910,6 +911,16 @@ class ShortcutStorage internal constructor(
         prefs.edit().putString(KEY_KEYBOARD_TRANSLATOR_PAIR, clean).apply()
     }
 
+    fun getKeyboardUnicodeFontId(): String {
+        val raw = prefs.getString(KEY_KEYBOARD_UNICODE_FONT, HilmUnicodeFont.NORMAL.id)
+        return HilmUnicodeFont.fromId(raw).id
+    }
+
+    fun setKeyboardUnicodeFontId(fontId: String) {
+        val clean = HilmUnicodeFont.fromId(fontId).id
+        prefs.edit().putString(KEY_KEYBOARD_UNICODE_FONT, clean).apply()
+    }
+
     fun getKeyboardStyle(): String {
         val raw = prefs.getString(KEY_KEYBOARD_STYLE, KEYBOARD_STYLE_AUTO) ?: KEYBOARD_STYLE_AUTO
         return when (raw) {
@@ -1519,6 +1530,7 @@ class ShortcutStorage internal constructor(
         const val KEY_KEYBOARD_PRESS_EFFECT = "hilm_keyboard_press_effect_v1"
         const val KEY_KEYBOARD_DEDICATED_CEDILLA = "hilm_keyboard_dedicated_cedilla_v1"
         const val KEY_KEYBOARD_TRANSLATOR_PAIR = "hilm_keyboard_translator_pair_v1"
+        const val KEY_KEYBOARD_UNICODE_FONT = "hilm_keyboard_unicode_font_v1"
         const val KEY_KEYBOARD_STYLE = "hilm_keyboard_style_v1"
         const val KEY_KEYBOARD_SHAPE = "hilm_keyboard_shape_v1"
         private const val KEY_KEYBOARD_SNIPPETS = "hilm_keyboard_snippets_v1"

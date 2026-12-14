@@ -560,23 +560,55 @@ class HilmWordSuggester private constructor(
         }
 
         fun sanitizeToken(raw: String, language: HilmLanguageId): String {
-            val trimmed = raw.trim().replace('’', '\'')
+            val plain = HilmUnicodeFontStyler.toPlainText(raw)
+            val trimmed = plain.trim().replace('’', '\'')
             val sb = StringBuilder(trimmed.length)
-            for (i in trimmed.indices) {
-                val ch = trimmed[i]
-                if (isWordTokenChar(ch, trimmed, i, language)) {
-                    sb.append(ch)
+            var i = 0
+            val len = trimmed.length
+            while (i < len) {
+                val cp = Character.codePointAt(trimmed, i)
+                val count = Character.charCount(cp)
+                if (Character.isLetter(cp) && !HilmUnicodeFontStyler.isStyledCodePoint(cp)) {
+                    sb.appendCodePoint(cp)
+                } else if (normalizeEffectiveLanguage(language) == HilmLanguageId.EN_US &&
+                    cp == '\''.code &&
+                    i > 0 &&
+                    i + count < len
+                ) {
+                    val prevCp = Character.codePointBefore(trimmed, i)
+                    val nextCp = Character.codePointAt(trimmed, i + count)
+                    if (Character.isLetter(prevCp) && Character.isLetter(nextCp)) {
+                        sb.append('\'')
+                    }
                 }
+                i += count
             }
             return sb.toString()
         }
 
         private fun isValidTokenString(clean: String, language: HilmLanguageId): Boolean {
-            if (clean.isEmpty()) return false
-            for (i in clean.indices) {
-                if (!isWordTokenChar(clean[i], clean, i, language)) return false
+            if (clean.isEmpty() || HilmUnicodeFontStyler.containsStyledUnicode(clean)) return false
+            var hasLetter = false
+            var i = 0
+            val len = clean.length
+            while (i < len) {
+                val cp = Character.codePointAt(clean, i)
+                val count = Character.charCount(cp)
+                when {
+                    Character.isLetter(cp) -> hasLetter = true
+                    normalizeEffectiveLanguage(language) == HilmLanguageId.EN_US &&
+                        cp == '\''.code &&
+                        i > 0 &&
+                        i + count < len -> {
+                        val prevCp = Character.codePointBefore(clean, i)
+                        val nextCp = Character.codePointAt(clean, i + count)
+                        if (!Character.isLetter(prevCp) || !Character.isLetter(nextCp)) return false
+                    }
+                    else -> return false
+                }
+                i += count
             }
-            return clean.any { Character.isLetter(it) }
+            return hasLetter
         }
 
         fun foldAccents(word: String, language: HilmLanguageId): String {

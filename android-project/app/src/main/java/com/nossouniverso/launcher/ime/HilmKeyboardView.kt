@@ -63,6 +63,7 @@ class HilmKeyboardView @JvmOverloads constructor(
         fun onToggleAutocorrect()
         fun onTogglePressEffect()
         fun onHeaderBackFromSuggestions()
+        fun onSelectUnicodeFont(font: HilmUnicodeFont)
     }
 
     private enum class KeyboardPanel {
@@ -99,6 +100,7 @@ class HilmKeyboardView @JvmOverloads constructor(
     private data class AccentPopupState(
         val anchorRect: RectF,
         val variants: List<String>,
+        val displayVariants: List<String>,
         val popupRect: RectF,
         val cellWidth: Float,
         var selectedIndex: Int
@@ -429,6 +431,15 @@ class HilmKeyboardView @JvmOverloads constructor(
         snippets = items
         clampPanelScroll()
         if (activePanel == KeyboardPanel.SNIPPETS) {
+            accessibilityHelper.invalidateRoot()
+            invalidate()
+        }
+    }
+
+    fun setActiveUnicodeFont(font: HilmUnicodeFont) {
+        if (activeUnicodeFont != font) {
+            activeUnicodeFont = font
+            rebuildKeySlots()
             accessibilityHelper.invalidateRoot()
             invalidate()
         }
@@ -3231,10 +3242,11 @@ class HilmKeyboardView @JvmOverloads constructor(
     }
 
     private fun openAccentPopup(slot: KeySlot, variants: List<String>) {
-        val displayVariants = if (activeUnicodeFont == HilmUnicodeFont.NORMAL) {
-            variants
+        val cleanVariants = variants.distinct()
+        val displayVariants = if (activeUnicodeFont == HilmUnicodeFont.NORMAL || mode == KeyboardMode.NUMERIC) {
+            cleanVariants
         } else {
-            variants.map { HilmUnicodeFontStyler.styleText(it, activeUnicodeFont) }.distinct()
+            cleanVariants.map { HilmUnicodeFontStyler.styleText(it, activeUnicodeFont) }
         }
         val cellW = 38f * density
         val popupW = displayVariants.size * cellW + 10f * density
@@ -3244,7 +3256,8 @@ class HilmKeyboardView @JvmOverloads constructor(
         val top = (slot.rect.top - popupH - 4f * density).coerceAtLeast(2f * density)
         accentPopup = AccentPopupState(
             anchorRect = slot.rect,
-            variants = displayVariants,
+            variants = cleanVariants,
+            displayVariants = displayVariants,
             popupRect = RectF(left, top, left + popupW, top + popupH),
             cellWidth = cellW,
             selectedIndex = 0
@@ -3262,7 +3275,7 @@ class HilmKeyboardView @JvmOverloads constructor(
         val cellBottom = popup.popupRect.bottom - 4f * density
         primaryTextPaint.textSize = 18f * density
 
-        popup.variants.forEachIndexed { index, ch ->
+        popup.displayVariants.forEachIndexed { index, ch ->
             val cLeft = popup.popupRect.left + padX + index * popup.cellWidth
             val cRight = cLeft + popup.cellWidth
             if (index == popup.selectedIndex) {
@@ -3966,11 +3979,14 @@ class HilmKeyboardView @JvmOverloads constructor(
                 val chosen = item.font ?: HilmUnicodeFont.NORMAL
                 if (activeUnicodeFont != chosen) {
                     activeUnicodeFont = chosen
+                    rebuildKeySlots()
                     accessibilityHelper.invalidateRoot()
                 }
+                listener?.onSelectUnicodeFont(chosen)
             }
             FontStripKind.AESTHETIC_SYMBOL -> {
                 if (item.symbolValue.isNotEmpty()) {
+                    // Inserts aesthetic symbol immediately at cursor without altering or disabling activeUnicodeFont
                     listener?.onCommitRawText(item.symbolValue)
                 }
             }
@@ -3978,7 +3994,9 @@ class HilmKeyboardView @JvmOverloads constructor(
     }
 
     private fun resolveDisplayedKeyLabel(key: KeyboardKey): String {
-        if (activeUnicodeFont == HilmUnicodeFont.NORMAL) return key.label
+        if (activeUnicodeFont == HilmUnicodeFont.NORMAL || mode == KeyboardMode.NUMERIC) {
+            return key.label
+        }
         return if (key.action is KeyAction.Character) {
             HilmUnicodeFontStyler.styleText(key.label, activeUnicodeFont)
         } else {
@@ -3987,16 +4005,8 @@ class HilmKeyboardView @JvmOverloads constructor(
     }
 
     private fun commitCharacter(value: String) {
-        val output = if (activeUnicodeFont != HilmUnicodeFont.NORMAL) {
-            HilmUnicodeFontStyler.styleText(value, activeUnicodeFont)
-        } else {
-            value
-        }
-        if (activeUnicodeFont != HilmUnicodeFont.NORMAL && output != value) {
-            listener?.onCommitRawText(output)
-        } else {
-            listener?.onCommitText(output)
-        }
+        // Always emit plain character to IME engine so composing, suggestions, autocorrect, and learning stay clean
+        listener?.onCommitText(value)
         if (mode == KeyboardMode.ALPHA && shiftState == ShiftState.SHIFTED) {
             shiftState = ShiftState.OFF
             rebuildKeySlots()
