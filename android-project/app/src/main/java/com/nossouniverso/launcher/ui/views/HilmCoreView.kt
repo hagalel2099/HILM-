@@ -19,6 +19,7 @@ import android.os.VibratorManager
 import android.provider.Settings
 import android.util.AttributeSet
 import android.view.Choreographer
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -364,12 +365,18 @@ class HilmCoreView @JvmOverloads constructor(
     private var voiceListeningActive: Boolean = false
     private var tapBurstStartSimMs: Double = -1.0
     private var tapSequenceCount: Int = 0
+    private var lastBurstTriggerUptimeMs: Long = 0L
     private var hapticThreatLevel: Float = 0f
     private var lastHapticTapUptimeMs: Long = 0L
     private var touchDownX: Float = 0f
     private var touchDownY: Float = 0f
     private var touchDownUptimeMs: Long = 0L
     private val touchSlopPx: Float = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    private val dragonSecondHapticRunnable = Runnable {
+        if (isHostResumed && !stealthLowPowerMode && !isReducedMotionEnabled()) {
+            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
+    }
 
     var onSingularityDistortionChanged: ((
         active: Boolean,
@@ -593,6 +600,9 @@ class HilmCoreView @JvmOverloads constructor(
 
     fun triggerInteractionBurst() {
         if (isReducedMotionEnabled() || stealthLowPowerMode) return
+        val nowUptimeMs = SystemClock.uptimeMillis()
+        if (nowUptimeMs - lastBurstTriggerUptimeMs < 45L) return
+        lastBurstTriggerUptimeMs = nowUptimeMs
         tapBurstStartSimMs = simulationTimeMs
         tapSequenceCount += 1
         triggerSynchronizedCoreHaptics()
@@ -601,7 +611,13 @@ class HilmCoreView @JvmOverloads constructor(
 
     private fun triggerSynchronizedCoreHaptics() {
         if (!isHostResumed || stealthLowPowerMode || isReducedMotionEnabled()) return
-        if (activeSkinSpec.resolveRendererId() != CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY) return
+        when (activeSkinSpec.resolveRendererId()) {
+            CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY -> triggerSingularityHaptics()
+            CoreRendererIds.DRAGAO_PLASMA_ENTITY -> triggerDragonPlasmaOverloadHaptics()
+        }
+    }
+
+    private fun triggerSingularityHaptics() {
         val vibrator = coreVibrator ?: return
         try {
             if (!vibrator.hasVibrator()) return
@@ -625,25 +641,54 @@ class HilmCoreView @JvmOverloads constructor(
                 }
             }
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val effect = if (vibrator.hasAmplitudeControl()) {
-                    VibrationEffect.createWaveform(timings, amplitudes, -1)
-                } else {
-                    VibrationEffect.createWaveform(timings, -1)
-                }
-                vibrator.vibrate(effect)
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator.vibrate(timings, -1)
-            }
+            vibrateWaveformCompat(vibrator, timings, amplitudes)
         } catch (_: Throwable) {
             // Device/OEM without haptic support or permission fallback
+        }
+    }
+
+    private fun triggerDragonPlasmaOverloadHaptics() {
+        removeCallbacks(dragonSecondHapticRunnable)
+        val vibrator = coreVibrator
+        if (vibrator != null) {
+            try {
+                if (vibrator.hasVibrator()) {
+                    // Double pulse: wingbeat launch pulse + apex white-cyan plasma discharge pulse
+                    val timings = longArrayOf(0L, 18L, 165L, 26L)
+                    val amplitudes = intArrayOf(0, 118, 0, 200)
+                    vibrateWaveformCompat(vibrator, timings, amplitudes)
+                    return
+                }
+            } catch (_: Throwable) {
+                // Fall back to view haptic feedback below
+            }
+        }
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        postDelayed(dragonSecondHapticRunnable, 180L)
+    }
+
+    private fun vibrateWaveformCompat(
+        vibrator: Vibrator,
+        timings: LongArray,
+        amplitudes: IntArray
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val effect = if (vibrator.hasAmplitudeControl()) {
+                VibrationEffect.createWaveform(timings, amplitudes, -1)
+            } else {
+                VibrationEffect.createWaveform(timings, -1)
+            }
+            vibrator.vibrate(effect)
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(timings, -1)
         }
     }
 
     private fun cancelCoreHaptics() {
         hapticThreatLevel = 0f
         lastHapticTapUptimeMs = 0L
+        removeCallbacks(dragonSecondHapticRunnable)
         try {
             coreVibrator?.cancel()
         } catch (_: Throwable) {

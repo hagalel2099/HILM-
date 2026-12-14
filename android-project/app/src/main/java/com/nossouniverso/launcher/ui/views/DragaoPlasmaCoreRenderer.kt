@@ -7,6 +7,7 @@ import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PointF
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
@@ -20,6 +21,7 @@ import com.nossouniverso.launcher.model.CoreSkinSpec
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -27,22 +29,20 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Hybrid raster + procedural renderer for the built-in DRAGÃO BEBÊ DE PLASMA core skin.
+ * Hybrid raster + articulated mesh renderer for the built-in DRAGÃO BEBÊ DE PLASMA core skin.
  *
  * Uses the high-resolution reference artwork (R.drawable.core_skin_dragao_plasma) centered
- * across 88% of the component's useful area (with zero circular clipPath), pre-processed with
- * black-background luminance keying and smooth outer-border feathering, composited via
- * BlendMode.SCREEN / PorterDuff.Mode.SCREEN so #000000 disappears cleanly over any wallpaper
- * while keeping obsidian scales, translucent wings, and cyan/violet veins crisp and intact.
- *
- * Dynamic living overlays:
- * - Smooth sinusoidal vertical levitation and subtle organic flight micro-tilt
- * - Pulsing cyan (#00F5D4) & violet (#9D4EDD) plasma energy aura aligned directly over
- *   the sphere cradled between the dragon's claws
- * - Floating cyan/violet stellar sparks around the dragon
- * - Tap reaction: upward jump + cyan-violet luminous pulse radiating from the held plasma sphere
- * - Voice command reaction: held sphere glow pulses proportionally to voiceAmplitude
- * - Automatic pause on onPause() via HilmCoreView's Choreographer simulation clock
+ * across 88% of the component's useful area (with zero circular clipPath), pre-processed via
+ * black-to-alpha keying and rendered with BlendMode.SRC_OVER / PorterDuff.Mode.SRC_OVER onto
+ * a 16x16 articulated drawBitmapMesh so:
+ * - Head and central torso (x in 0.34..0.66, y in 0.15..0.72) remain 100% rigid
+ * - Wings (x < 0.34 or x > 0.66, y < 0.65) perform continuous sinusoidal wingbeats + subtle
+ *   inward horizontal contraction proportional to abs(x - 0.5)
+ * - Tail (y > 0.72) performs continuous sinusoidal horizontal pendulum undulation
+ * - "Sobrecarga de Plasma" tap reaction (650ms): 80ms scale recoil (0.94f) -> -18dp jump &
+ *   scale 1.07f apex with 2 fast wide wingbeats and tail whip, apex white-cyan orb flash
+ *   (#FFFFFF -> #00F5D4), 4 curved cyan/violet electric bolts around claws and wingtips,
+ *   and a smooth expanding shockwave ring fading cleanly back to levitation.
  */
 internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.DRAGAO_PLASMA_ENTITY
@@ -57,6 +57,8 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         val sizeScale: Float,
         val tintKind: Int // 0 = cyan, 1 = violet, 2 = white-cyan
     )
+
+    private val density: Float = context.resources.displayMetrics.density.coerceAtLeast(1f)
 
     private val stellarSparks = List(22) { i ->
         StellarSparkSeed(
@@ -78,15 +80,20 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
     private var processedDragonBitmap: Bitmap? = null
     private var processedTargetPx: Int = 0
 
+    // Pre-allocated 16x16 articulated mesh vertex buffer (17 * 17 * 2 = 578 floats, zero per-frame alloc)
+    private val meshVerts = FloatArray((MESH_COLS + 1) * (MESH_ROWS + 1) * 2)
+    private val tipWork = FloatArray(2)
+    private val boltPaths = Array(BOLT_COUNT) { Path() }
+
     private val dragonDestRect = RectF()
     private val batteryRect = RectF()
 
-    private val screenBitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+    private val dragonBitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            blendMode = BlendMode.SCREEN
+            blendMode = BlendMode.SRC_OVER
         } else {
             @Suppress("DEPRECATION")
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_OVER)
         }
     }
 
@@ -108,8 +115,41 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         }
     }
 
+    private val orbFlashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            blendMode = BlendMode.SCREEN
+        } else {
+            @Suppress("DEPRECATION")
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+        }
+    }
+
     private val pulseRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            blendMode = BlendMode.SCREEN
+        } else {
+            @Suppress("DEPRECATION")
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+        }
+    }
+
+    private val boltGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            blendMode = BlendMode.SCREEN
+        } else {
+            @Suppress("DEPRECATION")
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+        }
+    }
+
+    private val boltCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             blendMode = BlendMode.SCREEN
         } else {
@@ -141,6 +181,7 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
 
     private var plasmaAuraShader: RadialGradient? = null
     private var plasmaCoreShader: RadialGradient? = null
+    private var plasmaFlashShader: RadialGradient? = null
 
     private var lastElapsedMs: Float = -1f
     private var flightPhaseSec: Float = 0f
@@ -156,8 +197,11 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         lastElapsedMs = -1f
     }
 
+    override fun onHostPaused() {
+        lastElapsedMs = -1f
+    }
+
     override fun getTelemetryAnchor(cx: Float, cy: Float, coreRect: RectF, outPoint: PointF) {
-        // coreRect is ~0.505 * minDim, whereas the 88% dragon half-span is ~0.87 * coreRect.width()
         val coreR = coreRect.width() * 0.50f
         outPoint.set(cx + coreR * 1.18f, cy + coreR * 1.18f)
     }
@@ -182,9 +226,9 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
     }
 
     /**
-     * Scales the high-res reference artwork outside onDraw() and computes a black-background
-     * luminance-key transparency map + gentle outer-border feather mask so #000000 vanishes over
-     * any wallpaper while keeping obsidian scales, translucent wings, and plasma veins intact.
+     * Converts pure black (#000000) background pixels to clean alpha transparency (convertBlackToAlpha)
+     * with a soft outer border feather mask so BlendMode.SRC_OVER renders solid obsidian scales and
+     * vibrant plasma over any wallpaper without rectangular seams or washed-out opacity.
      */
     private fun ensureProcessedBitmap(targetPx: Int) {
         if (targetPx <= 0) return
@@ -200,7 +244,7 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
 
         val center = (targetPx - 1) * 0.5f
         val invHalf = 1f / max(1f, targetPx * 0.5f)
-        val featherStart = 0.935f
+        val featherStart = 0.940f
         val featherEnd = 0.998f
         val featherSpan = featherEnd - featherStart
 
@@ -213,7 +257,7 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
                 val absDx = abs(dx)
                 val boxEdge = max(absDx, absDy)
                 val radial = sqrt(dx * dx + dy * dy)
-                val edgeMetric = max(boxEdge, radial * 0.88f)
+                val edgeMetric = max(boxEdge, radial * 0.86f)
 
                 val edgeMask = when {
                     edgeMetric >= featherEnd -> 0f
@@ -238,13 +282,13 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
                 val luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
                 val energy = max(peak * 0.92f, luma)
 
-                // Remove pure black (#000000) cleanly while rapidly restoring dark obsidian scales
+                // Clean black-to-alpha extraction: #000000 -> 0 alpha, obsidian scales -> solid 255
                 val lumAlpha = when {
-                    energy <= 0.024f -> 0f
-                    energy >= 0.145f -> 1f
+                    energy <= 0.022f -> 0f
+                    energy >= 0.132f -> 1f
                     else -> {
-                        val u = (energy - 0.024f) / (0.145f - 0.024f)
-                        (u * u * (3f - 2f * u)).pow(0.68f)
+                        val u = (energy - 0.022f) / (0.132f - 0.022f)
+                        (u * u * (3f - 2f * u)).pow(0.64f)
                     }
                 }
 
@@ -252,8 +296,8 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
                 if (finalAlpha <= 1) {
                     pixels[rowOffset + x] = 0
                 } else {
-                    val boost = if (lumAlpha in 0.05f..0.99f) {
-                        min(1.42f, 1f / lumAlpha.pow(0.28f))
+                    val boost = if (lumAlpha in 0.06f..0.98f) {
+                        min(1.28f, 1f / lumAlpha.pow(0.22f))
                     } else {
                         1f
                     }
@@ -324,6 +368,21 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
             floatArrayOf(0f, 0.38f, 0.74f, 1f),
             Shader.TileMode.CLAMP
         )
+
+        plasmaFlashShader = RadialGradient(
+            orbCx,
+            orbCy,
+            max(1f, orbR * 2.40f),
+            intArrayOf(
+                withColorAlpha(Color.WHITE, 255),
+                withColorAlpha(Color.WHITE, 230),
+                withColorAlpha(cyan, 225),
+                withColorAlpha(violet, 110),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.20f, 0.48f, 0.78f, 1f),
+            Shader.TileMode.CLAMP
+        )
     }
 
     override fun drawBody(canvas: Canvas, state: CoreRenderState, spec: CoreSkinSpec) {
@@ -376,62 +435,136 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
 
         // 88% of component's useful area, zero circular clipPath
         val drawHalf = minDim * 0.44f
-        dragonDestRect.set(cx - drawHalf, cy - drawHalf, cx + drawHalf, cy + drawHalf)
+        val drawSize = drawHalf * 2f
+        val destLeft = cx - drawHalf
+        val destTop = cy - drawHalf
+        dragonDestRect.set(destLeft, destTop, destLeft + drawSize, destTop + drawSize)
 
-        // Exact coordinates of the plasma sphere held between the baby dragon's claws
-        val orbCx = cx - drawHalf * 0.193f
-        val orbCy = cy + drawHalf * 0.194f
+        // Normalized center of the plasma sphere held between the claws: (0.409, 0.599)
+        val orbCx = cx - drawHalf * 0.182f
+        val orbCy = cy + drawHalf * 0.198f
         val orbR = drawHalf * 0.195f
 
         ensurePlasmaShaders(orbCx, orbCy, orbR, cyan, violet)
 
-        // Tap reaction: playful upward jump + luminous cyan-violet pulse radiating from the claws' sphere
+        // "Sobrecarga de Plasma" click reaction (650ms)
         val tapElapsed = state.tapBurstElapsedMs
-        val tapDurationMs = 820f
-        val hasTapBurst = !staticFrame && tapElapsed >= 0f && tapElapsed < tapDurationMs
-        val tapP = if (hasTapBurst) (tapElapsed / tapDurationMs).coerceIn(0f, 1f) else 0f
-        val tapJump = if (hasTapBurst) sin(tapP * PI.toFloat()).pow(0.75f) else 0f
+        val hasOverload = !staticFrame && tapElapsed >= 0f && tapElapsed < CLICK_OVERLOAD_DURATION_MS
 
-        // Smooth sinusoidal levitation & organic flight micro-tilt
+        var clickScale = 1f
+        var clickOffsetY = 0f
+        var jumpApexEnv = 0f
+        var burstActive = false
+        var burstProgress = 0f
+        var burstFlapEnv = 0f
+        var warpedJump = 0f
+
+        if (hasOverload) {
+            if (tapElapsed <= RECOIL_DURATION_MS) {
+                // First 80ms: elastic recoil down to scale = 0.94f
+                val p1 = (tapElapsed / RECOIL_DURATION_MS).coerceIn(0f, 1f)
+                val s1 = 0.5f - 0.5f * cos(p1 * PI.toFloat())
+                clickScale = 1.0f - 0.06f * s1
+            } else {
+                // 80ms..650ms: explosive upward leap (-18dp, scale = 1.07f at apex) + smooth settle
+                burstActive = true
+                burstProgress = ((tapElapsed - RECOIL_DURATION_MS) /
+                    (CLICK_OVERLOAD_DURATION_MS - RECOIL_DURATION_MS)).coerceIn(0f, 1f)
+                warpedJump = 1f - (1f - burstProgress).pow(1.65f)
+                jumpApexEnv = 0.5f - 0.5f * cos(warpedJump * (2.0 * PI).toFloat())
+                burstFlapEnv = sin(burstProgress * PI.toFloat()).coerceIn(0f, 1f)
+                clickOffsetY = -18f * density * jumpApexEnv
+                clickScale = if (warpedJump <= 0.5f) {
+                    val k = 0.5f - 0.5f * cos((warpedJump / 0.5f) * PI.toFloat())
+                    0.94f + (1.07f - 0.94f) * k
+                } else {
+                    val k = 0.5f - 0.5f * cos(((warpedJump - 0.5f) / 0.5f) * PI.toFloat())
+                    1.07f - (1.07f - 1.00f) * k
+                }
+            }
+        }
+
+        // Smooth ambient levitation & micro-tilt (slows smoothly when battery < 20%)
         val levPeriodSec = max(1.4f, cfg.levitationPeriodMs / 1000f)
         val levWave = if (staticFrame) 0f else sin((flightPhaseSec / levPeriodSec) * (2.0 * PI).toFloat())
-        val tiltWave = if (staticFrame) 0f else sin((flightPhaseSec / (levPeriodSec * 1.32f)) * (2.0 * PI).toFloat() + 0.65f)
-        val levOffsetY = -levWave * drawHalf * 0.042f - tapJump * drawHalf * 0.088f
-        val tiltDeg = tiltWave * 2.4f + tapJump * 2.2f
+        val tiltWave = if (staticFrame) {
+            0f
+        } else {
+            sin((flightPhaseSec / (levPeriodSec * 1.32f)) * (2.0 * PI).toFloat() + 0.65f)
+        }
+        val levOffsetY = -levWave * drawHalf * 0.036f + clickOffsetY
+        val tiltDeg = tiltWave * 2.1f + jumpApexEnv * 1.8f
 
-        val breathWave = if (staticFrame) 0f else sin((flightPhaseSec / max(1.8f, spec.breathPeriodMs / 1000f)) * (2.0 * PI).toFloat())
-        val breathScale = 1.0f + 0.016f * breathWave + 0.025f * tapJump
-        val pressScale = if (state.isPressed && !hasTapBurst) 0.96f else 1f
+        val breathWave = if (staticFrame) {
+            0f
+        } else {
+            sin((flightPhaseSec / max(1.8f, spec.breathPeriodMs / 1000f)) * (2.0 * PI).toFloat())
+        }
+        val breathScale = 1.0f + 0.014f * breathWave
+        val pressScale = if (state.isPressed && !hasOverload) 0.955f else 1f
+        val totalScale = breathScale * pressScale * clickScale
 
-        // 1. Floating Dragon Transform (Levitation + Organic Flight Tilt + Breathing)
+        // Compute articulated 16x16 wing/tail mesh with rigid head & torso
+        val ambientFlapPhase = flightPhaseSec * 3.25f
+        val ambientTailPhase = flightPhaseSec * 2.55f
+        updateArticulatedMesh(
+            left = destLeft,
+            top = destTop,
+            drawSize = drawSize,
+            staticFrame = staticFrame,
+            ambientFlapPhase = ambientFlapPhase,
+            ambientTailPhase = ambientTailPhase,
+            burstActive = burstActive,
+            burstFlapEnv = burstFlapEnv,
+            burstProgress = burstProgress
+        )
+
+        // Peak flash & lightning intensity concentrated at the jump apex
+        val apexFlashIntensity = if (burstActive) {
+            val d = (warpedJump - 0.49f) / 0.17f
+            (exp(-d * d) * jumpApexEnv.pow(0.45f)).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+        // 1. Floating Dragon Transform (Levitation + Impulse Scale + Rigid Body Mesh)
         canvas.save()
         canvas.translate(0f, levOffsetY)
         canvas.rotate(tiltDeg, cx, cy)
-        canvas.scale(breathScale * pressScale, breathScale * pressScale, cx, cy)
+        canvas.scale(totalScale, totalScale, cx, cy)
 
-        // 1a. Soft back-glow anchored behind the held plasma sphere
+        // 1a. Soft plasma aura behind claws' sphere
         val backGlowAlpha = StealthVisualPalette.scaleAlpha(
-            ((82f + 46f * pulse + 125f * voiceAmp + 85f * tapJump) * glowFactor)
+            ((80f + 44f * pulse + 125f * voiceAmp + 105f * apexFlashIntensity) * glowFactor)
                 .toInt()
-                .coerceIn(24, 245),
+                .coerceIn(22, 245),
             stealth
         )
         if (backGlowAlpha > 3) {
             orbHaloPaint.shader = plasmaAuraShader
             orbHaloPaint.alpha = backGlowAlpha
-            val haloR = orbR * (2.05f + 0.35f * pulse + 0.65f * voiceAmp + 0.55f * tapJump)
+            val haloR = orbR * (2.05f + 0.34f * pulse + 0.65f * voiceAmp + 0.72f * apexFlashIntensity)
             canvas.drawCircle(orbCx, orbCy, haloR, orbHaloPaint)
             orbHaloPaint.shader = null
         }
 
-        // 1b. High-res reference artwork rendered via BlendMode.SCREEN / PorterDuff.Mode.SCREEN
-        screenBitmapPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
-        screenBitmapPaint.alpha = if (stealth) 205 else 255
-        canvas.drawBitmap(dragonBmp, null, dragonDestRect, screenBitmapPaint)
+        // 1b. Articulated 16x16 Dragon Bitmap Mesh via BlendMode.SRC_OVER / PorterDuff.Mode.SRC_OVER
+        dragonBitmapPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
+        dragonBitmapPaint.alpha = if (stealth) 205 else 255
+        canvas.drawBitmapMesh(
+            dragonBmp,
+            MESH_COLS,
+            MESH_ROWS,
+            meshVerts,
+            0,
+            null,
+            0,
+            dragonBitmapPaint
+        )
 
-        // 1c. Dynamic cyan & violet energy aura pulsing directly over the claws' plasma sphere
+        // 1c. Dynamic cyan & violet energy pulsing directly over the claws' sphere
         val coreGlowAlpha = StealthVisualPalette.scaleAlpha(
-            ((78f + 56f * pulse + 145f * voiceAmp + 100f * tapJump) * glowFactor)
+            ((78f + 54f * pulse + 145f * voiceAmp + 115f * apexFlashIntensity) * glowFactor)
                 .toInt()
                 .coerceIn(20, 255),
             stealth
@@ -439,33 +572,96 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         if (coreGlowAlpha > 3) {
             orbCorePaint.shader = plasmaCoreShader
             orbCorePaint.alpha = coreGlowAlpha
-            val coreGlowR = orbR * (0.98f + 0.14f * pulse + 0.36f * voiceAmp + 0.32f * tapJump)
+            val coreGlowR = orbR * (0.98f + 0.14f * pulse + 0.36f * voiceAmp + 0.42f * apexFlashIntensity)
             canvas.drawCircle(orbCx, orbCy, coreGlowR, orbCorePaint)
             orbCorePaint.shader = null
         }
 
-        // 1d. Luminous cyan-violet pulse radiating outward from the sphere in claws on tap
-        if (hasTapBurst) {
-            val ease = 1f - (1f - tapP).pow(2.15f)
-            val fade = (1f - tapP).pow(1.32f)
-            val outerRingR = orbR * (0.95f + 3.15f * ease)
-            pulseRingPaint.strokeWidth = max(2.0f, minDim * 0.018f * (1f - 0.55f * tapP))
-            pulseRingPaint.color = withColorAlpha(
-                lerpRgb(cyan, violet, 0.45f),
-                (242f * fade).toInt().coerceIn(0, 255)
-            )
-            canvas.drawCircle(orbCx, orbCy, outerRingR, pulseRingPaint)
+        // 1d. Apex Overload Discharge: intense white-cyan flash (#FFFFFF -> #00F5D4) + 4 curved electric bolts + shockwave
+        if (burstActive) {
+            if (apexFlashIntensity > 0.02f) {
+                val flashAlpha = (255f * apexFlashIntensity * min(1.2f, glowFactor)).toInt().coerceIn(0, 255)
+                if (flashAlpha > 3) {
+                    orbFlashPaint.shader = plasmaFlashShader
+                    orbFlashPaint.alpha = flashAlpha
+                    val flashR = orbR * (1.20f + 1.18f * warpedJump)
+                    canvas.drawCircle(orbCx, orbCy, flashR, orbFlashPaint)
+                    orbFlashPaint.shader = null
+                }
 
-            val innerRingR = orbR * (0.72f + 2.25f * ease)
-            pulseRingPaint.strokeWidth = max(1.1f, minDim * 0.009f)
-            pulseRingPaint.color = withColorAlpha(
-                lerpRgb(cyan, Color.WHITE, 0.35f),
-                (215f * fade).toInt().coerceIn(0, 255)
-            )
-            canvas.drawCircle(orbCx, orbCy, innerRingR, pulseRingPaint)
+                // Compute animated wingtip world positions so wingtip lightning follows the flapping tips
+                sampleArticulatedPoint(
+                    u = LEFT_WINGTIP_U,
+                    v = LEFT_WINGTIP_V,
+                    left = destLeft,
+                    top = destTop,
+                    drawSize = drawSize,
+                    staticFrame = staticFrame,
+                    ambientFlapPhase = ambientFlapPhase,
+                    ambientTailPhase = ambientTailPhase,
+                    burstActive = burstActive,
+                    burstFlapEnv = burstFlapEnv,
+                    burstProgress = burstProgress,
+                    outXY = tipWork
+                )
+                val leftTipX = tipWork[0]
+                val leftTipY = tipWork[1]
+
+                sampleArticulatedPoint(
+                    u = RIGHT_WINGTIP_U,
+                    v = RIGHT_WINGTIP_V,
+                    left = destLeft,
+                    top = destTop,
+                    drawSize = drawSize,
+                    staticFrame = staticFrame,
+                    ambientFlapPhase = ambientFlapPhase,
+                    ambientTailPhase = ambientTailPhase,
+                    burstActive = burstActive,
+                    burstFlapEnv = burstFlapEnv,
+                    burstProgress = burstProgress,
+                    outXY = tipWork
+                )
+                val rightTipX = tipWork[0]
+                val rightTipY = tipWork[1]
+
+                drawOverloadElectricBolts(
+                    canvas = canvas,
+                    orbCx = orbCx,
+                    orbCy = orbCy,
+                    orbR = orbR,
+                    leftTipX = leftTipX,
+                    leftTipY = leftTipY,
+                    rightTipX = rightTipX,
+                    rightTipY = rightTipY,
+                    drawHalf = drawHalf,
+                    tapElapsedMs = tapElapsed,
+                    tapSeed = state.tapSequenceCount,
+                    intensity = apexFlashIntensity,
+                    cyan = cyan,
+                    violet = violet,
+                    glowFactor = glowFactor
+                )
+            }
+
+            // Smooth circular shockwave ring fading cleanly outward from apex to end of 650ms burst
+            if (warpedJump > 0.24f) {
+                val shockP = ((warpedJump - 0.24f) / 0.76f).coerceIn(0f, 1f)
+                val ease = 1f - (1f - shockP).pow(2.25f)
+                val fade = (1f - shockP).pow(1.42f)
+                val ringR = orbR * (0.95f + 3.45f * ease)
+                val ringColor = lerpRgb(cyan, Color.WHITE, 0.35f * (1f - shockP))
+                pulseRingPaint.strokeWidth = max(1.6f, minDim * 0.017f * (1f - 0.55f * shockP))
+                pulseRingPaint.color = withColorAlpha(ringColor, (238f * fade).toInt().coerceIn(0, 255))
+                canvas.drawCircle(orbCx, orbCy, ringR, pulseRingPaint)
+
+                val secondaryRingR = orbR * (0.72f + 2.45f * ease)
+                pulseRingPaint.strokeWidth = max(1.0f, minDim * 0.0085f)
+                pulseRingPaint.color = withColorAlpha(violet, (195f * fade).toInt().coerceIn(0, 255))
+                canvas.drawCircle(orbCx, orbCy, secondaryRingR, pulseRingPaint)
+            }
         }
 
-        canvas.restore() // end levitation + flight tilt transform
+        canvas.restore()
 
         // 2. Floating cyan & violet stellar sparks around the dragon
         if (!stealth && spec.particles.enabled && spec.particles.count > 0) {
@@ -477,7 +673,7 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
                 tSec = tSec,
                 cyan = cyan,
                 violet = violet,
-                tapJump = tapJump,
+                overloadBoost = apexFlashIntensity,
                 voiceAmp = voiceAmp,
                 glowFactor = glowFactor
             )
@@ -501,6 +697,246 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         }
     }
 
+    private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
+        if (edge0 == edge1) return if (x >= edge1) 1f else 0f
+        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+        return t * t * (3f - 2f * t)
+    }
+
+    private fun sampleArticulatedPoint(
+        u: Float,
+        v: Float,
+        left: Float,
+        top: Float,
+        drawSize: Float,
+        staticFrame: Boolean,
+        ambientFlapPhase: Float,
+        ambientTailPhase: Float,
+        burstActive: Boolean,
+        burstFlapEnv: Float,
+        burstProgress: Float,
+        outXY: FloatArray
+    ) {
+        val baseX = left + u * drawSize
+        val baseY = top + v * drawSize
+        if (staticFrame) {
+            outXY[0] = baseX
+            outXY[1] = baseY
+            return
+        }
+
+        var dx = 0f
+        var dy = 0f
+
+        // Wing region: lateral regions (u < 0.34 or u > 0.66) with v < 0.65.
+        // Strictly 0 across central head/torso (u in 0.34..0.66, v in 0.15..0.72).
+        if ((u < 0.34f || u > 0.66f) && v < 0.65f) {
+            val distFromCenter = abs(u - 0.5f)
+            val wingSpan = ((distFromCenter - 0.16f) / 0.34f).coerceIn(0f, 1f)
+            val wingVertMask = smoothstep(0.65f, 0.48f, v)
+            val wingInfluence = wingVertMask * wingSpan.pow(1.12f)
+            if (wingInfluence > 0f) {
+                val tipLag = wingSpan * 0.58f
+                val ambientFlap = sin(ambientFlapPhase - tipLag)
+                val burstWave = if (burstActive) {
+                    sin(burstProgress * 4f * PI.toFloat() - tipLag * 0.65f)
+                } else {
+                    0f
+                }
+                val burstFlap = burstFlapEnv * burstWave
+                dy += drawSize * wingInfluence * (0.044f * ambientFlap + 0.088f * burstFlap)
+
+                val inwardSign = if (u < 0.5f) 1f else -1f
+                val contraction = 0.020f * abs(ambientFlap) +
+                    if (burstActive) 0.042f * burstFlapEnv * (0.35f + 0.65f * abs(burstWave)) else 0f
+                dx += drawSize * wingInfluence * inwardSign * contraction
+            }
+        }
+
+        // Tail region: bottom region (v > 0.72). Strictly 0 for v <= 0.72.
+        if (v > 0.72f) {
+            val tailT = ((v - 0.72f) / 0.28f).coerceIn(0f, 1f)
+            val tailInfluence = tailT.pow(1.18f)
+            val tailLag = tailT * 0.85f
+            val ambientTail = sin(ambientTailPhase - tailLag)
+            val burstWhip = if (burstActive) {
+                burstFlapEnv * sin(burstProgress * 3f * PI.toFloat() - tailLag * 0.75f)
+            } else {
+                0f
+            }
+            dx += drawSize * tailInfluence * (0.036f * ambientTail + 0.080f * burstWhip)
+        }
+
+        outXY[0] = baseX + dx
+        outXY[1] = baseY + dy
+    }
+
+    private fun updateArticulatedMesh(
+        left: Float,
+        top: Float,
+        drawSize: Float,
+        staticFrame: Boolean,
+        ambientFlapPhase: Float,
+        ambientTailPhase: Float,
+        burstActive: Boolean,
+        burstFlapEnv: Float,
+        burstProgress: Float
+    ) {
+        var idx = 0
+        for (row in 0..MESH_ROWS) {
+            val v = row.toFloat() / MESH_ROWS
+            for (col in 0..MESH_COLS) {
+                val u = col.toFloat() / MESH_COLS
+                sampleArticulatedPoint(
+                    u = u,
+                    v = v,
+                    left = left,
+                    top = top,
+                    drawSize = drawSize,
+                    staticFrame = staticFrame,
+                    ambientFlapPhase = ambientFlapPhase,
+                    ambientTailPhase = ambientTailPhase,
+                    burstActive = burstActive,
+                    burstFlapEnv = burstFlapEnv,
+                    burstProgress = burstProgress,
+                    outXY = tipWork
+                )
+                meshVerts[idx++] = tipWork[0]
+                meshVerts[idx++] = tipWork[1]
+            }
+        }
+    }
+
+    private fun drawOverloadElectricBolts(
+        canvas: Canvas,
+        orbCx: Float,
+        orbCy: Float,
+        orbR: Float,
+        leftTipX: Float,
+        leftTipY: Float,
+        rightTipX: Float,
+        rightTipY: Float,
+        drawHalf: Float,
+        tapElapsedMs: Float,
+        tapSeed: Int,
+        intensity: Float,
+        cyan: Int,
+        violet: Int,
+        glowFactor: Float
+    ) {
+        val crackleStep = (tapElapsedMs / 36f).toInt()
+        val baseSeed = tapSeed * 31 + crackleStep
+
+        // Bolt 0 (Cyan): arc crackling around left/upper side of claws' sphere
+        buildCurvedBoltPath(
+            path = boltPaths[0],
+            x0 = orbCx - orbR * 0.25f,
+            y0 = orbCy - orbR * 0.20f,
+            cx1 = orbCx - orbR * 1.15f,
+            cy1 = orbCy - orbR * 1.18f,
+            x1 = orbCx - orbR * 1.62f,
+            y1 = orbCy + orbR * 0.12f,
+            jitterAmp = orbR * 0.24f,
+            seed = baseSeed + 11
+        )
+        // Bolt 1 (Violet): arc crackling around lower-right claws' sphere
+        buildCurvedBoltPath(
+            path = boltPaths[1],
+            x0 = orbCx + orbR * 0.22f,
+            y0 = orbCy + orbR * 0.16f,
+            cx1 = orbCx + orbR * 1.22f,
+            cy1 = orbCy - orbR * 0.72f,
+            x1 = orbCx + orbR * 1.48f,
+            y1 = orbCy + orbR * 0.78f,
+            jitterAmp = orbR * 0.22f,
+            seed = baseSeed + 23
+        )
+        // Bolt 2 (Cyan): electric discharge arc along the animated left wingtip
+        buildCurvedBoltPath(
+            path = boltPaths[2],
+            x0 = leftTipX + drawHalf * 0.17f,
+            y0 = leftTipY - drawHalf * 0.19f,
+            cx1 = leftTipX - drawHalf * 0.08f,
+            cy1 = leftTipY - drawHalf * 0.06f,
+            x1 = leftTipX + drawHalf * 0.07f,
+            y1 = leftTipY + drawHalf * 0.21f,
+            jitterAmp = orbR * 0.19f,
+            seed = baseSeed + 37
+        )
+        // Bolt 3 (Violet): electric discharge arc along the animated right wingtip
+        buildCurvedBoltPath(
+            path = boltPaths[3],
+            x0 = rightTipX - drawHalf * 0.16f,
+            y0 = rightTipY - drawHalf * 0.21f,
+            cx1 = rightTipX + drawHalf * 0.09f,
+            cy1 = rightTipY - drawHalf * 0.04f,
+            x1 = rightTipX - drawHalf * 0.06f,
+            y1 = rightTipY + drawHalf * 0.19f,
+            jitterAmp = orbR * 0.19f,
+            seed = baseSeed + 53
+        )
+
+        val glowAlpha = (210f * intensity * min(1.15f, glowFactor)).toInt().coerceIn(0, 255)
+        val coreAlpha = (248f * intensity * min(1.15f, glowFactor)).toInt().coerceIn(0, 255)
+        if (glowAlpha <= 4) return
+
+        val glowStrokeW = max(2.2f, drawHalf * 0.022f)
+        val coreStrokeW = max(1.0f, drawHalf * 0.0085f)
+
+        for (i in 0 until BOLT_COUNT) {
+            val boltColor = if (i % 2 == 0) cyan else violet
+            boltGlowPaint.strokeWidth = glowStrokeW
+            boltGlowPaint.color = withColorAlpha(boltColor, glowAlpha)
+            canvas.drawPath(boltPaths[i], boltGlowPaint)
+
+            boltCorePaint.strokeWidth = coreStrokeW
+            boltCorePaint.color = withColorAlpha(lerpRgb(boltColor, Color.WHITE, 0.75f), coreAlpha)
+            canvas.drawPath(boltPaths[i], boltCorePaint)
+        }
+    }
+
+    private fun buildCurvedBoltPath(
+        path: Path,
+        x0: Float,
+        y0: Float,
+        cx1: Float,
+        cy1: Float,
+        x1: Float,
+        y1: Float,
+        jitterAmp: Float,
+        seed: Int
+    ) {
+        path.rewind()
+        path.moveTo(x0, y0)
+        val segments = 5
+        var prevX = x0
+        var prevY = y0
+
+        for (s in 1..segments) {
+            val t = s.toFloat() / segments
+            val inv = 1f - t
+            // Quadratic Bezier spine
+            var bx = inv * inv * x0 + 2f * inv * t * cx1 + t * t * x1
+            var by = inv * inv * y0 + 2f * inv * t * cy1 + t * t * y1
+            if (s < segments) {
+                val hashA = sin((seed * 17 + s * 43).toFloat())
+                val hashB = cos((seed * 29 + s * 61).toFloat())
+                bx += hashA * jitterAmp
+                by += hashB * jitterAmp
+            }
+            val midX = (prevX + bx) * 0.5f
+            val midY = (prevY + by) * 0.5f
+            if (s == 1) {
+                path.lineTo(midX, midY)
+            } else {
+                path.quadTo(prevX, prevY, midX, midY)
+            }
+            prevX = bx
+            prevY = by
+        }
+        path.lineTo(x1, y1)
+    }
+
     private fun drawFloatingStellarSparks(
         canvas: Canvas,
         cx: Float,
@@ -509,7 +945,7 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         tSec: Float,
         cyan: Int,
         violet: Int,
-        tapJump: Float,
+        overloadBoost: Float,
         voiceAmp: Float,
         glowFactor: Float
     ) {
@@ -518,7 +954,7 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
             val cycle = (s.phase + tSec * s.driftSpeed) % 1f
             val riseFade = sin(cycle * PI.toFloat()).coerceIn(0f, 1f)
             val twinkle = 0.45f + 0.55f * sin(tSec * s.twinkleSpeed + s.phase * 6.283f)
-            val alpha = ((185f * riseFade * twinkle + 48f * tapJump + 36f * voiceAmp) * glowFactor)
+            val alpha = ((185f * riseFade * twinkle + 56f * overloadBoost + 36f * voiceAmp) * glowFactor)
                 .toInt()
                 .coerceIn(12, 248)
 
@@ -536,5 +972,17 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
             sparkPaint.color = withColorAlpha(color, alpha)
             canvas.drawCircle(px, py, rad, sparkPaint)
         }
+    }
+
+    private companion object {
+        const val MESH_COLS = 16
+        const val MESH_ROWS = 16
+        const val BOLT_COUNT = 4
+        const val CLICK_OVERLOAD_DURATION_MS = 650f
+        const val RECOIL_DURATION_MS = 80f
+        const val LEFT_WINGTIP_U = 0.036f
+        const val LEFT_WINGTIP_V = 0.483f
+        const val RIGHT_WINGTIP_U = 0.964f
+        const val RIGHT_WINGTIP_V = 0.452f
     }
 }
