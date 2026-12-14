@@ -224,6 +224,38 @@
       },
       "packageAssetPath": "core_skin_catalog/batimento_cardiaco.hskin",
       "previewCoverAssetPath": "core_skin_catalog/batimento_cardiaco_cover.png"
+    },
+    {
+      "skinId": "cidadela_orbital",
+      "name": "CIDADELA ORBITAL",
+      "description": "Megaestrutura espacial triangular de engenharia colosal estabilizando um sol artificial azul-ciano em órbita.",
+      "localizedNames": {
+        "pt": "CIDADELA ORBITAL",
+        "en": "ORBITAL CITADEL",
+        "es": "CIUDADELA ORBITAL"
+      },
+      "localizedDescriptions": {
+        "pt": "Megaestrutura espacial triangular de engenharia colosal estabilizando um sol artificial azul-ciano em órbita.",
+        "en": "Colossal triangular orbital megastructure stabilizing an artificial cyan-blue sun in orbit.",
+        "es": "Megaestructura espacial triangular de ingeniería colosal estabilizando un sol artificial azul cian en órbita."
+      },
+      "author": "IRIUNAYA Orbital Engineering",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "cidadela_orbital_v1"
+      },
+      "commerce": {
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/cidadela_orbital.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/cidadela_orbital_cover.png"
     }
   ]
 }

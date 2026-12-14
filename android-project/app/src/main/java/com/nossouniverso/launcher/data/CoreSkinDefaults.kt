@@ -1,6 +1,7 @@
 package com.nossouniverso.launcher.data
 
 import com.nossouniverso.launcher.model.BatimentoCardiacoBodyConfig
+import com.nossouniverso.launcher.model.CidadelaOrbitalBodyConfig
 import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.CoreMaterialFinish
 import com.nossouniverso.launcher.model.CoreOrbVisualSpec
@@ -740,6 +741,11 @@ object CoreSkinColorHarmonizer {
                 ecgColor = hudPrimaryColor,
                 ecgCoreColor = blend(hudPrimaryColor, COLOR_WHITE, 0.80f),
                 heartGlowColor = hudSecondaryColor
+            )
+            is CidadelaOrbitalBodyConfig -> body.copy(
+                sunCoreColor = blend(hudPrimaryColor, COLOR_WHITE, 0.80f),
+                sunCyanColor = hudPrimaryColor,
+                thrusterBlueColor = hudSecondaryColor
             )
             else -> body
         }

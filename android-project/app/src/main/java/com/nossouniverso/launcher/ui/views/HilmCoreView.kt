@@ -225,6 +225,7 @@ class HilmCoreView @JvmOverloads constructor(
         registerRenderer(CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY) { SingularidadeAbissalCoreRenderer(context) }
         registerRenderer(CoreRendererIds.KITSUNE_ASTRAL_ENTITY) { KitsuneAstralCoreRenderer(context) }
         registerRenderer(CoreRendererIds.BATIMENTO_CARDIACO_ENTITY) { BatimentoCardiacoCoreRenderer(context) }
+        registerRenderer(CoreRendererIds.CIDADELA_ORBITAL_ENTITY) { CidadelaOrbitalCoreRenderer(context) }
     }
 
     fun registerRenderer(rendererId: String, factory: () -> CoreRepresentationRenderer) {
@@ -616,6 +617,7 @@ class HilmCoreView @JvmOverloads constructor(
             CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY -> triggerSingularityHaptics()
             CoreRendererIds.DRAGAO_PLASMA_ENTITY -> triggerDragonPlasmaOverloadHaptics()
             CoreRendererIds.BATIMENTO_CARDIACO_ENTITY -> triggerHeartbeatDoubleHaptics()
+            CoreRendererIds.CIDADELA_ORBITAL_ENTITY -> triggerCitadelBeamDischargeHaptics()
         }
     }
 
@@ -687,6 +689,26 @@ class HilmCoreView @JvmOverloads constructor(
         }
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         postDelayed(dragonSecondHapticRunnable, 145L)
+    }
+
+    private fun triggerCitadelBeamDischargeHaptics() {
+        removeCallbacks(dragonSecondHapticRunnable)
+        val vibrator = coreVibrator
+        if (vibrator != null) {
+            try {
+                if (vibrator.hasVibrator()) {
+                    // Sequential 3-channel ignition ramp + central beam discharge pulse (~340ms)
+                    val timings = longArrayOf(0L, 14L, 115L, 14L, 115L, 30L)
+                    val amplitudes = intArrayOf(0, 72, 0, 108, 0, 195)
+                    vibrateWaveformCompat(vibrator, timings, amplitudes)
+                    return
+                }
+            } catch (_: Throwable) {
+                // Fall back to view haptic feedback below
+            }
+        }
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        postDelayed(dragonSecondHapticRunnable, 340L)
     }
 
     private fun vibrateWaveformCompat(
@@ -1036,6 +1058,7 @@ class HilmCoreView @JvmOverloads constructor(
             renderer.rendererId != CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY &&
             renderer.rendererId != CoreRendererIds.KITSUNE_ASTRAL_ENTITY &&
             renderer.rendererId != CoreRendererIds.BATIMENTO_CARDIACO_ENTITY &&
+            renderer.rendererId != CoreRendererIds.CIDADELA_ORBITAL_ENTITY &&
             spec.particles.enabled &&
             spec.particles.count > 0
         ) {

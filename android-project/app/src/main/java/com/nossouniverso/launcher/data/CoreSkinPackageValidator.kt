@@ -250,12 +250,33 @@ object CoreSkinPackageValidator {
             CoreSkinCompatibility.GEOMETRY_SINGULARIDADE_ABISSAL_V1 -> validateSingularidadeAbissalVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_KITSUNE_ASTRAL_V1 -> validateKitsuneAstralVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_BATIMENTO_CARDIACO_V1 -> validateBatimentoCardiacoVisualSchema(visual)
+            CoreSkinCompatibility.GEOMETRY_CIDADELA_ORBITAL_V1 -> validateCidadelaOrbitalVisualSchema(visual)
             else -> if (enforceCompatibility) {
                 "Unsupported core geometryType: $geometryType"
             } else {
                 null
             }
         }
+    }
+
+    private fun validateCidadelaOrbitalVisualSchema(visual: JSONObject): String? {
+        val colors = visual.optJSONObject("colors") ?: return "Missing visual.colors section."
+        listOf("primary", "secondary", "coreTint", "aura", "specular").forEach { colorField ->
+            val raw = colors.optString(colorField, "")
+            if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                return "Invalid hex color in visual.colors.$colorField"
+            }
+        }
+        val citadel = visual.optJSONObject("citadel")
+        if (citadel != null) {
+            listOf("sunCoreColor", "sunCyanColor", "thrusterBlueColor").forEach { colorField ->
+                val raw = citadel.optString(colorField, "")
+                if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                    return "Invalid hex color in visual.citadel.$colorField"
+                }
+            }
+        }
+        return null
     }
 
     private fun validateBatimentoCardiacoVisualSchema(visual: JSONObject): String? {
