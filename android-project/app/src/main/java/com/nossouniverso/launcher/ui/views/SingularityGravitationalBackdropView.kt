@@ -24,7 +24,7 @@ import android.view.View
 import androidx.annotation.DrawableRes
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.ThemeWallpaperManager
-import com.nossouniverso.launcher.model.ThemeWallpaperConfig
+import com.nossouniverso.launcher.data.ThemeWallpaperConfig
 import java.util.concurrent.Executors
 import kotlin.math.cos
 import kotlin.math.exp
