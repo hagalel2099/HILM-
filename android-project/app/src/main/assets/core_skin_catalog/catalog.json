@@ -192,6 +192,38 @@
       },
       "packageAssetPath": "core_skin_catalog/kitsune_astral.hskin",
       "previewCoverAssetPath": "core_skin_catalog/kitsune_astral_cover.png"
+    },
+    {
+      "skinId": "batimento_cardiaco",
+      "name": "BATIMENTO CARDÍACO",
+      "description": "Coração 3D translúcido atravessado por uma onda de eletrocardiograma (ECG) animada em tempo real que pulsa no ritmo cardíaco.",
+      "localizedNames": {
+        "pt": "BATIMENTO CARDÍACO",
+        "en": "HEARTBEAT",
+        "es": "LATIDO CARDÍACO"
+      },
+      "localizedDescriptions": {
+        "pt": "Coração 3D translúcido atravessado por uma onda de eletrocardiograma (ECG) animada em tempo real que pulsa no ritmo cardíaco.",
+        "en": "Translucent 3D crystal heart crossed by a real-time animated electrocardiogram (ECG) wave pulsing to the heartbeat rhythm.",
+        "es": "Corazón 3D translúcido atravesado por una onda de electrocardiograma (ECG) animada en tiempo real que late al ritmo cardíaco."
+      },
+      "author": "IRIUNAYA BioPulse Labs",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "batimento_cardiaco_v1"
+      },
+      "commerce": {
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/batimento_cardiaco.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/batimento_cardiaco_cover.png"
     }
   ]
 }

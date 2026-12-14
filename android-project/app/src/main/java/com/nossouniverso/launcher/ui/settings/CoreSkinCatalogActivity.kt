@@ -560,13 +560,15 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
         private const val VORTICE_NEBULOSA_SKIN_ID = "vortice_nebulosa"
         private const val SINGULARIDADE_ABISSAL_SKIN_ID = "singularidade_abissal"
         private const val KITSUNE_ASTRAL_SKIN_ID = "kitsune_astral"
+        private const val BATIMENTO_CARDIACO_SKIN_ID = "batimento_cardiaco"
         private val EMBEDDED_BUILTIN_SKIN_IDS = setOf(
             REATOR_SOLAR_SKIN_ID,
             LUMEN_SOLAR_SKIN_ID,
             DRAGAO_PLASMA_SKIN_ID,
             VORTICE_NEBULOSA_SKIN_ID,
             SINGULARIDADE_ABISSAL_SKIN_ID,
-            KITSUNE_ASTRAL_SKIN_ID
+            KITSUNE_ASTRAL_SKIN_ID,
+            BATIMENTO_CARDIACO_SKIN_ID
         )
 
         private fun isEmbeddedBuiltInSkin(skinId: String): Boolean {

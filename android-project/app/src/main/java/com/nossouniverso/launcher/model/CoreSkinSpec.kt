@@ -99,6 +99,7 @@ object CoreRendererIds {
     const val VORTICE_NEBULOSA_ENTITY = "vortice_nebulosa_v1"
     const val SINGULARIDADE_ABISSAL_ENTITY = "singularidade_abissal_v1"
     const val KITSUNE_ASTRAL_ENTITY = "kitsune_astral_v1"
+    const val BATIMENTO_CARDIACO_ENTITY = "batimento_cardiaco_v1"
 
     fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
         if (bodyMode == CoreBodyMode.SKIN_PACKAGE &&
@@ -207,6 +208,15 @@ data class KitsuneAstralBodyConfig(
     val levitationPeriodMs: Float = 3500f
 ) : CoreBodyConfig
 
+data class BatimentoCardiacoBodyConfig(
+    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_BATIMENTO_CARDIACO_V1,
+    override val usesOrbitalSystem: Boolean = false,
+    val ecgColor: Int = 0xFFFF2A5F.toInt(),
+    val ecgCoreColor: Int = 0xFFFFFFFF.toInt(),
+    val heartGlowColor: Int = 0xFFFF1744.toInt(),
+    val beatPeriodMs: Float = 920f
+) : CoreBodyConfig
+
 data class CoreSkinSpec(
     val skinId: String,
     val displayName: String,
@@ -256,6 +266,10 @@ data class CoreSkinSpec(
     fun kitsuneAstralBodyOrDefault(): KitsuneAstralBodyConfig {
         return (bodyConfig as? KitsuneAstralBodyConfig) ?: KitsuneAstralBodyConfig()
     }
+
+    fun batimentoCardiacoBodyOrDefault(): BatimentoCardiacoBodyConfig {
+        return (bodyConfig as? BatimentoCardiacoBodyConfig) ?: BatimentoCardiacoBodyConfig()
+    }
 }
 
 data class CoreSkinCompatibility(
@@ -271,13 +285,15 @@ data class CoreSkinCompatibility(
         const val GEOMETRY_VORTICE_NEBULOSA_V1 = "vortice_nebulosa_v1"
         const val GEOMETRY_SINGULARIDADE_ABISSAL_V1 = "singularidade_abissal_v1"
         const val GEOMETRY_KITSUNE_ASTRAL_V1 = "kitsune_astral_v1"
+        const val GEOMETRY_BATIMENTO_CARDIACO_V1 = "batimento_cardiaco_v1"
         val SUPPORTED_GEOMETRY_TYPES = setOf(
             GEOMETRY_SPHERE_V1,
             GEOMETRY_LUMEN_SOLAR_V1,
             GEOMETRY_DRAGAO_PLASMA_V1,
             GEOMETRY_VORTICE_NEBULOSA_V1,
             GEOMETRY_SINGULARIDADE_ABISSAL_V1,
-            GEOMETRY_KITSUNE_ASTRAL_V1
+            GEOMETRY_KITSUNE_ASTRAL_V1,
+            GEOMETRY_BATIMENTO_CARDIACO_V1
         )
     }
 }

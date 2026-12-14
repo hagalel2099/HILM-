@@ -224,6 +224,7 @@ class HilmCoreView @JvmOverloads constructor(
         registerRenderer(CoreRendererIds.VORTICE_NEBULOSA_ENTITY) { VorticeNebulosaCoreRenderer(context) }
         registerRenderer(CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY) { SingularidadeAbissalCoreRenderer(context) }
         registerRenderer(CoreRendererIds.KITSUNE_ASTRAL_ENTITY) { KitsuneAstralCoreRenderer(context) }
+        registerRenderer(CoreRendererIds.BATIMENTO_CARDIACO_ENTITY) { BatimentoCardiacoCoreRenderer(context) }
     }
 
     fun registerRenderer(rendererId: String, factory: () -> CoreRepresentationRenderer) {
@@ -614,6 +615,7 @@ class HilmCoreView @JvmOverloads constructor(
         when (activeSkinSpec.resolveRendererId()) {
             CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY -> triggerSingularityHaptics()
             CoreRendererIds.DRAGAO_PLASMA_ENTITY -> triggerDragonPlasmaOverloadHaptics()
+            CoreRendererIds.BATIMENTO_CARDIACO_ENTITY -> triggerHeartbeatDoubleHaptics()
         }
     }
 
@@ -665,6 +667,26 @@ class HilmCoreView @JvmOverloads constructor(
         }
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         postDelayed(dragonSecondHapticRunnable, 180L)
+    }
+
+    private fun triggerHeartbeatDoubleHaptics() {
+        removeCallbacks(dragonSecondHapticRunnable)
+        val vibrator = coreVibrator
+        if (vibrator != null) {
+            try {
+                if (vibrator.hasVibrator()) {
+                    // Crisp rhythmic "tum-tum" cardiac double pulse
+                    val timings = longArrayOf(0L, 22L, 125L, 16L)
+                    val amplitudes = intArrayOf(0, 148, 0, 96)
+                    vibrateWaveformCompat(vibrator, timings, amplitudes)
+                    return
+                }
+            } catch (_: Throwable) {
+                // Fall back to view haptic feedback below
+            }
+        }
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        postDelayed(dragonSecondHapticRunnable, 145L)
     }
 
     private fun vibrateWaveformCompat(
@@ -1013,6 +1035,7 @@ class HilmCoreView @JvmOverloads constructor(
             renderer.rendererId != CoreRendererIds.VORTICE_NEBULOSA_ENTITY &&
             renderer.rendererId != CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY &&
             renderer.rendererId != CoreRendererIds.KITSUNE_ASTRAL_ENTITY &&
+            renderer.rendererId != CoreRendererIds.BATIMENTO_CARDIACO_ENTITY &&
             spec.particles.enabled &&
             spec.particles.count > 0
         ) {
