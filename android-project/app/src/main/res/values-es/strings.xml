@@ -837,6 +837,9 @@
     <string name="ime_action_translator">Traductor Instantáneo</string>
     <string name="ime_action_snippets">Snippets Rápidos</string>
     <string name="ime_action_style_settings">Estilo y Ajustes del Teclado</string>
+    <string name="ime_action_fonts">Fuentes Estilizadas y Símbolos</string>
+    <string name="ime_fonts_symbols_tab">✦ Símbolos</string>
+    <string name="ime_fonts_back_tab">Aa Fuentes</string>
     <string name="ime_action_hide_keyboard">Ocultar Teclado</string>
     <string name="ime_action_show_shortcuts">Volver a los accesos rápidos</string>
     <string name="ime_action_show_command_hud">Volver a resultados del Command HUD</string>

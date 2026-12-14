@@ -837,6 +837,9 @@
     <string name="ime_action_translator">Instant Translator</string>
     <string name="ime_action_snippets">Quick Snippets</string>
     <string name="ime_action_style_settings">Keyboard Style and Settings</string>
+    <string name="ime_action_fonts">Styled Fonts &amp; Symbols</string>
+    <string name="ime_fonts_symbols_tab">✦ Symbols</string>
+    <string name="ime_fonts_back_tab">Aa Fonts</string>
     <string name="ime_action_hide_keyboard">Collapse Keyboard</string>
     <string name="ime_action_show_shortcuts">Return to quick shortcuts</string>
     <string name="ime_action_show_command_hud">Return to Command HUD results</string>

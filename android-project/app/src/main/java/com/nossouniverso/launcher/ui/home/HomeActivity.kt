@@ -79,6 +79,7 @@ import com.nossouniverso.launcher.i18n.HilmLanguageId
 import com.nossouniverso.launcher.i18n.HilmLocaleManager
 import com.nossouniverso.launcher.i18n.withHilmLocale
 import com.nossouniverso.launcher.model.AppInfo
+import com.nossouniverso.launcher.model.CoreRendererIds
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.IconPackInfo
 import com.nossouniverso.launcher.model.ShortcutSlot
@@ -104,6 +105,7 @@ import com.nossouniverso.launcher.ui.views.HudFrameView
 import com.nossouniverso.launcher.ui.views.HudMediaWidgetView
 import com.nossouniverso.launcher.ui.views.IconTouchPalette
 import com.nossouniverso.launcher.ui.views.IrisHologramAmbientView
+import com.nossouniverso.launcher.ui.views.SingularityGravitationalBackdropView
 import com.nossouniverso.launcher.ui.views.StealthVisualPalette
 import com.nossouniverso.launcher.updater.ApkDownloadResult
 import com.nossouniverso.launcher.updater.LauncherUpdateManager
@@ -118,7 +120,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.pow
 
 class HomeActivity : AppCompatActivity() {
 
@@ -126,6 +130,7 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var homeOuterRoot: View
     private lateinit var homeRoot: View
     private lateinit var imgThemeWallpaper: ImageView
+    private lateinit var singularityBackdropView: SingularityGravitationalBackdropView
     private lateinit var irisHologramAmbient: IrisHologramAmbientView
     private lateinit var scrimLunaTop: View
     private lateinit var scrimLunaBottom: View
@@ -189,6 +194,8 @@ class HomeActivity : AppCompatActivity() {
 
     private val dockViews = mutableMapOf<SlotPosition, HudDockSlotView>()
     private lateinit var dockCenterDrawer: HilmPortalDrawerButton
+    private val singularityIconLocScratch = IntArray(2)
+    private var singularityIconsResetRequired = false
 
     private var installedApps: List<AppInfo> = emptyList()
     private var slots: Map<SlotPosition, ShortcutSlot> = emptyMap()
@@ -429,6 +436,9 @@ class HomeActivity : AppCompatActivity() {
         if (::hilmCoreView.isInitialized) {
             hilmCoreView.setHostResumed(true)
         }
+        if (::singularityBackdropView.isInitialized) {
+            singularityBackdropView.setHostResumed(true)
+        }
         if (::irisHologramAmbient.isInitialized) {
             irisHologramAmbient.setHostResumed(true)
         }
@@ -455,6 +465,7 @@ class HomeActivity : AppCompatActivity() {
     override fun onPause() {
         clearPendingHomePowerUpPreDraw()
         snapHomePowerUpViewsImmediately()
+        resetSingularityIconAttraction()
         isResumedForInstallConfirm = false
         stopDashboardPolling()
         pauseOptionalHudWidgets()
@@ -462,6 +473,9 @@ class HomeActivity : AppCompatActivity() {
         notificationListener = null
         if (::hilmCoreView.isInitialized) {
             hilmCoreView.setHostResumed(false)
+        }
+        if (::singularityBackdropView.isInitialized) {
+            singularityBackdropView.setHostResumed(false)
         }
         if (::irisHologramAmbient.isInitialized) {
             irisHologramAmbient.setHostResumed(false)
@@ -516,6 +530,9 @@ class HomeActivity : AppCompatActivity() {
         batteryReceiver?.let { unregisterReceiver(it) }
         if (::imgThemeWallpaper.isInitialized) {
             imgThemeWallpaper.setImageDrawable(null)
+        }
+        if (::singularityBackdropView.isInitialized) {
+            singularityBackdropView.releaseResources()
         }
         loadedWallpaperBitmap?.let { bmp ->
             if (!bmp.isRecycled) bmp.recycle()
@@ -612,6 +629,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun bindViews() {
         imgThemeWallpaper = findViewById(R.id.imgThemeWallpaper)
+        singularityBackdropView = findViewById(R.id.singularityBackdropView)
         irisHologramAmbient = findViewById(R.id.irisHologramAmbient)
         scrimLunaTop = findViewById(R.id.scrimLunaTop)
         scrimLunaBottom = findViewById(R.id.scrimLunaBottom)
@@ -637,6 +655,24 @@ class HomeActivity : AppCompatActivity() {
 
         hudFrameView = findViewById(R.id.hudFrameView)
         hilmCoreView = findViewById(R.id.hilmCoreView)
+        hilmCoreView.onSingularityDistortionChanged = { active, threatLevel, shockwave, horizonWinX, horizonWinY ->
+            if (::singularityBackdropView.isInitialized) {
+                singularityBackdropView.updateGravitationalField(
+                    active = active,
+                    threatLevel = threatLevel,
+                    shockwave = shockwave,
+                    coreHorizonWinX = horizonWinX,
+                    coreHorizonWinY = horizonWinY
+                )
+            }
+            applySingularityIconGravitationalPull(
+                active = active,
+                threatLevel = threatLevel,
+                shockwave = shockwave,
+                horizonWinX = horizonWinX,
+                horizonWinY = horizonWinY
+            )
+        }
         val syncIrisPalmCore = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (activeCustomWallpaperConfig != null) {
                 applyCustomWallpaperMatrix()
@@ -927,6 +963,12 @@ class HomeActivity : AppCompatActivity() {
             }
         }
         isStealthLowPowerMode = state.isStealthActive
+        if (state.isStealthActive) {
+            if (::singularityBackdropView.isInitialized) {
+                singularityBackdropView.updateGravitationalField(false, 0f, 0f, 0f, 0f)
+            }
+            resetSingularityIconAttraction()
+        }
     }
 
     private fun applyLauncherTheme() {
@@ -1154,6 +1196,21 @@ class HomeActivity : AppCompatActivity() {
             null
         }
         hilmCoreView.applyCoreSkin(resolvedCoreSkin)
+        val isSingularityActive = showCentralCore &&
+            resolvedCoreSkin?.resolveRendererId() == CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY
+        if (::singularityBackdropView.isInitialized) {
+            singularityBackdropView.configureForSingularity(
+                active = isSingularityActive,
+                stealth = isStealthLowPowerMode,
+                fallbackRes = defaultWallpaperResForTheme(activeTheme),
+                fallbackColor = wallpaperBackdropColor,
+                customConfig = activeCustomWallpaperConfig,
+                themeKey = "${activeTheme}|${loadedWallpaperKey.orEmpty()}"
+            )
+        }
+        if (!isSingularityActive) {
+            resetSingularityIconAttraction()
+        }
 
         if (showCentralCore && isIris) {
             positionHilmCoreOverIrisPalm()
@@ -3350,12 +3407,99 @@ class HomeActivity : AppCompatActivity() {
             target.animate().cancel()
             target.scaleX = 1f
             target.scaleY = 1f
+            target.translationX = 0f
             target.translationY = 0f
+            target.rotation = 0f
             target.alpha = 1f
             when (target) {
                 is HudDockSlotView -> target.cancelIgnitionPulse()
                 is HilmPortalDrawerButton -> target.cancelIgnitionPulse()
             }
+        }
+        singularityIconsResetRequired = false
+    }
+
+    private fun applySingularityIconGravitationalPull(
+        active: Boolean,
+        threatLevel: Float,
+        shockwave: Float,
+        horizonWinX: Float,
+        horizonWinY: Float
+    ) {
+        if (!active ||
+            isStealthLowPowerMode ||
+            isEditMode ||
+            (threatLevel <= 0.004f && shockwave <= 0.004f)
+        ) {
+            resetSingularityIconAttraction()
+            return
+        }
+
+        val density = resources.displayMetrics.density
+        val maxPullDist = max(
+            resources.displayMetrics.widthPixels,
+            resources.displayMetrics.heightPixels
+        ) * 0.68f
+        val pullStrength = (threatLevel * 0.80f + shockwave * 0.55f).coerceIn(0f, 1.25f)
+        val maxPullPx = 10.5f * density
+        singularityIconsResetRequired = true
+
+        dockViews.values.forEach { slotView ->
+            applyGravityPullToView(
+                target = slotView,
+                horizonWinX = horizonWinX,
+                horizonWinY = horizonWinY,
+                maxPullDist = maxPullDist,
+                maxPullPx = maxPullPx,
+                pullStrength = pullStrength
+            )
+        }
+        if (::dockCenterDrawer.isInitialized) {
+            applyGravityPullToView(
+                target = dockCenterDrawer,
+                horizonWinX = horizonWinX,
+                horizonWinY = horizonWinY,
+                maxPullDist = maxPullDist,
+                maxPullPx = maxPullPx,
+                pullStrength = pullStrength
+            )
+        }
+    }
+
+    private fun applyGravityPullToView(
+        target: View,
+        horizonWinX: Float,
+        horizonWinY: Float,
+        maxPullDist: Float,
+        maxPullPx: Float,
+        pullStrength: Float
+    ) {
+        if (!target.isShown || target.width <= 0 || target.height <= 0 || target.alpha < 0.99f) return
+        target.getLocationInWindow(singularityIconLocScratch)
+        val restCx = singularityIconLocScratch[0] - target.translationX + target.width * 0.5f
+        val restCy = singularityIconLocScratch[1] - target.translationY + target.height * 0.5f
+        val dx = horizonWinX - restCx
+        val dy = horizonWinY - restCy
+        val dist = hypot(dx, dy).coerceAtLeast(1f)
+        val proximity = (1f - (dist / maxPullDist)).coerceIn(0f, 1f).pow(1.4f)
+        val pullPx = maxPullPx * proximity * pullStrength
+        target.translationX = (dx / dist) * pullPx
+        target.translationY = (dy / dist) * pullPx
+        target.rotation = (dx / dist) * 5.2f * proximity * pullStrength
+    }
+
+    private fun resetSingularityIconAttraction() {
+        if (!singularityIconsResetRequired) return
+        singularityIconsResetRequired = false
+        dockViews.values.forEach { slotView ->
+            if (slotView.translationX != 0f) slotView.translationX = 0f
+            if (slotView.translationY != 0f) slotView.translationY = 0f
+            if (slotView.rotation != 0f) slotView.rotation = 0f
+        }
+        if (::dockCenterDrawer.isInitialized) {
+            if (dockCenterDrawer.translationX != 0f) dockCenterDrawer.translationX = 0f
+            if (dockCenterDrawer.translationY != 0f) dockCenterDrawer.translationY = 0f
+            if (dockCenterDrawer.rotation != 0f) dockCenterDrawer.rotation = 0f
         }
     }
 

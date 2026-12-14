@@ -12,6 +12,10 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.os.Build
+import android.os.SystemClock
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.Settings
 import android.util.AttributeSet
 import android.view.Choreographer
@@ -262,6 +266,9 @@ class HilmCoreView @JvmOverloads constructor(
             rebuildOrbCaches(normalizedOrbs)
         }
         renderer.onSpecChanged(cleanSpec, coreRect)
+        if (renderer.rendererId != CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY) {
+            notifySingularityResetIfNeeded(activeSkin = false)
+        }
     }
 
     private fun buildOrbSignature(orbs: List<CoreOrbVisualSpec>): String {
@@ -356,10 +363,39 @@ class HilmCoreView @JvmOverloads constructor(
     private var smoothedVoiceAmplitude: Float = 0f
     private var voiceListeningActive: Boolean = false
     private var tapBurstStartSimMs: Double = -1.0
+    private var tapSequenceCount: Int = 0
+    private var hapticThreatLevel: Float = 0f
+    private var lastHapticTapUptimeMs: Long = 0L
     private var touchDownX: Float = 0f
     private var touchDownY: Float = 0f
     private var touchDownUptimeMs: Long = 0L
     private val touchSlopPx: Float = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+
+    var onSingularityDistortionChanged: ((
+        active: Boolean,
+        threatLevel: Float,
+        shockwave: Float,
+        horizonWinX: Float,
+        horizonWinY: Float
+    ) -> Unit)? = null
+    private val windowLocationScratch = IntArray(2)
+    private var lastSingularityThreatActive: Boolean = false
+    private var lastSingularityHorizonX: Float = 0f
+    private var lastSingularityHorizonY: Float = 0f
+
+    private val coreVibrator: Vibrator? by lazy(LazyThreadSafetyMode.NONE) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                vm?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -558,7 +594,60 @@ class HilmCoreView @JvmOverloads constructor(
     fun triggerInteractionBurst() {
         if (isReducedMotionEnabled() || stealthLowPowerMode) return
         tapBurstStartSimMs = simulationTimeMs
+        tapSequenceCount += 1
+        triggerSynchronizedCoreHaptics()
         invalidate()
+    }
+
+    private fun triggerSynchronizedCoreHaptics() {
+        if (!isHostResumed || stealthLowPowerMode || isReducedMotionEnabled()) return
+        if (activeSkinSpec.resolveRendererId() != CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY) return
+        val vibrator = coreVibrator ?: return
+        try {
+            if (!vibrator.hasVibrator()) return
+            val nowMs = SystemClock.uptimeMillis()
+            if (lastHapticTapUptimeMs > 0L && nowMs > lastHapticTapUptimeMs) {
+                val dtSec = ((nowMs - lastHapticTapUptimeMs) / 1000f).coerceAtLeast(0f)
+                hapticThreatLevel *= exp(-dtSec / 1.62f)
+            }
+            lastHapticTapUptimeMs = nowMs
+            hapticThreatLevel = (hapticThreatLevel + 0.36f).coerceIn(0f, 1f)
+
+            val (timings, amplitudes) = when {
+                hapticThreatLevel < 0.45f -> {
+                    longArrayOf(0L, 18L, 28L, 14L) to intArrayOf(0, 78, 0, 34)
+                }
+                hapticThreatLevel < 0.78f -> {
+                    longArrayOf(0L, 26L, 26L, 18L, 22L, 12L) to intArrayOf(0, 148, 0, 84, 0, 38)
+                }
+                else -> {
+                    longArrayOf(0L, 34L, 24L, 22L, 20L, 16L, 18L, 12L) to intArrayOf(0, 225, 0, 140, 0, 78, 0, 35)
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val effect = if (vibrator.hasAmplitudeControl()) {
+                    VibrationEffect.createWaveform(timings, amplitudes, -1)
+                } else {
+                    VibrationEffect.createWaveform(timings, -1)
+                }
+                vibrator.vibrate(effect)
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator.vibrate(timings, -1)
+            }
+        } catch (_: Throwable) {
+            // Device/OEM without haptic support or permission fallback
+        }
+    }
+
+    private fun cancelCoreHaptics() {
+        hapticThreatLevel = 0f
+        lastHapticTapUptimeMs = 0L
+        try {
+            coreVibrator?.cancel()
+        } catch (_: Throwable) {
+        }
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -611,7 +700,24 @@ class HilmCoreView @JvmOverloads constructor(
         Choreographer.getInstance().postFrameCallback(frameCallback)
     }
 
+    private fun notifySingularityResetIfNeeded(activeSkin: Boolean) {
+        if (!lastSingularityThreatActive) return
+        lastSingularityThreatActive = false
+        onSingularityDistortionChanged?.invoke(
+            activeSkin,
+            0f,
+            0f,
+            lastSingularityHorizonX,
+            lastSingularityHorizonY
+        )
+    }
+
     private fun stopOrbitLoop() {
+        cancelCoreHaptics()
+        rendererInstances.values.forEach { it.onHostPaused() }
+        notifySingularityResetIfNeeded(
+            activeSkin = activeSkinSpec.resolveRendererId() == CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY
+        )
         if (!isLoopRunning) return
         isLoopRunning = false
         lastFrameTimeMs = -1.0
@@ -826,10 +932,34 @@ class HilmCoreView @JvmOverloads constructor(
             } else {
                 -1f
             }
+            this.tapSequenceCount = this@HilmCoreView.tapSequenceCount
         }
 
         // Pass 2: Central HILM nucleus via extensible CoreRepresentationRenderer
         renderer.drawBody(canvas, renderState, spec)
+
+        if (renderer.rendererId == CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY) {
+            val threat = if (staticFrame) 0f else renderer.getThreatLevel().coerceIn(0f, 1f)
+            val shockwave = if (staticFrame) 0f else renderer.getShockwaveLevel().coerceIn(0f, 1f)
+            val distortionActive = !staticFrame && isHostResumed && (threat > 0.004f || shockwave > 0.004f)
+            if (distortionActive || lastSingularityThreatActive) {
+                getLocationInWindow(windowLocationScratch)
+                val horizonWinX = windowLocationScratch[0] + cx + renderer.getAbyssCenterOffsetX(minDim)
+                val horizonWinY = windowLocationScratch[1] + cy + renderer.getAbyssCenterOffsetY(minDim)
+                lastSingularityHorizonX = horizonWinX
+                lastSingularityHorizonY = horizonWinY
+                lastSingularityThreatActive = distortionActive
+                onSingularityDistortionChanged?.invoke(
+                    true,
+                    if (distortionActive) threat else 0f,
+                    if (distortionActive) shockwave else 0f,
+                    horizonWinX,
+                    horizonWinY
+                )
+            }
+        } else if (lastSingularityThreatActive) {
+            notifySingularityResetIfNeeded(activeSkin = false)
+        }
 
         // Pass 2.5: Subtle skin particles around the nucleus (paused in Stealth Mode)
         if (!stealthLowPowerMode &&

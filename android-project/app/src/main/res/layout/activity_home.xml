@@ -16,6 +16,12 @@
         android:src="@drawable/wallpaper_hilm_command_core"
         android:visibility="gone" />
 
+    <com.nossouniverso.launcher.ui.views.SingularityGravitationalBackdropView
+        android:id="@+id/singularityBackdropView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
+
     <com.nossouniverso.launcher.ui.views.IrisHologramAmbientView
         android:id="@+id/irisHologramAmbient"
         android:layout_width="match_parent"

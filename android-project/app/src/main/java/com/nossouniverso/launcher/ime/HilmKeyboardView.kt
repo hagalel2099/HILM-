@@ -104,6 +104,20 @@ class HilmKeyboardView @JvmOverloads constructor(
         var selectedIndex: Int
     )
 
+    private enum class FontStripKind {
+        FONT_OPTION,
+        AESTHETIC_SYMBOL
+    }
+
+    private data class FontStripItem(
+        val id: Int,
+        val baseRect: RectF,
+        val kind: FontStripKind,
+        val label: String,
+        val font: HilmUnicodeFont? = null,
+        val symbolValue: String = ""
+    )
+
     var listener: Listener? = null
 
     private var palette: HilmKeyboardPalette =
@@ -179,6 +193,20 @@ class HilmKeyboardView @JvmOverloads constructor(
     private var translatorActive: Boolean = false
     private var commandHudActive: Boolean = false
     private var userPinnedShortcutsInBar: Boolean = false
+
+    // Styled Unicode fonts & aesthetic symbols strip ("Aa")
+    private var activeUnicodeFont: HilmUnicodeFont = HilmUnicodeFont.NORMAL
+    private var fontStripOpen: Boolean = false
+    private var fontStripSymbolsTab: Boolean = false
+    private val fontStripItems = ArrayList<FontStripItem>(10)
+    private val fontStripClipRect = RectF()
+    private val fontStripTabRect = RectF()
+    private var fontStripContentWidth = 0f
+    private var fontStripScrollX = 0f
+    private var pressedFontStripItemId = -1
+    private var pressedFontStripTab = false
+    private var isDraggingFontStrip = false
+    private var lastDragX = 0f
 
     private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bgAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -489,6 +517,7 @@ class HilmKeyboardView @JvmOverloads constructor(
             shiftState = ShiftState.OFF
         }
         cancelPendingGestures()
+        rebuildFontStripItems(width.toFloat())
         rebuildKeySlots()
         accessibilityHelper.invalidateRoot()
         invalidate()
@@ -504,6 +533,14 @@ class HilmKeyboardView @JvmOverloads constructor(
         }
     }
 
+    private fun isFontStripVisible(): Boolean {
+        return fontStripOpen && !translatorActive && activePanel == KeyboardPanel.KEYS
+    }
+
+    private fun fontStripReservePx(): Float {
+        return if (isFontStripVisible()) (FONT_STRIP_HEIGHT_DP + FONT_STRIP_GAP_DP) * density else 0f
+    }
+
     private fun computeDesiredDimensions(): Triple<Float, Float, Float> {
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         return if (isLandscape) {
@@ -517,9 +554,10 @@ class HilmKeyboardView @JvmOverloads constructor(
         val desiredWidth = MeasureSpec.getSize(widthMeasureSpec)
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val (baseHeader, baseRow, baseBottom) = computeDesiredDimensions()
-        val rawDesired = (baseHeader + topGridGapPx + baseRow * 4f + baseBottom).toInt()
+        val stripReserve = fontStripReservePx()
+        val rawDesired = (baseHeader + stripReserve + topGridGapPx + baseRow * 4f + baseBottom).toInt()
         val maxRatio = if (isLandscape) 0.58f else 0.52f
-        val maxAllowed = (resources.displayMetrics.heightPixels * maxRatio).toInt().coerceAtLeast(rawDesired.coerceAtMost((236f * density).toInt()))
+        val maxAllowed = (resources.displayMetrics.heightPixels * maxRatio).toInt().coerceAtLeast(rawDesired.coerceAtMost((278f * density).toInt()))
         val desiredHeight = min(rawDesired, maxAllowed)
         setMeasuredDimension(desiredWidth, resolveSize(desiredHeight, heightMeasureSpec))
     }
@@ -530,13 +568,14 @@ class HilmKeyboardView @JvmOverloads constructor(
         val (baseHeader, baseRow, baseBottom) = computeDesiredDimensions()
         val baseGapY = if (isLandscape) 6.5f * density else 9.5f * density
         keyGapX = if (isLandscape) 5.5f * density else 6.2f * density
-        val rawDesired = baseHeader + topGridGapPx + baseRow * 4f + baseBottom
+        val stripReserve = fontStripReservePx()
+        val rawDesired = baseHeader + stripReserve + topGridGapPx + baseRow * 4f + baseBottom
         if (h > 0 && h < rawDesired) {
             val scale = (h.toFloat() / rawDesired).coerceIn(0.72f, 1f)
             headerHeightPx = baseHeader * scale
             bottomPaddingPx = baseBottom * scale
             keyGapY = baseGapY * scale
-            rowHeightPx = ((h.toFloat() - headerHeightPx - topGridGapPx - bottomPaddingPx) / 4f).coerceAtLeast(38f * density)
+            rowHeightPx = ((h.toFloat() - headerHeightPx - stripReserve - topGridGapPx - bottomPaddingPx) / 4f).coerceAtLeast(34f * density)
         } else {
             headerHeightPx = baseHeader
             rowHeightPx = baseRow
@@ -545,6 +584,7 @@ class HilmKeyboardView @JvmOverloads constructor(
         }
         bgShaderHeight = -1
         rebuildHeaderRects(w.toFloat())
+        rebuildFontStripItems(w.toFloat())
         rebuildPanelRects(w.toFloat(), h.toFloat())
         rebuildStylePanelItems(w.toFloat())
         rebuildKeySlots()
@@ -566,7 +606,10 @@ class HilmKeyboardView @JvmOverloads constructor(
         pressedHeaderButton = -1
         pressedSuggestionIndex = -1
         pressedPanelTarget = 0
+        pressedFontStripItemId = -1
+        pressedFontStripTab = false
         isDraggingPanel = false
+        isDraggingFontStrip = false
         longPressConsumed = false
         accentPopup = null
         invalidate()
@@ -640,6 +683,69 @@ class HilmKeyboardView @JvmOverloads constructor(
         headerBackDrawRect.set(6f * density, vPad, backZoneW - 2f * density, headerHeightPx - vPad)
 
         rebuildSuggestionRects()
+    }
+
+    private fun rebuildFontStripItems(viewWidth: Float) {
+        fontStripItems.clear()
+        if (viewWidth <= 0f) {
+            fontStripContentWidth = 0f
+            return
+        }
+        val padX = 7f * density
+        val stripTop = headerHeightPx + 3f * density
+        val stripBottom = stripTop + FONT_STRIP_HEIGHT_DP * density
+        val tabW = 56f * density
+        val tabGap = 6f * density
+
+        fontStripTabRect.set(viewWidth - padX - tabW, stripTop, viewWidth - padX, stripBottom)
+        fontStripClipRect.set(padX, stripTop, (fontStripTabRect.left - tabGap).coerceAtLeast(padX + 40f * density), stripBottom)
+
+        val chipGap = 6f * density
+        var cursorX = fontStripClipRect.left
+        primaryTextPaint.textSize = 12f * density
+
+        if (fontStripSymbolsTab) {
+            val symbols = HilmUnicodeFontStyler.aestheticSymbols
+            val availW = (fontStripClipRect.width() - chipGap * (symbols.size - 1)).coerceAtLeast(100f * density)
+            val equalW = (availW / symbols.size).coerceAtLeast(44f * density)
+            symbols.forEachIndexed { idx, sym ->
+                val textW = primaryTextPaint.measureText(sym) + 22f * density
+                val w = max(equalW, textW)
+                fontStripItems.add(
+                    FontStripItem(
+                        id = 100 + idx,
+                        baseRect = RectF(cursorX, stripTop, cursorX + w, stripBottom),
+                        kind = FontStripKind.AESTHETIC_SYMBOL,
+                        label = sym,
+                        symbolValue = sym
+                    )
+                )
+                cursorX += w + chipGap
+            }
+        } else {
+            HilmUnicodeFont.values().forEachIndexed { idx, font ->
+                val textW = primaryTextPaint.measureText(font.chipLabel) + 24f * density
+                val w = max(62f * density, textW)
+                fontStripItems.add(
+                    FontStripItem(
+                        id = idx,
+                        baseRect = RectF(cursorX, stripTop, cursorX + w, stripBottom),
+                        kind = FontStripKind.FONT_OPTION,
+                        label = font.chipLabel,
+                        font = font
+                    )
+                )
+                cursorX += w + chipGap
+            }
+        }
+
+        fontStripContentWidth = (cursorX - chipGap - fontStripClipRect.left).coerceAtLeast(0f)
+        fontStripScrollX = fontStripScrollX.coerceIn(0f, maxFontStripScroll())
+    }
+
+    private fun maxFontStripScroll(): Float {
+        val visibleW = fontStripClipRect.width().coerceAtLeast(1f)
+        return (fontStripContentWidth - visibleW).coerceAtLeast(0f)
     }
 
     private fun rebuildPanelRects(viewWidth: Float, viewHeight: Float) {
@@ -863,9 +969,15 @@ class HilmKeyboardView @JvmOverloads constructor(
             startY = topReservedHeightPx + topMargin
             effectiveRowHeightPx = ((height.toFloat() - startY - botPad) / 4f).coerceAtLeast(32f * density)
         } else {
-            effectiveKeyGapY = keyGapY
-            effectiveRowHeightPx = rowHeightPx
-            startY = headerHeightPx + topGridGapPx
+            val stripReserve = fontStripReservePx()
+            startY = headerHeightPx + stripReserve + topGridGapPx
+            if (stripReserve > 0f && height > 0) {
+                effectiveKeyGapY = max(4.5f * density, keyGapY * 0.78f)
+                effectiveRowHeightPx = ((height.toFloat() - startY - bottomPaddingPx) / 4f).coerceAtLeast(34f * density)
+            } else {
+                effectiveKeyGapY = keyGapY
+                effectiveRowHeightPx = rowHeightPx
+            }
         }
 
         rows.forEachIndexed { rowIndex, row ->
@@ -917,6 +1029,9 @@ class HilmKeyboardView @JvmOverloads constructor(
         if (!translatorActive) {
             drawTopHorizonRail(canvas, w)
             drawHeaderStrip(canvas)
+            if (isFontStripVisible()) {
+                drawFontStrip(canvas)
+            }
         }
 
         when (activePanel) {
@@ -1048,6 +1163,7 @@ class HilmKeyboardView @JvmOverloads constructor(
         val transActive = translatorActive
         val snipActive = activePanel == KeyboardPanel.SNIPPETS
         val styleActive = activePanel == KeyboardPanel.STYLE_SETTINGS
+        val fontActive = fontStripOpen || activeUnicodeFont != HilmUnicodeFont.NORMAL
 
         val activeFlags = booleanArrayOf(
             emojiActive,
@@ -1055,7 +1171,7 @@ class HilmKeyboardView @JvmOverloads constructor(
             transActive,
             snipActive,
             styleActive,
-            false
+            fontActive
         )
 
         val prevWidth = tickPaint.strokeWidth
@@ -1143,17 +1259,74 @@ class HilmKeyboardView @JvmOverloads constructor(
                     canvas.drawCircle(cx + 2.4f * density, midY, 1.7f * density, keyFillPaint)
                     canvas.drawCircle(cx - 1.4f * density, botY, 1.7f * density, keyFillPaint)
                 }
-                ACTION_HIDE -> {
-                    val hw = 5.2f * density
-                    val hh = 3.1f * density
-                    canvas.drawLine(cx - hw, cy - hh * 0.6f, cx, cy + hh * 0.9f, tickPaint)
-                    canvas.drawLine(cx, cy + hh * 0.9f, cx + hw, cy - hh * 0.6f, tickPaint)
-                    canvas.drawLine(cx - 3.5f * density, cy + hh * 1.45f, cx + 3.5f * density, cy + hh * 1.45f, tickPaint)
+                ACTION_FONT_STYLE -> {
+                    val prevAlign = primaryTextPaint.textAlign
+                    primaryTextPaint.textAlign = Paint.Align.CENTER
+                    primaryTextPaint.textSize = 13.5f * density
+                    primaryTextPaint.color = iconColor
+                    val aaCy = cy - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+                    canvas.drawText("Aa", cx, aaCy, primaryTextPaint)
+                    primaryTextPaint.textAlign = prevAlign
                 }
             }
         }
         tickPaint.strokeWidth = prevWidth
         tickPaint.strokeCap = prevCap
+    }
+
+    private fun drawFontStrip(canvas: Canvas) {
+        if (fontStripItems.isEmpty()) return
+        val prevAlign = primaryTextPaint.textAlign
+        primaryTextPaint.textAlign = Paint.Align.CENTER
+
+        // Quick Aesthetic Symbols / Fonts tab capsule pinned on the right edge
+        drawHeaderButtonFrame(
+            canvas = canvas,
+            rect = fontStripTabRect,
+            pressed = pressedFontStripTab || fontStripSymbolsTab,
+            active = fontStripSymbolsTab
+        )
+        primaryTextPaint.textSize = 12f * density
+        primaryTextPaint.color = if (fontStripSymbolsTab || pressedFontStripTab) palette.accentPrimary else palette.textSecondary
+        val tabLabel = if (fontStripSymbolsTab) "Aa" else "✦"
+        val tabCy = fontStripTabRect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+        canvas.drawText(tabLabel, fontStripTabRect.centerX(), tabCy, primaryTextPaint)
+
+        // Horizontal sliding strip of themed capsules
+        canvas.save()
+        canvas.clipRect(fontStripClipRect.left, fontStripClipRect.top - 2f * density, fontStripClipRect.right, fontStripClipRect.bottom + 2f * density)
+
+        for (item in fontStripItems) {
+            val left = item.baseRect.left - fontStripScrollX
+            val right = item.baseRect.right - fontStripScrollX
+            if (right < fontStripClipRect.left || left > fontStripClipRect.right) continue
+
+            scratchRect.set(left, item.baseRect.top, right, item.baseRect.bottom)
+            val isSelected = item.kind == FontStripKind.FONT_OPTION && item.font == activeUnicodeFont
+            val isPressed = pressedFontStripItemId == item.id
+
+            drawHeaderButtonFrame(
+                canvas = canvas,
+                rect = scratchRect,
+                pressed = isPressed || isSelected,
+                active = isSelected
+            )
+
+            primaryTextPaint.textSize = if (item.kind == FontStripKind.AESTHETIC_SYMBOL) {
+                if (item.label.length > 2) 12.2f * density else 15.5f * density
+            } else {
+                11.8f * density
+            }
+            primaryTextPaint.color = when {
+                isSelected || isPressed -> palette.accentPrimary
+                else -> palette.textPrimary
+            }
+            val itemCy = scratchRect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
+            canvas.drawText(item.label, scratchRect.centerX(), itemCy, primaryTextPaint)
+        }
+
+        canvas.restore()
+        primaryTextPaint.textAlign = prevAlign
     }
 
     private fun drawHeaderButtonFrame(canvas: Canvas, rect: RectF, pressed: Boolean, active: Boolean) {
@@ -1839,12 +2012,14 @@ class HilmKeyboardView @JvmOverloads constructor(
         }
 
         // Main key label
-        val labelLen = key.label.length
+        val shownLabel = resolveDisplayedKeyLabel(key)
+        val cpCount = shownLabel.codePointCount(0, shownLabel.length)
         val textScale = (effectiveRowHeightPx / (65f * density)).coerceIn(0.74f, 1.04f)
         primaryTextPaint.textSize = when {
             key.action == KeyAction.Space -> 12.2f * density * textScale
-            key.isAction && labelLen > 2 -> 13.2f * density * textScale
-            labelLen > 2 -> 13.8f * density * textScale
+            key.isAction && cpCount > 2 -> 13.2f * density * textScale
+            cpCount > 2 -> 13.8f * density * textScale
+            activeUnicodeFont == HilmUnicodeFont.AESTHETIC && key.action is KeyAction.Character -> 18.2f * density * textScale
             else -> 22.5f * density * textScale
         }
         val labelColor = when {
@@ -1861,17 +2036,17 @@ class HilmKeyboardView @JvmOverloads constructor(
             primaryTextPaint.color = withAlpha(palette.accentPrimary, if (isPressed) 115 else 68)
             primaryTextPaint.style = Paint.Style.FILL_AND_STROKE
             primaryTextPaint.strokeWidth = 1.6f * density
-            canvas.drawText(key.label, animRect.centerX(), textBaseline, primaryTextPaint)
+            canvas.drawText(shownLabel, animRect.centerX(), textBaseline, primaryTextPaint)
             primaryTextPaint.style = Paint.Style.FILL
             primaryTextPaint.strokeWidth = 0f
         } else if (palette.materialFinish == HilmMaterialFinish.HARD_PIXEL) {
             // Crisp 1px hard drop shadow behind 8-bit glyph
             primaryTextPaint.color = palette.dropShadowColor
-            canvas.drawText(key.label, animRect.centerX() + 1f * density, textBaseline + 1f * density, primaryTextPaint)
+            canvas.drawText(shownLabel, animRect.centerX() + 1f * density, textBaseline + 1f * density, primaryTextPaint)
         }
 
         primaryTextPaint.color = labelColor
-        canvas.drawText(key.label, animRect.centerX(), textBaseline, primaryTextPaint)
+        canvas.drawText(shownLabel, animRect.centerX(), textBaseline, primaryTextPaint)
 
         val hint = key.altHint
         if (!hint.isNullOrEmpty()) {
@@ -3052,19 +3227,24 @@ class HilmKeyboardView @JvmOverloads constructor(
         primaryTextPaint.textSize = 22f * density
         primaryTextPaint.color = palette.accentPrimary
         val baseline = previewRect.centerY() - (primaryTextPaint.descent() + primaryTextPaint.ascent()) * 0.5f
-        canvas.drawText(slot.key.label, previewRect.centerX(), baseline, primaryTextPaint)
+        canvas.drawText(resolveDisplayedKeyLabel(slot.key), previewRect.centerX(), baseline, primaryTextPaint)
     }
 
     private fun openAccentPopup(slot: KeySlot, variants: List<String>) {
+        val displayVariants = if (activeUnicodeFont == HilmUnicodeFont.NORMAL) {
+            variants
+        } else {
+            variants.map { HilmUnicodeFontStyler.styleText(it, activeUnicodeFont) }.distinct()
+        }
         val cellW = 38f * density
-        val popupW = variants.size * cellW + 10f * density
+        val popupW = displayVariants.size * cellW + 10f * density
         val popupH = 44f * density
         val maxLeft = (width - popupW - 4f * density).coerceAtLeast(4f * density)
         val left = (slot.rect.centerX() - popupW * 0.5f).coerceIn(4f * density, maxLeft)
         val top = (slot.rect.top - popupH - 4f * density).coerceAtLeast(2f * density)
         accentPopup = AccentPopupState(
             anchorRect = slot.rect,
-            variants = variants,
+            variants = displayVariants,
             popupRect = RectF(left, top, left + popupW, top + popupH),
             cellWidth = cellW,
             selectedIndex = 0
@@ -3134,6 +3314,21 @@ class HilmKeyboardView @JvmOverloads constructor(
                 if (index < 0) return true
                 val x = event.getX(index)
                 val y = event.getY(index)
+
+                if (pressedFontStripItemId != -1 || pressedFontStripTab) {
+                    if (pressedFontStripItemId != -1) {
+                        val dx = lastDragX - x
+                        lastDragX = x
+                        if (!isDraggingFontStrip && abs(x - downX) > 10f * density) {
+                            isDraggingFontStrip = true
+                        }
+                        if (isDraggingFontStrip) {
+                            fontStripScrollX = (fontStripScrollX + dx).coerceIn(0f, maxFontStripScroll())
+                            invalidate()
+                        }
+                    }
+                    return true
+                }
 
                 if (activePanel != KeyboardPanel.KEYS) {
                     val dy = lastDragY - y
@@ -3212,6 +3407,22 @@ class HilmKeyboardView @JvmOverloads constructor(
                             performHeaderAction(pressedHeaderButton)
                         }
                     }
+                    pressedFontStripTab && isFontStripVisible() -> {
+                        if (fontStripTabRect.contains(x, y)) {
+                            fontStripSymbolsTab = !fontStripSymbolsTab
+                            fontStripScrollX = 0f
+                            rebuildFontStripItems(width.toFloat())
+                            accessibilityHelper.invalidateRoot()
+                        }
+                    }
+                    pressedFontStripItemId != -1 && isFontStripVisible() -> {
+                        if (!isDraggingFontStrip) {
+                            val hit = findFontStripItemAt(x, y)
+                            if (hit != null && hit.id == pressedFontStripItemId) {
+                                handleFontStripItemClick(hit)
+                            }
+                        }
+                    }
                     activePanel != KeyboardPanel.KEYS -> {
                         if (!isDraggingPanel && !longPressConsumed) {
                             handlePanelTapUp(x, y)
@@ -3234,7 +3445,10 @@ class HilmKeyboardView @JvmOverloads constructor(
                 pressedHeaderButton = -1
                 pressedSuggestionIndex = -1
                 pressedPanelTarget = 0
+                pressedFontStripItemId = -1
+                pressedFontStripTab = false
                 isDraggingPanel = false
+                isDraggingFontStrip = false
                 longPressConsumed = false
                 accentPopup = null
                 invalidate()
@@ -3274,20 +3488,42 @@ class HilmKeyboardView @JvmOverloads constructor(
             ACTION_CLIPBOARD -> togglePanel(KeyboardPanel.CLIPBOARD)
             ACTION_TRANSLATOR -> {
                 activePanel = KeyboardPanel.KEYS
+                if (fontStripOpen) {
+                    fontStripOpen = false
+                    requestLayout()
+                }
                 listener?.onOpenTranslator()
             }
             ACTION_SNIPPETS -> togglePanel(KeyboardPanel.SNIPPETS)
             ACTION_STYLE_SETTINGS -> togglePanel(KeyboardPanel.STYLE_SETTINGS)
-            ACTION_HIDE -> listener?.onHideKeyboard()
+            ACTION_FONT_STYLE -> {
+                if (activePanel != KeyboardPanel.KEYS) {
+                    activePanel = KeyboardPanel.KEYS
+                    fontStripOpen = true
+                } else {
+                    fontStripOpen = !fontStripOpen
+                }
+                fontStripScrollX = 0f
+                pressedFontStripItemId = -1
+                pressedFontStripTab = false
+                requestLayout()
+                rebuildFontStripItems(width.toFloat())
+                rebuildKeySlots()
+            }
         }
         accessibilityHelper.invalidateRoot()
     }
 
     private fun togglePanel(target: KeyboardPanel) {
         val opening = activePanel != target
+        val hadStripVisible = isFontStripVisible()
         activePanel = if (opening) target else KeyboardPanel.KEYS
         if (!opening && commandHudActive) {
             userPinnedShortcutsInBar = false
+        }
+        if (hadStripVisible != isFontStripVisible()) {
+            requestLayout()
+            rebuildKeySlots()
         }
         when (activePanel) {
             KeyboardPanel.EMOJI -> {
@@ -3314,13 +3550,17 @@ class HilmKeyboardView @JvmOverloads constructor(
     private fun handlePointerDown(x: Float, y: Float) {
         downX = x
         downY = y
+        lastDragX = x
         lastDragY = y
         isDraggingPanel = false
+        isDraggingFontStrip = false
         longPressConsumed = false
         accentPopup = null
         pressedSuggestionIndex = -1
         pressedPanelTarget = 0
         pressedHeaderButton = -1
+        pressedFontStripItemId = -1
+        pressedFontStripTab = false
 
         if (translatorActive && y < topReservedHeightPx) {
             activeSlot = null
@@ -3359,6 +3599,32 @@ class HilmKeyboardView @JvmOverloads constructor(
                         return
                     }
                 }
+            }
+        }
+
+        if (isFontStripVisible() && y <= fontStripTabRect.bottom + 3f * density) {
+            if (fontStripTabRect.contains(x, y)) {
+                pressedFontStripTab = true
+                activeSlot = null
+                activeSlotIndex = -1
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                invalidate()
+                return
+            }
+            val hit = findFontStripItemAt(x, y)
+            if (hit != null) {
+                pressedFontStripItemId = hit.id
+                activeSlot = null
+                activeSlotIndex = -1
+                performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                invalidate()
+                return
+            } else if (fontStripClipRect.contains(x, y)) {
+                pressedFontStripItemId = -2
+                activeSlot = null
+                activeSlotIndex = -1
+                invalidate()
+                return
             }
         }
 
@@ -3686,8 +3952,51 @@ class HilmKeyboardView @JvmOverloads constructor(
         }
     }
 
+    private fun findFontStripItemAt(x: Float, y: Float): FontStripItem? {
+        if (!fontStripClipRect.contains(x, y)) return null
+        val contentX = x + fontStripScrollX
+        return fontStripItems.firstOrNull { item ->
+            item.baseRect.contains(contentX, y)
+        }
+    }
+
+    private fun handleFontStripItemClick(item: FontStripItem) {
+        when (item.kind) {
+            FontStripKind.FONT_OPTION -> {
+                val chosen = item.font ?: HilmUnicodeFont.NORMAL
+                if (activeUnicodeFont != chosen) {
+                    activeUnicodeFont = chosen
+                    accessibilityHelper.invalidateRoot()
+                }
+            }
+            FontStripKind.AESTHETIC_SYMBOL -> {
+                if (item.symbolValue.isNotEmpty()) {
+                    listener?.onCommitRawText(item.symbolValue)
+                }
+            }
+        }
+    }
+
+    private fun resolveDisplayedKeyLabel(key: KeyboardKey): String {
+        if (activeUnicodeFont == HilmUnicodeFont.NORMAL) return key.label
+        return if (key.action is KeyAction.Character) {
+            HilmUnicodeFontStyler.styleText(key.label, activeUnicodeFont)
+        } else {
+            key.label
+        }
+    }
+
     private fun commitCharacter(value: String) {
-        listener?.onCommitText(value)
+        val output = if (activeUnicodeFont != HilmUnicodeFont.NORMAL) {
+            HilmUnicodeFontStyler.styleText(value, activeUnicodeFont)
+        } else {
+            value
+        }
+        if (activeUnicodeFont != HilmUnicodeFont.NORMAL && output != value) {
+            listener?.onCommitRawText(output)
+        } else {
+            listener?.onCommitText(output)
+        }
         if (mode == KeyboardMode.ALPHA && shiftState == ShiftState.SHIFTED) {
             shiftState = ShiftState.OFF
             rebuildKeySlots()
@@ -3772,7 +4081,7 @@ class HilmKeyboardView @JvmOverloads constructor(
                         ACTION_TRANSLATOR -> R.string.ime_action_translator
                         ACTION_SNIPPETS -> R.string.ime_action_snippets
                         ACTION_STYLE_SETTINGS -> R.string.ime_action_style_settings
-                        else -> R.string.ime_action_hide_keyboard
+                        else -> R.string.ime_action_fonts
                     }
                     desc = localizedContext.getString(labelRes)
                 }
@@ -3792,7 +4101,7 @@ class HilmKeyboardView @JvmOverloads constructor(
                         KeyAction.Space -> spaceLabel
                         KeyAction.Backspace -> "⌫"
                         KeyAction.Shift -> "⇧"
-                        else -> slot.key.label
+                        else -> resolveDisplayedKeyLabel(slot.key)
                     }
                 }
                 virtualViewId == V_PANEL_ABC -> {
@@ -3869,8 +4178,11 @@ class HilmKeyboardView @JvmOverloads constructor(
         private const val ACTION_TRANSLATOR = 2
         private const val ACTION_SNIPPETS = 3
         private const val ACTION_STYLE_SETTINGS = 4
-        private const val ACTION_HIDE = 5
+        private const val ACTION_FONT_STYLE = 5
         private const val HEADER_BACK_BTN = 100
+
+        private const val FONT_STRIP_HEIGHT_DP = 38f
+        private const val FONT_STRIP_GAP_DP = 5f
 
         private const val STYLE_ITEM_HEADER = 0
         private const val STYLE_ITEM_STYLE = 1

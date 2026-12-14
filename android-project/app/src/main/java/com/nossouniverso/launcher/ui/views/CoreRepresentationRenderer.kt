@@ -50,6 +50,7 @@ class CoreRenderState {
     var voiceAmplitude: Float = 0f
     var isVoiceListening: Boolean = false
     var tapBurstElapsedMs: Float = -1f
+    var tapSequenceCount: Int = 0
 }
 
 /**
@@ -64,6 +65,7 @@ interface CoreRepresentationRenderer {
     fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec)
     fun onSpecChanged(spec: CoreSkinSpec, coreRect: RectF)
     fun drawBody(canvas: Canvas, state: CoreRenderState, spec: CoreSkinSpec)
+    fun onHostPaused() {}
 
     fun getTelemetryAnchor(cx: Float, cy: Float, coreRect: RectF, outPoint: PointF) {
         val coreR = coreRect.width() * 0.50f
@@ -73,6 +75,14 @@ interface CoreRepresentationRenderer {
     fun getOrbitExclusionRadius(coreRect: RectF): Float {
         return coreRect.width() * 0.50f
     }
+
+    fun getThreatLevel(): Float = 0f
+
+    fun getShockwaveLevel(): Float = 0f
+
+    fun getAbyssCenterOffsetX(minDim: Float): Float = 0f
+
+    fun getAbyssCenterOffsetY(minDim: Float): Float = 0f
 }
 
 internal fun withColorAlpha(color: Int, alpha: Int): Int {
