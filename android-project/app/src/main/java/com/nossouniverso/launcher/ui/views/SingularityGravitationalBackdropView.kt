@@ -260,12 +260,14 @@ class SingularityGravitationalBackdropView @JvmOverloads constructor(
                 customConfig = cfg
             )
             mainHandler.post {
-                if (gen != loadGeneration || !singularityActive) {
-                    if (result.first != null && !result.first.isRecycled) {
-                        result.first.recycle()
-                    }
-                    return@post
+                            if (gen != loadGeneration || !singularityActive) {
+                val bmp = result.first
+                if (bmp != null && !bmp.isRecycled) {
+                    bmp.recycle()
                 }
+                return@post
+            }
+
                 val newBmp = result.first
                 if (newBmp == null || newBmp.isRecycled) return@post
                 val old = backdropBitmap
