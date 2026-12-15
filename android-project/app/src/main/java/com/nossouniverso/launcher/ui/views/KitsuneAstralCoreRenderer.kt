@@ -18,8 +18,11 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.CoreRendererIds
+import com.nossouniverso.launcher.model.CoreSkinCompatibility
 import com.nossouniverso.launcher.model.CoreSkinSpec
+import com.nossouniverso.launcher.model.SkinDimensionSpec
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -49,6 +52,10 @@ import kotlin.math.sin
 internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.KITSUNE_ASTRAL_ENTITY
     override val usesOrbitalSystem: Boolean = false
+    override val dimensionSpec: SkinDimensionSpec = SkinDimensionSpec.defaultFor(
+        CoreBodyMode.SKIN_PACKAGE,
+        CoreSkinCompatibility.GEOMETRY_KITSUNE_ASTRAL_V1
+    )
 
     private data class RisingStarSeed(
         val xSpread: Float,
@@ -187,7 +194,8 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
         cachedHalf = -1f
-        val targetPx = (min(w, h) * 0.88f).toInt().coerceAtLeast(32)
+        val renderMin = max(min(w, h).toFloat(), coreRect.width() / 0.505f)
+        val targetPx = (renderMin * 0.88f).toInt().coerceIn(32, 1024)
         ensureProcessedBitmap(targetPx)
     }
 
@@ -307,7 +315,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         val staticFrame = state.isReducedMotion || stealth
         val cfg = spec.kitsuneAstralBodyOrDefault()
 
-        val targetPx = (minDim * 0.88f).toInt().coerceAtLeast(32)
+        val targetPx = (minDim * 0.88f).toInt().coerceIn(32, 1024)
         if (processedKitsuneBitmap == null || processedTargetPx != targetPx) {
             ensureProcessedBitmap(targetPx)
         }
@@ -417,6 +425,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             if (!staticFrame) {
                 drawFallbackTailShimmerWisps(
                     canvas = canvas,
+                    state = state,
                     cx = cx,
                     cy = cy,
                     half = drawHalf,
@@ -481,6 +490,8 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
                 cy = cy + levOffsetY * 0.35f,
                 half = drawHalf,
                 minDim = minDim,
+                renderBounds = state.renderBounds,
+                strokeComp = state.strokeCompFactor(),
                 tSec = tSec,
                 cyan = cyan,
                 violet = violet,
@@ -496,7 +507,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             val ease = 1f - (1f - tapP).pow(2.10f)
             val fade = (1f - tapP).pow(1.30f)
             val outerRingR = drawHalf * (0.28f + 0.78f * ease)
-            waveRingPaint.strokeWidth = max(2.0f, minDim * 0.019f * (1f - 0.52f * tapP))
+            waveRingPaint.strokeWidth = state.scaledStroke(0.019f * (1f - 0.52f * tapP), minPx = 2.0f)
             waveRingPaint.color = withColorAlpha(
                 lerpRgb(cyan, violet, 0.42f),
                 (238f * fade).toInt().coerceIn(0, 255)
@@ -504,7 +515,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             canvas.drawCircle(cx, cy, outerRingR, waveRingPaint)
 
             val innerRingR = drawHalf * (0.18f + 0.56f * ease)
-            waveRingPaint.strokeWidth = max(1.1f, minDim * 0.009f)
+            waveRingPaint.strokeWidth = state.scaledStroke(0.009f, minPx = 1.1f)
             waveRingPaint.color = withColorAlpha(
                 lerpRgb(cyan, Color.WHITE, 0.35f),
                 (205f * fade).toInt().coerceIn(0, 255)
@@ -524,7 +535,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             }
             val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
             val baseA = if (state.isCharging) 74 + (44 * pulse).toInt() else 66 + (38 * pulse).toInt()
-            batteryArcPaint.strokeWidth = max(1.4f, minDim * 0.0085f)
+            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
             batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
             canvas.drawArc(batteryRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
         }
@@ -550,6 +561,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
 
     private fun drawFallbackTailShimmerWisps(
         canvas: Canvas,
+        state: CoreRenderState,
         cx: Float,
         cy: Float,
         half: Float,
@@ -584,7 +596,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             val alpha = ((46f + 22f * abs(wave) + 32f * tapHop + 28f * voiceAmp) * glowFactor)
                 .toInt()
                 .coerceIn(0, 125)
-            tailWispPaint.strokeWidth = max(1.4f, half * 0.020f)
+            tailWispPaint.strokeWidth = state.scaledStroke(0.0088f, minPx = 1.4f)
             tailWispPaint.color = withColorAlpha(color, alpha)
             canvas.drawPath(tailWispPath, tailWispPaint)
         }
@@ -596,6 +608,8 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         cy: Float,
         half: Float,
         minDim: Float,
+        renderBounds: RectF,
+        strokeComp: Float,
         tSec: Float,
         cyan: Int,
         violet: Int,
@@ -606,7 +620,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
     ) {
         val riseSpan = half * 1.72f
         val baseBottom = cy + half * 0.84f
-        val maxLateral = min(minDim * 0.45f, half * 0.96f)
+        val maxLateral = min(max(minDim, renderBounds.width()) * 0.45f, half * 0.96f)
 
         for (i in risingStars.indices) {
             val s = risingStars[i]
@@ -621,7 +635,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             val px = cx + s.xSpread * maxLateral +
                 sin(progress * s.swayFreq * (2f * PI.toFloat()) + i) * half * s.swayAmp
             val py = baseBottom - progress * riseSpan
-            val rad = max(0.9f, half * (0.011f + 0.014f * s.sizeRatio) * (0.76f + 0.34f * twinkle))
+            val rad = max(0.9f, half * (0.011f + 0.014f * s.sizeRatio) * (0.76f + 0.34f * twinkle) * strokeComp)
 
             val color = when (s.tintKind) {
                 1 -> violet

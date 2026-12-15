@@ -18,9 +18,13 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.CoreSkinColorHarmonizer
+import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.CoreMaterialFinish
 import com.nossouniverso.launcher.model.CoreRendererIds
+import com.nossouniverso.launcher.model.CoreSizeMode
+import com.nossouniverso.launcher.model.CoreSkinCompatibility
 import com.nossouniverso.launcher.model.CoreSkinSpec
+import com.nossouniverso.launcher.model.SkinDimensionSpec
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
@@ -44,6 +48,12 @@ class CoreRenderState {
     var pulse: Float = 0f
     var elapsedMs: Float = 0f
     val coreRect: RectF = RectF()
+    val renderBounds: RectF = RectF()
+    val hitBoxRect: RectF = RectF()
+    var sizeMode: CoreSizeMode = CoreSizeMode.COMPACT
+    var visualScale: Float = 1f
+    var strokeScale: Float = 1f
+    var anchorOffsetY: Float = 0f
     var batteryLevelPercent: Int = 100
     var isCharging: Boolean = false
     var activeNotificationCount: Int = 0
@@ -62,13 +72,33 @@ class CoreRenderState {
 }
 
 /**
+ * Computes crisp stroke width that scales sub-linearly (`strokeScale`) rather than thickening
+ * strokes linearly when rendering EXPANDED or IMMERSIVE core sizes without canvas.scale().
+ */
+internal fun CoreRenderState.scaledStroke(
+    baseRatioOfMinDim: Float,
+    minPx: Float = 1f,
+    maxPx: Float = Float.MAX_VALUE
+): Float {
+    val safeVisual = max(0.01f, visualScale)
+    val baseAtCompact = (minDim / safeVisual) * baseRatioOfMinDim
+    return (baseAtCompact * strokeScale).coerceIn(minPx, maxPx)
+}
+
+internal fun CoreRenderState.strokeCompFactor(): Float {
+    val safeVisual = max(0.01f, visualScale)
+    return strokeScale / safeVisual
+}
+
+/**
  * Minimal contract for rendering the central body of the HILM Core.
  * Implementations encapsulate shape/material/animation visuals while HilmCoreView
- * owns lifecycle, Choreographer timing, reduced-motion gating, and HUD integration.
+ * owns lifecycle, Choreographer timing, reduced-motion gating, dimension sizing, and HUD integration.
  */
 interface CoreRepresentationRenderer {
     val rendererId: String
     val usesOrbitalSystem: Boolean get() = true
+    val dimensionSpec: SkinDimensionSpec get() = SkinDimensionSpec()
 
     fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec)
     fun onSpecChanged(spec: CoreSkinSpec, coreRect: RectF)
@@ -284,6 +314,8 @@ internal object HybridSkinBitmapCache {
 
 internal class ClassicCoreRenderer(context: Context) : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.CLASSIC_SPHERE
+    override val dimensionSpec: SkinDimensionSpec =
+        SkinDimensionSpec.defaultFor(CoreBodyMode.CLASSIC_BITMAP)
 
     private val resources = context.resources
     private val coreSourceBitmap: Bitmap? = BitmapFactory.decodeResource(resources, R.drawable.nucleo_hilm_core)
@@ -309,13 +341,18 @@ internal class ClassicCoreRenderer(context: Context) : CoreRepresentationRendere
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
         customAuraShader = null
-        val src = coreSourceBitmap ?: return
-        val coreDrawSize = coreRect.width().toInt().coerceAtLeast(1)
-        coreScaledBitmap = Bitmap.createScaledBitmap(src, coreDrawSize, coreDrawSize, true)
+        ensureScaledBitmaps(coreRect.width().toInt().coerceIn(1, 1024))
+    }
 
-        val softMiniSize = (coreDrawSize / 4).coerceAtLeast(16)
+    private fun ensureScaledBitmaps(coreDrawSize: Int) {
+        val src = coreSourceBitmap ?: return
+        val cleanSize = coreDrawSize.coerceIn(1, 1024)
+        if (coreScaledBitmap?.width == cleanSize && coreGlowBitmap?.width == cleanSize) return
+        coreScaledBitmap = Bitmap.createScaledBitmap(src, cleanSize, cleanSize, true)
+
+        val softMiniSize = (cleanSize / 4).coerceAtLeast(16)
         val softMini = Bitmap.createScaledBitmap(src, softMiniSize, softMiniSize, true)
-        coreGlowBitmap = Bitmap.createScaledBitmap(softMini, coreDrawSize, coreDrawSize, true)
+        coreGlowBitmap = Bitmap.createScaledBitmap(softMini, cleanSize, cleanSize, true)
         if (softMini !== src) {
             softMini.recycle()
         }
@@ -326,6 +363,8 @@ internal class ClassicCoreRenderer(context: Context) : CoreRepresentationRendere
     }
 
     override fun drawBody(canvas: Canvas, state: CoreRenderState, spec: CoreSkinSpec) {
+        val targetDrawSize = state.coreRect.width().toInt().coerceIn(1, 1024)
+        ensureScaledBitmaps(targetDrawSize)
         val bmp = coreScaledBitmap ?: return
         val cx = state.cx
         val cy = state.cy
@@ -408,7 +447,7 @@ internal class ClassicCoreRenderer(context: Context) : CoreRepresentationRendere
         }
 
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            batteryAuraPaint.strokeWidth = max(1.2f, minDim * 0.008f)
+            batteryAuraPaint.strokeWidth = state.scaledStroke(0.008f, minPx = 1.2f)
             val auraAlphaBase = if (state.isCharging) 38 + (35 * pulse).toInt() else 42 + (36 * pulse).toInt()
             val ringColor = when {
                 state.isStealthLowPowerMode && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -429,6 +468,8 @@ internal class ClassicCoreRenderer(context: Context) : CoreRepresentationRendere
 
 internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.MAYA_HOLOGRAM
+    override val dimensionSpec: SkinDimensionSpec =
+        SkinDimensionSpec.defaultFor(CoreBodyMode.MAYA_HOLOGRAM)
 
     private val mayaPortraitSourceBitmap: Bitmap? = decodeMayaPortraitCrop(context)
     private var mayaPortraitScaledBitmap: Bitmap? = null
@@ -455,14 +496,20 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
         bevelShader = null
+        ensurePortraitBitmapAndBounds(coreRect)
+    }
+
+    private fun ensurePortraitBitmapAndBounds(coreRect: RectF) {
         val coreDrawSize = coreRect.width().toInt()
         if (coreDrawSize <= 0) return
         val cx = coreRect.centerX()
         val cy = coreRect.centerY()
         mayaPortraitSourceBitmap?.let { portraitSrc ->
-            val portraitSize = (coreDrawSize * 0.78f).toInt().coerceAtLeast(16)
-            mayaPortraitScaledBitmap = Bitmap.createScaledBitmap(portraitSrc, portraitSize, portraitSize, true)
-            val pHalf = portraitSize / 2f
+            val portraitSize = (coreDrawSize * 0.78f).toInt().coerceIn(16, 1024)
+            if (mayaPortraitScaledBitmap?.width != portraitSize) {
+                mayaPortraitScaledBitmap = Bitmap.createScaledBitmap(portraitSrc, portraitSize, portraitSize, true)
+            }
+            val pHalf = (coreDrawSize * 0.78f) * 0.5f
             mayaPortraitRect.set(cx - pHalf, cy - pHalf, cx + pHalf, cy + pHalf)
         }
     }
@@ -474,6 +521,7 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
     override fun drawBody(canvas: Canvas, state: CoreRenderState, spec: CoreSkinSpec) {
         val coreR = state.coreRect.width() * 0.50f
         if (coreR <= 0f) return
+        ensurePortraitBitmapAndBounds(state.coreRect)
 
         val cx = state.cx
         val cy = state.cy
@@ -532,14 +580,14 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
                 floatArrayOf(0f, 0.25f, 0.52f, 0.78f, 1f)
             )
         }
-        mayaBevelPaint.strokeWidth = max(2.2f, minDim * 0.015f)
+        mayaBevelPaint.strokeWidth = state.scaledStroke(0.015f, minPx = 2.2f)
         mayaBevelPaint.shader = bevelShader
         canvas.drawCircle(cx, cy, coreR * 0.96f, mayaBevelPaint)
         mayaBevelPaint.shader = null
 
         val trackR = coreR * 0.86f
         mayaCircuitPaint.color = withColorAlpha(secondaryBlue, 175)
-        mayaCircuitPaint.strokeWidth = max(1.1f, minDim * 0.006f)
+        mayaCircuitPaint.strokeWidth = state.scaledStroke(0.006f, minPx = 1.1f)
         canvas.drawCircle(cx, cy, trackR, mayaCircuitPaint)
 
         val tickLen = coreR * 0.09f
@@ -575,11 +623,11 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
             lerpRgb(primaryGold, Color.WHITE, if (stealth) 0.25f else 0.5f),
             StealthVisualPalette.scaleAlpha(185, stealth)
         )
-        mayaCircuitPaint.strokeWidth = max(1.1f, minDim * 0.006f)
+        mayaCircuitPaint.strokeWidth = state.scaledStroke(0.006f, minPx = 1.1f)
         canvas.drawCircle(cx, cy, portraitR, mayaCircuitPaint)
 
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            batteryAuraPaint.strokeWidth = max(1.2f, minDim * 0.008f)
+            batteryAuraPaint.strokeWidth = state.scaledStroke(0.008f, minPx = 1.2f)
             batteryAuraPaint.color = if (state.isCharging) {
                 withColorAlpha(secondaryBlue, 48 + (40 * pulse).toInt())
             } else {
@@ -614,6 +662,8 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
 
 internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.SPHERE_PACKAGE
+    override val dimensionSpec: SkinDimensionSpec =
+        SkinDimensionSpec.defaultFor(CoreBodyMode.SKIN_PACKAGE, CoreSkinCompatibility.GEOMETRY_SPHERE_V1)
 
     private val sphereClipPath = Path()
     private val ringArcRect = RectF()
@@ -671,7 +721,7 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
     }
 
     private fun rebuildScaledAssets(spec: CoreSkinSpec, coreRect: RectF) {
-        val targetPx = coreRect.width().toInt()
+        val targetPx = coreRect.width().toInt().coerceIn(0, 1024)
         if (targetPx <= 0) return
         val body = spec.sphereBodyOrDefault()
 
@@ -889,7 +939,10 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
                 ringArcRect.set(cx - ringR, cy - ringR, cx + ringR, cy + ringR)
                 val dir = if (rIdx % 2 == 0) 1f else -1.35f
                 val rot = (baseAngle * dir + rIdx * 54f) % 360f
-                innerArcPaint.strokeWidth = max(1.1f, coreR * (if (rIdx == 0) 0.032f else 0.022f))
+                innerArcPaint.strokeWidth = max(
+                    1.1f,
+                    coreR * (if (rIdx == 0) 0.032f else 0.022f) * state.strokeCompFactor()
+                )
                 val ringBaseColor = when {
                     stealth && rIdx % 2 == 0 -> StealthVisualPalette.COLOR_STEALTH_CYAN
                     stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
@@ -928,7 +981,7 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         canvas.restore() // end sphereClipPath
 
         // 7. Liquid-metal rotating specular sweep on outer bevel
-        val bevelW = max(1.8f, coreR * body.rimWidthRatio)
+        val bevelW = max(1.8f, coreR * body.rimWidthRatio * state.strokeCompFactor())
         rimStrokePaint.strokeWidth = bevelW
         if (stealth) {
             rimStrokePaint.shader = null
@@ -953,7 +1006,7 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
 
         // 8. Integrated battery telemetry ring
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            batteryAuraPaint.strokeWidth = max(1.3f, minDim * 0.0085f)
+            batteryAuraPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.3f)
             val baseA = if (state.isCharging) 54 + (44 * pulse).toInt() else 58 + (42 * pulse).toInt()
             val bColor = when {
                 stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -971,6 +1024,8 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
 
 internal class AuraQuartzCoreRenderer : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.AURA_QUARTZ_CRYSTAL
+    override val dimensionSpec: SkinDimensionSpec =
+        SkinDimensionSpec.defaultFor(CoreBodyMode.AURA_QUARTZ)
 
     private val orbClipPath = Path()
     private val facetPathA = Path()
@@ -1198,7 +1253,7 @@ internal class AuraQuartzCoreRenderer : CoreRepresentationRenderer {
         // 2. Thin tilted metallic Rose Gold astrolabe rings behind orb rim
         if (!stealth) {
             val tiltAngle = (elapsedMs * 0.012f) % 360f
-            orbitalRingPaint.strokeWidth = max(1.1f, minDim * 0.0055f)
+            orbitalRingPaint.strokeWidth = state.scaledStroke(0.0055f, minPx = 1.1f)
             orbitalRingPaint.shader = roseGoldBevelShader
             orbitalRingPaint.alpha = 215
             ringRectOuter.set(cx - coreR * 1.24f, cy - coreR * 0.44f, cx + coreR * 1.24f, cy + coreR * 0.44f)
@@ -1213,7 +1268,7 @@ internal class AuraQuartzCoreRenderer : CoreRepresentationRenderer {
             canvas.rotate(26f - tiltAngle * 0.18f, cx, cy)
             orbitalRingPaint.shader = null
             orbitalRingPaint.color = withColorAlpha(lavender, 165)
-            orbitalRingPaint.strokeWidth = max(0.95f, minDim * 0.0042f)
+            orbitalRingPaint.strokeWidth = state.scaledStroke(0.0042f, minPx = 0.95f)
             canvas.drawOval(ringRectInner, orbitalRingPaint)
             canvas.restore()
             orbitalRingPaint.shader = null
@@ -1247,7 +1302,7 @@ internal class AuraQuartzCoreRenderer : CoreRepresentationRenderer {
         bodyPaint.shader = null
 
         // Delicate facet hairline edges
-        facetLinePaint.strokeWidth = max(0.9f, coreR * 0.015f)
+        facetLinePaint.strokeWidth = max(0.9f, coreR * 0.015f * state.strokeCompFactor())
         facetLinePaint.color = withColorAlpha(pearlWhite, StealthVisualPalette.scaleAlpha(115, stealth))
         canvas.drawPath(facetPathCenter, facetLinePaint)
         facetLinePaint.color = withColorAlpha(roseGold, StealthVisualPalette.scaleAlpha(78, stealth))
@@ -1264,7 +1319,7 @@ internal class AuraQuartzCoreRenderer : CoreRepresentationRenderer {
         canvas.restore() // end orbClipPath
 
         // 4. Fine metallic Rose Gold crystal bezel + prismatic shimmer sweep
-        val rimW = max(1.6f, minDim * 0.009f)
+        val rimW = state.scaledStroke(0.009f, minPx = 1.6f)
         rimPaint.strokeWidth = rimW
         if (stealth) {
             rimPaint.shader = null
@@ -1296,7 +1351,7 @@ internal class AuraQuartzCoreRenderer : CoreRepresentationRenderer {
 
         // 5. Integrated battery telemetry ring
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            batteryAuraPaint.strokeWidth = max(1.2f, minDim * 0.008f)
+            batteryAuraPaint.strokeWidth = state.scaledStroke(0.008f, minPx = 1.2f)
             val baseA = if (state.isCharging) 50 + (42 * pulse).toInt() else 54 + (40 * pulse).toInt()
             val bColor = when {
                 stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -1314,6 +1369,8 @@ internal class AuraQuartzCoreRenderer : CoreRepresentationRenderer {
 
 internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.FLORA_ETEREA_SEED
+    override val dimensionSpec: SkinDimensionSpec =
+        SkinDimensionSpec.defaultFor(CoreBodyMode.FLORA_ETEREA)
 
     private val orbClipPath = Path()
     private val leafVeinTop = Path()
@@ -1547,7 +1604,7 @@ internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
         // 2. Delicate coral & emerald botanical tendril rings around the seed
         if (!stealth) {
             val tiltAngle = (elapsedMs * 0.011f) % 360f
-            orbitalRingPaint.strokeWidth = max(1.05f, minDim * 0.0048f)
+            orbitalRingPaint.strokeWidth = state.scaledStroke(0.0048f, minPx = 1.05f)
             orbitalRingPaint.shader = null
             orbitalRingPaint.color = withColorAlpha(coral, 185)
             ringRectOuter.set(cx - coreR * 1.24f, cy - coreR * 0.45f, cx + coreR * 1.24f, cy + coreR * 0.45f)
@@ -1561,7 +1618,7 @@ internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
             canvas.save()
             canvas.rotate(28f - tiltAngle * 0.19f, cx, cy)
             orbitalRingPaint.color = withColorAlpha(emerald, 175)
-            orbitalRingPaint.strokeWidth = max(0.95f, minDim * 0.0040f)
+            orbitalRingPaint.strokeWidth = state.scaledStroke(0.0040f, minPx = 0.95f)
             canvas.drawOval(ringRectInner, orbitalRingPaint)
             canvas.restore()
         }
@@ -1587,7 +1644,7 @@ internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
         val veinRotation = if (stealth) 0f else (elapsedMs * 0.004f) % 360f
         canvas.save()
         canvas.rotate(veinRotation, cx, cy)
-        veinPaint.strokeWidth = max(1.1f, coreR * 0.022f)
+        veinPaint.strokeWidth = max(1.1f, coreR * 0.022f * state.strokeCompFactor())
         veinPaint.color = withColorAlpha(emerald, StealthVisualPalette.scaleAlpha(135 + (45 * pulse).toInt(), stealth))
         canvas.drawPath(leafVeinTop, veinPaint)
         canvas.drawPath(leafVeinBottom, veinPaint)
@@ -1599,7 +1656,7 @@ internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
         // Inner living seed heart silhouette
         petalPaint.color = withColorAlpha(ivoryPetal, StealthVisualPalette.scaleAlpha(76 + (38 * pulse).toInt(), stealth))
         canvas.drawPath(seedHeartPath, petalPaint)
-        veinPaint.strokeWidth = max(1.0f, coreR * 0.018f)
+        veinPaint.strokeWidth = max(1.0f, coreR * 0.018f * state.strokeCompFactor())
         veinPaint.color = withColorAlpha(coral, StealthVisualPalette.scaleAlpha(148, stealth))
         canvas.drawPath(seedHeartPath, veinPaint)
 
@@ -1614,7 +1671,7 @@ internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
         canvas.restore() // end orbClipPath
 
         // 4. Bioluminescent emerald rim + warm coral sap shimmer
-        val rimW = max(1.5f, minDim * 0.0085f)
+        val rimW = state.scaledStroke(0.0085f, minPx = 1.5f)
         rimPaint.strokeWidth = rimW
         if (stealth) {
             rimPaint.shader = null
@@ -1646,7 +1703,7 @@ internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
 
         // 5. Integrated battery telemetry ring
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            batteryAuraPaint.strokeWidth = max(1.2f, minDim * 0.008f)
+            batteryAuraPaint.strokeWidth = state.scaledStroke(0.008f, minPx = 1.2f)
             val baseA = if (state.isCharging) 52 + (42 * pulse).toInt() else 56 + (40 * pulse).toInt()
             val bColor = when {
                 stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -1664,6 +1721,8 @@ internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
 
 internal class KintsugiLunarCoreRenderer : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.KINTSUGI_LUNAR_ORB
+    override val dimensionSpec: SkinDimensionSpec =
+        SkinDimensionSpec.defaultFor(CoreBodyMode.KINTSUGI_LUNAR)
 
     private val orbClipPath = Path()
     private val crackUpperPath = Path()
@@ -1846,7 +1905,7 @@ internal class KintsugiLunarCoreRenderer : CoreRepresentationRenderer {
         if (!stealth) {
             val tiltAngle = (elapsedMs * 0.009f) % 360f
             orbitalRingPaint.shader = null
-            orbitalRingPaint.strokeWidth = max(1.0f, minDim * 0.0042f)
+            orbitalRingPaint.strokeWidth = state.scaledStroke(0.0042f, minPx = 1.0f)
             orbitalRingPaint.color = withColorAlpha(gold, 195)
             ringRectOuter.set(cx - coreR * 1.24f, cy - coreR * 0.42f, cx + coreR * 1.24f, cy + coreR * 0.42f)
             ringRectInner.set(cx - coreR * 1.16f, cy - coreR * 0.35f, cx + coreR * 1.16f, cy + coreR * 0.35f)
@@ -1859,7 +1918,7 @@ internal class KintsugiLunarCoreRenderer : CoreRepresentationRenderer {
             canvas.save()
             canvas.rotate(28f - tiltAngle * 0.18f, cx, cy)
             orbitalRingPaint.color = withColorAlpha(ivory, 170)
-            orbitalRingPaint.strokeWidth = max(0.85f, minDim * 0.0034f)
+            orbitalRingPaint.strokeWidth = state.scaledStroke(0.0034f, minPx = 0.85f)
             canvas.drawOval(ringRectInner, orbitalRingPaint)
             canvas.restore()
         }
@@ -1876,11 +1935,11 @@ internal class KintsugiLunarCoreRenderer : CoreRepresentationRenderer {
         bodyPaint.colorFilter = null
 
         // Subtle kintsugi liquid gold seams near the rim without obscuring the central moon
-        seamPaint.strokeWidth = max(0.95f, coreR * 0.018f)
+        seamPaint.strokeWidth = max(0.95f, coreR * 0.018f * state.strokeCompFactor())
         seamPaint.color = withColorAlpha(gold, StealthVisualPalette.scaleAlpha(168 + (38 * pulse).toInt(), stealth))
         canvas.drawPath(crackUpperPath, seamPaint)
         canvas.drawPath(crackLowerPath, seamPaint)
-        seamPaint.strokeWidth = max(0.75f, coreR * 0.013f)
+        seamPaint.strokeWidth = max(0.75f, coreR * 0.013f * state.strokeCompFactor())
         seamPaint.color = withColorAlpha(ivory, StealthVisualPalette.scaleAlpha(112 + (24 * pulse).toInt(), stealth))
         canvas.drawPath(crackSidePath, seamPaint)
 
@@ -1895,7 +1954,7 @@ internal class KintsugiLunarCoreRenderer : CoreRepresentationRenderer {
         canvas.restore() // end orbClipPath
 
         // 3. Crisp thin Liquid Gold & Ivory bezel + artisanal cardinal joinery ticks
-        val rimW = max(1.4f, minDim * 0.0072f)
+        val rimW = state.scaledStroke(0.0072f, minPx = 1.4f)
         rimPaint.strokeWidth = rimW
         if (stealth) {
             rimPaint.shader = null
@@ -1929,7 +1988,7 @@ internal class KintsugiLunarCoreRenderer : CoreRepresentationRenderer {
 
         // 4. Integrated crisp battery telemetry ring
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            batteryAuraPaint.strokeWidth = max(1.1f, minDim * 0.0072f)
+            batteryAuraPaint.strokeWidth = state.scaledStroke(0.0072f, minPx = 1.1f)
             val baseA = if (state.isCharging) 64 + (44 * pulse).toInt() else 68 + (42 * pulse).toInt()
             val bColor = when {
                 stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -1947,6 +2006,8 @@ internal class KintsugiLunarCoreRenderer : CoreRepresentationRenderer {
 
 internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.RELOJOARIA_ASTRAL_ORB
+    override val dimensionSpec: SkinDimensionSpec =
+        SkinDimensionSpec.defaultFor(CoreBodyMode.RELOJOARIA_ASTRAL)
 
     private val dialClipPath = Path()
     private val ringRectOuter = RectF()
@@ -2093,7 +2154,7 @@ internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
         if (!stealth) {
             val tiltAngle = (elapsedMs * 0.011f) % 360f
             orbitalRingPaint.shader = null
-            orbitalRingPaint.strokeWidth = max(1.0f, minDim * 0.0040f)
+            orbitalRingPaint.strokeWidth = state.scaledStroke(0.0040f, minPx = 1.0f)
             orbitalRingPaint.color = withColorAlpha(champagne, 210)
             ringRectOuter.set(cx - coreR * 1.20f, cy - coreR * 0.40f, cx + coreR * 1.20f, cy + coreR * 0.40f)
             ringRectInner.set(cx - coreR * 1.12f, cy - coreR * 0.34f, cx + coreR * 1.12f, cy + coreR * 0.34f)
@@ -2106,7 +2167,7 @@ internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
             canvas.save()
             canvas.rotate(26f - tiltAngle * 0.19f, cx, cy)
             orbitalRingPaint.color = withColorAlpha(silver, 185)
-            orbitalRingPaint.strokeWidth = max(0.85f, minDim * 0.0033f)
+            orbitalRingPaint.strokeWidth = state.scaledStroke(0.0033f, minPx = 0.85f)
             canvas.drawOval(ringRectInner, orbitalRingPaint)
             canvas.restore()
         }
@@ -2125,7 +2186,8 @@ internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
         // Concentric degree/chapter tracks
         val chapterOuterR = coreR * 0.87f
         val chapterInnerR = coreR * 0.72f
-        dialTrackPaint.strokeWidth = max(0.85f, coreR * 0.014f)
+        val scFactor = state.strokeCompFactor()
+        dialTrackPaint.strokeWidth = max(0.85f, coreR * 0.014f * scFactor)
         dialTrackPaint.color = withColorAlpha(silver, StealthVisualPalette.scaleAlpha(135, stealth))
         canvas.drawCircle(cx, cy, chapterOuterR, dialTrackPaint)
         dialTrackPaint.color = withColorAlpha(champagne, StealthVisualPalette.scaleAlpha(155, stealth))
@@ -2139,7 +2201,11 @@ internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
             val isMajor = i % 2 == 0
             val tickInner = if (isMajor) coreR * 0.77f else coreR * 0.82f
             val tickOuter = coreR * 0.90f
-            dialTrackPaint.strokeWidth = if (isMajor) max(1.1f, coreR * 0.018f) else max(0.7f, coreR * 0.010f)
+            dialTrackPaint.strokeWidth = if (isMajor) {
+                max(1.1f, coreR * 0.018f * scFactor)
+            } else {
+                max(0.7f, coreR * 0.010f * scFactor)
+            }
             dialTrackPaint.color = withColorAlpha(
                 if (isMajor) champagne else silver,
                 StealthVisualPalette.scaleAlpha(if (isMajor) 215 else 140, stealth)
@@ -2162,7 +2228,7 @@ internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
         escapementArcRect.set(cx - escR, cy - escR, cx + escR, cy + escR)
         canvas.save()
         canvas.rotate(-cageAngle * 1.35f + oscillation * 0.45f, cx, cy)
-        bridgePaint.strokeWidth = max(1.05f, coreR * 0.022f)
+        bridgePaint.strokeWidth = max(1.05f, coreR * 0.022f * scFactor)
         bridgePaint.color = withColorAlpha(silver, StealthVisualPalette.scaleAlpha(205, stealth))
         canvas.drawArc(escapementArcRect, 15f, 130f, false, bridgePaint)
         canvas.drawArc(escapementArcRect, 195f, 130f, false, bridgePaint)
@@ -2179,7 +2245,7 @@ internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
         balanceArcRect.set(cx - balR, cy - balR, cx + balR, cy + balR)
         canvas.save()
         canvas.rotate(cageAngle + oscillation, cx, cy)
-        bridgePaint.strokeWidth = max(1.35f, coreR * 0.030f)
+        bridgePaint.strokeWidth = max(1.35f, coreR * 0.030f * scFactor)
         bridgePaint.color = withColorAlpha(champagne, StealthVisualPalette.scaleAlpha(235, stealth))
         canvas.drawCircle(cx, cy, balR, bridgePaint)
         for (bIdx in 0 until 3) {
@@ -2208,7 +2274,7 @@ internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
         canvas.restore() // end dialClipPath
 
         // 4. Crisp double metallic outer bezel (Champagne Gold outer, Lunar Silver inner hairline)
-        val rimW = max(1.35f, minDim * 0.0070f)
+        val rimW = state.scaledStroke(0.0070f, minPx = 1.35f)
         rimPaint.strokeWidth = rimW
         if (stealth) {
             rimPaint.shader = null
@@ -2233,7 +2299,7 @@ internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
 
         // 5. Crisp battery telemetry ring
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            batteryAuraPaint.strokeWidth = max(1.1f, minDim * 0.0070f)
+            batteryAuraPaint.strokeWidth = state.scaledStroke(0.0070f, minPx = 1.1f)
             val baseA = if (state.isCharging) 70 + (42 * pulse).toInt() else 74 + (40 * pulse).toInt()
             val bColor = when {
                 stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER

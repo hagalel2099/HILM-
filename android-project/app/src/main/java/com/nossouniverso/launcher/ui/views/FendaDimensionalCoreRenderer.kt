@@ -18,8 +18,11 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.CoreRendererIds
+import com.nossouniverso.launcher.model.CoreSkinCompatibility
 import com.nossouniverso.launcher.model.CoreSkinSpec
+import com.nossouniverso.launcher.model.SkinDimensionSpec
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -44,6 +47,10 @@ import kotlin.math.sqrt
 internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.FENDA_DIMENSIONAL_ENTITY
     override val usesOrbitalSystem: Boolean = false
+    override val dimensionSpec: SkinDimensionSpec = SkinDimensionSpec.defaultFor(
+        CoreBodyMode.SKIN_PACKAGE,
+        CoreSkinCompatibility.GEOMETRY_FENDA_DIMENSIONAL_V1
+    )
 
     private data class LightningArcSeed(
         val baseAngleRad: Float,
@@ -190,7 +197,8 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
         cachedHalf = -1f
-        val targetPx = (min(w, h) * 0.88f).toInt().coerceAtLeast(32)
+        val renderMin = max(min(w, h).toFloat(), coreRect.width() / 0.505f)
+        val targetPx = (renderMin * 0.88f).toInt().coerceIn(32, 1024)
         ensureProcessedBitmap(targetPx)
     }
 
@@ -337,7 +345,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         val staticFrame = state.isReducedMotion || stealth
         val cfg = spec.fendaDimensionalBodyOrDefault()
 
-        val targetPx = (minDim * 0.88f).toInt().coerceAtLeast(32)
+        val targetPx = (minDim * 0.88f).toInt().coerceIn(32, 1024)
         if (processedRiftBitmap == null || processedTargetPx != targetPx) {
             ensureProcessedBitmap(targetPx)
         }
@@ -443,10 +451,10 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         if (!staticFrame) {
             drawInwardTunnelDepthWaves(
                 canvas = canvas,
+                state = state,
                 cx = cx,
                 cy = cy,
                 drawHalf = drawHalf,
-                minDim = minDim,
                 tSec = tSec,
                 pulsePeriodSec = max(1.2f, cfg.tunnelPulsePeriodMs / 1000f),
                 violet = violet,
@@ -461,10 +469,10 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         // 2b. 6 Dynamic electrical arcs crackling in cyan, violet, and gold along the central ring rim
         drawRingLightningBolts(
             canvas = canvas,
+            state = state,
             cx = cx,
             cy = cy,
             drawHalf = drawHalf,
-            minDim = minDim,
             tSec = tSec,
             violet = violet,
             gold = gold,
@@ -503,6 +511,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
                 cx = cx,
                 cy = cy,
                 drawHalf = drawHalf,
+                strokeComp = state.strokeCompFactor(),
                 tSec = tSec,
                 violet = violet,
                 gold = gold,
@@ -518,7 +527,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
             val ease = 1f - (1f - tapP).pow(2.15f)
             val fade = (1f - tapP).pow(1.30f)
             val outerR = drawHalf * (0.24f + 0.84f * ease)
-            tunnelRingPaint.strokeWidth = max(2.2f, minDim * 0.020f * (1f - 0.50f * tapP))
+            tunnelRingPaint.strokeWidth = state.scaledStroke(0.020f * (1f - 0.50f * tapP), minPx = 2.2f)
             tunnelRingPaint.color = withColorAlpha(
                 lerpRgb(violet, cyan, 0.45f),
                 (238f * fade).toInt().coerceIn(0, 255)
@@ -526,7 +535,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
             canvas.drawCircle(cx, cy, outerR, tunnelRingPaint)
 
             val innerR = drawHalf * (0.16f + 0.62f * ease)
-            tunnelRingPaint.strokeWidth = max(1.2f, minDim * 0.010f)
+            tunnelRingPaint.strokeWidth = state.scaledStroke(0.010f, minPx = 1.2f)
             tunnelRingPaint.color = withColorAlpha(
                 lerpRgb(gold, starCore, 0.50f),
                 (225f * fade).toInt().coerceIn(0, 255)
@@ -546,7 +555,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
             }
             val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
             val baseA = if (state.isCharging) 76 + (44 * pulse).toInt() else 68 + (38 * pulse).toInt()
-            batteryArcPaint.strokeWidth = max(1.4f, minDim * 0.0085f)
+            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
             batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
             canvas.drawArc(batteryRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
         }
@@ -554,10 +563,10 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
 
     private fun drawInwardTunnelDepthWaves(
         canvas: Canvas,
+        state: CoreRenderState,
         cx: Float,
         cy: Float,
         drawHalf: Float,
-        minDim: Float,
         tSec: Float,
         pulsePeriodSec: Float,
         violet: Int,
@@ -585,7 +594,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
                 1 -> violet
                 else -> gold
             }
-            tunnelRingPaint.strokeWidth = max(1.4f, minDim * (0.015f - 0.008f * easeIn))
+            tunnelRingPaint.strokeWidth = state.scaledStroke(0.015f - 0.008f * easeIn, minPx = 1.4f)
             tunnelRingPaint.color = withColorAlpha(ringColor, alpha)
             canvas.drawCircle(cx, cy, r, tunnelRingPaint)
         }
@@ -593,10 +602,10 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
 
     private fun drawRingLightningBolts(
         canvas: Canvas,
+        state: CoreRenderState,
         cx: Float,
         cy: Float,
         drawHalf: Float,
-        minDim: Float,
         tSec: Float,
         violet: Int,
         gold: Int,
@@ -642,14 +651,14 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
             }
             val intensity = (0.78f + 0.22f * sin(tSec * 7.5f + i) + 0.45f * shockEnvelope + 0.38f * voiceAmp) * glowFactor
 
-            lightningAuraPaint.strokeWidth = max(2.6f, minDim * (0.016f + 0.008f * shockEnvelope))
+            lightningAuraPaint.strokeWidth = state.scaledStroke(0.016f + 0.008f * shockEnvelope, minPx = 2.6f)
             lightningAuraPaint.color = withColorAlpha(
                 boltColor,
                 StealthVisualPalette.scaleAlpha((175f * intensity).toInt().coerceIn(30, 245), stealth)
             )
             canvas.drawPath(lightningPath, lightningAuraPaint)
 
-            lightningCorePaint.strokeWidth = max(1.0f, minDim * 0.0052f)
+            lightningCorePaint.strokeWidth = state.scaledStroke(0.0052f, minPx = 1.0f)
             lightningCorePaint.color = withColorAlpha(
                 if (arc.colorKind == 2) starCore else Color.WHITE,
                 StealthVisualPalette.scaleAlpha((225f * min(1.2f, intensity)).toInt().coerceIn(50, 255), stealth)
@@ -724,6 +733,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         cx: Float,
         cy: Float,
         drawHalf: Float,
+        strokeComp: Float,
         tSec: Float,
         violet: Int,
         gold: Int,
@@ -748,7 +758,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
             val r = drawHalf * radialRatio
             val px = cx + cos(theta) * r
             val py = cy + sin(theta) * r
-            val rad = max(0.85f, drawHalf * (0.008f + 0.011f * s.sizeRatio) * (1.05f - 0.35f * p))
+            val rad = max(0.85f, drawHalf * (0.008f + 0.011f * s.sizeRatio) * (1.05f - 0.35f * p) * strokeComp)
 
             val color = when (s.colorKind) {
                 0 -> cyan

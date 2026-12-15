@@ -18,8 +18,11 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.CoreRendererIds
+import com.nossouniverso.launcher.model.CoreSkinCompatibility
 import com.nossouniverso.launcher.model.CoreSkinSpec
+import com.nossouniverso.launcher.model.SkinDimensionSpec
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -51,6 +54,10 @@ import kotlin.math.sin
 internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.VORTICE_NEBULOSA_ENTITY
     override val usesOrbitalSystem: Boolean = false
+    override val dimensionSpec: SkinDimensionSpec = SkinDimensionSpec.defaultFor(
+        CoreBodyMode.SKIN_PACKAGE,
+        CoreSkinCompatibility.GEOMETRY_VORTICE_NEBULOSA_V1
+    )
 
     private data class NebulaParticleSeed(
         val angleRad: Float,
@@ -203,7 +210,8 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
         cachedHalf = -1f
-        val targetPx = min(w, h).coerceAtLeast(32)
+        val renderMin = max(min(w, h).toFloat(), coreRect.width() / 0.505f)
+        val targetPx = renderMin.toInt().coerceIn(32, 1024)
         ensureProcessedBitmap(targetPx)
     }
 
@@ -325,7 +333,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         val staticFrame = state.isReducedMotion || stealth
         val cfg = spec.vorticeNebulosaBodyOrDefault()
 
-        val targetPx = minDim.toInt().coerceAtLeast(32)
+        val targetPx = minDim.toInt().coerceIn(32, 1024)
         if (processedVortexBitmap == null || processedTargetPx != targetPx) {
             ensureProcessedBitmap(targetPx)
         }
@@ -436,6 +444,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
             if (!staticFrame) {
                 drawFallbackFluidSpiralFilaments(
                     canvas = canvas,
+                    state = state,
                     cx = cx,
                     cy = cy,
                     halfSpan = halfSpan,
@@ -521,6 +530,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
                 cx = cx,
                 cy = cy,
                 halfSpan = halfSpan,
+                strokeComp = state.strokeCompFactor(),
                 tSec = tSec,
                 flowPhase = flowPhase,
                 cyan = cyan,
@@ -538,7 +548,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
             val ease = 1f - (1f - tapP).pow(2.10f)
             val fade = (1f - tapP).pow(1.28f)
             val outerRingR = halfSpan * (0.18f + 0.72f * ease)
-            waveRingPaint.strokeWidth = max(2.2f, minDim * 0.020f * (1f - 0.52f * tapP))
+            waveRingPaint.strokeWidth = state.scaledStroke(0.020f * (1f - 0.52f * tapP), minPx = 2.2f)
             waveRingPaint.color = withColorAlpha(
                 lerpRgb(magenta, cyan, 0.38f),
                 (240f * fade).toInt().coerceIn(0, 255)
@@ -546,7 +556,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
             canvas.drawCircle(cx, cy, outerRingR, waveRingPaint)
 
             val innerRingR = halfSpan * (0.12f + 0.56f * ease)
-            waveRingPaint.strokeWidth = max(1.2f, minDim * 0.010f)
+            waveRingPaint.strokeWidth = state.scaledStroke(0.010f, minPx = 1.2f)
             waveRingPaint.color = withColorAlpha(
                 lerpRgb(cyan, magenta, 0.28f),
                 (210f * fade).toInt().coerceIn(0, 255)
@@ -566,7 +576,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
             }
             val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
             val baseA = if (state.isCharging) 74 + (44 * pulse).toInt() else 66 + (38 * pulse).toInt()
-            batteryArcPaint.strokeWidth = max(1.4f, minDim * 0.0085f)
+            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
             batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
             canvas.drawArc(batteryRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
         }
@@ -631,6 +641,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
 
     private fun drawFallbackFluidSpiralFilaments(
         canvas: Canvas,
+        state: CoreRenderState,
         cx: Float,
         cy: Float,
         halfSpan: Float,
@@ -669,7 +680,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
             val alpha = ((74f * fade + 44f * tapIntensity + 34f * voiceAmp) * glowFactor)
                 .toInt()
                 .coerceIn(0, 175)
-            fallbackSpiralPaint.strokeWidth = max(1.3f, halfSpan * (0.015f + 0.010f * tapIntensity))
+            fallbackSpiralPaint.strokeWidth = state.scaledStroke(0.0075f + 0.005f * tapIntensity, minPx = 1.3f)
             fallbackSpiralPaint.color = withColorAlpha(color, alpha)
             canvas.drawPath(spiralPath, fallbackSpiralPaint)
         }
@@ -680,6 +691,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         cx: Float,
         cy: Float,
         halfSpan: Float,
+        strokeComp: Float,
         tSec: Float,
         flowPhase: Float,
         cyan: Int,
@@ -710,7 +722,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
                 3 -> violet
                 else -> cyan
             }
-            val rad = max(0.9f, halfSpan * 0.014f * p.sizeScale * (0.84f + 0.36f * twinkle))
+            val rad = max(0.9f, halfSpan * 0.014f * p.sizeScale * (0.84f + 0.36f * twinkle) * strokeComp)
             particlePaint.color = withColorAlpha(color, alpha)
             canvas.drawCircle(px, py, rad, particlePaint)
         }

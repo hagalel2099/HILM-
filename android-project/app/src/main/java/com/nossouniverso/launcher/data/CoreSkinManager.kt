@@ -9,6 +9,7 @@ import android.os.Build
 import android.util.LruCache
 import com.nossouniverso.launcher.i18n.HilmLanguageId
 import com.nossouniverso.launcher.i18n.HilmLocaleManager
+import com.nossouniverso.launcher.model.CoreSizeMode
 import com.nossouniverso.launcher.model.CoreSkinCatalogEntry
 import com.nossouniverso.launcher.model.CoreSkinCommerceInfo
 import com.nossouniverso.launcher.model.CoreSkinCompatibility
@@ -17,6 +18,7 @@ import com.nossouniverso.launcher.model.CoreSkinInstallSource
 import com.nossouniverso.launcher.model.CoreSkinPackageManifest
 import com.nossouniverso.launcher.model.CoreSkinSpec
 import com.nossouniverso.launcher.model.CoreSkinTier
+import com.nossouniverso.launcher.model.SkinDimensionSpec
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -486,8 +488,32 @@ class CoreSkinManager(
         if (shortcutStorage.getSelectedCoreSkinId() == skinId) {
             shortcutStorage.setSelectedCoreSkinId(ShortcutStorage.CORE_SKIN_AUTO)
         }
+        shortcutStorage.clearCoreSizeModeForSkin(skinId)
         clearSpecCache()
         return existed
+    }
+
+    fun getSizeModeForSkin(
+        skinId: String?,
+        dimensionSpec: SkinDimensionSpec? = null
+    ): CoreSizeMode {
+        val stored = shortcutStorage.getCoreSizeModeForSkin(skinId)
+        return dimensionSpec?.resolveMode(stored) ?: stored
+    }
+
+    fun setSizeModeForSkin(
+        skinId: String?,
+        mode: CoreSizeMode,
+        dimensionSpec: SkinDimensionSpec? = null
+    ): CoreSizeMode {
+        val resolved = dimensionSpec?.resolveMode(mode) ?: mode
+        shortcutStorage.setCoreSizeModeForSkin(skinId, resolved)
+        return resolved
+    }
+
+    fun getActiveSizeMode(spec: CoreSkinSpec? = null): CoreSizeMode {
+        val activeSkinId = spec?.skinId ?: shortcutStorage.getSelectedCoreSkinId()
+        return getSizeModeForSkin(activeSkinId, spec?.dimensionSpec)
     }
 
     /**

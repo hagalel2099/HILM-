@@ -7,6 +7,7 @@ import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.i18n.HilmLanguageId
 import com.nossouniverso.launcher.i18n.withHilmLocale
 import com.nossouniverso.launcher.ime.HilmUnicodeFont
+import com.nossouniverso.launcher.model.CoreSizeMode
 import com.nossouniverso.launcher.model.CoreSkinHudColorMode
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.HilmTransitionEffect
@@ -424,6 +425,12 @@ class ShortcutStorage internal constructor(
             put("showMainCore", isMainCoreVisible())
             put("coreSkinId", getSelectedCoreSkinId())
             put("coreSkinHudColorMode", getCoreSkinHudColorMode().prefValue)
+            put("coreSizeMode", getCoreSizeMode().prefValue)
+            val skinSizeModesObj = JSONObject()
+            getAllCoreSkinSizeModes().forEach { (skinId, mode) ->
+                skinSizeModesObj.put(skinId, mode.prefValue)
+            }
+            put("coreSkinSizeModes", skinSizeModesObj)
             put("appLanguage", getAppLanguage().prefValue)
             put("commandPtFallback", isCommandPtFallbackEnabled())
             put("iconPack", getSelectedIconPackId())
@@ -575,6 +582,23 @@ class ShortcutStorage internal constructor(
                 )
             } else {
                 setCoreSkinHudColorMode(CoreSkinHudColorMode.ORIGINAL)
+            }
+            if (root.has("coreSizeMode")) {
+                setCoreSizeMode(CoreSizeMode.fromPrefValue(root.optString("coreSizeMode")))
+            } else {
+                setCoreSizeMode(CoreSizeMode.COMPACT)
+            }
+            val skinSizeModesNode = root.optJSONObject("coreSkinSizeModes")
+            if (skinSizeModesNode != null) {
+                val parsedModes = LinkedHashMap<String, CoreSizeMode>()
+                val keys = skinSizeModesNode.keys()
+                while (keys.hasNext()) {
+                    val skinId = keys.next().trim()
+                    if (skinId.isNotEmpty()) {
+                        parsedModes[skinId] = CoreSizeMode.fromPrefValue(skinSizeModesNode.optString(skinId))
+                    }
+                }
+                saveAllCoreSkinSizeModes(parsedModes)
             }
             val importedPack = root.optString("iconPack")
             if (importedPack.isNotBlank()) {
@@ -815,6 +839,75 @@ class ShortcutStorage internal constructor(
 
     fun setCoreSkinHudColorMode(mode: CoreSkinHudColorMode) {
         prefs.edit().putString(KEY_CORE_SKIN_HUD_COLOR_MODE, mode.prefValue).apply()
+    }
+
+    fun getCoreSizeMode(): CoreSizeMode {
+        return CoreSizeMode.fromPrefValue(
+            prefs.getString(KEY_CORE_SIZE_MODE, CoreSizeMode.COMPACT.prefValue)
+        )
+    }
+
+    fun setCoreSizeMode(mode: CoreSizeMode) {
+        prefs.edit().putString(KEY_CORE_SIZE_MODE, mode.prefValue).apply()
+    }
+
+    fun getAllCoreSkinSizeModes(): Map<String, CoreSizeMode> {
+        val raw = prefs.getString(KEY_CORE_SKIN_SIZE_MODES, null) ?: return emptyMap()
+        return try {
+            val obj = JSONObject(raw)
+            val result = LinkedHashMap<String, CoreSizeMode>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val skinId = keys.next().trim()
+                if (skinId.isNotEmpty()) {
+                    result[skinId] = CoreSizeMode.fromPrefValue(obj.optString(skinId))
+                }
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun saveAllCoreSkinSizeModes(modes: Map<String, CoreSizeMode>) {
+        val obj = JSONObject()
+        modes.forEach { (skinId, mode) ->
+            val cleanId = skinId.trim()
+            if (cleanId.isNotEmpty()) {
+                obj.put(cleanId, mode.prefValue)
+            }
+        }
+        prefs.edit().putString(KEY_CORE_SKIN_SIZE_MODES, obj.toString()).apply()
+    }
+
+    fun getCoreSizeModeForSkin(skinId: String?): CoreSizeMode {
+        val cleanId = skinId?.trim().orEmpty().ifEmpty { CORE_SKIN_AUTO }
+        return getAllCoreSkinSizeModes()[cleanId] ?: getCoreSizeMode()
+    }
+
+    fun setCoreSizeModeForSkin(skinId: String?, mode: CoreSizeMode) {
+        val cleanId = skinId?.trim().orEmpty()
+        if (cleanId.isEmpty() || cleanId == CORE_SKIN_AUTO) {
+            setCoreSizeMode(mode)
+            if (cleanId == CORE_SKIN_AUTO) {
+                val current = getAllCoreSkinSizeModes().toMutableMap()
+                current[CORE_SKIN_AUTO] = mode
+                saveAllCoreSkinSizeModes(current)
+            }
+            return
+        }
+        val current = getAllCoreSkinSizeModes().toMutableMap()
+        current[cleanId] = mode
+        saveAllCoreSkinSizeModes(current)
+    }
+
+    fun clearCoreSizeModeForSkin(skinId: String?) {
+        val cleanId = skinId?.trim().orEmpty()
+        if (cleanId.isEmpty() || cleanId == CORE_SKIN_AUTO) return
+        val current = getAllCoreSkinSizeModes().toMutableMap()
+        if (current.remove(cleanId) != null) {
+            saveAllCoreSkinSizeModes(current)
+        }
     }
 
     fun getSelectedIconPackId(): String {
@@ -1512,6 +1605,8 @@ class ShortcutStorage internal constructor(
         const val KEY_COMMAND_PT_FALLBACK = "hilm_command_pt_fallback_v1"
         private const val KEY_CORE_SKIN_ID = "hilm_core_skin_id_v1"
         private const val KEY_CORE_SKIN_HUD_COLOR_MODE = "hilm_core_skin_hud_color_mode_v1"
+        private const val KEY_CORE_SIZE_MODE = "hilm_core_size_mode_v1"
+        private const val KEY_CORE_SKIN_SIZE_MODES = "hilm_core_skin_size_modes_v1"
         private const val KEY_SLOTS = "shortcut_slots_v1"
         private const val KEY_LAUNCHER_THEME = "launcher_theme_v1"
         private const val KEY_SHOW_MAIN_CORE = "hilm_show_main_core_v1"

@@ -41,6 +41,181 @@ enum class CoreSkinHudColorMode(val prefValue: String) {
     }
 }
 
+enum class CoreSizeMode(val prefValue: String) {
+    COMPACT("compact"),
+    EXPANDED("expanded"),
+    IMMERSIVE("immersive");
+
+    companion object {
+        fun fromPrefValue(raw: String?): CoreSizeMode {
+            val normalized = raw?.trim()?.lowercase().orEmpty()
+            return values().firstOrNull { it.prefValue == normalized } ?: COMPACT
+        }
+    }
+}
+
+data class SkinDimensionSpec(
+    val supportedModes: Set<CoreSizeMode> = setOf(
+        CoreSizeMode.COMPACT,
+        CoreSizeMode.EXPANDED,
+        CoreSizeMode.IMMERSIVE
+    ),
+    val naturalAspectRatio: Float = 1.0f,
+    val compactScale: Float = 1.0f,
+    val expandedScale: Float = 1.32f,
+    val immersiveScale: Float = 1.62f,
+    val marginRatio: Float = 0.06f,
+    val compactAnchorOffsetY: Float = 0.0f,
+    val expandedAnchorOffsetY: Float = -0.04f,
+    val immersiveAnchorOffsetY: Float = -0.07f,
+    val hitBoxRadiusRatio: Float = 0.46f
+) {
+    fun supports(mode: CoreSizeMode): Boolean = mode in supportedModes
+
+    fun resolveMode(requested: CoreSizeMode): CoreSizeMode {
+        if (requested in supportedModes) return requested
+        if (CoreSizeMode.COMPACT in supportedModes) return CoreSizeMode.COMPACT
+        return supportedModes.firstOrNull() ?: CoreSizeMode.COMPACT
+    }
+
+    fun scaleFor(mode: CoreSizeMode): Float {
+        return when (resolveMode(mode)) {
+            CoreSizeMode.COMPACT -> compactScale
+            CoreSizeMode.EXPANDED -> expandedScale
+            CoreSizeMode.IMMERSIVE -> immersiveScale
+        }.coerceIn(0.75f, 2.25f)
+    }
+
+    fun anchorOffsetYFor(mode: CoreSizeMode): Float {
+        return when (resolveMode(mode)) {
+            CoreSizeMode.COMPACT -> compactAnchorOffsetY
+            CoreSizeMode.EXPANDED -> expandedAnchorOffsetY
+            CoreSizeMode.IMMERSIVE -> immersiveAnchorOffsetY
+        }.coerceIn(-0.45f, 0.35f)
+    }
+
+    companion object {
+        val DEFAULT_MODES: Set<CoreSizeMode> = setOf(
+            CoreSizeMode.COMPACT,
+            CoreSizeMode.EXPANDED,
+            CoreSizeMode.IMMERSIVE
+        )
+
+        fun defaultFor(
+            bodyMode: CoreBodyMode,
+            geometryType: String = CoreSkinCompatibility.GEOMETRY_SPHERE_V1
+        ): SkinDimensionSpec {
+            return when {
+                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+                    geometryType == CoreSkinCompatibility.GEOMETRY_LUMEN_SOLAR_V1 -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 1.02f,
+                    compactScale = 1.0f,
+                    expandedScale = 1.32f,
+                    immersiveScale = 1.60f,
+                    marginRatio = 0.06f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = -0.04f,
+                    immersiveAnchorOffsetY = -0.07f,
+                    hitBoxRadiusRatio = 0.44f
+                )
+                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+                    geometryType == CoreSkinCompatibility.GEOMETRY_DRAGAO_PLASMA_V1 -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 1.12f,
+                    compactScale = 1.0f,
+                    expandedScale = 1.34f,
+                    immersiveScale = 1.64f,
+                    marginRatio = 0.08f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = -0.04f,
+                    immersiveAnchorOffsetY = -0.08f,
+                    hitBoxRadiusRatio = 0.42f
+                )
+                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+                    geometryType == CoreSkinCompatibility.GEOMETRY_VORTICE_NEBULOSA_V1 -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 1.0f,
+                    compactScale = 1.0f,
+                    expandedScale = 1.34f,
+                    immersiveScale = 1.64f,
+                    marginRatio = 0.06f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = -0.03f,
+                    immersiveAnchorOffsetY = -0.06f,
+                    hitBoxRadiusRatio = 0.44f
+                )
+                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+                    geometryType == CoreSkinCompatibility.GEOMETRY_SINGULARIDADE_ABISSAL_V1 -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 1.08f,
+                    compactScale = 1.0f,
+                    expandedScale = 1.32f,
+                    immersiveScale = 1.58f,
+                    marginRatio = 0.07f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = -0.03f,
+                    immersiveAnchorOffsetY = -0.06f,
+                    hitBoxRadiusRatio = 0.43f
+                )
+                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+                    geometryType == CoreSkinCompatibility.GEOMETRY_KITSUNE_ASTRAL_V1 -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 1.08f,
+                    compactScale = 1.0f,
+                    expandedScale = 1.34f,
+                    immersiveScale = 1.64f,
+                    marginRatio = 0.07f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = -0.04f,
+                    immersiveAnchorOffsetY = -0.08f,
+                    hitBoxRadiusRatio = 0.42f
+                )
+                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+                    geometryType == CoreSkinCompatibility.GEOMETRY_BATIMENTO_CARDIACO_V1 -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 1.04f,
+                    compactScale = 1.0f,
+                    expandedScale = 1.30f,
+                    immersiveScale = 1.56f,
+                    marginRatio = 0.06f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = -0.03f,
+                    immersiveAnchorOffsetY = -0.06f,
+                    hitBoxRadiusRatio = 0.45f
+                )
+                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+                    geometryType == CoreSkinCompatibility.GEOMETRY_CIDADELA_ORBITAL_V1 -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 1.08f,
+                    compactScale = 1.0f,
+                    expandedScale = 1.34f,
+                    immersiveScale = 1.62f,
+                    marginRatio = 0.07f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = -0.04f,
+                    immersiveAnchorOffsetY = -0.07f,
+                    hitBoxRadiusRatio = 0.44f
+                )
+                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+                    geometryType == CoreSkinCompatibility.GEOMETRY_FENDA_DIMENSIONAL_V1 -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 1.0f,
+                    compactScale = 1.0f,
+                    expandedScale = 1.35f,
+                    immersiveScale = 1.65f,
+                    marginRatio = 0.06f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = -0.04f,
+                    immersiveAnchorOffsetY = -0.07f,
+                    hitBoxRadiusRatio = 0.44f
+                )
+                else -> SkinDimensionSpec()
+            }
+        }
+    }
+}
+
 data class CoreOrbVisualSpec(
     val periodMs: Float,
     val basePhase: Float,
@@ -255,6 +430,7 @@ data class CoreSkinSpec(
     val particles: CoreParticleSpec = CoreParticleSpec(),
     val telemetry: CoreTelemetryStyle = CoreTelemetryStyle(),
     val allowsHudHarmonize: Boolean = true,
+    val dimensionSpec: SkinDimensionSpec = SkinDimensionSpec.defaultFor(bodyMode, geometryType),
     val bodyConfig: CoreBodyConfig = SphereBodyConfig()
 ) {
     val usesOrbitalSystem: Boolean

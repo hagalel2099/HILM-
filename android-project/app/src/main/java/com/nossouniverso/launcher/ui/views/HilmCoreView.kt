@@ -23,11 +23,14 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import com.nossouniverso.launcher.data.CoreSkinDefaults
 import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.CoreOrbVisualSpec
 import com.nossouniverso.launcher.model.CoreRendererIds
+import com.nossouniverso.launcher.model.CoreSizeMode
 import com.nossouniverso.launcher.model.CoreSkinSpec
+import com.nossouniverso.launcher.model.SkinDimensionSpec
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -91,12 +94,24 @@ class HilmCoreView @JvmOverloads constructor(
         activeSkinSpec.orbs.map { CompiledOrbSpec(it) }
     private var activeOrbSignature: String = ""
 
+    private val renderBounds = RectF()
+    private val hitBoxRect = RectF()
+    private var activeSizeMode: CoreSizeMode = CoreSizeMode.COMPACT
+    private var resolvedVisualScale: Float = 1f
+    private var resolvedStrokeScale: Float = 1f
+    private var resolvedAnchorOffsetY: Float = 0f
+    private var lastLayoutTop: Int = Int.MIN_VALUE
+    private var lastLayoutBottom: Int = Int.MIN_VALUE
+    private var lastParentWidth: Int = 0
+    private var lastParentHeight: Int = 0
+    private var touchStartedInHitBox: Boolean = false
+
     var mayaThemeMode: Boolean = false
         set(value) {
             if (field != value) {
                 field = value
                 if (explicitSkinSpec == null) {
-                    applyEffectiveSpec(resolveFallbackNativeSpec())
+                    applyEffectiveSpec(resolveFallbackNativeSpec(), activeSizeMode)
                 }
                 invalidate()
             }
@@ -107,7 +122,7 @@ class HilmCoreView @JvmOverloads constructor(
             if (field != value) {
                 field = value
                 if (explicitSkinSpec == null) {
-                    applyEffectiveSpec(resolveFallbackNativeSpec())
+                    applyEffectiveSpec(resolveFallbackNativeSpec(), activeSizeMode)
                 }
                 invalidate()
             }
@@ -118,7 +133,7 @@ class HilmCoreView @JvmOverloads constructor(
             if (field != value) {
                 field = value
                 if (explicitSkinSpec == null) {
-                    applyEffectiveSpec(resolveFallbackNativeSpec())
+                    applyEffectiveSpec(resolveFallbackNativeSpec(), activeSizeMode)
                 }
                 invalidate()
             }
@@ -129,7 +144,7 @@ class HilmCoreView @JvmOverloads constructor(
             if (field != value) {
                 field = value
                 if (explicitSkinSpec == null) {
-                    applyEffectiveSpec(resolveFallbackNativeSpec())
+                    applyEffectiveSpec(resolveFallbackNativeSpec(), activeSizeMode)
                 }
                 invalidate()
             }
@@ -140,7 +155,7 @@ class HilmCoreView @JvmOverloads constructor(
             if (field != value) {
                 field = value
                 if (explicitSkinSpec == null) {
-                    applyEffectiveSpec(resolveFallbackNativeSpec())
+                    applyEffectiveSpec(resolveFallbackNativeSpec(), activeSizeMode)
                 }
                 invalidate()
             }
@@ -189,13 +204,39 @@ class HilmCoreView @JvmOverloads constructor(
         }
 
     /**
-     * Applies an external or native CoreSkinSpec. Pass null to revert to native theme mode.
+     * Applies an external or native CoreSkinSpec and optional CoreSizeMode.
+     * Pass null to revert to native theme mode.
      * Resource/LUT caches are rebuilt outside onDraw() to avoid frame allocations.
      */
-    fun applyCoreSkin(spec: CoreSkinSpec?) {
+    fun applyCoreSkin(
+        spec: CoreSkinSpec?,
+        sizeMode: CoreSizeMode = CoreSizeMode.COMPACT
+    ) {
         explicitSkinSpec = spec
-        applyEffectiveSpec(spec ?: resolveFallbackNativeSpec())
+        applyEffectiveSpec(spec ?: resolveFallbackNativeSpec(), sizeMode)
         invalidate()
+    }
+
+    fun setCoreSizeMode(sizeMode: CoreSizeMode): CoreSizeMode {
+        val renderer = resolveRenderer(activeSkinSpec)
+        val dimSpec = resolveDimensionSpec(activeSkinSpec, renderer)
+        val resolved = dimSpec.resolveMode(sizeMode)
+        if (activeSizeMode != resolved) {
+            activeSizeMode = resolved
+            recomputeDimensionGeometry(notifyRenderers = true, forceNotify = true)
+            invalidate()
+        }
+        return activeSizeMode
+    }
+
+    fun getActiveSizeMode(): CoreSizeMode = activeSizeMode
+
+    fun getRenderBounds(outRect: RectF) {
+        outRect.set(renderBounds)
+    }
+
+    fun getHitBox(outRect: RectF) {
+        outRect.set(hitBoxRect)
     }
 
     fun getCurrentSkinId(): String = activeSkinSpec.skinId
@@ -245,6 +286,7 @@ class HilmCoreView @JvmOverloads constructor(
         return rendererInstances.getOrPut(effectiveId) {
             val created = rendererFactories.getValue(effectiveId).invoke()
             if (lastViewWidth > 0 && lastViewHeight > 0 && coreRect.width() > 0f) {
+                recomputeDimensionGeometry(notifyRenderers = false, overrideRenderer = created)
                 created.onSizeChanged(lastViewWidth, lastViewHeight, coreRect, spec)
             }
             created.onSpecChanged(spec, coreRect)
@@ -252,8 +294,28 @@ class HilmCoreView @JvmOverloads constructor(
         }
     }
 
-    private fun applyEffectiveSpec(spec: CoreSkinSpec) {
+    private fun resolveDimensionSpec(
+        spec: CoreSkinSpec,
+        renderer: CoreRepresentationRenderer
+    ): SkinDimensionSpec {
+        val specDim = spec.dimensionSpec
+        val rendererDim = renderer.dimensionSpec
+        val defaultFallback = SkinDimensionSpec.defaultFor(spec.bodyMode, spec.geometryType)
+        return if (specDim != defaultFallback || rendererDim == defaultFallback) {
+            specDim
+        } else {
+            rendererDim
+        }
+    }
+
+    private fun applyEffectiveSpec(
+        spec: CoreSkinSpec,
+        requestedSizeMode: CoreSizeMode = activeSizeMode
+    ) {
         val renderer = resolveRenderer(spec)
+        val dimSpec = resolveDimensionSpec(spec, renderer)
+        activeSizeMode = dimSpec.resolveMode(requestedSizeMode)
+
         val usesOrbits = spec.usesOrbitalSystem && renderer.usesOrbitalSystem
         val normalizedOrbs = if (usesOrbits) {
             if (spec.orbs.size == 3) spec.orbs else CoreSkinDefaults.classicOrbSpecs()
@@ -269,6 +331,7 @@ class HilmCoreView @JvmOverloads constructor(
             activeOrbSignature = sig
             rebuildOrbCaches(normalizedOrbs)
         }
+        recomputeDimensionGeometry(notifyRenderers = true, forceNotify = true, overrideRenderer = renderer)
         renderer.onSpecChanged(cleanSpec, coreRect)
         if (renderer.rendererId != CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY) {
             notifySingularityResetIfNeeded(activeSkin = false)
@@ -747,14 +810,43 @@ class HilmCoreView @JvmOverloads constructor(
         }
     }
 
+    private fun isPointInsideHitBox(x: Float, y: Float): Boolean {
+        if (hitBoxRect.isEmpty) {
+            val cx = width * 0.5f
+            val cy = height * 0.5f
+            val fallbackR = min(width, height) * 0.25f
+            val dx = x - cx
+            val dy = y - cy
+            return dx * dx + dy * dy <= fallbackR * fallbackR
+        }
+        val cx = hitBoxRect.centerX()
+        val cy = hitBoxRect.centerY()
+        val rx = max(1f, hitBoxRect.width() * 0.5f)
+        val ry = max(1f, hitBoxRect.height() * 0.5f)
+        val nx = (x - cx) / rx
+        val ny = (y - cy) / ry
+        return nx * nx + ny * ny <= 1.0f
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (visibility != VISIBLE) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (!isPointInsideHitBox(event.x, event.y)) {
+                    touchStartedInHitBox = false
+                    return false
+                }
+                touchStartedInHitBox = true
                 touchDownX = event.x
                 touchDownY = event.y
                 touchDownUptimeMs = event.eventTime
             }
+            MotionEvent.ACTION_MOVE -> {
+                if (!touchStartedInHitBox) return false
+            }
             MotionEvent.ACTION_UP -> {
+                if (!touchStartedInHitBox) return false
+                touchStartedInHitBox = false
                 val dx = event.x - touchDownX
                 val dy = event.y - touchDownY
                 val movedSq = dx * dx + dy * dy
@@ -764,6 +856,13 @@ class HilmCoreView @JvmOverloads constructor(
                 ) {
                     triggerInteractionBurst()
                 }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                if (!touchStartedInHitBox) return false
+                touchStartedInHitBox = false
+            }
+            else -> {
+                if (!touchStartedInHitBox) return false
             }
         }
         return super.dispatchTouchEvent(event)
@@ -823,7 +922,24 @@ class HilmCoreView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        var currentParent = parent
+        var depth = 0
+        while (currentParent is ViewGroup && depth < 3) {
+            currentParent.clipChildren = false
+            currentParent.clipToPadding = false
+            currentParent = currentParent.parent
+            depth += 1
+        }
         syncOrbitLoopState()
+    }
+
+    override fun setTranslationY(translationY: Float) {
+        val changed = this.translationY != translationY
+        super.setTranslationY(translationY)
+        if (changed && lastViewWidth > 0 && lastViewHeight > 0) {
+            recomputeDimensionGeometry(notifyRenderers = true)
+            invalidate()
+        }
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
@@ -847,15 +963,160 @@ class HilmCoreView @JvmOverloads constructor(
         lastViewHeight = h
         val minDim = min(w, h)
         if (minDim <= 0) return
+        recomputeDimensionGeometry(notifyRenderers = true, forceNotify = true)
+    }
 
-        val coreDrawSize = (minDim * 0.505f).toInt().coerceAtLeast(1)
-        val cx = w / 2f
-        val cy = h / 2f
-        val half = coreDrawSize / 2f
-        coreRect.set(cx - half, cy - half, cx + half, cy + half)
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val parentView = parent as? View
+        val parentW = parentView?.width ?: 0
+        val parentH = parentView?.height ?: 0
+        if (changed ||
+            top != lastLayoutTop ||
+            bottom != lastLayoutBottom ||
+            parentW != lastParentWidth ||
+            parentH != lastParentHeight
+        ) {
+            lastLayoutTop = top
+            lastLayoutBottom = bottom
+            lastParentWidth = parentW
+            lastParentHeight = parentH
+            if (lastViewWidth > 0 && lastViewHeight > 0) {
+                recomputeDimensionGeometry(notifyRenderers = true)
+            }
+        }
+    }
 
-        rendererInstances.values.forEach { renderer ->
-            renderer.onSizeChanged(w, h, coreRect, activeSkinSpec)
+    private fun recomputeDimensionGeometry(
+        notifyRenderers: Boolean,
+        forceNotify: Boolean = false,
+        overrideRenderer: CoreRepresentationRenderer? = null
+    ) {
+        val w = lastViewWidth
+        val h = lastViewHeight
+        val baseMin = min(w, h).toFloat()
+        if (baseMin <= 0f) return
+
+        val renderer = overrideRenderer ?: resolveRenderer(activeSkinSpec)
+        val dimSpec = resolveDimensionSpec(activeSkinSpec, renderer)
+        val mode = dimSpec.resolveMode(activeSizeMode)
+        activeSizeMode = mode
+
+        val requestedScale = dimSpec.scaleFor(mode)
+        val aspect = dimSpec.naturalAspectRatio.coerceIn(0.65f, 1.55f)
+        var desiredW: Float
+        var desiredH: Float
+        if (aspect >= 1f) {
+            desiredH = baseMin * requestedScale
+            desiredW = desiredH * aspect
+        } else {
+            desiredW = baseMin * requestedScale
+            desiredH = desiredW / aspect
+        }
+
+        val density = resources.displayMetrics.density
+        val parentView = parent as? View
+        val parentW = parentView?.width ?: 0
+        val parentH = parentView?.height ?: 0
+
+        val safeTop = 104f * density
+        val safeBottom = if (parentH > 0) {
+            max(safeTop + baseMin * 0.65f, parentH - 96f * density)
+        } else {
+            Float.MAX_VALUE
+        }
+        val safeHorizontalSpan = if (parentW > 0) {
+            max(baseMin, parentW * (1f - dimSpec.marginRatio.coerceIn(0f, 0.25f) * 2f))
+        } else {
+            desiredW
+        }
+        val safeVerticalSpan = if (parentH > 0) {
+            max(baseMin, safeBottom - safeTop)
+        } else {
+            desiredH
+        }
+
+        val clampFactor = min(
+            1f,
+            min(
+                safeHorizontalSpan / max(1f, desiredW),
+                safeVerticalSpan / max(1f, desiredH)
+            )
+        )
+        val clampedW = desiredW * clampFactor
+        val clampedH = desiredH * clampFactor
+        val desiredMinDim = min(clampedW, clampedH)
+
+        resolvedVisualScale = (desiredMinDim / baseMin).coerceIn(0.75f, 2.25f)
+        resolvedStrokeScale = if (resolvedVisualScale <= 1f) {
+            resolvedVisualScale
+        } else {
+            1f + (resolvedVisualScale - 1f) * 0.35f
+        }
+
+        val rawOffsetRatio = dimSpec.anchorOffsetYFor(mode)
+        val rawOffsetPx = if (mode == CoreSizeMode.COMPACT && rawOffsetRatio == 0f) {
+            0f
+        } else {
+            rawOffsetRatio * baseMin
+        }
+        val effectiveOffsetPx = if (parentH > 0 && !(mode == CoreSizeMode.COMPACT && rawOffsetRatio == 0f)) {
+            val baseCenterInParent = top + translationY + h * 0.5f
+            val halfH = clampedH * 0.5f
+            val minCenterY = safeTop + halfH
+            val maxCenterY = safeBottom - halfH
+            val clampedCenterY = if (minCenterY <= maxCenterY) {
+                (baseCenterInParent + rawOffsetPx).coerceIn(minCenterY, maxCenterY)
+            } else {
+                (safeTop + safeBottom) * 0.5f
+            }
+            clampedCenterY - baseCenterInParent
+        } else {
+            rawOffsetPx
+        }
+        resolvedAnchorOffsetY = effectiveOffsetPx
+
+        val rcx = w * 0.5f
+        val rcy = h * 0.5f + effectiveOffsetPx
+        renderBounds.set(
+            rcx - clampedW * 0.5f,
+            rcy - clampedH * 0.5f,
+            rcx + clampedW * 0.5f,
+            rcy + clampedH * 0.5f
+        )
+
+        val prevCoreW = coreRect.width()
+        val prevCoreCx = coreRect.centerX()
+        val prevCoreCy = coreRect.centerY()
+        val coreDrawSize = (desiredMinDim * 0.505f).coerceAtLeast(1f)
+        val coreHalf = coreDrawSize * 0.5f
+        coreRect.set(rcx - coreHalf, rcy - coreHalf, rcx + coreHalf, rcy + coreHalf)
+
+        val hitRadiusRatio = dimSpec.hitBoxRadiusRatio.coerceIn(0.28f, 0.56f)
+        val hitRadius = max(
+            36f * density,
+            baseMin * 0.5f * hitRadiusRatio * min(1.16f, resolvedStrokeScale)
+        )
+        hitBoxRect.set(
+            rcx - hitRadius,
+            rcy - hitRadius,
+            rcx + hitRadius,
+            rcy + hitRadius
+        )
+
+        val coreChanged = forceNotify ||
+            kotlin.math.abs(coreRect.width() - prevCoreW) > 0.5f ||
+            kotlin.math.abs(coreRect.centerX() - prevCoreCx) > 0.5f ||
+            kotlin.math.abs(coreRect.centerY() - prevCoreCy) > 0.5f
+
+        if (notifyRenderers && coreChanged) {
+            if (overrideRenderer != null) {
+                overrideRenderer.onSizeChanged(w, h, coreRect, activeSkinSpec)
+            } else {
+                rendererInstances.values.forEach { target ->
+                    target.onSizeChanged(w, h, coreRect, activeSkinSpec)
+                }
+            }
         }
     }
 
@@ -947,14 +1208,24 @@ class HilmCoreView @JvmOverloads constructor(
         super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
-        val minDim = min(w, h)
-        if (minDim <= 0f) return
+        val viewMinDim = min(w, h)
+        if (viewMinDim <= 0f) return
+
+        if (renderBounds.isEmpty || coreRect.isEmpty) {
+            recomputeDimensionGeometry(notifyRenderers = true, forceNotify = true)
+        }
 
         val spec = activeSkinSpec
         val renderer = resolveRenderer(spec)
-        val cx = w / 2f
-        val cy = h / 2f
-        val baseOrbRadius = minDim * (6.0f / 214f)
+        val cx = if (renderBounds.isEmpty) w * 0.5f else renderBounds.centerX()
+        val cy = if (renderBounds.isEmpty) h * 0.5f else renderBounds.centerY()
+        val minDim = if (renderBounds.isEmpty) {
+            viewMinDim
+        } else {
+            min(renderBounds.width(), renderBounds.height()).coerceAtLeast(1f)
+        }
+        val orbSizeRef = (minDim / max(0.01f, resolvedVisualScale)) * resolvedStrokeScale
+        val baseOrbRadius = orbSizeRef * (6.0f / 214f)
         val reducedMotion = isReducedMotionEnabled()
         val staticFrame = reducedMotion || stealthLowPowerMode
         val elapsedF = if (staticFrame) 0f else simulationTimeMs.toFloat()
@@ -991,7 +1262,7 @@ class HilmCoreView @JvmOverloads constructor(
             // Pass 1: Back hemisphere (z < 0) behind central body
             for (slot in 0 until orbCount) {
                 val idx = sortedIndices[slot]
-                drawOrbAndCurvedTrail(canvas, idx, minDim, baseOrbRadius, drawFront = false)
+                drawOrbAndCurvedTrail(canvas, idx, orbSizeRef, baseOrbRadius, drawFront = false)
             }
         }
 
@@ -1010,6 +1281,12 @@ class HilmCoreView @JvmOverloads constructor(
             this.pulse = pulse
             this.elapsedMs = elapsedF
             this.coreRect.set(this@HilmCoreView.coreRect)
+            this.renderBounds.set(this@HilmCoreView.renderBounds)
+            this.hitBoxRect.set(this@HilmCoreView.hitBoxRect)
+            this.sizeMode = this@HilmCoreView.activeSizeMode
+            this.visualScale = this@HilmCoreView.resolvedVisualScale
+            this.strokeScale = this@HilmCoreView.resolvedStrokeScale
+            this.anchorOffsetY = this@HilmCoreView.resolvedAnchorOffsetY
             this.batteryLevelPercent = this@HilmCoreView.batteryLevelPercent
             this.isCharging = this@HilmCoreView.isCharging
             this.activeNotificationCount = this@HilmCoreView.activeNotificationCount
@@ -1086,7 +1363,7 @@ class HilmCoreView @JvmOverloads constructor(
         if (orbCount > 0) {
             for (slot in 0 until orbCount) {
                 val idx = sortedIndices[slot]
-                drawOrbAndCurvedTrail(canvas, idx, minDim, baseOrbRadius, drawFront = true)
+                drawOrbAndCurvedTrail(canvas, idx, orbSizeRef, baseOrbRadius, drawFront = true)
             }
         }
 
@@ -1112,6 +1389,7 @@ class HilmCoreView @JvmOverloads constructor(
         val density = resources.displayMetrics.density
         val tSec = elapsedMs / 1000f
         val maxVisualSpan = minDim * 0.44f
+        val particleSizeScale = 0.85f + 0.15f * resolvedStrokeScale
 
         for (i in 0 until count) {
             val seed = particleSeeds[i]
@@ -1130,7 +1408,7 @@ class HilmCoreView @JvmOverloads constructor(
             val px = cx + cos(angularDrift) * radialDist
             val py = cy + sin(angularDrift) * radialDist
             val radiusPx = (pSpec.minRadiusDp + (pSpec.maxRadiusDp - pSpec.minRadiusDp) * seed.sizeRatio) *
-                density * (0.65f + 0.35f * fade)
+                density * (0.65f + 0.35f * fade) * particleSizeScale
 
             val baseColor = if (seed.useSecondary) pSpec.secondaryColor else pSpec.primaryColor
             particlePaint.color = withAlpha(baseColor, alpha)
@@ -1171,8 +1449,16 @@ class HilmCoreView @JvmOverloads constructor(
         val pillW = padH * 2f + dotR * 2f + 5f * density + textW
 
         val margin = 4f * density
-        val left = (anchor.x - pillW * 0.5f).coerceIn(margin, max(margin, viewWidth - pillW - margin))
-        val top = (anchor.y - pillH * 0.5f).coerceIn(margin, max(margin, viewHeight - pillH - margin))
+        val boundLeft = if (renderBounds.isEmpty) 0f else min(0f, renderBounds.left)
+        val boundTop = if (renderBounds.isEmpty) 0f else min(0f, renderBounds.top)
+        val boundRight = if (renderBounds.isEmpty) viewWidth else max(viewWidth, renderBounds.right)
+        val boundBottom = if (renderBounds.isEmpty) viewHeight else max(viewHeight, renderBounds.bottom)
+        val minLeft = boundLeft + margin
+        val maxLeft = max(minLeft, boundRight - pillW - margin)
+        val minTop = boundTop + margin
+        val maxTop = max(minTop, boundBottom - pillH - margin)
+        val left = (anchor.x - pillW * 0.5f).coerceIn(minLeft, maxLeft)
+        val top = (anchor.y - pillH * 0.5f).coerceIn(minTop, maxTop)
 
         coreNotifRect.set(left, top, left + pillW, top + pillH)
         val corner = pillH * 0.5f
@@ -1208,7 +1494,7 @@ class HilmCoreView @JvmOverloads constructor(
         val plasmaFactor = if (orbVisual.plasmaStyle) 0.72f else 1f
 
         val buffer = trailBuffers[index]
-        val depthNormSpan = 45f * (minDim / 214f)
+        val depthNormSpan = 45f * ((min(renderBounds.width(), renderBounds.height()).takeIf { it > 0f } ?: minDim) / 214f)
         val scaleUnit = minDim / 214f
         val head = buffer[0]
         val headDepthMix = ((head.z + depthNormSpan) / (2f * depthNormSpan)).coerceIn(0f, 1f)

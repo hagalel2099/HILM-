@@ -7,10 +7,12 @@ import com.nossouniverso.launcher.model.CoreMaterialFinish
 import com.nossouniverso.launcher.model.CoreOrbVisualSpec
 import com.nossouniverso.launcher.model.CoreParticleSpec
 import com.nossouniverso.launcher.model.CoreRendererIds
+import com.nossouniverso.launcher.model.CoreSizeMode
 import com.nossouniverso.launcher.model.CoreSkinCompatibility
 import com.nossouniverso.launcher.model.CoreSkinPackageManifest
 import com.nossouniverso.launcher.model.CoreSkinSpec
 import com.nossouniverso.launcher.model.CoreTelemetryStyle
+import com.nossouniverso.launcher.model.SkinDimensionSpec
 import com.nossouniverso.launcher.model.BatimentoCardiacoBodyConfig
 import com.nossouniverso.launcher.model.CidadelaOrbitalBodyConfig
 import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
@@ -79,6 +81,81 @@ object CoreSkinSpecLoader {
                 )
             )
         }
+    }
+
+    private fun parseDimensionSpec(
+        visual: JSONObject,
+        geometryType: String
+    ): SkinDimensionSpec {
+        val base = SkinDimensionSpec.defaultFor(CoreBodyMode.SKIN_PACKAGE, geometryType)
+        val dimObj = visual.optJSONObject("dimensions") ?: return base
+
+        val supportedModes = dimObj.optJSONArray("supportedModes")?.let { arr ->
+            val parsed = LinkedHashSet<CoreSizeMode>()
+            for (i in 0 until arr.length()) {
+                val raw = arr.optString(i).trim().lowercase()
+                if (raw.isNotEmpty()) {
+                    parsed.add(CoreSizeMode.fromPrefValue(raw))
+                }
+            }
+            if (parsed.isEmpty()) base.supportedModes else parsed
+        } ?: base.supportedModes
+
+        val scalesObj = dimObj.optJSONObject("scales")
+        val compactScale = (scalesObj?.optDouble("compact", dimObj.optDouble("compactScale", base.compactScale.toDouble()))
+            ?: dimObj.optDouble("compactScale", base.compactScale.toDouble()))
+            .toFloat().coerceIn(0.75f, 1.35f)
+        val expandedScale = (scalesObj?.optDouble("expanded", dimObj.optDouble("expandedScale", base.expandedScale.toDouble()))
+            ?: dimObj.optDouble("expandedScale", base.expandedScale.toDouble()))
+            .toFloat().coerceIn(1.0f, 1.80f)
+        val immersiveScale = (scalesObj?.optDouble("immersive", dimObj.optDouble("immersiveScale", base.immersiveScale.toDouble()))
+            ?: dimObj.optDouble("immersiveScale", base.immersiveScale.toDouble()))
+            .toFloat().coerceIn(1.05f, 2.25f)
+
+        val anchorNode = dimObj.opt("anchorOffsetY")
+        val compactAnchorY: Float
+        val expandedAnchorY: Float
+        val immersiveAnchorY: Float
+        when (anchorNode) {
+            is JSONObject -> {
+                compactAnchorY = anchorNode.optDouble("compact", base.compactAnchorOffsetY.toDouble())
+                    .toFloat().coerceIn(-0.35f, 0.35f)
+                expandedAnchorY = anchorNode.optDouble("expanded", base.expandedAnchorOffsetY.toDouble())
+                    .toFloat().coerceIn(-0.40f, 0.35f)
+                immersiveAnchorY = anchorNode.optDouble("immersive", base.immersiveAnchorOffsetY.toDouble())
+                    .toFloat().coerceIn(-0.45f, 0.35f)
+            }
+            is Number -> {
+                val offset = anchorNode.toFloat().coerceIn(-0.45f, 0.35f)
+                compactAnchorY = base.compactAnchorOffsetY
+                expandedAnchorY = offset
+                immersiveAnchorY = (offset * 1.4f).coerceIn(-0.45f, 0.35f)
+            }
+            else -> {
+                compactAnchorY = dimObj.optDouble("compactAnchorOffsetY", base.compactAnchorOffsetY.toDouble())
+                    .toFloat().coerceIn(-0.35f, 0.35f)
+                expandedAnchorY = dimObj.optDouble("expandedAnchorOffsetY", base.expandedAnchorOffsetY.toDouble())
+                    .toFloat().coerceIn(-0.40f, 0.35f)
+                immersiveAnchorY = dimObj.optDouble("immersiveAnchorOffsetY", base.immersiveAnchorOffsetY.toDouble())
+                    .toFloat().coerceIn(-0.45f, 0.35f)
+            }
+        }
+
+        return SkinDimensionSpec(
+            supportedModes = supportedModes,
+            naturalAspectRatio = dimObj.optDouble("naturalAspectRatio", base.naturalAspectRatio.toDouble())
+                .toFloat().coerceIn(0.65f, 1.65f),
+            compactScale = compactScale,
+            expandedScale = expandedScale,
+            immersiveScale = immersiveScale,
+            marginRatio = dimObj.optDouble("marginRatio", base.marginRatio.toDouble())
+                .toFloat().coerceIn(0f, 0.25f),
+            compactAnchorOffsetY = compactAnchorY,
+            expandedAnchorOffsetY = expandedAnchorY,
+            immersiveAnchorOffsetY = immersiveAnchorY,
+            hitBoxRadiusRatio = dimObj.optDouble("hitBoxRadiusRatio", base.hitBoxRadiusRatio.toDouble())
+                .toFloat().coerceIn(0.28f, 0.62f)
+        )
     }
 
     private fun loadFendaDimensionalV1Spec(
@@ -206,6 +283,7 @@ object CoreSkinSpecLoader {
                     particles = particleSpec,
                     telemetry = telemetryStyle,
                     allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    dimensionSpec = parseDimensionSpec(visual, manifest.compatibility.geometryType),
                     bodyConfig = FendaDimensionalBodyConfig(
                         geometryType = manifest.compatibility.geometryType,
                         usesOrbitalSystem = false,
@@ -344,6 +422,7 @@ object CoreSkinSpecLoader {
                     particles = particleSpec,
                     telemetry = telemetryStyle,
                     allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    dimensionSpec = parseDimensionSpec(visual, manifest.compatibility.geometryType),
                     bodyConfig = CidadelaOrbitalBodyConfig(
                         geometryType = manifest.compatibility.geometryType,
                         usesOrbitalSystem = false,
@@ -481,6 +560,7 @@ object CoreSkinSpecLoader {
                     particles = particleSpec,
                     telemetry = telemetryStyle,
                     allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    dimensionSpec = parseDimensionSpec(visual, manifest.compatibility.geometryType),
                     bodyConfig = BatimentoCardiacoBodyConfig(
                         geometryType = manifest.compatibility.geometryType,
                         usesOrbitalSystem = false,
@@ -618,6 +698,7 @@ object CoreSkinSpecLoader {
                     particles = particleSpec,
                     telemetry = telemetryStyle,
                     allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    dimensionSpec = parseDimensionSpec(visual, manifest.compatibility.geometryType),
                     bodyConfig = KitsuneAstralBodyConfig(
                         geometryType = manifest.compatibility.geometryType,
                         usesOrbitalSystem = false,
@@ -767,6 +848,7 @@ object CoreSkinSpecLoader {
                     particles = particleSpec,
                     telemetry = telemetryStyle,
                     allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    dimensionSpec = parseDimensionSpec(visual, manifest.compatibility.geometryType),
                     bodyConfig = SingularidadeAbissalBodyConfig(
                         geometryType = manifest.compatibility.geometryType,
                         usesOrbitalSystem = false,
@@ -921,6 +1003,7 @@ object CoreSkinSpecLoader {
                     particles = particleSpec,
                     telemetry = telemetryStyle,
                     allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    dimensionSpec = parseDimensionSpec(visual, manifest.compatibility.geometryType),
                     bodyConfig = VorticeNebulosaBodyConfig(
                         geometryType = manifest.compatibility.geometryType,
                         usesOrbitalSystem = false,
@@ -1075,6 +1158,7 @@ object CoreSkinSpecLoader {
                     particles = particleSpec,
                     telemetry = telemetryStyle,
                     allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    dimensionSpec = parseDimensionSpec(visual, manifest.compatibility.geometryType),
                     bodyConfig = DragaoPlasmaBodyConfig(
                         geometryType = manifest.compatibility.geometryType,
                         usesOrbitalSystem = false,
@@ -1231,6 +1315,7 @@ object CoreSkinSpecLoader {
                     particles = particleSpec,
                     telemetry = telemetryStyle,
                     allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    dimensionSpec = parseDimensionSpec(visual, manifest.compatibility.geometryType),
                     bodyConfig = LumenSolarBodyConfig(
                         geometryType = manifest.compatibility.geometryType,
                         usesOrbitalSystem = false,
@@ -1446,6 +1531,7 @@ object CoreSkinSpecLoader {
                     particles = particleSpec,
                     telemetry = telemetryStyle,
                     allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    dimensionSpec = parseDimensionSpec(visual, manifest.compatibility.geometryType),
                     bodyConfig = SphereBodyConfig(
                         geometryType = manifest.compatibility.geometryType,
                         usesOrbitalSystem = true,

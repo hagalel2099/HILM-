@@ -15,8 +15,11 @@ import android.graphics.Shader
 import android.graphics.SweepGradient
 import android.os.Build
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.CoreRendererIds
+import com.nossouniverso.launcher.model.CoreSkinCompatibility
 import com.nossouniverso.launcher.model.CoreSkinSpec
+import com.nossouniverso.launcher.model.SkinDimensionSpec
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -48,6 +51,10 @@ import kotlin.math.sin
 internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY
     override val usesOrbitalSystem: Boolean = false
+    override val dimensionSpec: SkinDimensionSpec = SkinDimensionSpec.defaultFor(
+        CoreBodyMode.SKIN_PACKAGE,
+        CoreSkinCompatibility.GEOMETRY_SINGULARIDADE_ABISSAL_V1
+    )
 
     private data class SpiralParticleSeed(
         val angleRad: Float,
@@ -196,7 +203,8 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
         cachedHalf = -1f
-        val targetPx = min(w, h).coerceAtLeast(32)
+        val renderMin = max(min(w, h).toFloat(), coreRect.width() / 0.505f)
+        val targetPx = renderMin.toInt().coerceIn(32, 1024)
         ensureProcessedBitmap(targetPx)
     }
 
@@ -334,7 +342,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         val staticFrame = state.isReducedMotion || stealth
         val cfg = spec.singularidadeAbissalBodyOrDefault()
 
-        val targetPx = minDim.toInt().coerceAtLeast(32)
+        val targetPx = minDim.toInt().coerceIn(32, 1024)
         if (processedVortexBitmap == null || processedTargetPx != targetPx) {
             ensureProcessedBitmap(targetPx)
         }
@@ -446,12 +454,14 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         canvas.restore()
 
         // 2. 50 Spiraling Luminous Particles (#FFB45C gold & #4CC9F0 cyan) drawn behind the solid black abyss
+        val strokeComp = state.strokeCompFactor()
         if (!stealth) {
             drawSpiralingInwardParticles(
                 canvas = canvas,
                 horizonCx = horizonCx,
                 horizonCy = horizonCy,
                 halfSpan = halfSpan,
+                strokeComp = strokeComp,
                 abyssRx = abyssRx,
                 tSec = tSec,
                 suctionPhase = suctionPhase,
@@ -493,7 +503,10 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         )
 
         goldenRimPaint.shader = goldenRimShader
-        goldenRimPaint.strokeWidth = max(2.0f, minDim * (0.014f + 0.010f * activeThreat + 0.014f * tapWave))
+        goldenRimPaint.strokeWidth = state.scaledStroke(
+            0.014f + 0.010f * activeThreat + 0.014f * tapWave,
+            minPx = 2.0f
+        )
         goldenRimPaint.alpha = StealthVisualPalette.scaleAlpha(
             ((115f + 38f * pulse + 85f * activeThreat + 75f * tapWave) * glowFactor).toInt().coerceIn(40, 240),
             stealth
@@ -501,7 +514,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         canvas.drawOval(rimRect, goldenRimPaint)
 
         goldenRimPaint.shader = null
-        goldenRimPaint.strokeWidth = max(1.0f, minDim * (0.0055f + 0.0045f * tapWave))
+        goldenRimPaint.strokeWidth = state.scaledStroke(0.0055f + 0.0045f * tapWave, minPx = 1.0f)
         goldenRimPaint.color = withColorAlpha(
             lerpRgb(rimHighlight, Color.WHITE, 0.35f * tapWave),
             StealthVisualPalette.scaleAlpha(
@@ -524,7 +537,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
                 horizonCx + waveRx,
                 horizonCy + waveRy
             )
-            pulseRingPaint.strokeWidth = max(2.0f, minDim * 0.020f * (1f - 0.58f * p))
+            pulseRingPaint.strokeWidth = state.scaledStroke(0.020f * (1f - 0.58f * p), minPx = 2.0f)
             pulseRingPaint.color = withColorAlpha(
                 lerpRgb(rimAmber, rimHighlight, 0.55f),
                 (235f * fade).toInt().coerceIn(0, 255)
@@ -558,7 +571,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
             }
             val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
             val baseA = if (state.isCharging) 74 + (44 * pulse).toInt() else 66 + (38 * pulse).toInt()
-            batteryArcPaint.strokeWidth = max(1.4f, minDim * 0.0085f)
+            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
             batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
             canvas.drawArc(batteryRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
         }
@@ -580,6 +593,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         horizonCx: Float,
         horizonCy: Float,
         halfSpan: Float,
+        strokeComp: Float,
         abyssRx: Float,
         tSec: Float,
         suctionPhase: Float,
@@ -618,7 +632,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
             if (alpha <= 4) continue
 
             val baseColor = if (seed.isCyan) cyanColor else goldColor
-            val coreR = max(1.1f, halfSpan * 0.0085f * seed.sizeScale * (0.75f + 0.55f * progress))
+            val coreR = max(1.1f, halfSpan * 0.0085f * seed.sizeScale * (0.75f + 0.55f * progress) * strokeComp)
             val haloR = coreR * 2.4f
 
             // Soft outer halo + crisp luminous particle core

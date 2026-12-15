@@ -80,6 +80,7 @@ import com.nossouniverso.launcher.i18n.HilmLocaleManager
 import com.nossouniverso.launcher.i18n.withHilmLocale
 import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.CoreRendererIds
+import com.nossouniverso.launcher.model.CoreSizeMode
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.IconPackInfo
 import com.nossouniverso.launcher.model.ShortcutSlot
@@ -1195,7 +1196,12 @@ class HomeActivity : AppCompatActivity() {
         } else {
             null
         }
-        hilmCoreView.applyCoreSkin(resolvedCoreSkin)
+        val activeSizeMode = if (showCentralCore) {
+            app.coreSkinManager.getActiveSizeMode(resolvedCoreSkin)
+        } else {
+            CoreSizeMode.COMPACT
+        }
+        hilmCoreView.applyCoreSkin(resolvedCoreSkin, activeSizeMode)
         val isSingularityActive = showCentralCore &&
             resolvedCoreSkin?.resolveRendererId() == CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY
         if (::singularityBackdropView.isInitialized) {

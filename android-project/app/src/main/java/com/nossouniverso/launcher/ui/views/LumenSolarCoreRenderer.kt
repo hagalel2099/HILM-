@@ -9,8 +9,11 @@ import android.graphics.PointF
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.CoreRendererIds
+import com.nossouniverso.launcher.model.CoreSkinCompatibility
 import com.nossouniverso.launcher.model.CoreSkinSpec
+import com.nossouniverso.launcher.model.SkinDimensionSpec
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -28,6 +31,10 @@ import kotlin.math.sin
 internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.LUMEN_SOLAR_ENTITY
     override val usesOrbitalSystem: Boolean = false
+    override val dimensionSpec: SkinDimensionSpec = SkinDimensionSpec.defaultFor(
+        CoreBodyMode.SKIN_PACKAGE,
+        CoreSkinCompatibility.GEOMETRY_LUMEN_SOLAR_V1
+    )
 
     private data class RisingStarSeed(
         val xSpread: Float,
@@ -413,7 +420,10 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
                 val p = (ringProgress + waveIdx * 0.5f) % 1f
                 val fade = (1f - p).pow(1.45f)
                 val ringR = min(minDim * 0.47f, r * (0.94f + (0.58f + 0.34f * effectiveVoice) * p))
-                voiceRingPaint.strokeWidth = max(1.2f, minDim * 0.008f * (1f + effectiveVoice * 1.1f) * (1f - 0.45f * p))
+                voiceRingPaint.strokeWidth = state.scaledStroke(
+                    0.008f * (1f + effectiveVoice * 1.1f) * (1f - 0.45f * p),
+                    minPx = 1.2f
+                )
                 voiceRingPaint.color = withColorAlpha(
                     if (waveIdx == 0) GOLDEN_LIGHT else GOLDEN_AMBER,
                     ((88f + 150f * effectiveVoice) * fade * glowFactor).toInt().coerceIn(0, 235)
@@ -423,6 +433,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         }
 
         // 3. Upward-rising golden starlight particles & sparkles around the entity
+        val strokeComp = state.strokeCompFactor()
         if (!stealth && spec.particles.enabled && spec.particles.count > 0) {
             drawRisingStarlightParticles(
                 canvas = canvas,
@@ -430,6 +441,8 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
                 cy = cy,
                 r = r,
                 minDim = minDim,
+                renderWidth = state.renderBounds.width(),
+                strokeComp = strokeComp,
                 elapsedMs = elapsedMs,
                 pulse = pulse,
                 voiceAmp = voiceAmp,
@@ -446,10 +459,10 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         if (hasTapBurst) {
             drawTapStarlightExplosion(
                 canvas = canvas,
+                state = state,
                 cx = cx,
                 cy = cy + jumpOffsetY * 0.6f,
                 r = r,
-                minDim = minDim,
                 progress = tapP,
                 bodyLight = bodyLight,
                 bodyAmber = bodyAmber,
@@ -501,7 +514,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         innerGlowPaint.shader = null
 
         // Soft luminous rim contour around the silhouette
-        bodyRimPaint.strokeWidth = max(1.3f, r * 0.032f)
+        bodyRimPaint.strokeWidth = max(1.3f, r * 0.032f * strokeComp)
         bodyRimPaint.color = withColorAlpha(
             coreGlow,
             StealthVisualPalette.scaleAlpha((155 + (65 * pulse).toInt()).coerceIn(0, 240), stealth)
@@ -533,6 +546,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             eyeCx = cx - r * 0.245f,
             eyeCy = cy - r * 0.135f,
             r = r,
+            strokeComp = strokeComp,
             isRightEye = false,
             blinkClosed = effectiveBlink,
             irisColor = irisColor,
@@ -548,6 +562,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             eyeCx = cx + r * 0.245f,
             eyeCy = cy - r * 0.135f,
             r = r,
+            strokeComp = strokeComp,
             isRightEye = true,
             blinkClosed = effectiveBlink,
             irisColor = irisColor,
@@ -566,7 +581,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         smilePath.reset()
         smilePath.moveTo(cx - smileWidth, smileY)
         smilePath.quadTo(cx, smileY + smileDip, cx + smileWidth, smileY)
-        featureStrokePaint.strokeWidth = max(1.6f, r * 0.034f)
+        featureStrokePaint.strokeWidth = max(1.6f, r * 0.034f * strokeComp)
         featureStrokePaint.color = if (stealth) {
             StealthVisualPalette.COLOR_STEALTH_CYAN_DIM
         } else {
@@ -588,7 +603,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             }
             val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
             val baseA = if (state.isCharging) 74 + (44 * pulse).toInt() else 84 + (46 * pulse).toInt()
-            batteryArcPaint.strokeWidth = max(1.4f, minDim * 0.0085f)
+            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
             batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
             canvas.drawArc(workRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
         }
@@ -733,6 +748,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         eyeCx: Float,
         eyeCy: Float,
         r: Float,
+        strokeComp: Float,
         isRightEye: Boolean,
         blinkClosed: Float,
         irisColor: Int,
@@ -761,7 +777,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             eyeCx + eyeRx * 0.85f,
             eyeCy - eyeRy * 1.16f + browDrop
         )
-        featureStrokePaint.strokeWidth = max(1.1f, r * 0.022f)
+        featureStrokePaint.strokeWidth = max(1.1f, r * 0.022f * strokeComp)
         featureStrokePaint.color = withColorAlpha(browColor, StealthVisualPalette.scaleAlpha(185, stealth))
         canvas.drawPath(browPath, featureStrokePaint)
 
@@ -775,7 +791,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
                 eyeCx + eyeRx * 0.88f,
                 eyeCy + eyeRy * 0.10f
             )
-            featureStrokePaint.strokeWidth = max(2.0f, r * 0.038f)
+            featureStrokePaint.strokeWidth = max(2.0f, r * 0.038f * strokeComp)
             featureStrokePaint.color = if (voiceAmp > 0.08f && !stealth) {
                 lerpRgb(pupilColor, GOLDEN_LIGHT, voiceAmp * 0.55f)
             } else {
@@ -848,6 +864,8 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         cy: Float,
         r: Float,
         minDim: Float,
+        renderWidth: Float,
+        strokeComp: Float,
         elapsedMs: Float,
         pulse: Float,
         voiceAmp: Float,
@@ -862,7 +880,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         val tSec = elapsedMs / 1000f
         val riseSpan = r * 2.45f
         val baseBottom = cy + r * 1.05f
-        val maxLateral = min(minDim * 0.46f, r * 1.48f)
+        val maxLateral = min(max(minDim, renderWidth) * 0.46f, r * 1.48f)
 
         for (i in 0 until activeCount) {
             val seed = risingSeeds[i]
@@ -876,7 +894,10 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             val px = cx + seed.xSpread * maxLateral * (0.76f + 0.24f * progress) +
                 sin(progress * seed.swayFreq * (2f * PI.toFloat()) + i) * r * seed.swayAmp
             val py = baseBottom - progress * riseSpan
-            val particleSize = r * (0.022f + 0.036f * seed.sizeRatio) * (0.72f + 0.28f * fade + 0.15f * pulse)
+            val particleSize = max(
+                1.0f,
+                r * (0.022f + 0.036f * seed.sizeRatio) * (0.72f + 0.28f * fade + 0.15f * pulse) * strokeComp
+            )
 
             val color = when {
                 seed.isFourPointStar && i % 2 == 0 -> coreGlow
@@ -895,10 +916,10 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
 
     private fun drawTapStarlightExplosion(
         canvas: Canvas,
+        state: CoreRenderState,
         cx: Float,
         cy: Float,
         r: Float,
-        minDim: Float,
         progress: Float,
         bodyLight: Int,
         bodyAmber: Int,
@@ -906,10 +927,11 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
     ) {
         val easeOut = 1f - (1f - progress).pow(2.4f)
         val fade = (1f - progress).pow(1.45f)
+        val strokeComp = state.strokeCompFactor()
 
         // Expanding golden halo ring
         val burstR = r * (0.55f + 1.08f * easeOut)
-        burstRingPaint.strokeWidth = max(1.4f, minDim * 0.013f * (1f - 0.65f * progress))
+        burstRingPaint.strokeWidth = state.scaledStroke(0.013f * (1f - 0.65f * progress), minPx = 1.4f)
         burstRingPaint.color = withColorAlpha(bodyLight, (235f * fade).toInt().coerceIn(0, 255))
         canvas.drawCircle(cx, cy, burstR, burstRingPaint)
 
@@ -919,7 +941,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             val dist = r * (0.38f + 1.12f * seed.distanceScale * easeOut)
             val sx = cx + cos(seed.angleRad) * dist
             val sy = cy + sin(seed.angleRad) * dist
-            val sparkSize = r * 0.072f * seed.sizeScale * (1.15f - 0.45f * progress)
+            val sparkSize = max(1.2f, r * 0.072f * seed.sizeScale * (1.15f - 0.45f * progress) * strokeComp)
             val color = when (i % 3) {
                 0 -> coreGlow
                 1 -> bodyLight

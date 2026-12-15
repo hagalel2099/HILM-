@@ -16,8 +16,11 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
 import com.nossouniverso.launcher.R
+import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.CoreRendererIds
+import com.nossouniverso.launcher.model.CoreSkinCompatibility
 import com.nossouniverso.launcher.model.CoreSkinSpec
+import com.nossouniverso.launcher.model.SkinDimensionSpec
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -42,6 +45,10 @@ import kotlin.math.sin
 internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.BATIMENTO_CARDIACO_ENTITY
     override val usesOrbitalSystem: Boolean = false
+    override val dimensionSpec: SkinDimensionSpec = SkinDimensionSpec.defaultFor(
+        CoreBodyMode.SKIN_PACKAGE,
+        CoreSkinCompatibility.GEOMETRY_BATIMENTO_CARDIACO_V1
+    )
 
     private data class CrimsonSparkSeed(
         val angleRad: Float,
@@ -186,7 +193,8 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
         viewWidthPx = w.toFloat()
         cachedHalf = -1f
-        val targetPx = (min(w, h) * 0.88f).toInt().coerceAtLeast(32)
+        val renderMin = max(min(w, h).toFloat(), coreRect.width() / 0.505f)
+        val targetPx = (renderMin * 0.88f).toInt().coerceIn(32, 1024)
         ensureProcessedBitmap(targetPx)
     }
 
@@ -324,7 +332,7 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
         val staticFrame = state.isReducedMotion || stealth
         val cfg = spec.batimentoCardiacoBodyOrDefault()
 
-        val targetPx = (minDim * 0.88f).toInt().coerceAtLeast(32)
+        val targetPx = (minDim * 0.88f).toInt().coerceIn(32, 1024)
         if (processedHeartBitmap == null || processedTargetPx != targetPx) {
             ensureProcessedBitmap(targetPx)
         }
@@ -350,7 +358,7 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
         val glowFactor = spec.glowIntensity * state.customGlowFactor * stealthMul
         val voiceAmp = if (stealth) 0f else state.voiceAmplitude.coerceIn(0f, 1f)
         val drawHalf = minDim * 0.44f
-        val fullWidth = max(viewWidthPx, max(cx * 2f, minDim))
+        val fullWidth = max(viewWidthPx, max(state.renderBounds.width(), max(cx * 2f, minDim)))
 
         ensureShaders(cx, cy, drawHalf, fullWidth, ecgColor, ecgCoreColor, heartGlowColor)
 
@@ -447,10 +455,10 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
         // 3. Continuously sliding periodic ECG wave crossing horizontally edge-to-edge
         drawSlidingEcgWave(
             canvas = canvas,
+            state = state,
             cx = cx,
             cy = cy,
             drawHalf = drawHalf,
-            minDim = minDim,
             fullWidth = fullWidth,
             ecgScrollCycles = ecgScrollCycles,
             systoleKick = systoleKick,
@@ -470,6 +478,7 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
                 cy = cy,
                 drawHalf = drawHalf,
                 minDim = minDim,
+                strokeComp = state.strokeCompFactor(),
                 tSec = elapsedMs / 1000f,
                 ecgColor = ecgColor,
                 ecgCoreColor = ecgCoreColor,
@@ -485,7 +494,7 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
             val ease = 1f - (1f - tapShockP).pow(2.15f)
             val fade = (1f - tapShockP).pow(1.35f)
             val ringR = drawHalf * (0.30f + 0.78f * ease)
-            waveRingPaint.strokeWidth = max(1.8f, minDim * 0.017f * (1f - 0.50f * tapShockP))
+            waveRingPaint.strokeWidth = state.scaledStroke(0.017f * (1f - 0.50f * tapShockP), minPx = 1.8f)
             waveRingPaint.color = withColorAlpha(
                 lerpRgb(ecgColor, ecgCoreColor, 0.35f),
                 (235f * fade).toInt().coerceIn(0, 255)
@@ -505,7 +514,7 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
             }
             val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
             val baseA = if (state.isCharging) 78 + (48 * systoleKick).toInt() else 68 + (40 * systoleKick).toInt()
-            batteryArcPaint.strokeWidth = max(1.4f, minDim * 0.0085f)
+            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
             batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
             canvas.drawArc(batteryRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
         }
@@ -517,10 +526,10 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
      */
     private fun drawSlidingEcgWave(
         canvas: Canvas,
+        state: CoreRenderState,
         cx: Float,
         cy: Float,
         drawHalf: Float,
-        minDim: Float,
         fullWidth: Float,
         ecgScrollCycles: Float,
         systoleKick: Float,
@@ -568,7 +577,10 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
 
         // Pass 1: Wide crimson neon (#FF1E56) bloom aura
         ecgBloomPaint.shader = ecgHorizontalFadeShader
-        ecgBloomPaint.strokeWidth = max(3.6f, minDim * (0.025f + 0.010f * tachyLevel + 0.012f * voiceAmp))
+        ecgBloomPaint.strokeWidth = state.scaledStroke(
+            0.025f + 0.010f * tachyLevel + 0.012f * voiceAmp,
+            minPx = 3.6f
+        )
         ecgBloomPaint.alpha = StealthVisualPalette.scaleAlpha(
             (138f * intensityBoost).toInt().coerceIn(36, 240),
             stealth
@@ -578,7 +590,10 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
 
         // Pass 2: Sharp crimson neon (#FF1E56) body
         ecgNeonPaint.shader = ecgHorizontalFadeShader
-        ecgNeonPaint.strokeWidth = max(2.0f, minDim * (0.0105f + 0.0035f * tachyLevel + 0.004f * voiceAmp))
+        ecgNeonPaint.strokeWidth = state.scaledStroke(
+            0.0105f + 0.0035f * tachyLevel + 0.004f * voiceAmp,
+            minPx = 2.0f
+        )
         ecgNeonPaint.alpha = StealthVisualPalette.scaleAlpha(
             (218f * min(1.22f, intensityBoost)).toInt().coerceIn(80, 255),
             stealth
@@ -588,7 +603,7 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
 
         // Pass 3: Thin pink-white (#FFD6E0) living energy filament core
         ecgCorePaint.shader = ecgCoreFadeShader
-        ecgCorePaint.strokeWidth = max(1.1f, minDim * 0.0048f)
+        ecgCorePaint.strokeWidth = state.scaledStroke(0.0048f, minPx = 1.1f)
         ecgCorePaint.alpha = StealthVisualPalette.scaleAlpha(
             (230f + 25f * systoleKick).toInt().coerceIn(95, 255),
             stealth
@@ -603,6 +618,7 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
         cy: Float,
         drawHalf: Float,
         minDim: Float,
+        strokeComp: Float,
         tSec: Float,
         ecgColor: Int,
         ecgCoreColor: Int,
@@ -628,7 +644,7 @@ internal class BatimentoCardiacoCoreRenderer(context: Context) : CoreRepresentat
             val theta = s.angleRad + sin(p * 4.2f + i) * 0.18f
             val px = cx + cos(theta) * radialDist
             val py = cy + sin(theta) * radialDist
-            val radius = max(1.0f, drawHalf * (0.011f + 0.013f * s.sizeRatio) * (0.75f + 0.35f * systoleKick))
+            val radius = max(1.0f, drawHalf * (0.011f + 0.013f * s.sizeRatio) * (0.75f + 0.35f * systoleKick) * strokeComp)
 
             sparkPaint.color = withColorAlpha(if (s.isWhiteHot) ecgCoreColor else ecgColor, alpha)
             canvas.drawCircle(px, py, radius, sparkPaint)
