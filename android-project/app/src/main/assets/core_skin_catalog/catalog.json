@@ -256,6 +256,38 @@
       },
       "packageAssetPath": "core_skin_catalog/cidadela_orbital.hskin",
       "previewCoverAssetPath": "core_skin_catalog/cidadela_orbital_cover.png"
+    },
+    {
+      "skinId": "fenda_dimensional",
+      "name": "FENDA DIMENSIONAL",
+      "description": "Túnel interdimensional de energia espiral com descargas elétricas em violeta e ouro convergindo para uma singularidade estelar central.",
+      "localizedNames": {
+        "pt": "FENDA DIMENSIONAL",
+        "en": "DIMENSIONAL RIFT",
+        "es": "FISURA DIMENSIONAL"
+      },
+      "localizedDescriptions": {
+        "pt": "Túnel interdimensional de energia espiral com descargas elétricas em violeta e ouro convergindo para uma singularidade estelar central.",
+        "en": "Interdimensional spiral energy tunnel with violet and gold electrical discharges converging toward a central stellar singularity.",
+        "es": "Túnel interdimensional de energía espiral con descargas eléctricas en violeta y oro convergiendo hacia una singularidad estelar central."
+      },
+      "author": "IRIUNAYA Rift Labs",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "fenda_dimensional_v1"
+      },
+      "commerce": {
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/fenda_dimensional.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/fenda_dimensional_cover.png"
     }
   ]
 }

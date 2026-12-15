@@ -101,6 +101,7 @@ object CoreRendererIds {
     const val KITSUNE_ASTRAL_ENTITY = "kitsune_astral_v1"
     const val BATIMENTO_CARDIACO_ENTITY = "batimento_cardiaco_v1"
     const val CIDADELA_ORBITAL_ENTITY = "cidadela_orbital_v1"
+    const val FENDA_DIMENSIONAL_ENTITY = "fenda_dimensional_v1"
 
     fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
         if (bodyMode == CoreBodyMode.SKIN_PACKAGE &&
@@ -227,6 +228,16 @@ data class CidadelaOrbitalBodyConfig(
     val levitationPeriodMs: Float = 4200f
 ) : CoreBodyConfig
 
+data class FendaDimensionalBodyConfig(
+    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_FENDA_DIMENSIONAL_V1,
+    override val usesOrbitalSystem: Boolean = false,
+    val violetColor: Int = 0xFF9D4EDD.toInt(),
+    val goldColor: Int = 0xFFFF9E00.toInt(),
+    val cyanColor: Int = 0xFF00F5D4.toInt(),
+    val starCoreColor: Int = 0xFFFFF3B0.toInt(),
+    val tunnelPulsePeriodMs: Float = 2800f
+) : CoreBodyConfig
+
 data class CoreSkinSpec(
     val skinId: String,
     val displayName: String,
@@ -284,6 +295,10 @@ data class CoreSkinSpec(
     fun cidadelaOrbitalBodyOrDefault(): CidadelaOrbitalBodyConfig {
         return (bodyConfig as? CidadelaOrbitalBodyConfig) ?: CidadelaOrbitalBodyConfig()
     }
+
+    fun fendaDimensionalBodyOrDefault(): FendaDimensionalBodyConfig {
+        return (bodyConfig as? FendaDimensionalBodyConfig) ?: FendaDimensionalBodyConfig()
+    }
 }
 
 data class CoreSkinCompatibility(
@@ -301,6 +316,7 @@ data class CoreSkinCompatibility(
         const val GEOMETRY_KITSUNE_ASTRAL_V1 = "kitsune_astral_v1"
         const val GEOMETRY_BATIMENTO_CARDIACO_V1 = "batimento_cardiaco_v1"
         const val GEOMETRY_CIDADELA_ORBITAL_V1 = "cidadela_orbital_v1"
+        const val GEOMETRY_FENDA_DIMENSIONAL_V1 = "fenda_dimensional_v1"
         val SUPPORTED_GEOMETRY_TYPES = setOf(
             GEOMETRY_SPHERE_V1,
             GEOMETRY_LUMEN_SOLAR_V1,
@@ -309,7 +325,8 @@ data class CoreSkinCompatibility(
             GEOMETRY_SINGULARIDADE_ABISSAL_V1,
             GEOMETRY_KITSUNE_ASTRAL_V1,
             GEOMETRY_BATIMENTO_CARDIACO_V1,
-            GEOMETRY_CIDADELA_ORBITAL_V1
+            GEOMETRY_CIDADELA_ORBITAL_V1,
+            GEOMETRY_FENDA_DIMENSIONAL_V1
         )
     }
 }

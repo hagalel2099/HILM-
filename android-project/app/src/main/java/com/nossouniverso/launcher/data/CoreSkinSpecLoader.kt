@@ -14,6 +14,7 @@ import com.nossouniverso.launcher.model.CoreTelemetryStyle
 import com.nossouniverso.launcher.model.BatimentoCardiacoBodyConfig
 import com.nossouniverso.launcher.model.CidadelaOrbitalBodyConfig
 import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
+import com.nossouniverso.launcher.model.FendaDimensionalBodyConfig
 import com.nossouniverso.launcher.model.KitsuneAstralBodyConfig
 import com.nossouniverso.launcher.model.LumenSolarBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
@@ -68,11 +69,157 @@ object CoreSkinSpecLoader {
                 manifest = manifest,
                 localizedTitle = localizedTitle
             )
+            CoreSkinCompatibility.GEOMETRY_FENDA_DIMENSIONAL_V1 -> loadFendaDimensionalV1Spec(
+                manifest = manifest,
+                localizedTitle = localizedTitle
+            )
             else -> Result.failure(
                 IllegalStateException(
                     "Unsupported core geometryType '${manifest.compatibility.geometryType}'."
                 )
             )
+        }
+    }
+
+    private fun loadFendaDimensionalV1Spec(
+        manifest: CoreSkinPackageManifest,
+        localizedTitle: String
+    ): Result<CoreSkinSpec> {
+        return try {
+            val visual = JSONObject(manifest.rawVisualJson)
+            val colors = visual.optJSONObject("colors") ?: JSONObject()
+            val riftObj = visual.optJSONObject("rift") ?: JSONObject()
+            val lighting = visual.optJSONObject("lighting") ?: JSONObject()
+            val particlesObj = visual.optJSONObject("particles")
+            val telemetryObj = visual.optJSONObject("telemetry")
+
+            val primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("primary"),
+                0xFF9D4EDD.toInt()
+            )
+            val secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("secondary"),
+                0xFFFF9E00.toInt()
+            )
+            val auraColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("aura"),
+                primaryColor
+            )
+            val violetColor = CoreSkinPackageValidator.parseHexColorInt(
+                riftObj.optString("violetColor"),
+                primaryColor
+            )
+            val goldColor = CoreSkinPackageValidator.parseHexColorInt(
+                riftObj.optString("goldColor"),
+                secondaryColor
+            )
+            val cyanColor = CoreSkinPackageValidator.parseHexColorInt(
+                riftObj.optString("cyanColor"),
+                0xFF00F5D4.toInt()
+            )
+            val starCoreColor = CoreSkinPackageValidator.parseHexColorInt(
+                riftObj.optString("starCoreColor"),
+                0xFFFFF3B0.toInt()
+            )
+
+            val particleSpec = if (particlesObj != null) {
+                CoreParticleSpec(
+                    enabled = particlesObj.optBoolean("enabled", true),
+                    count = particlesObj.optInt("count", 22).coerceIn(0, 24),
+                    primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("primaryColor"),
+                        violetColor
+                    ),
+                    secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                        particlesObj.optString("secondaryColor"),
+                        goldColor
+                    ),
+                    speedScale = particlesObj.optDouble("speedScale", 1.05).toFloat().coerceIn(0.2f, 2.5f),
+                    minRadiusDp = particlesObj.optDouble("minRadiusDp", 0.8).toFloat().coerceIn(0.5f, 4.0f),
+                    maxRadiusDp = particlesObj.optDouble("maxRadiusDp", 1.9).toFloat().coerceIn(0.8f, 5.0f),
+                    orbitDriftScale = particlesObj.optDouble("orbitDriftScale", 0.90).toFloat().coerceIn(0.1f, 2.5f),
+                    alphaScale = particlesObj.optDouble("alphaScale", 0.84).toFloat().coerceIn(0.1f, 1.0f)
+                )
+            } else {
+                CoreParticleSpec(
+                    enabled = true,
+                    count = 22,
+                    primaryColor = violetColor,
+                    secondaryColor = goldColor,
+                    alphaScale = 0.84f
+                )
+            }
+
+            val telemetryStyle = if (telemetryObj != null) {
+                CoreTelemetryStyle(
+                    batteryChargingColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryChargingColor"),
+                        cyanColor
+                    ),
+                    batteryLowColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryLowColor"),
+                        goldColor
+                    ),
+                    pillBgColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillBgColor"),
+                        0xEB0A0716.toInt()
+                    ),
+                    pillStrokeColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillStrokeColor"),
+                        violetColor
+                    ),
+                    pillDotColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillDotColor"),
+                        goldColor
+                    ),
+                    pillTextColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillTextColor"),
+                        0xFFFFF8E7.toInt()
+                    )
+                )
+            } else {
+                CoreTelemetryStyle(
+                    batteryChargingColor = cyanColor,
+                    batteryLowColor = goldColor,
+                    pillBgColor = 0xEB0A0716.toInt(),
+                    pillStrokeColor = violetColor,
+                    pillDotColor = goldColor,
+                    pillTextColor = 0xFFFFF8E7.toInt()
+                )
+            }
+
+            Result.success(
+                CoreSkinSpec(
+                    skinId = manifest.skinId,
+                    displayName = localizedTitle,
+                    bodyMode = CoreBodyMode.SKIN_PACKAGE,
+                    geometryType = manifest.compatibility.geometryType,
+                    rendererId = CoreRendererIds.FENDA_DIMENSIONAL_ENTITY,
+                    primaryColor = primaryColor,
+                    secondaryColor = secondaryColor,
+                    auraColor = auraColor,
+                    glowIntensity = lighting.optDouble("glowIntensity", 1.18).toFloat().coerceIn(0.2f, 1.6f),
+                    auraRadiusRatio = lighting.optDouble("auraRadiusRatio", 1.36).toFloat().coerceIn(1.02f, 1.52f),
+                    breathPeriodMs = lighting.optDouble("breathPeriodMs", 3200.0).toFloat().coerceIn(1400f, 9000f),
+                    breathScaleAmp = lighting.optDouble("breathScaleAmp", 0.024).toFloat().coerceIn(0f, 0.08f),
+                    orbs = emptyList(),
+                    particles = particleSpec,
+                    telemetry = telemetryStyle,
+                    allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    bodyConfig = FendaDimensionalBodyConfig(
+                        geometryType = manifest.compatibility.geometryType,
+                        usesOrbitalSystem = false,
+                        violetColor = violetColor,
+                        goldColor = goldColor,
+                        cyanColor = cyanColor,
+                        starCoreColor = starCoreColor,
+                        tunnelPulsePeriodMs = riftObj.optDouble("tunnelPulsePeriodMs", 2800.0)
+                            .toFloat().coerceIn(1200f, 8000f)
+                    )
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 

@@ -385,6 +385,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         private const val KITSUNE_ASTRAL_SKIN_ID = "kitsune_astral"
         private const val BATIMENTO_CARDIACO_SKIN_ID = "batimento_cardiaco"
         private const val CIDADELA_ORBITAL_SKIN_ID = "cidadela_orbital"
+        private const val FENDA_DIMENSIONAL_SKIN_ID = "fenda_dimensional"
         private val EMBEDDED_BUILTIN_SKIN_IDS = setOf(
             REATOR_SOLAR_SKIN_ID,
             LUMEN_SOLAR_SKIN_ID,
@@ -393,7 +394,8 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
             SINGULARIDADE_ABISSAL_SKIN_ID,
             KITSUNE_ASTRAL_SKIN_ID,
             BATIMENTO_CARDIACO_SKIN_ID,
-            CIDADELA_ORBITAL_SKIN_ID
+            CIDADELA_ORBITAL_SKIN_ID,
+            FENDA_DIMENSIONAL_SKIN_ID
         )
 
         private fun isEmbeddedBuiltInSkin(skinId: String): Boolean {

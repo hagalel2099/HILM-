@@ -226,6 +226,7 @@ class HilmCoreView @JvmOverloads constructor(
         registerRenderer(CoreRendererIds.KITSUNE_ASTRAL_ENTITY) { KitsuneAstralCoreRenderer(context) }
         registerRenderer(CoreRendererIds.BATIMENTO_CARDIACO_ENTITY) { BatimentoCardiacoCoreRenderer(context) }
         registerRenderer(CoreRendererIds.CIDADELA_ORBITAL_ENTITY) { CidadelaOrbitalCoreRenderer(context) }
+        registerRenderer(CoreRendererIds.FENDA_DIMENSIONAL_ENTITY) { FendaDimensionalCoreRenderer(context) }
     }
 
     fun registerRenderer(rendererId: String, factory: () -> CoreRepresentationRenderer) {
@@ -618,6 +619,7 @@ class HilmCoreView @JvmOverloads constructor(
             CoreRendererIds.DRAGAO_PLASMA_ENTITY -> triggerDragonPlasmaOverloadHaptics()
             CoreRendererIds.BATIMENTO_CARDIACO_ENTITY -> triggerHeartbeatDoubleHaptics()
             CoreRendererIds.CIDADELA_ORBITAL_ENTITY -> triggerCitadelBeamDischargeHaptics()
+            CoreRendererIds.FENDA_DIMENSIONAL_ENTITY -> triggerFendaDimensionalShockwaveHaptics()
         }
     }
 
@@ -709,6 +711,25 @@ class HilmCoreView @JvmOverloads constructor(
         }
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         postDelayed(dragonSecondHapticRunnable, 340L)
+    }
+
+    private fun triggerFendaDimensionalShockwaveHaptics() {
+        removeCallbacks(dragonSecondHapticRunnable)
+        val vibrator = coreVibrator
+        if (vibrator != null) {
+            try {
+                if (vibrator.hasVibrator()) {
+                    // Sharp electric shockwave crackle burst
+                    val timings = longArrayOf(0L, 28L, 38L, 18L, 32L, 12L)
+                    val amplitudes = intArrayOf(0, 210, 0, 130, 0, 65)
+                    vibrateWaveformCompat(vibrator, timings, amplitudes)
+                    return
+                }
+            } catch (_: Throwable) {
+                // Fall back to view haptic feedback below
+            }
+        }
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
     private fun vibrateWaveformCompat(
@@ -1059,6 +1080,7 @@ class HilmCoreView @JvmOverloads constructor(
             renderer.rendererId != CoreRendererIds.KITSUNE_ASTRAL_ENTITY &&
             renderer.rendererId != CoreRendererIds.BATIMENTO_CARDIACO_ENTITY &&
             renderer.rendererId != CoreRendererIds.CIDADELA_ORBITAL_ENTITY &&
+            renderer.rendererId != CoreRendererIds.FENDA_DIMENSIONAL_ENTITY &&
             spec.particles.enabled &&
             spec.particles.count > 0
         ) {

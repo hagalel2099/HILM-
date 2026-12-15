@@ -3,6 +3,7 @@ package com.nossouniverso.launcher.data
 import com.nossouniverso.launcher.model.BatimentoCardiacoBodyConfig
 import com.nossouniverso.launcher.model.CidadelaOrbitalBodyConfig
 import com.nossouniverso.launcher.model.CoreBodyMode
+import com.nossouniverso.launcher.model.FendaDimensionalBodyConfig
 import com.nossouniverso.launcher.model.CoreMaterialFinish
 import com.nossouniverso.launcher.model.CoreOrbVisualSpec
 import com.nossouniverso.launcher.model.CoreParticleSpec
@@ -746,6 +747,12 @@ object CoreSkinColorHarmonizer {
                 sunCoreColor = blend(hudPrimaryColor, COLOR_WHITE, 0.80f),
                 sunCyanColor = hudPrimaryColor,
                 thrusterBlueColor = hudSecondaryColor
+            )
+            is FendaDimensionalBodyConfig -> body.copy(
+                violetColor = hudPrimaryColor,
+                goldColor = hudSecondaryColor,
+                cyanColor = blend(hudPrimaryColor, COLOR_WHITE, 0.35f),
+                starCoreColor = blend(hudSecondaryColor, COLOR_WHITE, 0.72f)
             )
             else -> body
         }
