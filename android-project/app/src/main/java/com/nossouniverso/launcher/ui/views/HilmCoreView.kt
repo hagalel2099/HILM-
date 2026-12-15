@@ -369,8 +369,6 @@ class HilmCoreView @JvmOverloads constructor(
     private var tapBurstStartSimMs: Double = -1.0
     private var tapSequenceCount: Int = 0
     private var lastBurstTriggerUptimeMs: Long = 0L
-    private var hapticThreatLevel: Float = 0f
-    private var lastHapticTapUptimeMs: Long = 0L
     private var touchDownX: Float = 0f
     private var touchDownY: Float = 0f
     private var touchDownUptimeMs: Long = 0L
@@ -624,33 +622,24 @@ class HilmCoreView @JvmOverloads constructor(
     }
 
     private fun triggerSingularityHaptics() {
-        val vibrator = coreVibrator ?: return
-        try {
-            if (!vibrator.hasVibrator()) return
-            val nowMs = SystemClock.uptimeMillis()
-            if (lastHapticTapUptimeMs > 0L && nowMs > lastHapticTapUptimeMs) {
-                val dtSec = ((nowMs - lastHapticTapUptimeMs) / 1000f).coerceAtLeast(0f)
-                hapticThreatLevel *= exp(-dtSec / 1.62f)
+        val vibrator = coreVibrator
+        if (vibrator != null) {
+            try {
+                if (vibrator.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        val amp = if (vibrator.hasAmplitudeControl()) 210 else VibrationEffect.DEFAULT_AMPLITUDE
+                        vibrator.vibrate(VibrationEffect.createOneShot(45L, amp))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vibrator.vibrate(45L)
+                    }
+                    return
+                }
+            } catch (_: Throwable) {
+                // Fall back to view haptic feedback below
             }
-            lastHapticTapUptimeMs = nowMs
-            hapticThreatLevel = (hapticThreatLevel + 0.36f).coerceIn(0f, 1f)
-
-            val (timings, amplitudes) = when {
-                hapticThreatLevel < 0.45f -> {
-                    longArrayOf(0L, 18L, 28L, 14L) to intArrayOf(0, 78, 0, 34)
-                }
-                hapticThreatLevel < 0.78f -> {
-                    longArrayOf(0L, 26L, 26L, 18L, 22L, 12L) to intArrayOf(0, 148, 0, 84, 0, 38)
-                }
-                else -> {
-                    longArrayOf(0L, 34L, 24L, 22L, 20L, 16L, 18L, 12L) to intArrayOf(0, 225, 0, 140, 0, 78, 0, 35)
-                }
-            }
-
-            vibrateWaveformCompat(vibrator, timings, amplitudes)
-        } catch (_: Throwable) {
-            // Device/OEM without haptic support or permission fallback
         }
+        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
     }
 
     private fun triggerDragonPlasmaOverloadHaptics() {
@@ -751,8 +740,6 @@ class HilmCoreView @JvmOverloads constructor(
     }
 
     private fun cancelCoreHaptics() {
-        hapticThreatLevel = 0f
-        lastHapticTapUptimeMs = 0L
         removeCallbacks(dragonSecondHapticRunnable)
         try {
             coreVibrator?.cancel()

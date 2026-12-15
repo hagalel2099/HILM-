@@ -198,7 +198,7 @@ internal fun preserveSingularityAbyssCenter(bitmap: Bitmap) {
             val normDist = sqrt((rotX / abyssRx) * (rotX / abyssRx) + (rotY / abyssRy) * (rotY / abyssRy))
 
             if (normDist <= 0.86f) {
-                patch[rowOff + px] = (255 shl 24) or (5 shl 16) or (5 shl 8) or 8 // #FF050508
+                patch[rowOff + px] = Color.BLACK // #FF000000
             } else if (normDist < 1.06f) {
                 val blend = 1f - ((normDist - 0.86f) / 0.20f).coerceIn(0f, 1f)
                 val smooth = blend * blend * (3f - 2f * blend)
@@ -209,9 +209,9 @@ internal fun preserveSingularityAbyssCenter(bitmap: Bitmap) {
                 val b0 = c and 0xFF
 
                 val outA = (a0 + (255 - a0) * smooth).toInt().coerceIn(0, 255)
-                val outR = (r0 + (5 - r0) * smooth).toInt().coerceIn(0, 255)
-                val outG = (g0 + (5 - g0) * smooth).toInt().coerceIn(0, 255)
-                val outB = (b0 + (8 - b0) * smooth).toInt().coerceIn(0, 255)
+                val outR = (r0 * (1f - smooth)).toInt().coerceIn(0, 255)
+                val outG = (g0 * (1f - smooth)).toInt().coerceIn(0, 255)
+                val outB = (b0 * (1f - smooth)).toInt().coerceIn(0, 255)
                 patch[rowOff + px] = (outA shl 24) or (outR shl 16) or (outG shl 8) or outB
             }
         }
