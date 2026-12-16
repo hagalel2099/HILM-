@@ -885,4 +885,29 @@
     <string name="ime_translator_err_no_space">Insufficient device storage to download the model.</string>
     <string name="ime_translator_err_failed">Could not translate right now. Try again.</string>
     <string name="ime_translator_err_no_connection">Target input field is unavailable for insertion.</string>
+
+    <!-- Curated Wallpaper Gallery -->
+    <string name="wallpaper_gallery_section">Wallpapers</string>
+    <string name="wallpaper_gallery_title">Wallpaper Gallery</string>
+    <string name="wallpaper_gallery_subtitle">Pick a curated wallpaper for the launcher or set it directly on the Android system.</string>
+    <string name="wallpaper_gallery_open_btn">Wallpapers</string>
+    <string name="wallpaper_gallery_status_active_format">Active on Launcher: %1$s</string>
+    <string name="wallpaper_gallery_status_system">Active: Android System Default</string>
+    <string name="wallpaper_gallery_status_theme">Active: Theme wallpaper</string>
+    <string name="wallpaper_gallery_restore_system">Restore System Default</string>
+    <string name="wallpaper_gallery_system_active_badge">System default active</string>
+    <string name="wallpaper_gallery_active_badge">ACTIVE</string>
+    <string name="wallpaper_gallery_apply_launcher">Apply to Launcher</string>
+    <string name="wallpaper_gallery_apply_system">Set on Android System</string>
+    <string name="wallpaper_gallery_applied_launcher_toast">%1$s applied to the launcher.</string>
+    <string name="wallpaper_gallery_restored_system_toast">Android system default wallpaper restored.</string>
+    <string name="wallpaper_gallery_system_dialog_title">Set Android system wallpaper</string>
+    <string name="wallpaper_gallery_system_target_home">Home Screen</string>
+    <string name="wallpaper_gallery_system_target_lock">Lock Screen</string>
+    <string name="wallpaper_gallery_system_target_both">Both screens</string>
+    <string name="wallpaper_gallery_applying_system">Applying to Android system…</string>
+    <string name="wallpaper_gallery_applied_system_home_toast">%1$s set on Android Home Screen.</string>
+    <string name="wallpaper_gallery_applied_system_lock_toast">%1$s set on Android Lock Screen.</string>
+    <string name="wallpaper_gallery_applied_system_both_toast">%1$s set on Home and Lock Screens.</string>
+    <string name="wallpaper_gallery_apply_system_error">Could not set the wallpaper on the Android system.</string>
 </resources>

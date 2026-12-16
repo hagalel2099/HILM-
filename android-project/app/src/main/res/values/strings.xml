@@ -885,4 +885,29 @@
     <string name="ime_translator_err_no_space">Espaço insuficiente no aparelho para baixar o modelo.</string>
     <string name="ime_translator_err_failed">Não foi possível traduzir agora. Tente novamente.</string>
     <string name="ime_translator_err_no_connection">Campo de destino indisponível para inserção.</string>
+
+    <!-- Curated Wallpaper Gallery -->
+    <string name="wallpaper_gallery_section">Papéis de Parede</string>
+    <string name="wallpaper_gallery_title">Galeria de Papéis de Parede</string>
+    <string name="wallpaper_gallery_subtitle">Escolha um papel de parede exclusivo para o launcher ou defina diretamente no sistema Android.</string>
+    <string name="wallpaper_gallery_open_btn">Papéis de Parede</string>
+    <string name="wallpaper_gallery_status_active_format">Ativo no Launcher: %1$s</string>
+    <string name="wallpaper_gallery_status_system">Ativo: Padrão do Sistema Android</string>
+    <string name="wallpaper_gallery_status_theme">Ativo: Papel de parede do tema</string>
+    <string name="wallpaper_gallery_restore_system">Restaurar Padrão do Sistema</string>
+    <string name="wallpaper_gallery_system_active_badge">Padrão do sistema ativo</string>
+    <string name="wallpaper_gallery_active_badge">ATIVO</string>
+    <string name="wallpaper_gallery_apply_launcher">Aplicar no Launcher</string>
+    <string name="wallpaper_gallery_apply_system">Definir no Sistema Android</string>
+    <string name="wallpaper_gallery_applied_launcher_toast">%1$s aplicado ao launcher.</string>
+    <string name="wallpaper_gallery_restored_system_toast">Papel de parede padrão do sistema restaurado.</string>
+    <string name="wallpaper_gallery_system_dialog_title">Definir papel de parede no Android</string>
+    <string name="wallpaper_gallery_system_target_home">Tela Inicial</string>
+    <string name="wallpaper_gallery_system_target_lock">Tela de Bloqueio</string>
+    <string name="wallpaper_gallery_system_target_both">Ambas as telas</string>
+    <string name="wallpaper_gallery_applying_system">Aplicando ao sistema Android…</string>
+    <string name="wallpaper_gallery_applied_system_home_toast">%1$s definido na Tela Inicial do Android.</string>
+    <string name="wallpaper_gallery_applied_system_lock_toast">%1$s definido na Tela de Bloqueio do Android.</string>
+    <string name="wallpaper_gallery_applied_system_both_toast">%1$s definido na Tela Inicial e de Bloqueio.</string>
+    <string name="wallpaper_gallery_apply_system_error">Não foi possível definir o papel de parede no sistema Android.</string>
 </resources>

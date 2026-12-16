@@ -37,6 +37,7 @@ import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.HilmKeyboardSnippet
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.data.ThemeWallpaperManager
+import com.nossouniverso.launcher.data.WallpaperCatalog
 import com.nossouniverso.launcher.i18n.HilmLanguageId
 import com.nossouniverso.launcher.i18n.HilmLocaleManager
 import com.nossouniverso.launcher.i18n.withHilmLocale
@@ -82,6 +83,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var txtThemeWallpaperStatus: TextView
     private lateinit var btnChangeThemeWallpaper: Button
     private lateinit var btnRestoreThemeWallpaper: Button
+    private lateinit var txtCuratedWallpaperStatus: TextView
+    private lateinit var btnOpenWallpaperGallery: Button
     private lateinit var switchShowMainCore: SwitchCompat
     private lateinit var txtShowMainCoreNote: TextView
     private lateinit var txtCoreSkinActiveStatus: TextView
@@ -304,6 +307,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
         txtThemeWallpaperStatus = findViewById(R.id.txtThemeWallpaperStatus)
         btnChangeThemeWallpaper = findViewById(R.id.btnChangeThemeWallpaper)
         btnRestoreThemeWallpaper = findViewById(R.id.btnRestoreThemeWallpaper)
+        txtCuratedWallpaperStatus = findViewById(R.id.txtCuratedWallpaperStatus)
+        btnOpenWallpaperGallery = findViewById(R.id.btnOpenWallpaperGallery)
         switchShowMainCore = findViewById(R.id.switchShowMainCore)
         txtShowMainCoreNote = findViewById(R.id.txtShowMainCoreNote)
         txtCoreSkinActiveStatus = findViewById(R.id.txtCoreSkinActiveStatus)
@@ -402,6 +407,14 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         btnOpenIconPackManager.setOnClickListener {
             startActivity(Intent(this, IconPackManagerActivity::class.java))
+            HilmTransitionAnimator.applyActivityEnterTransition(
+                this,
+                app.shortcutStorage.getTransitionConfig()
+            )
+        }
+
+        btnOpenWallpaperGallery.setOnClickListener {
+            startActivity(Intent(this, WallpaperGalleryActivity::class.java))
             HilmTransitionAnimator.applyActivityEnterTransition(
                 this,
                 app.shortcutStorage.getTransitionConfig()
@@ -729,6 +742,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         refreshKeyboardStatus()
         setupLanguageSelector()
         setupThemeSelector()
+        refreshCuratedWallpaperSection()
         setupMainCoreVisibilitySection()
         setupCoreSkinSection()
         setupKeyboardStyleSelector()
@@ -919,6 +933,8 @@ class LauncherSettingsActivity : AppCompatActivity() {
             if (targetTheme == app.shortcutStorage.getLauncherTheme()) return@setOnCheckedChangeListener
 
             app.shortcutStorage.setLauncherTheme(targetTheme)
+            app.shortcutStorage.setActiveWallpaperId(null)
+            app.shortcutStorage.setUseSystemWallpaper(false)
             when (targetTheme) {
                 ShortcutStorage.THEME_LUNA -> {
                     if (app.shortcutStorage.getPanelOpacityPercent() > 50) {
@@ -964,12 +980,31 @@ class LauncherSettingsActivity : AppCompatActivity() {
             app.iconPackManager.clearCache()
             setupIconPacks()
             refreshThemeWallpaperSection()
+            refreshCuratedWallpaperSection()
             refreshMainCoreVisibilitySection()
             refreshCoreSkinSection()
             refreshFolderSummaries()
         }
         refreshThemeWallpaperSection()
+        refreshCuratedWallpaperSection()
         refreshMainCoreVisibilitySection()
+    }
+
+    private fun refreshCuratedWallpaperSection() {
+        if (!::txtCuratedWallpaperStatus.isInitialized) return
+        val activeSpec = WallpaperCatalog.findById(app.shortcutStorage.getActiveWallpaperId())
+        val useSystem = app.shortcutStorage.isUseSystemWallpaper()
+        txtCuratedWallpaperStatus.text = when {
+            activeSpec != null -> getString(R.string.wallpaper_gallery_status_active_format, activeSpec.title)
+            useSystem -> getString(R.string.wallpaper_gallery_status_system)
+            else -> getString(R.string.wallpaper_gallery_status_theme)
+        }
+        txtCuratedWallpaperStatus.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (activeSpec != null || useSystem) R.color.hud_cyan else R.color.hud_text_primary
+            )
+        )
     }
 
     private fun setupMainCoreVisibilitySection() {

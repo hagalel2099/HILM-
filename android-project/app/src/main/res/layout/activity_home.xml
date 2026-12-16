@@ -18,6 +18,15 @@
         android:src="@drawable/wallpaper_hilm_command_core"
         android:visibility="gone" />
 
+    <ImageView
+        android:id="@+id/imgCuratedWallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/transparent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop"
+        android:visibility="gone" />
+
     <com.nossouniverso.launcher.ui.views.IrisHologramAmbientView
         android:id="@+id/irisHologramAmbient"
         android:layout_width="match_parent"

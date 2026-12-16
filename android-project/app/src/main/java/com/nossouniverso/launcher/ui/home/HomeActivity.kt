@@ -75,6 +75,7 @@ import com.nossouniverso.launcher.data.HilmCommandActionId
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.data.ThemeWallpaperConfig
 import com.nossouniverso.launcher.data.ThemeWallpaperManager
+import com.nossouniverso.launcher.data.WallpaperCatalog
 import com.nossouniverso.launcher.i18n.HilmLanguageId
 import com.nossouniverso.launcher.i18n.HilmLocaleManager
 import com.nossouniverso.launcher.i18n.withHilmLocale
@@ -130,6 +131,7 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var homeOuterRoot: View
     private lateinit var homeRoot: View
     private lateinit var imgThemeWallpaper: ImageView
+    private lateinit var imgCuratedWallpaper: ImageView
     private lateinit var irisHologramAmbient: IrisHologramAmbientView
     private lateinit var scrimLunaTop: View
     private lateinit var scrimLunaBottom: View
@@ -219,6 +221,9 @@ class HomeActivity : AppCompatActivity() {
     private var activeCustomWallpaperConfig: ThemeWallpaperConfig? = null
     private var loadedWallpaperKey: String? = null
     private var loadedWallpaperBitmap: Bitmap? = null
+    private var loadedCuratedWallpaperId: String? = null
+    private var loadedCuratedWallpaperBitmap: Bitmap? = null
+    private val curatedWallpaperSeq = AtomicInteger(0)
     private var packageReceiver: BroadcastReceiver? = null
     private var installUiReceiver: BroadcastReceiver? = null
     private var batteryReceiver: BroadcastReceiver? = null
@@ -533,6 +538,7 @@ class HomeActivity : AppCompatActivity() {
         packageReceiver?.let { unregisterReceiver(it) }
         installUiReceiver?.let { unregisterReceiver(it) }
         batteryReceiver?.let { unregisterReceiver(it) }
+        curatedWallpaperSeq.incrementAndGet()
         if (::imgThemeWallpaper.isInitialized) {
             imgThemeWallpaper.setImageDrawable(null)
         }
@@ -541,6 +547,14 @@ class HomeActivity : AppCompatActivity() {
         }
         loadedWallpaperBitmap = null
         loadedWallpaperKey = null
+        if (::imgCuratedWallpaper.isInitialized) {
+            imgCuratedWallpaper.setImageDrawable(null)
+        }
+        loadedCuratedWallpaperBitmap?.let { bmp ->
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+        loadedCuratedWallpaperBitmap = null
+        loadedCuratedWallpaperId = null
         if (activeForegroundRef?.get() === this) {
             activeForegroundRef = null
         }
@@ -631,6 +645,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun bindViews() {
         imgThemeWallpaper = findViewById(R.id.imgThemeWallpaper)
+        imgCuratedWallpaper = findViewById(R.id.imgCuratedWallpaper)
         irisHologramAmbient = findViewById(R.id.irisHologramAmbient)
         scrimLunaTop = findViewById(R.id.scrimLunaTop)
         scrimLunaBottom = findViewById(R.id.scrimLunaBottom)
@@ -669,7 +684,11 @@ class HomeActivity : AppCompatActivity() {
             if (activeCustomWallpaperConfig != null) {
                 applyCustomWallpaperMatrix()
             }
-            if (::app.isInitialized && app.shortcutStorage.isMainCoreVisible()) {
+            if (::app.isInitialized &&
+                app.shortcutStorage.isMainCoreVisible() &&
+                app.shortcutStorage.getActiveWallpaperId() == null &&
+                !app.shortcutStorage.isUseSystemWallpaper()
+            ) {
                 when (app.shortcutStorage.getLauncherTheme()) {
                     ShortcutStorage.THEME_IRIS -> positionHilmCoreOverIrisPalm()
                     ShortcutStorage.THEME_FLORA_ETEREA -> positionHilmCoreOverFloraRing()
@@ -975,11 +994,115 @@ class HomeActivity : AppCompatActivity() {
         val usesCornerOrbitalButton = isLuna || isHagalel || !showMainCore
         val usesBottomAnchoredPopovers = !showCentralCore || isIris || isFloraEterea
 
-        homeOuterRoot.setBackgroundColor(
-            when {
-                isLuna -> Color.parseColor("#05070B")
-                isMaya -> Color.parseColor("#0B0E14")
-                isIris -> Color.parseColor("#040814")
+        val curatedSpec = WallpaperCatalog.findById(app.shortcutStorage.getActiveWallpaperId())
+        val useSystemWallpaper = curatedSpec == null && app.shortcutStorage.isUseSystemWallpaper()
+
+        irisHologramAmbient.stealthLowPowerMode = false
+        if (curatedSpec != null) {
+            homeOuterRoot.setBackgroundColor(Color.TRANSPARENT)
+            activeCustomWallpaperConfig = null
+            loadedWallpaperKey = null
+            loadedWallpaperBitmap?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
+            loadedWallpaperBitmap = null
+            imgThemeWallpaper.setImageDrawable(null)
+            imgThemeWallpaper.visibility = View.GONE
+            irisHologramAmbient.visibility = View.GONE
+
+            imgCuratedWallpaper.visibility = View.VISIBLE
+            if (loadedCuratedWallpaperId == curatedSpec.id &&
+                loadedCuratedWallpaperBitmap != null &&
+                loadedCuratedWallpaperBitmap?.isRecycled == false
+            ) {
+                imgCuratedWallpaper.setImageBitmap(loadedCuratedWallpaperBitmap)
+            } else {
+                val seq = curatedWallpaperSeq.incrementAndGet()
+                val dm = resources.displayMetrics
+                val reqW = dm.widthPixels.coerceIn(720, 1440)
+                val reqH = dm.heightPixels.coerceIn(1280, 2560)
+                val targetId = curatedSpec.id
+                val targetRes = curatedSpec.drawableResId
+                bgExecutor.execute {
+                    val decoded = WallpaperCatalog.decodeSampledBitmap(
+                        resources = resources,
+                        resId = targetRes,
+                        reqWidth = reqW,
+                        reqHeight = reqH,
+                        preferRgb565 = false
+                    )
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed ||
+                            seq != curatedWallpaperSeq.get() ||
+                            app.shortcutStorage.getActiveWallpaperId() != targetId
+                        ) {
+                            if (decoded != null && !decoded.isRecycled) decoded.recycle()
+                            return@runOnUiThread
+                        }
+                        val oldCurated = loadedCuratedWallpaperBitmap
+                        loadedCuratedWallpaperBitmap = decoded
+                        loadedCuratedWallpaperId = targetId
+                        if (decoded != null) {
+                            imgCuratedWallpaper.setImageBitmap(decoded)
+                        } else {
+                            imgCuratedWallpaper.setImageResource(targetRes)
+                        }
+                        if (oldCurated != null && oldCurated !== decoded && !oldCurated.isRecycled) {
+                            oldCurated.recycle()
+                        }
+                    }
+                }
+            }
+
+            updateThemeScrimHeights(isHagalel = false)
+            scrimLunaTop.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.parseColor("#6605070B"), Color.parseColor("#2205070B"), Color.TRANSPARENT)
+            )
+            scrimLunaBottom.background = GradientDrawable(
+                GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(Color.parseColor("#A605070B"), Color.parseColor("#5205070B"), Color.TRANSPARENT)
+            )
+            scrimLunaTop.visibility = View.VISIBLE
+            scrimLunaBottom.visibility = View.VISIBLE
+        } else if (useSystemWallpaper) {
+            curatedWallpaperSeq.incrementAndGet()
+            imgCuratedWallpaper.setImageDrawable(null)
+            imgCuratedWallpaper.visibility = View.GONE
+            loadedCuratedWallpaperBitmap?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
+            loadedCuratedWallpaperBitmap = null
+            loadedCuratedWallpaperId = null
+
+            homeOuterRoot.setBackgroundColor(Color.TRANSPARENT)
+            activeCustomWallpaperConfig = null
+            loadedWallpaperKey = null
+            loadedWallpaperBitmap?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
+            loadedWallpaperBitmap = null
+            imgThemeWallpaper.setImageDrawable(null)
+            imgThemeWallpaper.visibility = View.GONE
+            irisHologramAmbient.visibility = View.GONE
+            scrimLunaTop.visibility = View.GONE
+            scrimLunaBottom.visibility = View.GONE
+        } else {
+            curatedWallpaperSeq.incrementAndGet()
+            imgCuratedWallpaper.setImageDrawable(null)
+            imgCuratedWallpaper.visibility = View.GONE
+            loadedCuratedWallpaperBitmap?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
+            loadedCuratedWallpaperBitmap = null
+            loadedCuratedWallpaperId = null
+
+            homeOuterRoot.setBackgroundColor(
+                when {
+                    isLuna -> Color.parseColor("#05070B")
+                    isMaya -> Color.parseColor("#0B0E14")
+                    isIris -> Color.parseColor("#040814")
+                    isHagalel -> Color.parseColor("#0D0E12")
+                    isAuraQuartz -> Color.parseColor("#160D18")
+                    isFloraEterea -> Color.parseColor("#071410")
+                    isKintsugiLunar -> Color.parseColor("#111114")
+                    isRelojoariaAstral -> Color.parseColor("#0B132B")
+                    else -> Color.parseColor("#080A10")
+                }
+            )
+            val wallpaperBackdropColor = when {
                 isHagalel -> Color.parseColor("#0D0E12")
                 isAuraQuartz -> Color.parseColor("#160D18")
                 isFloraEterea -> Color.parseColor("#071410")
@@ -987,165 +1110,156 @@ class HomeActivity : AppCompatActivity() {
                 isRelojoariaAstral -> Color.parseColor("#0B132B")
                 else -> Color.parseColor("#080A10")
             }
-        )
-        val wallpaperBackdropColor = when {
-            isHagalel -> Color.parseColor("#0D0E12")
-            isAuraQuartz -> Color.parseColor("#160D18")
-            isFloraEterea -> Color.parseColor("#071410")
-            isKintsugiLunar -> Color.parseColor("#111114")
-            isRelojoariaAstral -> Color.parseColor("#0B132B")
-            else -> Color.parseColor("#080A10")
-        }
-        val useCenteredProportionWallpaper =
-            isHagalel || isAuraQuartz || isFloraEterea || isKintsugiLunar || isRelojoariaAstral
-        irisHologramAmbient.stealthLowPowerMode = false
-        val customWp = app.shortcutStorage.getThemeWallpaperConfig(activeTheme)
-        activeCustomWallpaperConfig = customWp
-        if (customWp != null) {
-            val file = File(customWp.filePath)
-            val cacheKey = "${customWp.themeId}|${customWp.filePath}|${file.lastModified()}|${file.length()}"
-            if (loadedWallpaperKey != cacheKey || loadedWallpaperBitmap == null || loadedWallpaperBitmap?.isRecycled == true) {
-                val oldBmp = loadedWallpaperBitmap
-                val decoded = ThemeWallpaperManager.decodeWallpaperBitmap(customWp.filePath, 2560)
-                if (decoded != null) {
-                    loadedWallpaperBitmap = decoded
-                    loadedWallpaperKey = cacheKey
+            val useCenteredProportionWallpaper =
+                isHagalel || isAuraQuartz || isFloraEterea || isKintsugiLunar || isRelojoariaAstral
+            val customWp = app.shortcutStorage.getThemeWallpaperConfig(activeTheme)
+            activeCustomWallpaperConfig = customWp
+            if (customWp != null) {
+                val file = File(customWp.filePath)
+                val cacheKey = "${customWp.themeId}|${customWp.filePath}|${file.lastModified()}|${file.length()}"
+                if (loadedWallpaperKey != cacheKey || loadedWallpaperBitmap == null || loadedWallpaperBitmap?.isRecycled == true) {
+                    val oldBmp = loadedWallpaperBitmap
+                    val decoded = ThemeWallpaperManager.decodeWallpaperBitmap(customWp.filePath, 2560)
+                    if (decoded != null) {
+                        loadedWallpaperBitmap = decoded
+                        loadedWallpaperKey = cacheKey
+                        imgThemeWallpaper.setBackgroundColor(wallpaperBackdropColor)
+                        imgThemeWallpaper.scaleType = ImageView.ScaleType.MATRIX
+                        imgThemeWallpaper.setImageBitmap(decoded)
+                        if (oldBmp != null && oldBmp !== decoded && !oldBmp.isRecycled) {
+                            oldBmp.recycle()
+                        }
+                        applyCustomWallpaperMatrix()
+                    } else {
+                        activeCustomWallpaperConfig = null
+                        loadedWallpaperKey = null
+                        loadedWallpaperBitmap = null
+                        imgThemeWallpaper.setBackgroundColor(wallpaperBackdropColor)
+                        imgThemeWallpaper.scaleType = if (useCenteredProportionWallpaper) {
+                            ImageView.ScaleType.FIT_CENTER
+                        } else {
+                            ImageView.ScaleType.CENTER_CROP
+                        }
+                        imgThemeWallpaper.imageMatrix = Matrix()
+                        imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
+                        if (oldBmp != null && !oldBmp.isRecycled) {
+                            oldBmp.recycle()
+                        }
+                    }
+                } else {
                     imgThemeWallpaper.setBackgroundColor(wallpaperBackdropColor)
                     imgThemeWallpaper.scaleType = ImageView.ScaleType.MATRIX
-                    imgThemeWallpaper.setImageBitmap(decoded)
-                    if (oldBmp != null && oldBmp !== decoded && !oldBmp.isRecycled) {
-                        oldBmp.recycle()
-                    }
+                    imgThemeWallpaper.setImageBitmap(loadedWallpaperBitmap)
                     applyCustomWallpaperMatrix()
-                } else {
-                    activeCustomWallpaperConfig = null
-                    loadedWallpaperKey = null
-                    loadedWallpaperBitmap = null
-                    imgThemeWallpaper.setBackgroundColor(wallpaperBackdropColor)
-                    imgThemeWallpaper.scaleType = if (useCenteredProportionWallpaper) {
-                        ImageView.ScaleType.FIT_CENTER
-                    } else {
-                        ImageView.ScaleType.CENTER_CROP
-                    }
-                    imgThemeWallpaper.imageMatrix = Matrix()
-                    imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
-                    if (oldBmp != null && !oldBmp.isRecycled) {
-                        oldBmp.recycle()
-                    }
                 }
             } else {
+                val oldBmp = loadedWallpaperBitmap
+                loadedWallpaperKey = null
+                loadedWallpaperBitmap = null
                 imgThemeWallpaper.setBackgroundColor(wallpaperBackdropColor)
-                imgThemeWallpaper.scaleType = ImageView.ScaleType.MATRIX
-                imgThemeWallpaper.setImageBitmap(loadedWallpaperBitmap)
-                applyCustomWallpaperMatrix()
+                imgThemeWallpaper.scaleType = if (useCenteredProportionWallpaper) {
+                    ImageView.ScaleType.FIT_CENTER
+                } else {
+                    ImageView.ScaleType.CENTER_CROP
+                }
+                imgThemeWallpaper.imageMatrix = Matrix()
+                imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
+                if (oldBmp != null && !oldBmp.isRecycled) {
+                    oldBmp.recycle()
+                }
             }
-        } else {
-            val oldBmp = loadedWallpaperBitmap
-            loadedWallpaperKey = null
-            loadedWallpaperBitmap = null
-            imgThemeWallpaper.setBackgroundColor(wallpaperBackdropColor)
-            imgThemeWallpaper.scaleType = if (useCenteredProportionWallpaper) {
-                ImageView.ScaleType.FIT_CENTER
-            } else {
-                ImageView.ScaleType.CENTER_CROP
-            }
-            imgThemeWallpaper.imageMatrix = Matrix()
-            imgThemeWallpaper.setImageResource(defaultWallpaperResForTheme(activeTheme))
-            if (oldBmp != null && !oldBmp.isRecycled) {
-                oldBmp.recycle()
-            }
+            imgThemeWallpaper.visibility = View.VISIBLE
+            irisHologramAmbient.visibility = if (isIris) View.VISIBLE else View.GONE
+            updateThemeScrimHeights(
+                isHagalel = isHagalel,
+                isAuraQuartz = isAuraQuartz,
+                isFloraEterea = isFloraEterea,
+                isKintsugiLunar = isKintsugiLunar,
+                isRelojoariaAstral = isRelojoariaAstral
+            )
+            scrimLunaTop.background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                when {
+                    isHagalel -> intArrayOf(
+                        Color.parseColor("#E00D0E12"),
+                        Color.parseColor("#6E0D0E12"),
+                        Color.TRANSPARENT
+                    )
+                    isAuraQuartz -> intArrayOf(
+                        Color.parseColor("#D9160D18"),
+                        Color.parseColor("#5C160D18"),
+                        Color.TRANSPARENT
+                    )
+                    isFloraEterea -> intArrayOf(
+                        Color.parseColor("#D6071410"),
+                        Color.parseColor("#59071410"),
+                        Color.TRANSPARENT
+                    )
+                    isKintsugiLunar -> intArrayOf(
+                        Color.parseColor("#DB111114"),
+                        Color.parseColor("#59111114"),
+                        Color.TRANSPARENT
+                    )
+                    isRelojoariaAstral -> intArrayOf(
+                        Color.parseColor("#DB0B132B"),
+                        Color.parseColor("#590B132B"),
+                        Color.TRANSPARENT
+                    )
+                    isIris -> intArrayOf(
+                        Color.parseColor("#A8040814"),
+                        Color.parseColor("#3D071022"),
+                        Color.TRANSPARENT
+                    )
+                    else -> intArrayOf(
+                        Color.parseColor("#9905070B"),
+                        Color.parseColor("#3305070B"),
+                        Color.TRANSPARENT
+                    )
+                }
+            )
+            scrimLunaBottom.background = GradientDrawable(
+                GradientDrawable.Orientation.BOTTOM_TOP,
+                when {
+                    isHagalel -> intArrayOf(
+                        Color.parseColor("#ED0D0E12"),
+                        Color.parseColor("#8A0D0E12"),
+                        Color.TRANSPARENT
+                    )
+                    isAuraQuartz -> intArrayOf(
+                        Color.parseColor("#ED160D18"),
+                        Color.parseColor("#8C160D18"),
+                        Color.TRANSPARENT
+                    )
+                    isFloraEterea -> intArrayOf(
+                        Color.parseColor("#ED071410"),
+                        Color.parseColor("#8C071410"),
+                        Color.TRANSPARENT
+                    )
+                    isKintsugiLunar -> intArrayOf(
+                        Color.parseColor("#EE111114"),
+                        Color.parseColor("#8A111114"),
+                        Color.TRANSPARENT
+                    )
+                    isRelojoariaAstral -> intArrayOf(
+                        Color.parseColor("#EE0B132B"),
+                        Color.parseColor("#8A0B132B"),
+                        Color.TRANSPARENT
+                    )
+                    isIris -> intArrayOf(
+                        Color.parseColor("#EC040814"),
+                        Color.parseColor("#9E071022"),
+                        Color.TRANSPARENT
+                    )
+                    else -> intArrayOf(
+                        Color.parseColor("#EB05070B"),
+                        Color.parseColor("#990A1424"),
+                        Color.TRANSPARENT
+                    )
+                }
+            )
+            scrimLunaTop.visibility = View.VISIBLE
+            scrimLunaBottom.visibility = View.VISIBLE
         }
-        imgThemeWallpaper.visibility = View.VISIBLE
-        irisHologramAmbient.visibility = if (isIris) View.VISIBLE else View.GONE
-        updateThemeScrimHeights(
-            isHagalel = isHagalel,
-            isAuraQuartz = isAuraQuartz,
-            isFloraEterea = isFloraEterea,
-            isKintsugiLunar = isKintsugiLunar,
-            isRelojoariaAstral = isRelojoariaAstral
-        )
-        scrimLunaTop.background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            when {
-                isHagalel -> intArrayOf(
-                    Color.parseColor("#E00D0E12"),
-                    Color.parseColor("#6E0D0E12"),
-                    Color.TRANSPARENT
-                )
-                isAuraQuartz -> intArrayOf(
-                    Color.parseColor("#D9160D18"),
-                    Color.parseColor("#5C160D18"),
-                    Color.TRANSPARENT
-                )
-                isFloraEterea -> intArrayOf(
-                    Color.parseColor("#D6071410"),
-                    Color.parseColor("#59071410"),
-                    Color.TRANSPARENT
-                )
-                isKintsugiLunar -> intArrayOf(
-                    Color.parseColor("#DB111114"),
-                    Color.parseColor("#59111114"),
-                    Color.TRANSPARENT
-                )
-                isRelojoariaAstral -> intArrayOf(
-                    Color.parseColor("#DB0B132B"),
-                    Color.parseColor("#590B132B"),
-                    Color.TRANSPARENT
-                )
-                isIris -> intArrayOf(
-                    Color.parseColor("#A8040814"),
-                    Color.parseColor("#3D071022"),
-                    Color.TRANSPARENT
-                )
-                else -> intArrayOf(
-                    Color.parseColor("#9905070B"),
-                    Color.parseColor("#3305070B"),
-                    Color.TRANSPARENT
-                )
-            }
-        )
-        scrimLunaBottom.background = GradientDrawable(
-            GradientDrawable.Orientation.BOTTOM_TOP,
-            when {
-                isHagalel -> intArrayOf(
-                    Color.parseColor("#ED0D0E12"),
-                    Color.parseColor("#8A0D0E12"),
-                    Color.TRANSPARENT
-                )
-                isAuraQuartz -> intArrayOf(
-                    Color.parseColor("#ED160D18"),
-                    Color.parseColor("#8C160D18"),
-                    Color.TRANSPARENT
-                )
-                isFloraEterea -> intArrayOf(
-                    Color.parseColor("#ED071410"),
-                    Color.parseColor("#8C071410"),
-                    Color.TRANSPARENT
-                )
-                isKintsugiLunar -> intArrayOf(
-                    Color.parseColor("#EE111114"),
-                    Color.parseColor("#8A111114"),
-                    Color.TRANSPARENT
-                )
-                isRelojoariaAstral -> intArrayOf(
-                    Color.parseColor("#EE0B132B"),
-                    Color.parseColor("#8A0B132B"),
-                    Color.TRANSPARENT
-                )
-                isIris -> intArrayOf(
-                    Color.parseColor("#EC040814"),
-                    Color.parseColor("#9E071022"),
-                    Color.TRANSPARENT
-                )
-                else -> intArrayOf(
-                    Color.parseColor("#EB05070B"),
-                    Color.parseColor("#990A1424"),
-                    Color.TRANSPARENT
-                )
-            }
-        )
-        scrimLunaTop.visibility = View.VISIBLE
-        scrimLunaBottom.visibility = View.VISIBLE
         btnLunaOrbitalCore.visibility = if (usesCornerOrbitalButton) View.VISIBLE else View.GONE
 
         val customAccentEnabled = app.shortcutStorage.isHudCustomAccentEnabled()
@@ -1196,38 +1310,47 @@ class HomeActivity : AppCompatActivity() {
             resetSingularityIconAttraction()
         }
 
-        if (showCentralCore && isIris) {
+        val usingThemeBackdrop = curatedSpec == null && !useSystemWallpaper
+        if (showCentralCore && usingThemeBackdrop && isIris) {
             positionHilmCoreOverIrisPalm()
             hilmCoreView.post {
                 if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_IRIS &&
-                    app.shortcutStorage.isMainCoreVisible()
+                    app.shortcutStorage.isMainCoreVisible() &&
+                    app.shortcutStorage.getActiveWallpaperId() == null &&
+                    !app.shortcutStorage.isUseSystemWallpaper()
                 ) {
                     positionHilmCoreOverIrisPalm()
                 }
             }
-        } else if (showCentralCore && isFloraEterea) {
+        } else if (showCentralCore && usingThemeBackdrop && isFloraEterea) {
             positionHilmCoreOverFloraRing()
             hilmCoreView.post {
                 if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_FLORA_ETEREA &&
-                    app.shortcutStorage.isMainCoreVisible()
+                    app.shortcutStorage.isMainCoreVisible() &&
+                    app.shortcutStorage.getActiveWallpaperId() == null &&
+                    !app.shortcutStorage.isUseSystemWallpaper()
                 ) {
                     positionHilmCoreOverFloraRing()
                 }
             }
-        } else if (showCentralCore && isKintsugiLunar) {
+        } else if (showCentralCore && usingThemeBackdrop && isKintsugiLunar) {
             positionHilmCoreOverKintsugiMoon()
             hilmCoreView.post {
                 if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_KINTSUGI_LUNAR &&
-                    app.shortcutStorage.isMainCoreVisible()
+                    app.shortcutStorage.isMainCoreVisible() &&
+                    app.shortcutStorage.getActiveWallpaperId() == null &&
+                    !app.shortcutStorage.isUseSystemWallpaper()
                 ) {
                     positionHilmCoreOverKintsugiMoon()
                 }
             }
-        } else if (showCentralCore && isRelojoariaAstral) {
+        } else if (showCentralCore && usingThemeBackdrop && isRelojoariaAstral) {
             positionHilmCoreOverAstrolabe()
             hilmCoreView.post {
                 if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_RELOJOARIA_ASTRAL &&
-                    app.shortcutStorage.isMainCoreVisible()
+                    app.shortcutStorage.isMainCoreVisible() &&
+                    app.shortcutStorage.getActiveWallpaperId() == null &&
+                    !app.shortcutStorage.isUseSystemWallpaper()
                 ) {
                     positionHilmCoreOverAstrolabe()
                 }

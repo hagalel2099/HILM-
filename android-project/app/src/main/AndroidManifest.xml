@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
@@ -73,6 +74,13 @@
             android:name=".ui.settings.ThemeWallpaperPreviewActivity"
             android:exported="false"
             android:label="@string/theme_wallpaper_preview_title"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.NossoUniverso.Settings" />
+
+        <activity
+            android:name=".ui.settings.WallpaperGalleryActivity"
+            android:exported="false"
+            android:label="@string/wallpaper_gallery_title"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.NossoUniverso.Settings" />
 

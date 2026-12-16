@@ -422,6 +422,8 @@ class ShortcutStorage internal constructor(
                 }
             )
             put("launcherTheme", theme)
+            put("activeWallpaperId", getActiveWallpaperId() ?: "")
+            put("useSystemWallpaper", isUseSystemWallpaper())
             put("showMainCore", isMainCoreVisible())
             put("coreSkinId", getSelectedCoreSkinId())
             put("coreSkinHudColorMode", getCoreSkinHudColorMode().prefValue)
@@ -565,6 +567,14 @@ class ShortcutStorage internal constructor(
                     else -> THEME_DEFAULT
                 }
                 setLauncherTheme(mappedTheme)
+            }
+            if (root.has("activeWallpaperId")) {
+                setActiveWallpaperId(root.optString("activeWallpaperId"))
+            } else {
+                setActiveWallpaperId(null)
+            }
+            if (root.has("useSystemWallpaper")) {
+                setUseSystemWallpaper(root.optBoolean("useSystemWallpaper", false))
             }
             if (root.has("showMainCore")) {
                 setMainCoreVisible(root.optBoolean("showMainCore", true))
@@ -819,6 +829,38 @@ class ShortcutStorage internal constructor(
 
     fun hasCustomThemeWallpaper(themeId: String): Boolean {
         return getThemeWallpaperConfig(themeId) != null
+    }
+
+    fun getActiveWallpaperId(): String? {
+        return WallpaperCatalog.normalizeId(prefs.getString(KEY_ACTIVE_WALLPAPER_ID, null))
+    }
+
+    fun setActiveWallpaperId(wallpaperId: String?) {
+        val clean = WallpaperCatalog.normalizeId(wallpaperId)
+        val editor = prefs.edit()
+        if (clean == null) {
+            editor.remove(KEY_ACTIVE_WALLPAPER_ID)
+        } else {
+            editor.putString(KEY_ACTIVE_WALLPAPER_ID, clean)
+            editor.putBoolean(KEY_USE_SYSTEM_WALLPAPER, false)
+        }
+        editor.apply()
+    }
+
+    fun isUseSystemWallpaper(): Boolean {
+        return prefs.getBoolean(KEY_USE_SYSTEM_WALLPAPER, false)
+    }
+
+    fun setUseSystemWallpaper(enabled: Boolean) {
+        val editor = prefs.edit().putBoolean(KEY_USE_SYSTEM_WALLPAPER, enabled)
+        if (enabled) {
+            editor.remove(KEY_ACTIVE_WALLPAPER_ID)
+        }
+        editor.apply()
+    }
+
+    fun restoreSystemDefaultWallpaper() {
+        setUseSystemWallpaper(true)
     }
 
     fun getSelectedCoreSkinId(): String {
@@ -1646,5 +1688,7 @@ class ShortcutStorage internal constructor(
         private const val KEY_SEARCH_TYPO_MAP = "hilm_cmd_typos_v1"
         private const val KEY_TIME_LAUNCH_COUNTS = "hilm_cmd_time_counts_v1"
         private const val KEY_THEME_WALLPAPERS = "hilm_theme_wallpapers_v1"
+        private const val KEY_ACTIVE_WALLPAPER_ID = "hilm_active_wallpaper_id_v1"
+        private const val KEY_USE_SYSTEM_WALLPAPER = "hilm_use_system_wallpaper_v1"
     }
 }

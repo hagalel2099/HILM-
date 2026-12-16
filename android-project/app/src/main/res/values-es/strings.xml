@@ -885,4 +885,29 @@
     <string name="ime_translator_err_no_space">Espacio insuficiente en el dispositivo para descargar el modelo.</string>
     <string name="ime_translator_err_failed">No se pudo traducir ahora. Inténtalo de nuevo.</string>
     <string name="ime_translator_err_no_connection">Campo de destino no disponible para insertar.</string>
+
+    <!-- Curated Wallpaper Gallery -->
+    <string name="wallpaper_gallery_section">Fondos de Pantalla</string>
+    <string name="wallpaper_gallery_title">Galería de Fondos</string>
+    <string name="wallpaper_gallery_subtitle">Elige un fondo exclusivo para el launcher o aplícalo directamente al sistema Android.</string>
+    <string name="wallpaper_gallery_open_btn">Fondos de Pantalla</string>
+    <string name="wallpaper_gallery_status_active_format">Activo en el Launcher: %1$s</string>
+    <string name="wallpaper_gallery_status_system">Activo: Predeterminado del Sistema Android</string>
+    <string name="wallpaper_gallery_status_theme">Activo: Fondo del tema</string>
+    <string name="wallpaper_gallery_restore_system">Restaurar Predeterminado del Sistema</string>
+    <string name="wallpaper_gallery_system_active_badge">Predeterminado del sistema activo</string>
+    <string name="wallpaper_gallery_active_badge">ACTIVO</string>
+    <string name="wallpaper_gallery_apply_launcher">Aplicar en el Launcher</string>
+    <string name="wallpaper_gallery_apply_system">Definir en el Sistema Android</string>
+    <string name="wallpaper_gallery_applied_launcher_toast">%1$s aplicado al launcher.</string>
+    <string name="wallpaper_gallery_restored_system_toast">Fondo predeterminado del sistema restaurado.</string>
+    <string name="wallpaper_gallery_system_dialog_title">Definir fondo en el sistema Android</string>
+    <string name="wallpaper_gallery_system_target_home">Pantalla de Inicio</string>
+    <string name="wallpaper_gallery_system_target_lock">Pantalla de Bloqueo</string>
+    <string name="wallpaper_gallery_system_target_both">Ambas pantallas</string>
+    <string name="wallpaper_gallery_applying_system">Aplicando al sistema Android…</string>
+    <string name="wallpaper_gallery_applied_system_home_toast">%1$s definido en la Pantalla de Inicio.</string>
+    <string name="wallpaper_gallery_applied_system_lock_toast">%1$s definido en la Pantalla de Bloqueo.</string>
+    <string name="wallpaper_gallery_applied_system_both_toast">%1$s definido en Inicio y Bloqueo.</string>
+    <string name="wallpaper_gallery_apply_system_error">No se pudo establecer el fondo de pantalla en el sistema Android.</string>
 </resources>
