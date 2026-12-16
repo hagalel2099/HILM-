@@ -29,7 +29,7 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Clean hybrid raster + procedural particle renderer for SINGULARIDADE ABISSAL.
+ * Clean hybrid raster + procedural energy renderer for SINGULARIDADE ABISSAL.
  *
  * Visual & Physics Architecture:
  * 1. 100% Static Nebula Base & Radial Border Fusion:
@@ -37,17 +37,19 @@ import kotlin.math.sin
  *      contains zero wireframe/grid overlays or dual-phase shader interference.
  *    - Composited via BlendMode.SRC_OVER with a smooth RadialGradient DST_IN perimeter mask so
  *      the outer edges blend organically into any wallpaper.
- * 2. Absolute-Black Event Horizon (#000000, alpha = 255):
- *    - Draws a solid deep black ellipse (#000000, alpha = 255) with zero lines across its center,
- *      surrounded by a thin, soft golden-white rim glow (#FFF3B0 -> #FF9E00).
- * 3. 50 Inward-Spiraling Luminous Particles (#FFB45C gold & #4CC9F0 cyan):
- *    - Spawn near the outer rim and spiral inward with progressive radial and angular
- *      acceleration until swallowed inside the black event horizon.
- *    - At rest (`threatLevel = 0.0f`), particles drift slowly and hypnotically.
- * 4. Tap Awakening & Expansion Pulse:
+ * 2. Swirling Throat Plasma Disks & Absolute-Black Event Horizon (#000000, alpha = 255):
+ *    - Draws 2 inclined elliptical plasma rings around the black abyss using rotating
+ *      `SweepGradient` shaders (#FFF3B0 -> #FF9E00 -> Transparent) via BlendMode.SCREEN (`canvas.rotate`
+ *      only on procedural rings, keeping the background nebula 100% stationary).
+ *    - Draws a solid deep black ellipse (#000000, alpha = 255) on top with zero lines across its center.
+ * 3. 50 Stretched Inward-Spiraling Suction Trails (#FFB45C gold & #4CC9F0 cyan):
+ *    - Draws glowing tapered streaks (`drawLine`) aligned to the spiral trajectory tangent that
+ *      elongate progressively under gravitational acceleration as they approach the event horizon.
+ * 4. Tap Implosion Pulse & 2.5s Gravitational Surge:
  *    - Tapping the core immediately raises `threatLevel` to `1.0f` and decays smoothly back to
- *      `0.0f` over 3.0 seconds, accelerating particle suction, pulsing the inner golden ring
- *      outward, and triggering synchronized VibrationEffect haptics in HilmCoreView.
+ *      `0.0f` over 2.5 seconds, accelerating both plasma rings and suction streaks while firing
+ *      a thin golden contour wave that rapidly contracts inward into the black hole alongside
+ *      synchronized VibrationEffect haptics in HilmCoreView.
  */
 internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresentationRenderer {
     override val rendererId: String = CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY
@@ -142,6 +144,17 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         }
     }
 
+    private val plasmaDiskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            blendMode = BlendMode.SCREEN
+        } else {
+            @Suppress("DEPRECATION")
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+        }
+    }
+
     private val pulseRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -152,8 +165,9 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         }
     }
 
-    private val particleGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
+    private val particleTrailGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             blendMode = BlendMode.SCREEN
         } else {
@@ -162,8 +176,9 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         }
     }
 
-    private val particleCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
+    private val particleTrailCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             blendMode = BlendMode.SCREEN
         } else {
@@ -184,10 +199,13 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
     private var radialDstInShader: RadialGradient? = null
     private var throatGlowShader: RadialGradient? = null
     private var goldenRimShader: SweepGradient? = null
+    private var plasmaDiskShaderInner: SweepGradient? = null
+    private var plasmaDiskShaderOuter: SweepGradient? = null
 
     private var lastFocusDim = 0f
     private var lastElapsedMs = -1f
     private var suctionPhase = 0f
+    private var plasmaSpinDeg = 0f
     private var threatLevel = 0f
     private var threatRemainingSec = 0f
     private var lastObservedTapCount = -1
@@ -276,6 +294,8 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         if (radialDstInShader != null &&
             throatGlowShader != null &&
             goldenRimShader != null &&
+            plasmaDiskShaderInner != null &&
+            plasmaDiskShaderOuter != null &&
             cachedAmber == rimAmber &&
             cachedHighlight == rimHighlight
         ) {
@@ -324,6 +344,39 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
                 withColorAlpha(rimAmber, 210)
             ),
             floatArrayOf(0f, 0.25f, 0.50f, 0.75f, 1f)
+        )
+
+        plasmaDiskShaderInner = SweepGradient(
+            0f,
+            0f,
+            intArrayOf(
+                Color.TRANSPARENT,
+                withColorAlpha(rimAmber, 190),
+                withColorAlpha(rimHighlight, 250),
+                withColorAlpha(rimAmber, 115),
+                Color.TRANSPARENT,
+                withColorAlpha(rimAmber, 165),
+                withColorAlpha(rimHighlight, 235),
+                withColorAlpha(rimAmber, 85),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.08f, 0.19f, 0.31f, 0.44f, 0.57f, 0.69f, 0.83f, 1f)
+        )
+
+        plasmaDiskShaderOuter = SweepGradient(
+            0f,
+            0f,
+            intArrayOf(
+                Color.TRANSPARENT,
+                withColorAlpha(rimAmber, 150),
+                withColorAlpha(rimHighlight, 215),
+                withColorAlpha(rimAmber, 95),
+                Color.TRANSPARENT,
+                withColorAlpha(rimAmber, 160),
+                withColorAlpha(rimHighlight, 225),
+                Color.TRANSPARENT
+            ),
+            floatArrayOf(0f, 0.14f, 0.28f, 0.42f, 0.52f, 0.66f, 0.80f, 1f)
         )
     }
 
@@ -398,7 +451,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
                 lastObservedTapCount = state.tapSequenceCount
             } else if (state.tapSequenceCount > lastObservedTapCount) {
                 lastObservedTapCount = state.tapSequenceCount
-                // Raise threatLevel immediately to 1.0f on tap; smoothly decays over 3.0 seconds
+                // Raise threatLevel immediately to 1.0f on tap; smoothly decays over 2.5 seconds
                 threatLevel = 1.0f
                 threatRemainingSec = THREAT_DECAY_DURATION_SEC
                 shockwaveAgeSec = 0f
@@ -434,8 +487,12 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
                 // Slow hypnotic drift at rest (threatLevel == 0), rapid inward acceleration when awake
                 val cycleMs = max(2400f, cfg.suctionCyclePeriodMs)
                 val activeWave = currentShockwaveFactor()
-                val speedMul = 0.22f + 1.55f * threatLevel.pow(1.1f) + 0.65f * activeWave
+                val speedMul = 0.24f + 1.65f * threatLevel.pow(1.1f) + 0.70f * activeWave
                 suctionPhase = (suctionPhase + (deltaMs / cycleMs) * speedMul) % 1000f
+
+                // Continuous forward spin of throat plasma rings, accelerating strongly for 2.5s on tap
+                val spinDegPerSec = 42f + 245f * threatLevel.pow(1.05f) + 75f * activeWave + 48f * voiceAmp
+                plasmaSpinDeg = (plasmaSpinDeg + deltaSec * spinDegPerSec) % 360f
             }
         }
 
@@ -539,6 +596,53 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         canvas.save()
         canvas.rotate(ABYSS_TILT_DEG, horizonCx, horizonCy)
 
+        // 3a. 2 Inclined Elliptical Swirling Plasma Rings right around the black abyss (BlendMode.SCREEN)
+        // Rotates only procedural plasma rings via canvas.rotate while keeping background nebula 100% static.
+        val abyssAspect = abyssRy / max(1f, abyssRx)
+        val innerPlasmaR = abyssRx * (1.19f + 0.015f * pulse + 0.045f * activeThreat + 0.03f * voiceAmp)
+        val outerPlasmaR = abyssRx * (1.42f + 0.020f * pulse + 0.065f * activeThreat + 0.04f * voiceAmp)
+        val innerPlasmaAlpha = StealthVisualPalette.scaleAlpha(
+            ((145f + 40f * pulse + 85f * activeThreat + 55f * tapWave) * glowFactor).toInt().coerceIn(50, 250),
+            stealth
+        )
+        val outerPlasmaAlpha = StealthVisualPalette.scaleAlpha(
+            ((112f + 34f * pulse + 78f * activeThreat + 48f * tapWave) * glowFactor).toInt().coerceIn(38, 228),
+            stealth
+        )
+
+        plasmaDiskShaderInner?.let { shader ->
+            shaderMatrix.setTranslate(horizonCx, horizonCy)
+            shader.setLocalMatrix(shaderMatrix)
+            plasmaDiskPaint.shader = shader
+            plasmaDiskPaint.strokeWidth = state.scaledStroke(
+                0.013f + 0.008f * activeThreat + 0.007f * tapWave,
+                minPx = 1.8f
+            )
+            plasmaDiskPaint.alpha = innerPlasmaAlpha
+            canvas.save()
+            canvas.scale(1f, abyssAspect, horizonCx, horizonCy)
+            canvas.rotate(plasmaSpinDeg, horizonCx, horizonCy)
+            canvas.drawCircle(horizonCx, horizonCy, innerPlasmaR, plasmaDiskPaint)
+            canvas.restore()
+        }
+
+        plasmaDiskShaderOuter?.let { shader ->
+            shaderMatrix.setTranslate(horizonCx, horizonCy)
+            shader.setLocalMatrix(shaderMatrix)
+            plasmaDiskPaint.shader = shader
+            plasmaDiskPaint.strokeWidth = state.scaledStroke(
+                0.0095f + 0.006f * activeThreat + 0.005f * tapWave,
+                minPx = 1.35f
+            )
+            plasmaDiskPaint.alpha = outerPlasmaAlpha
+            canvas.save()
+            canvas.scale(1f, abyssAspect * 0.96f, horizonCx, horizonCy)
+            canvas.rotate((-plasmaSpinDeg * 0.72f + 130f) % 360f, horizonCx, horizonCy)
+            canvas.drawCircle(horizonCx, horizonCy, outerPlasmaR, plasmaDiskPaint)
+            canvas.restore()
+        }
+        plasmaDiskPaint.shader = null
+
         // Thin soft golden-white rim glow hugging the outer edge of the black abyss
         rimRect.set(
             horizonCx - activeRimRx,
@@ -571,25 +675,31 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         )
         canvas.drawOval(rimRect, goldenRimPaint)
 
-        // Strong golden-white expansion pulse ring emitted outward on tap
+        // 3b. Rapid inward-contracting thin golden implosion shockwave on tap (suction into black hole)
         if (!staticFrame && shockwaveAgeSec < SHOCKWAVE_DURATION_SEC) {
             val p = (shockwaveAgeSec / SHOCKWAVE_DURATION_SEC).coerceIn(0f, 1f)
-            val ease = 1f - (1f - p).pow(2.4f)
-            val fade = (1f - p).pow(1.3f)
-            val maxWaveRx = max(rimRx * 2.65f, boundHalfX * 0.88f)
-            val maxWaveRy = max(rimRy * 2.65f, boundHalfY * 0.84f)
-            val waveRx = rimRx * 1.02f + (maxWaveRx - rimRx * 1.02f) * ease
-            val waveRy = rimRy * 1.02f + (maxWaveRy - rimRy * 1.02f) * ease
+            // Accelerating inward collapse into the singularity
+            val collapseEase = p.pow(1.65f)
+            val fadeIn = (p / 0.10f).coerceIn(0f, 1f)
+            val fadeSwallow = ((1f - p) / 0.16f).coerceIn(0f, 1f)
+            val waveAlpha = (242f * fadeIn * fadeSwallow).toInt().coerceIn(0, 255)
+            val startWaveRx = max(rimRx * 2.55f, boundHalfX * 0.88f)
+            val startWaveRy = max(rimRy * 2.55f, boundHalfY * 0.84f)
+            val endWaveRx = abyssRx * 0.68f
+            val endWaveRy = abyssRy * 0.68f
+            val waveRx = startWaveRx + (endWaveRx - startWaveRx) * collapseEase
+            val waveRy = startWaveRy + (endWaveRy - startWaveRy) * collapseEase
             pulseRect.set(
                 horizonCx - waveRx,
                 horizonCy - waveRy,
                 horizonCx + waveRx,
                 horizonCy + waveRy
             )
-            pulseRingPaint.strokeWidth = state.scaledStroke(0.020f * (1f - 0.58f * p), minPx = 2.0f)
+            // Thin crisp incandescent gold contour line collapsing inward
+            pulseRingPaint.strokeWidth = state.scaledStroke(0.0072f * (1f - 0.32f * p), minPx = 1.3f)
             pulseRingPaint.color = withColorAlpha(
-                lerpRgb(rimAmber, rimHighlight, 0.55f),
-                (235f * fade).toInt().coerceIn(0, 255)
+                lerpRgb(rimAmber, rimHighlight, 0.65f),
+                waveAlpha
             )
             canvas.drawOval(pulseRect, pulseRingPaint)
         }
@@ -633,9 +743,9 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
     }
 
     /**
-     * Animates 50 luminous particles (#FFB45C gold and #4CC9F0 cyan) spawning near the outer rim
-     * of renderBounds and spiraling inward with progressive acceleration until disappearing inside
-     * the black center.
+     * Animates 50 stretched luminous suction trails (#FFB45C gold and #4CC9F0 cyan) spawning near
+     * the outer rim of renderBounds and spiraling inward with progressive gravitational elongation
+     * until swallowed inside the black center.
      */
     private fun drawSpiralingInwardParticles(
         canvas: Canvas,
@@ -684,36 +794,45 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
                 .coerceIn(0, 245)
             if (alpha <= 4) continue
 
+            // Stretch trail progressively as particle approaches center (gravitational acceleration)
+            val streakSpan = 0.018f + 0.044f * progress.pow(1.40f) + 0.032f * threatLevel + 0.016f * tapWave
+            val tailProgress = (progress - streakSpan).coerceAtLeast(0f)
+            val tailDrop = tailProgress.pow(2.15f)
+            val rxTail = captureRadius + (rOuterX - captureRadius) * (1f - tailDrop)
+            val ryTail = captureRadius * 0.85f + (rOuterY - captureRadius * 0.85f) * (1f - tailDrop)
+            val angTail = seed.angleRad + suctionPhase * 0.95f * seed.orbitSpeedMul +
+                tailProgress.pow(2.35f) * (2.65f + 2.35f * threatLevel)
+            val pxTail = horizonCx + cos(angTail) * rxTail
+            val pyTail = horizonCy + sin(angTail) * ryTail
+
+            val midProgress = progress - (progress - tailProgress) * 0.42f
+            val midDrop = midProgress.pow(2.15f)
+            val rxMid = captureRadius + (rOuterX - captureRadius) * (1f - midDrop)
+            val ryMid = captureRadius * 0.85f + (rOuterY - captureRadius * 0.85f) * (1f - midDrop)
+            val angMid = seed.angleRad + suctionPhase * 0.95f * seed.orbitSpeedMul +
+                midProgress.pow(2.35f) * (2.65f + 2.35f * threatLevel)
+            val pxMid = horizonCx + cos(angMid) * rxMid
+            val pyMid = horizonCy + sin(angMid) * ryMid
+
             val baseColor = if (seed.isCyan) cyanColor else goldColor
-            val coreR = max(1.1f, halfSpan * 0.0085f * seed.sizeScale * (0.75f + 0.55f * progress) * strokeComp)
-            val haloR = coreR * 2.4f
+            val coreWidth = max(1.15f, halfSpan * 0.010f * seed.sizeScale * (0.80f + 0.45f * progress) * strokeComp)
 
-            // Soft outer halo + crisp luminous particle core
-            particleGlowPaint.color = withColorAlpha(baseColor, (alpha * 0.42f).toInt().coerceIn(0, 180))
-            canvas.drawCircle(px, py, haloR, particleGlowPaint)
+            // Soft outer plasma trail + bright tapered incandescent head streak pointing along the spiral
+            particleTrailGlowPaint.strokeWidth = coreWidth * 2.5f
+            particleTrailGlowPaint.color = withColorAlpha(baseColor, (alpha * 0.44f).toInt().coerceIn(0, 185))
+            canvas.drawLine(pxTail, pyTail, px, py, particleTrailGlowPaint)
 
-            // Subtle trailing glow dot behind the particle along the spiral path (zero wireframe lines)
-            val prevProgress = (progress - 0.024f - 0.022f * threatLevel).coerceAtLeast(0f)
-            val prevDrop = prevProgress.pow(2.15f)
-            val rxPrev = captureRadius + (rOuterX - captureRadius) * (1f - prevDrop)
-            val ryPrev = captureRadius * 0.85f + (rOuterY - captureRadius * 0.85f) * (1f - prevDrop)
-            val angPrev = seed.angleRad + suctionPhase * 0.95f * seed.orbitSpeedMul +
-                prevProgress.pow(2.35f) * (2.65f + 2.35f * threatLevel)
-            val pxPrev = horizonCx + cos(angPrev) * rxPrev
-            val pyPrev = horizonCy + sin(angPrev) * ryPrev
-            particleGlowPaint.color = withColorAlpha(baseColor, (alpha * 0.36f).toInt().coerceIn(0, 150))
-            canvas.drawCircle(pxPrev, pyPrev, coreR * 1.15f, particleGlowPaint)
-
-            particleCorePaint.color = withColorAlpha(lerpRgb(baseColor, Color.WHITE, 0.45f), alpha)
-            canvas.drawCircle(px, py, coreR, particleCorePaint)
+            particleTrailCorePaint.strokeWidth = coreWidth
+            particleTrailCorePaint.color = withColorAlpha(lerpRgb(baseColor, Color.WHITE, 0.50f), alpha)
+            canvas.drawLine(pxMid, pyMid, px, py, particleTrailCorePaint)
         }
     }
 
     companion object {
         private const val ABYSS_TILT_DEG = -14f
         private const val PARTICLE_COUNT = 50
-        private const val THREAT_DECAY_DURATION_SEC = 3.0f
-        private const val SHOCKWAVE_DURATION_SEC = 0.82f
+        private const val THREAT_DECAY_DURATION_SEC = 2.5f
+        private const val SHOCKWAVE_DURATION_SEC = 0.64f
 
         private val GOLD_WHITE_HIGHLIGHT = Color.parseColor("#FFF3B0")
         private val GOLD_AMBER_CORE = Color.parseColor("#FF9E00")
