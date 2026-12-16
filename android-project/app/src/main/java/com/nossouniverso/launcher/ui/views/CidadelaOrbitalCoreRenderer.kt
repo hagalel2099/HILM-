@@ -103,9 +103,12 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
     private var processedTargetPx: Int = 0
 
     private val citadelDestRect = RectF()
+    private val auraRect = RectF()
+    private val orbitArcRect = RectF()
     private val batteryRect = RectF()
     private val starPath = Path()
     private val beamMatrix = Matrix()
+    private val overlayShaderMatrix = Matrix()
 
     private val citadelBitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -161,9 +164,6 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         strokeCap = Paint.Cap.ROUND
     }
 
-    private var cachedCx: Float = -1f
-    private var cachedCy: Float = -1f
-    private var cachedHalf: Float = -1f
     private var cachedCyan: Int = 0
     private var cachedCoreWhite: Int = 0
     private var cachedThrusterBlue: Int = 0
@@ -178,7 +178,6 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
     }
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
-        cachedHalf = -1f
         val renderMin = max(min(w, h).toFloat(), coreRect.width() / 0.505f)
         val targetPx = (renderMin * 0.88f).toInt().coerceIn(32, 1024)
         ensureProcessedBitmap(targetPx)
@@ -263,33 +262,25 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
     }
 
     private fun ensureShaders(
-        cx: Float,
-        cy: Float,
-        half: Float,
         sunCyan: Int,
         sunCore: Int,
         thrusterBlue: Int
     ) {
-        if (cachedCx == cx &&
-            cachedCy == cy &&
-            cachedHalf == half &&
-            cachedCyan == sunCyan &&
+        if (cachedCyan == sunCyan &&
             cachedCoreWhite == sunCore &&
-            cachedThrusterBlue == thrusterBlue
+            cachedThrusterBlue == thrusterBlue &&
+            ambientAuraShader != null
         ) {
             return
         }
-        cachedCx = cx
-        cachedCy = cy
-        cachedHalf = half
         cachedCyan = sunCyan
         cachedCoreWhite = sunCore
         cachedThrusterBlue = thrusterBlue
 
         ambientAuraShader = RadialGradient(
-            cx,
-            cy,
-            max(1f, half * 1.15f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 withColorAlpha(sunCyan, 128),
                 withColorAlpha(thrusterBlue, 88),
@@ -303,7 +294,7 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         sunSphereShader = RadialGradient(
             0f,
             0f,
-            max(1f, half * 0.24f),
+            100f,
             intArrayOf(
                 withColorAlpha(sunCore, 255),
                 withColorAlpha(sunCyan, 235),
@@ -317,7 +308,7 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         thrusterShader = RadialGradient(
             0f,
             0f,
-            max(1f, half * 0.12f),
+            100f,
             intArrayOf(
                 withColorAlpha(sunCore, 250),
                 withColorAlpha(sunCyan, 215),
@@ -331,7 +322,7 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         lensStreakShader = RadialGradient(
             0f,
             0f,
-            max(1f, half * 0.45f),
+            100f,
             intArrayOf(
                 withColorAlpha(sunCore, 245),
                 withColorAlpha(sunCyan, 195),
@@ -355,8 +346,14 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         val staticFrame = state.isReducedMotion || stealth
         val cfg = spec.cidadelaOrbitalBodyOrDefault()
 
-        val targetPx = (minDim * 0.88f).toInt().coerceIn(32, 1024)
-        if (processedCitadelBitmap == null || processedTargetPx != targetPx) {
+        val focusDim = state.focusDimension(0.32f)
+        val bitmapDim = if (state.isSizeTransitioning && state.targetMinDim > 0f) {
+            state.targetFocusDimension(0.32f)
+        } else {
+            focusDim
+        }
+        val targetPx = (bitmapDim * 0.88f).toInt().coerceIn(32, 1024)
+        if (processedCitadelBitmap == null || (!state.isSizeTransitioning && processedTargetPx != targetPx)) {
             ensureProcessedBitmap(targetPx)
         }
         val citadelBmp = processedCitadelBitmap ?: return
@@ -382,10 +379,14 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         val voiceAmp = if (stealth) 0f else state.voiceAmplitude.coerceIn(0f, 1f)
         val tSec = elapsedMs / 1000f
 
-        val drawHalf = minDim * 0.44f
+        val drawHalf = focusDim * 0.44f
+        val boundHalfX = max(drawHalf, state.renderBounds.width() * 0.50f)
+        val boundHalfY = max(drawHalf, state.renderBounds.height() * 0.50f)
+        val boundMinHalf = min(boundHalfX, boundHalfY)
+        val expT = state.expansionProgress()
         citadelDestRect.set(cx - drawHalf, cy - drawHalf, cx + drawHalf, cy + drawHalf)
 
-        ensureShaders(cx, cy, drawHalf, sunCyan, sunCore, thrusterBlue)
+        ensureShaders(sunCyan, sunCore, thrusterBlue)
 
         // Tap reaction: sequential energy channel ignition (0..0.58) -> central beam launch (0.36..0.95)
         val tapElapsed = state.tapBurstElapsedMs
@@ -412,7 +413,7 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         val breathScale = 1.0f + (if (staticFrame) 0f else 0.012f * pulse) + 0.016f * beamFireEnvelope
         val pressScale = if (state.isPressed && !hasTapBurst) 0.96f else 1f
 
-        // 1. Ambient orbital cyan halo behind the triangular citadel
+        // 1. Ambient orbital cyan halo expanding smoothly across renderBounds in EXPANDED / IMMERSIVE
         val auraAlpha = StealthVisualPalette.scaleAlpha(
             ((48f + 36f * pulse + 135f * voiceAmp + 75f * beamFireEnvelope) * glowFactor)
                 .toInt()
@@ -420,16 +421,42 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
             stealth
         )
         if (auraAlpha > 3) {
-            screenGlowPaint.shader = ambientAuraShader
-            screenGlowPaint.alpha = auraAlpha
-            val maxSafeScale = (minDim * 0.492f) / max(1f, drawHalf * 1.15f)
-            val auraScale = min(maxSafeScale, 0.88f + 0.06f * pulse + 0.22f * voiceAmp + 0.14f * beamFireEnvelope)
-            canvas.save()
-            canvas.translate(levOffsetX * 0.5f, levOffsetY * 0.5f)
-            canvas.scale(auraScale, auraScale, cx, cy)
-            canvas.drawCircle(cx, cy, drawHalf * 1.15f, screenGlowPaint)
-            canvas.restore()
-            screenGlowPaint.shader = null
+            ambientAuraShader?.let { shader ->
+                val pulseMul = 0.88f + 0.06f * pulse + 0.22f * voiceAmp + 0.14f * beamFireEnvelope
+                val auraRx = min(boundHalfX * 0.985f, max(drawHalf * 1.15f, boundHalfX * 0.94f) * pulseMul)
+                val auraRy = min(boundHalfY * 0.985f, max(drawHalf * 1.15f, boundHalfY * 0.94f) * pulseMul)
+                val auraCx = cx + levOffsetX * 0.5f
+                val auraCy = cy + levOffsetY * 0.5f
+                overlayShaderMatrix.setScale(max(1f, auraRx) / 100f, max(1f, auraRy) / 100f)
+                overlayShaderMatrix.postTranslate(auraCx, auraCy)
+                shader.setLocalMatrix(overlayShaderMatrix)
+                screenGlowPaint.shader = shader
+                screenGlowPaint.alpha = auraAlpha
+                auraRect.set(auraCx - auraRx, auraCy - auraRy, auraCx + auraRx, auraCy + auraRy)
+                canvas.drawOval(auraRect, screenGlowPaint)
+                screenGlowPaint.shader = null
+            }
+        }
+
+        // 1b. Expanded outer orbital telemetry arcs framing the megastructure inside renderBounds
+        if (expT > 0.02f && !stealth) {
+            drawOuterOrbitalArcs(
+                canvas = canvas,
+                state = state,
+                cx = cx + levOffsetX * 0.35f,
+                cy = cy + levOffsetY * 0.35f,
+                drawHalf = drawHalf,
+                boundHalfX = boundHalfX,
+                boundHalfY = boundHalfY,
+                expT = expT,
+                tSec = tSec,
+                sunCyan = sunCyan,
+                thrusterBlue = thrusterBlue,
+                voiceAmp = voiceAmp,
+                beamFireEnvelope = beamFireEnvelope,
+                glowFactor = glowFactor,
+                staticFrame = staticFrame
+            )
         }
 
         // 2. Floating Triangular Citadel + Dynamic Thrusters + Central Artificial Sun + Sequential Channels
@@ -458,13 +485,13 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
                 val tx = cx + thruster.nx * drawHalf
                 val ty = cy + thruster.ny * drawHalf
                 val tScale = thruster.radiusScale * (0.72f + 0.28f * wave + 0.24f * voiceAmp + 0.22f * beamFireEnvelope)
+                val tr = max(1f, drawHalf * 0.12f * tScale)
+                overlayShaderMatrix.setScale(tr / 100f, tr / 100f)
+                overlayShaderMatrix.postTranslate(tx, ty)
+                shader.setLocalMatrix(overlayShaderMatrix)
                 screenGlowPaint.shader = shader
                 screenGlowPaint.alpha = alpha
-                canvas.save()
-                canvas.translate(tx, ty)
-                canvas.scale(tScale, tScale)
-                canvas.drawCircle(0f, 0f, drawHalf * 0.12f, screenGlowPaint)
-                canvas.restore()
+                canvas.drawCircle(tx, ty, tr, screenGlowPaint)
             }
             screenGlowPaint.shader = null
         }
@@ -490,6 +517,9 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
             cx = cx,
             cy = cy,
             drawHalf = drawHalf,
+            boundHalfX = boundHalfX,
+            boundHalfY = boundHalfY,
+            expT = expT,
             pulse = pulse,
             tSec = tSec,
             sunCyan = sunCyan,
@@ -503,15 +533,15 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
 
         canvas.restore() // end levitation + tilt transform
 
-        // 3. Subtle orbiting stellar dust particles around the Citadel rings
+        // 3. Orbiting stellar dust particles spanning renderBounds around the Citadel
         if (!stealth && spec.particles.enabled && spec.particles.count > 0) {
             drawOrbitalDustParticles(
                 canvas = canvas,
                 cx = cx + levOffsetX * 0.4f,
                 cy = cy + levOffsetY * 0.4f,
                 drawHalf = drawHalf,
-                minDim = minDim,
-                renderBounds = state.renderBounds,
+                boundHalfX = boundHalfX,
+                boundHalfY = boundHalfY,
                 strokeComp = state.strokeCompFactor(),
                 tSec = tSec,
                 sunCyan = sunCyan,
@@ -527,7 +557,9 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
             val ringP = ((tapP - 0.32f) / 0.68f).coerceIn(0f, 1f)
             val ease = 1f - (1f - ringP).pow(2.15f)
             val fade = (1f - ringP).pow(1.30f)
-            val outerR = drawHalf * (0.14f + 0.90f * ease)
+            val startR = drawHalf * 0.14f
+            val maxRingR = max(drawHalf * 1.04f, boundMinHalf * 0.94f)
+            val outerR = startR + (maxRingR - startR) * ease
             waveRingPaint.strokeWidth = state.scaledStroke(0.018f * (1f - 0.55f * ringP), minPx = 1.8f)
             waveRingPaint.color = withColorAlpha(
                 lerpRgb(sunCyan, sunCore, 0.40f),
@@ -538,7 +570,7 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
 
         // 5. Discreet Battery Telemetry Arc
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            val arcR = minDim * 0.445f
+            val arcR = focusDim * 0.445f
             batteryRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
             val bColor = when {
                 stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -551,6 +583,57 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
             batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
             batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
             canvas.drawArc(batteryRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
+        }
+    }
+
+    private fun drawOuterOrbitalArcs(
+        canvas: Canvas,
+        state: CoreRenderState,
+        cx: Float,
+        cy: Float,
+        drawHalf: Float,
+        boundHalfX: Float,
+        boundHalfY: Float,
+        expT: Float,
+        tSec: Float,
+        sunCyan: Int,
+        thrusterBlue: Int,
+        voiceAmp: Float,
+        beamFireEnvelope: Float,
+        glowFactor: Float,
+        staticFrame: Boolean
+    ) {
+        val rxOuter = drawHalf + (boundHalfX * 0.92f - drawHalf) * expT
+        val ryOuter = drawHalf + (boundHalfY * 0.92f - drawHalf) * expT
+        val rxInner = drawHalf * 0.92f + (boundHalfX * 0.80f - drawHalf * 0.92f) * expT
+        val ryInner = drawHalf * 0.92f + (boundHalfY * 0.80f - drawHalf * 0.92f) * expT
+        val rotOuter = if (staticFrame) 18f else (tSec * 9.5f) % 360f
+        val rotInner = if (staticFrame) -32f else (-tSec * 14f) % 360f
+
+        val outerA = ((66f + 42f * voiceAmp + 50f * beamFireEnvelope) * expT * glowFactor)
+            .toInt()
+            .coerceIn(0, 210)
+        if (outerA > 5) {
+            orbitArcRect.set(cx - rxOuter, cy - ryOuter, cx + rxOuter, cy + ryOuter)
+            waveRingPaint.strokeWidth = state.scaledStroke(0.0055f, minPx = 1.1f)
+            waveRingPaint.color = withColorAlpha(thrusterBlue, outerA)
+            for (seg in 0 until 3) {
+                val startDeg = rotOuter + seg * 120f
+                canvas.drawArc(orbitArcRect, startDeg, 62f, false, waveRingPaint)
+            }
+        }
+
+        val innerA = ((84f + 48f * voiceAmp + 54f * beamFireEnvelope) * expT * glowFactor)
+            .toInt()
+            .coerceIn(0, 225)
+        if (innerA > 5) {
+            orbitArcRect.set(cx - rxInner, cy - ryInner, cx + rxInner, cy + ryInner)
+            waveRingPaint.strokeWidth = state.scaledStroke(0.0045f, minPx = 1.0f)
+            waveRingPaint.color = withColorAlpha(sunCyan, innerA)
+            for (seg in 0 until 2) {
+                val startDeg = rotInner + seg * 180f
+                canvas.drawArc(orbitArcRect, startDeg, 78f, false, waveRingPaint)
+            }
         }
     }
 
@@ -596,13 +679,13 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
             val headX = sx + (ex - sx) * localP
             val headY = sy + (ey - sy) * localP
             thrusterShader?.let { shader ->
+                val pr = max(1f, drawHalf * 0.12f * 0.85f)
+                overlayShaderMatrix.setScale(pr / 100f, pr / 100f)
+                overlayShaderMatrix.postTranslate(headX, headY)
+                shader.setLocalMatrix(overlayShaderMatrix)
                 screenGlowPaint.shader = shader
                 screenGlowPaint.alpha = (245f * intensity).toInt().coerceIn(0, 255)
-                canvas.save()
-                canvas.translate(headX, headY)
-                canvas.scale(0.85f, 0.85f)
-                canvas.drawCircle(0f, 0f, drawHalf * 0.12f, screenGlowPaint)
-                canvas.restore()
+                canvas.drawCircle(headX, headY, pr, screenGlowPaint)
                 screenGlowPaint.shader = null
             }
         }
@@ -613,6 +696,9 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         cx: Float,
         cy: Float,
         drawHalf: Float,
+        boundHalfX: Float,
+        boundHalfY: Float,
+        expT: Float,
         pulse: Float,
         tSec: Float,
         sunCyan: Int,
@@ -635,21 +721,24 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         // Multi-stop spherical cyan -> white stellar aura at center
         if (sunAlpha > 4) {
             sunSphereShader?.let { shader ->
+                val sr = max(1f, drawHalf * 0.24f * sunScale)
+                overlayShaderMatrix.setScale(sr / 100f, sr / 100f)
+                overlayShaderMatrix.postTranslate(cx, cy)
+                shader.setLocalMatrix(overlayShaderMatrix)
                 screenGlowPaint.shader = shader
                 screenGlowPaint.alpha = sunAlpha
-                canvas.save()
-                canvas.translate(cx, cy)
-                canvas.scale(sunScale, sunScale)
-                canvas.drawCircle(0f, 0f, drawHalf * 0.24f, screenGlowPaint)
-                canvas.restore()
+                canvas.drawCircle(cx, cy, sr, screenGlowPaint)
                 screenGlowPaint.shader = null
             }
         }
 
-        // Anamorphic horizontal lens beam + tap discharge beam
+        // Anamorphic horizontal lens beam + tap discharge beam expanding cleanly with renderBounds
         lensStreakShader?.let { shader ->
             val hScaleX = 0.82f + 0.55f * voiceAmp + 1.08f * beamFireEnvelope
             val hScaleY = 0.055f + 0.032f * voiceAmp + 0.045f * beamFireEnvelope
+            val hBaseR = drawHalf * 0.45f + max(0f, boundHalfX * 0.56f - drawHalf * 0.45f) * expT
+            val hRadiusX = max(1f, min(boundHalfX * 0.96f, hBaseR * hScaleX))
+            val hRadiusY = max(1f, drawHalf * 0.45f * hScaleY)
             val hAlpha = StealthVisualPalette.scaleAlpha(
                 ((108f + 50f * coreWave + 115f * voiceAmp + 110f * beamFireEnvelope) * glowFactor)
                     .toInt()
@@ -657,27 +746,26 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
                 stealth
             )
             if (hAlpha > 4) {
-                beamMatrix.setScale(hScaleX, hScaleY)
+                beamMatrix.setScale(hRadiusX / 100f, hRadiusY / 100f)
+                beamMatrix.postTranslate(cx, cy)
                 shader.setLocalMatrix(beamMatrix)
                 screenGlowPaint.shader = shader
                 screenGlowPaint.alpha = hAlpha
-                canvas.save()
-                canvas.translate(cx, cy)
-                canvas.drawCircle(0f, 0f, drawHalf * 0.45f * hScaleX, screenGlowPaint)
-                canvas.restore()
+                auraRect.set(cx - hRadiusX, cy - hRadiusY, cx + hRadiusX, cy + hRadiusY)
+                canvas.drawOval(auraRect, screenGlowPaint)
 
                 // Secondary vertical starlight beam fired cleanly on tap discharge
                 if (beamFireEnvelope > 0.04f) {
-                    beamMatrix.setScale(0.065f + 0.04f * beamFireEnvelope, 0.95f + 0.78f * beamFireEnvelope)
+                    val vRadiusX = max(1f, drawHalf * 0.45f * (0.065f + 0.04f * beamFireEnvelope))
+                    val vBaseY = max(drawHalf * 0.78f, boundHalfY * 0.90f * expT + drawHalf * 0.78f * (1f - expT))
+                    val vRadiusY = max(1f, vBaseY * (0.85f + 0.25f * beamFireEnvelope))
+                    beamMatrix.setScale(vRadiusX / 100f, vRadiusY / 100f)
+                    beamMatrix.postTranslate(cx, cy)
                     shader.setLocalMatrix(beamMatrix)
                     screenGlowPaint.alpha = (235f * beamFireEnvelope).toInt().coerceIn(0, 255)
-                    canvas.save()
-                    canvas.translate(cx, cy)
-                    canvas.drawCircle(0f, 0f, drawHalf * 0.78f, screenGlowPaint)
-                    canvas.restore()
+                    auraRect.set(cx - vRadiusX, cy - vRadiusY, cx + vRadiusX, cy + vRadiusY)
+                    canvas.drawOval(auraRect, screenGlowPaint)
                 }
-                beamMatrix.reset()
-                shader.setLocalMatrix(beamMatrix)
                 screenGlowPaint.shader = null
             }
         }
@@ -708,8 +796,8 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         cx: Float,
         cy: Float,
         drawHalf: Float,
-        minDim: Float,
-        renderBounds: RectF,
+        boundHalfX: Float,
+        boundHalfY: Float,
         strokeComp: Float,
         tSec: Float,
         sunCyan: Int,
@@ -718,7 +806,8 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         beamFireEnvelope: Float,
         glowFactor: Float
     ) {
-        val maxSpan = min(max(minDim, renderBounds.width()) * 0.46f, drawHalf * 0.98f)
+        val spanX = max(drawHalf * 0.98f, boundHalfX * 0.95f)
+        val spanY = max(drawHalf * 0.98f, boundHalfY * 0.95f)
         for (i in orbitalDust.indices) {
             val d = orbitalDust[i]
             val twinkle = 0.46f + 0.54f * sin(tSec * 2.8f + d.phase * (2f * PI.toFloat()))
@@ -728,9 +817,8 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
             if (alpha <= 6) continue
 
             val theta = d.angleRad + tSec * d.angularSpeed
-            val radius = maxSpan * d.radialRatio
-            val px = cx + cos(theta) * radius
-            val py = cy + sin(theta) * radius * 0.78f // slight orbital inclination perspective
+            val px = cx + cos(theta) * spanX * d.radialRatio
+            val py = cy + sin(theta) * spanY * 0.80f * d.radialRatio
             val dotR = max(0.85f, drawHalf * (0.008f + 0.011f * d.sizeRatio) * (0.76f + 0.32f * twinkle) * strokeComp)
 
             dustPaint.color = withColorAlpha(if (d.isWhite) sunCore else sunCyan, alpha)

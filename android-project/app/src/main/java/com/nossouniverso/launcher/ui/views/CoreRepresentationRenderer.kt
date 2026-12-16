@@ -45,6 +45,9 @@ class CoreRenderState {
     var cx: Float = 0f
     var cy: Float = 0f
     var minDim: Float = 0f
+    var baseMinDim: Float = 0f
+    var targetMinDim: Float = 0f
+    var isSizeTransitioning: Boolean = false
     var pulse: Float = 0f
     var elapsedMs: Float = 0f
     val coreRect: RectF = RectF()
@@ -88,6 +91,26 @@ internal fun CoreRenderState.scaledStroke(
 internal fun CoreRenderState.strokeCompFactor(): Float {
     val safeVisual = max(0.01f, visualScale)
     return strokeScale / safeVisual
+}
+
+internal fun CoreRenderState.focusDimension(expandWeight: Float = 0.34f): Float {
+    val base = if (baseMinDim > 0f) baseMinDim else minDim
+    if (minDim <= base) return minDim
+    return base + (minDim - base) * expandWeight.coerceIn(0f, 1f)
+}
+
+internal fun CoreRenderState.targetFocusDimension(expandWeight: Float = 0.34f): Float {
+    val base = if (baseMinDim > 0f) baseMinDim else minDim
+    val target = if (targetMinDim > 0f) targetMinDim else minDim
+    if (target <= base) return target
+    return base + (target - base) * expandWeight.coerceIn(0f, 1f)
+}
+
+internal fun CoreRenderState.expansionProgress(): Float {
+    val base = if (baseMinDim > 0f) baseMinDim else minDim
+    if (base <= 1f) return 0f
+    val boundSpan = if (renderBounds.isEmpty) minDim else max(renderBounds.width(), renderBounds.height())
+    return ((boundSpan / base) - 1f).coerceIn(0f, 1.0f)
 }
 
 /**
@@ -331,16 +354,18 @@ internal class ClassicCoreRenderer(context: Context) : CoreRepresentationRendere
         style = Paint.Style.STROKE
     }
 
+    private val outerOrbitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val outerOrbitRect = RectF()
+    private val auraMatrix = Matrix()
+
     private var customAuraShader: RadialGradient? = null
-    private var cachedAuraCx = -1f
-    private var cachedAuraCy = -1f
     private var cachedAuraPri = 0
     private var cachedAuraSec = 0
-    private var cachedAuraAlphaP = -1
-    private var cachedAuraAlphaS = -1
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
-        customAuraShader = null
         ensureScaledBitmaps(coreRect.width().toInt().coerceIn(1, 1024))
     }
 
@@ -363,53 +388,80 @@ internal class ClassicCoreRenderer(context: Context) : CoreRepresentationRendere
     }
 
     override fun drawBody(canvas: Canvas, state: CoreRenderState, spec: CoreSkinSpec) {
-        val targetDrawSize = state.coreRect.width().toInt().coerceIn(1, 1024)
-        ensureScaledBitmaps(targetDrawSize)
+        if (!state.isSizeTransitioning || coreScaledBitmap == null) {
+            val targetDrawSize = state.coreRect.width().toInt().coerceIn(1, 1024)
+            ensureScaledBitmaps(targetDrawSize)
+        }
         val bmp = coreScaledBitmap ?: return
         val cx = state.cx
         val cy = state.cy
-        val minDim = state.minDim
         val pulse = state.pulse
+        val elapsedMs = state.elapsedMs
         val coreRect = state.coreRect
+        val coreR = coreRect.width() * 0.50f
         val breathScale = 1f + spec.breathScaleAmp * pulse
         val glowFactor = state.customGlowFactor * spec.glowIntensity
+        val boundMinHalf = if (state.renderBounds.isEmpty) coreR * 1.28f else min(state.renderBounds.width(), state.renderBounds.height()) * 0.485f
+        val expT = state.expansionProgress()
+
         canvas.save()
         canvas.scale(breathScale, breathScale, cx, cy)
 
         if (state.customAccentEnabled && state.glowIntensityPercent > 0) {
-            val auraR = coreRect.width() * 0.64f
-            val primaryAuraAlpha = ((state.glowIntensityPercent / 100f) * (88f + 36f * pulse)).toInt().coerceIn(0, 155)
-            val secondaryAuraAlpha = ((state.glowIntensityPercent / 100f) * (44f + 22f * pulse)).toInt().coerceIn(0, 110)
+            val auraR = max(coreRect.width() * 0.64f, boundMinHalf)
             if (customAuraShader == null ||
-                cachedAuraCx != cx ||
-                cachedAuraCy != cy ||
                 cachedAuraPri != state.customPrimaryColor ||
-                cachedAuraSec != state.customSecondaryColor ||
-                cachedAuraAlphaP != primaryAuraAlpha ||
-                cachedAuraAlphaS != secondaryAuraAlpha
+                cachedAuraSec != state.customSecondaryColor
             ) {
-                cachedAuraCx = cx
-                cachedAuraCy = cy
                 cachedAuraPri = state.customPrimaryColor
                 cachedAuraSec = state.customSecondaryColor
-                cachedAuraAlphaP = primaryAuraAlpha
-                cachedAuraAlphaS = secondaryAuraAlpha
                 customAuraShader = RadialGradient(
-                    cx,
-                    cy,
-                    max(1f, auraR),
+                    0f,
+                    0f,
+                    100f,
                     intArrayOf(
-                        withColorAlpha(state.customPrimaryColor, primaryAuraAlpha),
-                        withColorAlpha(state.customSecondaryColor, secondaryAuraAlpha),
+                        withColorAlpha(state.customPrimaryColor, 185),
+                        withColorAlpha(state.customSecondaryColor, 105),
                         Color.TRANSPARENT
                     ),
-                    floatArrayOf(0.45f, 0.78f, 1f),
+                    floatArrayOf(0.42f, 0.76f, 1f),
                     Shader.TileMode.CLAMP
                 )
             }
+            val auraScale = max(1f, auraR) / 100f
+            auraMatrix.setScale(auraScale, auraScale)
+            auraMatrix.postTranslate(cx, cy)
+            customAuraShader?.setLocalMatrix(auraMatrix)
             auraPaint.shader = customAuraShader
+            auraPaint.alpha = ((state.glowIntensityPercent / 100f) * (120f + 50f * pulse)).toInt().coerceIn(0, 210)
             canvas.drawCircle(cx, cy, auraR, auraPaint)
             auraPaint.shader = null
+        }
+
+        if (expT > 0.04f && !state.isStealthLowPowerMode) {
+            val spanX = max(coreR * 1.22f, state.renderBounds.width() * 0.455f)
+            val spanY = max(coreR * 1.22f, state.renderBounds.height() * 0.455f)
+            val orbitRot = (elapsedMs * 0.008f) % 360f
+            val priColor = if (state.customAccentEnabled) state.customPrimaryColor else spec.primaryColor
+            val secColor = if (state.customAccentEnabled) state.customSecondaryColor else spec.secondaryColor
+
+            outerOrbitPaint.strokeWidth = state.scaledStroke(0.0045f, minPx = 1.0f)
+            outerOrbitPaint.color = withColorAlpha(priColor, (96f * expT * glowFactor).toInt().coerceIn(0, 150))
+            outerOrbitRect.set(cx - spanX * 0.92f, cy - spanY * 0.46f, cx + spanX * 0.92f, cy + spanY * 0.46f)
+            canvas.save()
+            canvas.rotate(-18f + orbitRot, cx, cy)
+            canvas.drawArc(outerOrbitRect, 14f, 140f, false, outerOrbitPaint)
+            canvas.drawArc(outerOrbitRect, 194f, 140f, false, outerOrbitPaint)
+            canvas.restore()
+
+            outerOrbitPaint.strokeWidth = state.scaledStroke(0.0036f, minPx = 0.85f)
+            outerOrbitPaint.color = withColorAlpha(secColor, (82f * expT * glowFactor).toInt().coerceIn(0, 130))
+            outerOrbitRect.set(cx - spanX * 0.84f, cy - spanY * 0.84f, cx + spanX * 0.84f, cy + spanY * 0.84f)
+            canvas.save()
+            canvas.rotate(24f - orbitRot * 0.8f, cx, cy)
+            canvas.drawArc(outerOrbitRect, 35f, 96f, false, outerOrbitPaint)
+            canvas.drawArc(outerOrbitRect, 215f, 96f, false, outerOrbitPaint)
+            canvas.restore()
         }
 
         val pulseBoost = when {
@@ -488,26 +540,29 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
         style = Paint.Style.STROKE
     }
 
+    private val mayaFrameRect = RectF()
+    private val mayaAuraMatrix = Matrix()
+    private val mayaBevelMatrix = Matrix()
+    private var mayaAuraShader: RadialGradient? = null
     private var bevelShader: SweepGradient? = null
-    private var cachedCx = -1f
-    private var cachedCy = -1f
     private var cachedPri = 0
     private var cachedSec = 0
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
-        bevelShader = null
-        ensurePortraitBitmapAndBounds(coreRect)
+        ensurePortraitBitmapAndBounds(coreRect, allowBitmapRescale = true)
     }
 
-    private fun ensurePortraitBitmapAndBounds(coreRect: RectF) {
+    private fun ensurePortraitBitmapAndBounds(coreRect: RectF, allowBitmapRescale: Boolean) {
         val coreDrawSize = coreRect.width().toInt()
         if (coreDrawSize <= 0) return
         val cx = coreRect.centerX()
         val cy = coreRect.centerY()
         mayaPortraitSourceBitmap?.let { portraitSrc ->
-            val portraitSize = (coreDrawSize * 0.78f).toInt().coerceIn(16, 1024)
-            if (mayaPortraitScaledBitmap?.width != portraitSize) {
-                mayaPortraitScaledBitmap = Bitmap.createScaledBitmap(portraitSrc, portraitSize, portraitSize, true)
+            if (allowBitmapRescale || mayaPortraitScaledBitmap == null) {
+                val portraitSize = (coreDrawSize * 0.78f).toInt().coerceIn(16, 1024)
+                if (mayaPortraitScaledBitmap?.width != portraitSize) {
+                    mayaPortraitScaledBitmap = Bitmap.createScaledBitmap(portraitSrc, portraitSize, portraitSize, true)
+                }
             }
             val pHalf = (coreDrawSize * 0.78f) * 0.5f
             mayaPortraitRect.set(cx - pHalf, cy - pHalf, cx + pHalf, cy + pHalf)
@@ -516,17 +571,18 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
 
     override fun onSpecChanged(spec: CoreSkinSpec, coreRect: RectF) {
         bevelShader = null
+        mayaAuraShader = null
     }
 
     override fun drawBody(canvas: Canvas, state: CoreRenderState, spec: CoreSkinSpec) {
         val coreR = state.coreRect.width() * 0.50f
         if (coreR <= 0f) return
-        ensurePortraitBitmapAndBounds(state.coreRect)
+        ensurePortraitBitmapAndBounds(state.coreRect, allowBitmapRescale = !state.isSizeTransitioning)
 
         val cx = state.cx
         val cy = state.cy
-        val minDim = state.minDim
         val pulse = state.pulse
+        val elapsedMs = state.elapsedMs
         val stealth = state.isStealthLowPowerMode
         val primaryGold = when {
             stealth -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -541,35 +597,28 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
         val glowFactor = state.customGlowFactor *
             if (stealth) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
 
-        if (!state.customAccentEnabled || state.glowIntensityPercent > 0) {
-            mayaRingPaint.shader = RadialGradient(
-                cx,
-                cy,
-                coreR * 1.24f,
-                intArrayOf(
-                    withColorAlpha(secondaryBlue, ((72 + (36 * pulse).toInt()) * glowFactor).toInt()),
-                    withColorAlpha(primaryGold, ((42 + (24 * pulse).toInt()) * glowFactor).toInt()),
-                    Color.TRANSPARENT
-                ),
-                floatArrayOf(0.55f, 0.80f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawCircle(cx, cy, coreR * 1.24f, mayaRingPaint)
-            mayaRingPaint.shader = null
-        }
-
-        mayaRingPaint.color = if (stealth) Color.BLACK else Color.parseColor("#111622")
-        mayaRingPaint.alpha = if (stealth) 245 else 238
-        canvas.drawCircle(cx, cy, coreR, mayaRingPaint)
-
-        if (bevelShader == null || cachedCx != cx || cachedCy != cy || cachedPri != primaryGold || cachedSec != secondaryBlue) {
-            cachedCx = cx
-            cachedCy = cy
+        if (mayaAuraShader == null || bevelShader == null ||
+            cachedPri != primaryGold || cachedSec != secondaryBlue
+        ) {
             cachedPri = primaryGold
             cachedSec = secondaryBlue
+
+            mayaAuraShader = RadialGradient(
+                0f,
+                0f,
+                100f,
+                intArrayOf(
+                    withColorAlpha(secondaryBlue, 185),
+                    withColorAlpha(primaryGold, 110),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0.48f, 0.78f, 1f),
+                Shader.TileMode.CLAMP
+            )
+
             bevelShader = SweepGradient(
-                cx,
-                cy,
+                0f,
+                0f,
                 intArrayOf(
                     primaryGold,
                     lerpRgb(primaryGold, Color.WHITE, 0.45f),
@@ -580,6 +629,69 @@ internal class MayaCoreRenderer(context: Context) : CoreRepresentationRenderer {
                 floatArrayOf(0f, 0.25f, 0.52f, 0.78f, 1f)
             )
         }
+
+        val boundHalfX = if (state.renderBounds.isEmpty) coreR * 1.24f else max(coreR * 1.24f, state.renderBounds.width() * 0.48f)
+        val boundHalfY = if (state.renderBounds.isEmpty) coreR * 1.24f else max(coreR * 1.24f, state.renderBounds.height() * 0.48f)
+        val expT = state.expansionProgress()
+
+        if (!state.customAccentEnabled || state.glowIntensityPercent > 0) {
+            mayaAuraMatrix.setScale(max(1f, boundHalfX) / 100f, max(1f, boundHalfY) / 100f)
+            mayaAuraMatrix.postTranslate(cx, cy)
+            mayaAuraShader?.setLocalMatrix(mayaAuraMatrix)
+            mayaRingPaint.shader = mayaAuraShader
+            mayaRingPaint.alpha = ((105 + (55 * pulse).toInt()) * glowFactor).toInt().coerceIn(0, 210)
+            mayaFrameRect.set(cx - boundHalfX, cy - boundHalfY, cx + boundHalfX, cy + boundHalfY)
+            canvas.drawOval(mayaFrameRect, mayaRingPaint)
+            mayaRingPaint.shader = null
+            mayaRingPaint.alpha = 255
+        }
+
+        // Expanded/Immersive holographic portrait frame & orbital HUD telemetry rails
+        if (expT > 0.04f && !stealth) {
+            val railW = boundHalfX * 0.90f
+            val railH = boundHalfY * 0.92f
+            val cornerSpan = min(railW, railH) * 0.22f
+            val holoAlpha = (145f * expT * glowFactor).toInt().coerceIn(0, 210)
+
+            mayaFrameRect.set(cx - railW, cy - railH, cx + railW, cy + railH)
+            mayaCircuitPaint.strokeWidth = state.scaledStroke(0.0044f, minPx = 1.0f)
+            mayaCircuitPaint.color = withColorAlpha(secondaryBlue, (holoAlpha * 0.72f).toInt())
+            canvas.drawArc(mayaFrameRect, -64f, 44f, false, mayaCircuitPaint)
+            canvas.drawArc(mayaFrameRect, 20f, 44f, false, mayaCircuitPaint)
+            canvas.drawArc(mayaFrameRect, 116f, 44f, false, mayaCircuitPaint)
+            canvas.drawArc(mayaFrameRect, 200f, 44f, false, mayaCircuitPaint)
+
+            // Crisp portrait corner brackets around vertical/expanded silhouette space
+            mayaCircuitPaint.color = withColorAlpha(primaryGold, holoAlpha)
+            mayaCircuitPaint.strokeWidth = state.scaledStroke(0.0052f, minPx = 1.15f)
+            // Top-left & Top-right
+            canvas.drawLine(cx - railW * 0.78f, cy - railH, cx - railW * 0.78f + cornerSpan, cy - railH, mayaCircuitPaint)
+            canvas.drawLine(cx - railW * 0.78f, cy - railH, cx - railW * 0.78f, cy - railH + cornerSpan * 0.7f, mayaCircuitPaint)
+            canvas.drawLine(cx + railW * 0.78f, cy - railH, cx + railW * 0.78f - cornerSpan, cy - railH, mayaCircuitPaint)
+            canvas.drawLine(cx + railW * 0.78f, cy - railH, cx + railW * 0.78f, cy - railH + cornerSpan * 0.7f, mayaCircuitPaint)
+            // Bottom-left & Bottom-right
+            canvas.drawLine(cx - railW * 0.78f, cy + railH, cx - railW * 0.78f + cornerSpan, cy + railH, mayaCircuitPaint)
+            canvas.drawLine(cx - railW * 0.78f, cy + railH, cx - railW * 0.78f, cy + railH - cornerSpan * 0.7f, mayaCircuitPaint)
+            canvas.drawLine(cx + railW * 0.78f, cy + railH, cx + railW * 0.78f - cornerSpan, cy + railH, mayaCircuitPaint)
+            canvas.drawLine(cx + railW * 0.78f, cy + railH, cx + railW * 0.78f, cy + railH - cornerSpan * 0.7f, mayaCircuitPaint)
+
+            // Rotating holographic astrolabe ellipse spanning expanded bounds
+            val holoRot = (elapsedMs * 0.009f) % 360f
+            mayaFrameRect.set(cx - railW * 0.88f, cy - railH * 0.44f, cx + railW * 0.88f, cy + railH * 0.44f)
+            canvas.save()
+            canvas.rotate(-16f + holoRot, cx, cy)
+            mayaCircuitPaint.strokeWidth = state.scaledStroke(0.0038f, minPx = 0.9f)
+            mayaCircuitPaint.color = withColorAlpha(secondaryBlue, (holoAlpha * 0.65f).toInt())
+            canvas.drawOval(mayaFrameRect, mayaCircuitPaint)
+            canvas.restore()
+        }
+
+        mayaRingPaint.color = if (stealth) Color.BLACK else Color.parseColor("#111622")
+        mayaRingPaint.alpha = if (stealth) 245 else 238
+        canvas.drawCircle(cx, cy, coreR, mayaRingPaint)
+
+        mayaBevelMatrix.setTranslate(cx, cy)
+        bevelShader?.setLocalMatrix(mayaBevelMatrix)
         mayaBevelPaint.strokeWidth = state.scaledStroke(0.015f, minPx = 2.2f)
         mayaBevelPaint.shader = bevelShader
         canvas.drawCircle(cx, cy, coreR * 0.96f, mayaBevelPaint)
@@ -691,10 +803,24 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         style = Paint.Style.STROKE
     }
 
-    private var cachedSpecKey: String = ""
+    private val outerReactorRect = RectF()
+    private val auraMatrix = Matrix()
+
+    private var cachedSkinId: String = ""
+    private var cachedPrimaryColor: Int = 0
+    private var cachedSecondaryColor: Int = 0
+    private var cachedCoreTintColor: Int = 0
+    private var cachedAuraColor: Int = 0
+    private var cachedAuraRadiusRatio: Float = -1f
+    private var cachedMetalDarkColor: Int = 0
+    private var cachedMetalLightColor: Int = 0
+    private var cachedSpecularColor: Int = 0
+    private var cachedRimHighlightColor: Int = 0
+    private var cachedMaterialFinishId: String = ""
     private var cachedCoreR: Float = -1f
     private var cachedCx: Float = -1f
     private var cachedCy: Float = -1f
+    private var cachedAuraBaseR: Float = -1f
     private var auraShader: RadialGradient? = null
     private var coreEnergyShader: RadialGradient? = null
     private var bodySphereShader: RadialGradient? = null
@@ -712,33 +838,33 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
         cachedCoreR = -1f
-        rebuildScaledAssets(currentSpec, coreRect)
+        rebuildScaledAssets(currentSpec, coreRect, allowRescale = true)
     }
 
     override fun onSpecChanged(spec: CoreSkinSpec, coreRect: RectF) {
-        cachedSpecKey = ""
-        rebuildScaledAssets(spec, coreRect)
+        cachedSkinId = ""
+        rebuildScaledAssets(spec, coreRect, allowRescale = true)
     }
 
-    private fun rebuildScaledAssets(spec: CoreSkinSpec, coreRect: RectF) {
+    private fun rebuildScaledAssets(spec: CoreSkinSpec, coreRect: RectF, allowRescale: Boolean) {
         val targetPx = coreRect.width().toInt().coerceIn(0, 1024)
         if (targetPx <= 0) return
         val body = spec.sphereBodyOrDefault()
 
         val bodySrc = body.bodyTextureBitmap?.takeIf { !it.isRecycled }
-        if (bodySrc !== sourceBodyRef || scaledBodyTexture == null || scaledBodyTexture?.width != targetPx) {
+        if (bodySrc !== sourceBodyRef || scaledBodyTexture == null || (allowRescale && scaledBodyTexture?.width != targetPx)) {
             sourceBodyRef = bodySrc
             scaledBodyTexture = bodySrc?.let { Bitmap.createScaledBitmap(it, targetPx, targetPx, true) }
         }
 
         val emissiveSrc = body.emissiveBitmap?.takeIf { !it.isRecycled }
-        if (emissiveSrc !== sourceEmissiveRef || scaledEmissiveMap == null || scaledEmissiveMap?.width != targetPx) {
+        if (emissiveSrc !== sourceEmissiveRef || scaledEmissiveMap == null || (allowRescale && scaledEmissiveMap?.width != targetPx)) {
             sourceEmissiveRef = emissiveSrc
             scaledEmissiveMap = emissiveSrc?.let { Bitmap.createScaledBitmap(it, targetPx, targetPx, true) }
         }
 
         val specSrc = body.specularMaskBitmap?.takeIf { !it.isRecycled }
-        if (specSrc !== sourceSpecularRef || scaledSpecularMask == null || scaledSpecularMask?.width != targetPx) {
+        if (specSrc !== sourceSpecularRef || scaledSpecularMask == null || (allowRescale && scaledSpecularMask?.width != targetPx)) {
             sourceSpecularRef = specSrc
             scaledSpecularMask = specSrc?.let { Bitmap.createScaledBitmap(it, targetPx, targetPx, true) }
         }
@@ -746,9 +872,34 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
 
     private fun ensureShaders(cx: Float, cy: Float, coreR: Float, spec: CoreSkinSpec) {
         val body = spec.sphereBodyOrDefault()
-        val specKey = "${spec.skinId}|${spec.primaryColor}|${spec.secondaryColor}|${body.coreTintColor}|${spec.auraColor}|${spec.auraRadiusRatio}|${body.metalBaseDarkColor}|${body.metalBaseLightColor}|${body.specularColor}|${body.rimHighlightColor}|${body.materialFinish.id}"
-        if (specKey == cachedSpecKey && cachedCoreR == coreR && cachedCx == cx && cachedCy == cy) return
-        cachedSpecKey = specKey
+        if (cachedSkinId == spec.skinId &&
+            cachedPrimaryColor == spec.primaryColor &&
+            cachedSecondaryColor == spec.secondaryColor &&
+            cachedCoreTintColor == body.coreTintColor &&
+            cachedAuraColor == spec.auraColor &&
+            cachedAuraRadiusRatio == spec.auraRadiusRatio &&
+            cachedMetalDarkColor == body.metalBaseDarkColor &&
+            cachedMetalLightColor == body.metalBaseLightColor &&
+            cachedSpecularColor == body.specularColor &&
+            cachedRimHighlightColor == body.rimHighlightColor &&
+            cachedMaterialFinishId == body.materialFinish.id &&
+            cachedCoreR == coreR &&
+            cachedCx == cx &&
+            cachedCy == cy
+        ) {
+            return
+        }
+        cachedSkinId = spec.skinId
+        cachedPrimaryColor = spec.primaryColor
+        cachedSecondaryColor = spec.secondaryColor
+        cachedCoreTintColor = body.coreTintColor
+        cachedAuraColor = spec.auraColor
+        cachedAuraRadiusRatio = spec.auraRadiusRatio
+        cachedMetalDarkColor = body.metalBaseDarkColor
+        cachedMetalLightColor = body.metalBaseLightColor
+        cachedSpecularColor = body.specularColor
+        cachedRimHighlightColor = body.rimHighlightColor
+        cachedMaterialFinishId = body.materialFinish.id
         cachedCoreR = coreR
         cachedCx = cx
         cachedCy = cy
@@ -757,6 +908,7 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         sphereClipPath.addCircle(cx, cy, coreR, Path.Direction.CW)
 
         val maxAuraR = max(1f, coreR * spec.auraRadiusRatio)
+        cachedAuraBaseR = maxAuraR
         auraShader = RadialGradient(
             cx,
             cy,
@@ -853,27 +1005,55 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         if (coreR <= 0f) return
         val cx = state.cx
         val cy = state.cy
-        val minDim = state.minDim
         val pulse = state.pulse
         val elapsedMs = state.elapsedMs
         val body = spec.sphereBodyOrDefault()
 
-        rebuildScaledAssets(spec, coreRect)
+        rebuildScaledAssets(spec, coreRect, allowRescale = !state.isSizeTransitioning)
         ensureShaders(cx, cy, coreR, spec)
 
         val stealth = state.isStealthLowPowerMode
         val stealthMul = if (stealth) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
         val glowMul = spec.glowIntensity * state.customGlowFactor * stealthMul
         val breathScale = 1f + spec.breathScaleAmp * pulse
+        val boundMinHalf = if (state.renderBounds.isEmpty) coreR * spec.auraRadiusRatio else min(state.renderBounds.width(), state.renderBounds.height()) * 0.485f
+        val expT = state.expansionProgress()
 
-        // 1. Ambient Reactor / Aura Field
-        val auraR = coreR * spec.auraRadiusRatio
+        // 1. Ambient Reactor / Aura Field expanding smoothly into renderBounds
+        val auraR = max(coreR * spec.auraRadiusRatio, boundMinHalf)
         val auraPriAlpha = ((64f + 46f * pulse) * glowMul).toInt().coerceIn(0, 190)
         if (auraPriAlpha > 2) {
+            val auraScale = auraR / max(1f, cachedAuraBaseR)
+            auraMatrix.setScale(auraScale, auraScale, cx, cy)
+            auraShader?.setLocalMatrix(auraMatrix)
             auraPaint.shader = auraShader
             auraPaint.alpha = auraPriAlpha
             canvas.drawCircle(cx, cy, auraR, auraPaint)
             auraPaint.shader = null
+        }
+
+        // Outer magnetic containment arcs filling expanded/immersive renderBounds
+        if (expT > 0.04f && !stealth) {
+            val spanX = max(coreR * 1.24f, state.renderBounds.width() * 0.46f)
+            val spanY = max(coreR * 1.24f, state.renderBounds.height() * 0.46f)
+            val orbitRot = (elapsedMs * 0.015f) % 360f
+            innerArcPaint.strokeWidth = state.scaledStroke(0.0048f, minPx = 1.0f)
+            innerArcPaint.color = withColorAlpha(spec.primaryColor, (120f * expT * glowMul).toInt().coerceIn(0, 185))
+            outerReactorRect.set(cx - spanX * 0.90f, cy - spanY * 0.44f, cx + spanX * 0.90f, cy + spanY * 0.44f)
+            canvas.save()
+            canvas.rotate(-22f + orbitRot * 0.55f, cx, cy)
+            canvas.drawArc(outerReactorRect, 12f, 132f, false, innerArcPaint)
+            canvas.drawArc(outerReactorRect, 192f, 132f, false, innerArcPaint)
+            canvas.restore()
+
+            innerArcPaint.strokeWidth = state.scaledStroke(0.0036f, minPx = 0.85f)
+            innerArcPaint.color = withColorAlpha(spec.secondaryColor, (105f * expT * glowMul).toInt().coerceIn(0, 165))
+            outerReactorRect.set(cx - spanX * 0.85f, cy - spanY * 0.85f, cx + spanX * 0.85f, cy + spanY * 0.85f)
+            canvas.save()
+            canvas.rotate(28f - orbitRot * 0.45f, cx, cy)
+            canvas.drawArc(outerReactorRect, 30f, 108f, false, innerArcPaint)
+            canvas.drawArc(outerReactorRect, 210f, 108f, false, innerArcPaint)
+            canvas.restore()
         }
 
         canvas.save()
@@ -1034,6 +1214,7 @@ internal class AuraQuartzCoreRenderer : CoreRepresentationRenderer {
     private val ringRectOuter = RectF()
     private val ringRectInner = RectF()
     private val sweepMatrix = Matrix()
+    private val auraMatrix = Matrix()
 
     private val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -1216,7 +1397,6 @@ internal class AuraQuartzCoreRenderer : CoreRepresentationRenderer {
         if (coreR <= 0f) return
         val cx = state.cx
         val cy = state.cy
-        val minDim = state.minDim
         val pulse = state.pulse
         val elapsedMs = state.elapsedMs
         val stealth = state.isStealthLowPowerMode
@@ -1238,26 +1418,39 @@ internal class AuraQuartzCoreRenderer : CoreRepresentationRenderer {
         val stealthMul = if (stealth) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
         val glowFactor = spec.glowIntensity * state.customGlowFactor * stealthMul
         val breathScale = 1f + spec.breathScaleAmp * pulse
+        val boundMinHalf = if (state.renderBounds.isEmpty) coreR * 1.34f else min(state.renderBounds.width(), state.renderBounds.height()) * 0.485f
+        val expT = state.expansionProgress()
 
-        // 1. Soft rose-quartz & lavender halo
+        // 1. Soft rose-quartz & lavender halo expanding cleanly into renderBounds
         if (!state.customAccentEnabled || state.glowIntensityPercent > 0) {
+            val auraR = max(coreR * 1.34f, boundMinHalf)
+            val auraScale = auraR / max(1f, coreR * 1.38f)
+            auraMatrix.setScale(auraScale, auraScale, cx, cy)
+            auraShader?.setLocalMatrix(auraMatrix)
             auraPaint.shader = auraShader
             auraPaint.alpha = ((112f + 56f * pulse) * glowFactor).toInt().coerceIn(0, 210)
-            canvas.drawCircle(cx, cy, coreR * 1.34f, auraPaint)
+            canvas.drawCircle(cx, cy, auraR, auraPaint)
             auraPaint.shader = null
         }
 
         canvas.save()
         canvas.scale(breathScale, breathScale, cx, cy)
 
-        // 2. Thin tilted metallic Rose Gold astrolabe rings behind orb rim
+        // 2. Thin tilted metallic Rose Gold astrolabe rings expanding across renderBounds
         if (!stealth) {
             val tiltAngle = (elapsedMs * 0.012f) % 360f
+            val spanX = if (state.renderBounds.isEmpty) coreR * 1.24f else max(coreR * 1.24f, state.renderBounds.width() * 0.455f)
+            val spanY = if (state.renderBounds.isEmpty) coreR * 1.24f else max(coreR * 1.24f, state.renderBounds.height() * 0.455f)
+            val outerRx = coreR * 1.24f + (spanX - coreR * 1.24f) * expT
+            val outerRy = coreR * 0.44f + (spanY * 0.44f - coreR * 0.44f) * expT
+            val innerRx = coreR * 1.18f + (spanX * 0.90f - coreR * 1.18f) * expT
+            val innerRy = coreR * 0.38f + (spanY * 0.36f - coreR * 0.38f) * expT
+
             orbitalRingPaint.strokeWidth = state.scaledStroke(0.0055f, minPx = 1.1f)
             orbitalRingPaint.shader = roseGoldBevelShader
             orbitalRingPaint.alpha = 215
-            ringRectOuter.set(cx - coreR * 1.24f, cy - coreR * 0.44f, cx + coreR * 1.24f, cy + coreR * 0.44f)
-            ringRectInner.set(cx - coreR * 1.18f, cy - coreR * 0.38f, cx + coreR * 1.18f, cy + coreR * 0.38f)
+            ringRectOuter.set(cx - outerRx, cy - outerRy, cx + outerRx, cy + outerRy)
+            ringRectInner.set(cx - innerRx, cy - innerRy, cx + innerRx, cy + innerRy)
 
             canvas.save()
             canvas.rotate(-24f + tiltAngle * 0.25f, cx, cy)
@@ -1381,6 +1574,7 @@ internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
     private val ringRectOuter = RectF()
     private val ringRectInner = RectF()
     private val sweepMatrix = Matrix()
+    private val auraMatrix = Matrix()
 
     private val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -1567,7 +1761,6 @@ internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
         if (coreR <= 0f) return
         val cx = state.cx
         val cy = state.cy
-        val minDim = state.minDim
         val pulse = state.pulse
         val elapsedMs = state.elapsedMs
         val stealth = state.isStealthLowPowerMode
@@ -1589,26 +1782,39 @@ internal class FloraEtereaCoreRenderer : CoreRepresentationRenderer {
         val stealthMul = if (stealth) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
         val glowFactor = spec.glowIntensity * state.customGlowFactor * stealthMul
         val breathScale = 1f + spec.breathScaleAmp * pulse
+        val boundMinHalf = if (state.renderBounds.isEmpty) coreR * 1.40f else min(state.renderBounds.width(), state.renderBounds.height()) * 0.485f
+        val expT = state.expansionProgress()
 
-        // 1. Soft bioluminescent emerald & coral halo around the seed
+        // 1. Soft bioluminescent emerald & coral halo expanding cleanly into renderBounds
         if (!state.customAccentEnabled || state.glowIntensityPercent > 0) {
+            val auraR = max(coreR * 1.40f, boundMinHalf)
+            val auraScale = auraR / max(1f, coreR * 1.44f)
+            auraMatrix.setScale(auraScale, auraScale, cx, cy)
+            auraShader?.setLocalMatrix(auraMatrix)
             auraPaint.shader = auraShader
             auraPaint.alpha = ((122f + 58f * pulse) * glowFactor).toInt().coerceIn(0, 220)
-            canvas.drawCircle(cx, cy, coreR * 1.40f, auraPaint)
+            canvas.drawCircle(cx, cy, auraR, auraPaint)
             auraPaint.shader = null
         }
 
         canvas.save()
         canvas.scale(breathScale, breathScale, cx, cy)
 
-        // 2. Delicate coral & emerald botanical tendril rings around the seed
+        // 2. Delicate coral & emerald botanical tendril rings expanding across renderBounds
         if (!stealth) {
             val tiltAngle = (elapsedMs * 0.011f) % 360f
+            val spanX = if (state.renderBounds.isEmpty) coreR * 1.24f else max(coreR * 1.24f, state.renderBounds.width() * 0.455f)
+            val spanY = if (state.renderBounds.isEmpty) coreR * 1.24f else max(coreR * 1.24f, state.renderBounds.height() * 0.455f)
+            val outerRx = coreR * 1.24f + (spanX - coreR * 1.24f) * expT
+            val outerRy = coreR * 0.45f + (spanY * 0.45f - coreR * 0.45f) * expT
+            val innerRx = coreR * 1.16f + (spanX * 0.90f - coreR * 1.16f) * expT
+            val innerRy = coreR * 0.38f + (spanY * 0.36f - coreR * 0.38f) * expT
+
             orbitalRingPaint.strokeWidth = state.scaledStroke(0.0048f, minPx = 1.05f)
             orbitalRingPaint.shader = null
             orbitalRingPaint.color = withColorAlpha(coral, 185)
-            ringRectOuter.set(cx - coreR * 1.24f, cy - coreR * 0.45f, cx + coreR * 1.24f, cy + coreR * 0.45f)
-            ringRectInner.set(cx - coreR * 1.16f, cy - coreR * 0.38f, cx + coreR * 1.16f, cy + coreR * 0.38f)
+            ringRectOuter.set(cx - outerRx, cy - outerRy, cx + outerRx, cy + outerRy)
+            ringRectInner.set(cx - innerRx, cy - innerRy, cx + innerRx, cy + innerRy)
 
             canvas.save()
             canvas.rotate(-22f + tiltAngle * 0.24f, cx, cy)
@@ -1901,14 +2107,22 @@ internal class KintsugiLunarCoreRenderer : CoreRepresentationRenderer {
         canvas.save()
         canvas.scale(breathScale, breathScale, cx, cy)
 
-        // 1. Thin orbital rings in Liquid Gold (#E6B85C) and Lunar Ivory (#F5F2EB)
+        // 1. Thin orbital rings in Liquid Gold (#E6B85C) and Lunar Ivory (#F5F2EB) expanding across renderBounds
+        val expT = state.expansionProgress()
         if (!stealth) {
             val tiltAngle = (elapsedMs * 0.009f) % 360f
+            val spanX = if (state.renderBounds.isEmpty) coreR * 1.24f else max(coreR * 1.24f, state.renderBounds.width() * 0.455f)
+            val spanY = if (state.renderBounds.isEmpty) coreR * 1.24f else max(coreR * 1.24f, state.renderBounds.height() * 0.455f)
+            val outerRx = coreR * 1.24f + (spanX - coreR * 1.24f) * expT
+            val outerRy = coreR * 0.42f + (spanY * 0.42f - coreR * 0.42f) * expT
+            val innerRx = coreR * 1.16f + (spanX * 0.90f - coreR * 1.16f) * expT
+            val innerRy = coreR * 0.35f + (spanY * 0.34f - coreR * 0.35f) * expT
+
             orbitalRingPaint.shader = null
             orbitalRingPaint.strokeWidth = state.scaledStroke(0.0042f, minPx = 1.0f)
             orbitalRingPaint.color = withColorAlpha(gold, 195)
-            ringRectOuter.set(cx - coreR * 1.24f, cy - coreR * 0.42f, cx + coreR * 1.24f, cy + coreR * 0.42f)
-            ringRectInner.set(cx - coreR * 1.16f, cy - coreR * 0.35f, cx + coreR * 1.16f, cy + coreR * 0.35f)
+            ringRectOuter.set(cx - outerRx, cy - outerRy, cx + outerRx, cy + outerRy)
+            ringRectInner.set(cx - innerRx, cy - innerRy, cx + innerRx, cy + innerRy)
 
             canvas.save()
             canvas.rotate(-24f + tiltAngle * 0.22f, cx, cy)
@@ -2150,14 +2364,22 @@ internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
         canvas.save()
         canvas.scale(breathScale, breathScale, cx, cy)
 
-        // 1. Precision tilted astrolabe armillary rings in Champagne Gold & Lunar Silver
+        // 1. Precision tilted astrolabe armillary rings in Champagne Gold & Lunar Silver expanding across renderBounds
+        val expT = state.expansionProgress()
         if (!stealth) {
             val tiltAngle = (elapsedMs * 0.011f) % 360f
+            val spanX = if (state.renderBounds.isEmpty) coreR * 1.20f else max(coreR * 1.20f, state.renderBounds.width() * 0.455f)
+            val spanY = if (state.renderBounds.isEmpty) coreR * 1.20f else max(coreR * 1.20f, state.renderBounds.height() * 0.455f)
+            val outerRx = coreR * 1.20f + (spanX - coreR * 1.20f) * expT
+            val outerRy = coreR * 0.40f + (spanY * 0.40f - coreR * 0.40f) * expT
+            val innerRx = coreR * 1.12f + (spanX * 0.90f - coreR * 1.12f) * expT
+            val innerRy = coreR * 0.34f + (spanY * 0.33f - coreR * 0.34f) * expT
+
             orbitalRingPaint.shader = null
             orbitalRingPaint.strokeWidth = state.scaledStroke(0.0040f, minPx = 1.0f)
             orbitalRingPaint.color = withColorAlpha(champagne, 210)
-            ringRectOuter.set(cx - coreR * 1.20f, cy - coreR * 0.40f, cx + coreR * 1.20f, cy + coreR * 0.40f)
-            ringRectInner.set(cx - coreR * 1.12f, cy - coreR * 0.34f, cx + coreR * 1.12f, cy + coreR * 0.34f)
+            ringRectOuter.set(cx - outerRx, cy - outerRy, cx + outerRx, cy + outerRy)
+            ringRectInner.set(cx - innerRx, cy - innerRy, cx + innerRx, cy + innerRy)
 
             canvas.save()
             canvas.rotate(-22f + tiltAngle * 0.24f, cx, cy)
@@ -2170,6 +2392,19 @@ internal class RelojoariaAstralCoreRenderer : CoreRepresentationRenderer {
             orbitalRingPaint.strokeWidth = state.scaledStroke(0.0033f, minPx = 0.85f)
             canvas.drawOval(ringRectInner, orbitalRingPaint)
             canvas.restore()
+
+            if (expT > 0.08f) {
+                val trackRx = spanX * 0.92f
+                val trackRy = spanY * 0.92f
+                ringRectOuter.set(cx - trackRx, cy - trackRy, cx + trackRx, cy + trackRy)
+                orbitalRingPaint.strokeWidth = state.scaledStroke(0.0030f, minPx = 0.8f)
+                orbitalRingPaint.color = withColorAlpha(champagne, (115f * expT).toInt().coerceIn(0, 175))
+                canvas.drawArc(ringRectOuter, -70f + tiltAngle * 0.3f, 52f, false, orbitalRingPaint)
+                canvas.drawArc(ringRectOuter, 110f + tiltAngle * 0.3f, 52f, false, orbitalRingPaint)
+                orbitalRingPaint.color = withColorAlpha(silver, (105f * expT).toInt().coerceIn(0, 160))
+                canvas.drawArc(ringRectOuter, 20f - tiltAngle * 0.25f, 52f, false, orbitalRingPaint)
+                canvas.drawArc(ringRectOuter, 200f - tiltAngle * 0.25f, 52f, false, orbitalRingPaint)
+            }
         }
 
         // 2. Deep midnight-silk horology dial plate

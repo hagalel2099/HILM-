@@ -61,6 +61,8 @@ data class SkinDimensionSpec(
         CoreSizeMode.IMMERSIVE
     ),
     val naturalAspectRatio: Float = 1.0f,
+    val expandedAspectRatio: Float? = null,
+    val immersiveAspectRatio: Float? = null,
     val compactScale: Float = 1.0f,
     val expandedScale: Float = 1.32f,
     val immersiveScale: Float = 1.62f,
@@ -76,6 +78,15 @@ data class SkinDimensionSpec(
         if (requested in supportedModes) return requested
         if (CoreSizeMode.COMPACT in supportedModes) return CoreSizeMode.COMPACT
         return supportedModes.firstOrNull() ?: CoreSizeMode.COMPACT
+    }
+
+    fun aspectRatioFor(mode: CoreSizeMode): Float {
+        val raw = when (resolveMode(mode)) {
+            CoreSizeMode.COMPACT -> naturalAspectRatio
+            CoreSizeMode.EXPANDED -> expandedAspectRatio ?: naturalAspectRatio
+            CoreSizeMode.IMMERSIVE -> immersiveAspectRatio ?: naturalAspectRatio
+        }
+        return raw.coerceIn(0.48f, 1.75f)
     }
 
     fun scaleFor(mode: CoreSizeMode): Float {
@@ -106,10 +117,25 @@ data class SkinDimensionSpec(
             geometryType: String = CoreSkinCompatibility.GEOMETRY_SPHERE_V1
         ): SkinDimensionSpec {
             return when {
+                bodyMode == CoreBodyMode.MAYA_HOLOGRAM -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 1.0f,
+                    expandedAspectRatio = 0.94f,
+                    immersiveAspectRatio = 0.74f,
+                    compactScale = 1.0f,
+                    expandedScale = 1.32f,
+                    immersiveScale = 1.56f,
+                    marginRatio = 0.06f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = -0.04f,
+                    immersiveAnchorOffsetY = -0.07f,
+                    hitBoxRadiusRatio = 0.45f
+                )
                 bodyMode == CoreBodyMode.SKIN_PACKAGE &&
                     geometryType == CoreSkinCompatibility.GEOMETRY_LUMEN_SOLAR_V1 -> SkinDimensionSpec(
                     supportedModes = DEFAULT_MODES,
                     naturalAspectRatio = 1.02f,
+                    immersiveAspectRatio = 0.86f,
                     compactScale = 1.0f,
                     expandedScale = 1.32f,
                     immersiveScale = 1.60f,
@@ -123,6 +149,8 @@ data class SkinDimensionSpec(
                     geometryType == CoreSkinCompatibility.GEOMETRY_DRAGAO_PLASMA_V1 -> SkinDimensionSpec(
                     supportedModes = DEFAULT_MODES,
                     naturalAspectRatio = 1.12f,
+                    expandedAspectRatio = 1.14f,
+                    immersiveAspectRatio = 1.10f,
                     compactScale = 1.0f,
                     expandedScale = 1.34f,
                     immersiveScale = 1.64f,
@@ -149,6 +177,8 @@ data class SkinDimensionSpec(
                     geometryType == CoreSkinCompatibility.GEOMETRY_SINGULARIDADE_ABISSAL_V1 -> SkinDimensionSpec(
                     supportedModes = DEFAULT_MODES,
                     naturalAspectRatio = 1.08f,
+                    expandedAspectRatio = 1.12f,
+                    immersiveAspectRatio = 1.14f,
                     compactScale = 1.0f,
                     expandedScale = 1.32f,
                     immersiveScale = 1.58f,
@@ -161,7 +191,9 @@ data class SkinDimensionSpec(
                 bodyMode == CoreBodyMode.SKIN_PACKAGE &&
                     geometryType == CoreSkinCompatibility.GEOMETRY_KITSUNE_ASTRAL_V1 -> SkinDimensionSpec(
                     supportedModes = DEFAULT_MODES,
-                    naturalAspectRatio = 1.08f,
+                    naturalAspectRatio = 1.06f,
+                    expandedAspectRatio = 1.02f,
+                    immersiveAspectRatio = 0.88f,
                     compactScale = 1.0f,
                     expandedScale = 1.34f,
                     immersiveScale = 1.64f,
@@ -174,7 +206,9 @@ data class SkinDimensionSpec(
                 bodyMode == CoreBodyMode.SKIN_PACKAGE &&
                     geometryType == CoreSkinCompatibility.GEOMETRY_BATIMENTO_CARDIACO_V1 -> SkinDimensionSpec(
                     supportedModes = DEFAULT_MODES,
-                    naturalAspectRatio = 1.04f,
+                    naturalAspectRatio = 1.06f,
+                    expandedAspectRatio = 1.16f,
+                    immersiveAspectRatio = 1.24f,
                     compactScale = 1.0f,
                     expandedScale = 1.30f,
                     immersiveScale = 1.56f,
@@ -188,6 +222,8 @@ data class SkinDimensionSpec(
                     geometryType == CoreSkinCompatibility.GEOMETRY_CIDADELA_ORBITAL_V1 -> SkinDimensionSpec(
                     supportedModes = DEFAULT_MODES,
                     naturalAspectRatio = 1.08f,
+                    expandedAspectRatio = 1.12f,
+                    immersiveAspectRatio = 1.16f,
                     compactScale = 1.0f,
                     expandedScale = 1.34f,
                     immersiveScale = 1.62f,

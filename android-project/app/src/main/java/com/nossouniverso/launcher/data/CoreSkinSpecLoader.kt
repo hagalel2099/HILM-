@@ -141,10 +141,38 @@ object CoreSkinSpecLoader {
             }
         }
 
+        val aspectRatiosObj = dimObj.optJSONObject("aspectRatios")
+        val naturalAspectRatio = (aspectRatiosObj?.optDouble(
+            "compact",
+            dimObj.optDouble("naturalAspectRatio", base.naturalAspectRatio.toDouble())
+        ) ?: dimObj.optDouble("naturalAspectRatio", base.naturalAspectRatio.toDouble()))
+            .toFloat().coerceIn(0.48f, 1.75f)
+        val expandedAspectRaw = when {
+            aspectRatiosObj?.has("expanded") == true -> aspectRatiosObj.optDouble("expanded")
+            dimObj.has("expandedAspectRatio") -> dimObj.optDouble("expandedAspectRatio")
+            else -> Double.NaN
+        }
+        val expandedAspectRatio = if (!expandedAspectRaw.isNaN()) {
+            expandedAspectRaw.toFloat().coerceIn(0.48f, 1.75f)
+        } else {
+            base.expandedAspectRatio
+        }
+        val immersiveAspectRaw = when {
+            aspectRatiosObj?.has("immersive") == true -> aspectRatiosObj.optDouble("immersive")
+            dimObj.has("immersiveAspectRatio") -> dimObj.optDouble("immersiveAspectRatio")
+            else -> Double.NaN
+        }
+        val immersiveAspectRatio = if (!immersiveAspectRaw.isNaN()) {
+            immersiveAspectRaw.toFloat().coerceIn(0.48f, 1.75f)
+        } else {
+            base.immersiveAspectRatio
+        }
+
         return SkinDimensionSpec(
             supportedModes = supportedModes,
-            naturalAspectRatio = dimObj.optDouble("naturalAspectRatio", base.naturalAspectRatio.toDouble())
-                .toFloat().coerceIn(0.65f, 1.65f),
+            naturalAspectRatio = naturalAspectRatio,
+            expandedAspectRatio = expandedAspectRatio,
+            immersiveAspectRatio = immersiveAspectRatio,
             compactScale = compactScale,
             expandedScale = expandedScale,
             immersiveScale = immersiveScale,

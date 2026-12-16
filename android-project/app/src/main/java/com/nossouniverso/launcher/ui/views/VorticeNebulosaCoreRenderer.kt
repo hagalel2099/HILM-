@@ -101,6 +101,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
     private val spiralPath = Path()
     private val rayPath = Path()
     private val shaderLocalMatrix = Matrix()
+    private val overlayShaderMatrix = Matrix()
 
     private val vortexLayerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -184,9 +185,6 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         strokeCap = Paint.Cap.ROUND
     }
 
-    private var cachedCx = -1f
-    private var cachedCy = -1f
-    private var cachedHalf = -1f
     private var cachedStellarInner = 0
     private var cachedStellarOuter = 0
 
@@ -209,7 +207,6 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
     }
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
-        cachedHalf = -1f
         val renderMin = max(min(w, h).toFloat(), coreRect.width() / 0.505f)
         val targetPx = renderMin.toInt().coerceIn(32, 1024)
         ensureProcessedBitmap(targetPx)
@@ -254,31 +251,25 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
     }
 
     private fun ensureShaders(
-        cx: Float,
-        cy: Float,
-        halfSpan: Float,
         stellarInner: Int,
         stellarOuter: Int
     ) {
-        if (cachedCx == cx &&
-            cachedCy == cy &&
-            cachedHalf == halfSpan &&
+        if (radialDstInShader != null &&
+            stellarCoreShader != null &&
+            stellarRayShader != null &&
             cachedStellarInner == stellarInner &&
             cachedStellarOuter == stellarOuter
         ) {
             return
         }
-        cachedCx = cx
-        cachedCy = cy
-        cachedHalf = halfSpan
         cachedStellarInner = stellarInner
         cachedStellarOuter = stellarOuter
 
         // Ultra-smooth RadialGradient DST_IN mask dissolving outer purple/cyan arm tips cleanly
         radialDstInShader = RadialGradient(
-            cx,
-            cy,
-            max(1f, halfSpan * 0.99f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 Color.WHITE,
                 Color.WHITE,
@@ -292,9 +283,9 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         )
 
         stellarCoreShader = RadialGradient(
-            cx,
-            cy,
-            max(1f, halfSpan * 0.28f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 withColorAlpha(Color.WHITE, 240),
                 withColorAlpha(stellarInner, 232),
@@ -307,9 +298,9 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         )
 
         stellarRayShader = RadialGradient(
-            cx,
-            cy,
-            max(1f, halfSpan * 0.30f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 withColorAlpha(Color.WHITE, 230),
                 withColorAlpha(stellarInner, 185),
@@ -333,8 +324,14 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         val staticFrame = state.isReducedMotion || stealth
         val cfg = spec.vorticeNebulosaBodyOrDefault()
 
-        val targetPx = minDim.toInt().coerceIn(32, 1024)
-        if (processedVortexBitmap == null || processedTargetPx != targetPx) {
+        val focusDim = state.focusDimension(0.34f)
+        val bitmapDim = if (state.isSizeTransitioning && state.targetMinDim > 0f) {
+            state.targetFocusDimension(0.34f)
+        } else {
+            focusDim
+        }
+        val targetPx = bitmapDim.toInt().coerceIn(32, 1024)
+        if (processedVortexBitmap == null || (!state.isSizeTransitioning && processedTargetPx != targetPx)) {
             ensureProcessedBitmap(targetPx)
         }
         val vortexBmp = processedVortexBitmap ?: return
@@ -366,11 +363,16 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
             else -> STELLAR_BRIGHT_CYAN
         }
 
-        // Full component area paired with wide RadialGradient DST_IN dissolution for zero hard limits
-        val halfSpan = minDim * 0.50f
+        // Focused spiral body on hitBox + expanded outer vortex tendrils/particles spanning renderBounds
+        val halfSpan = focusDim * 0.50f
         vortexDestRect.set(cx - halfSpan, cy - halfSpan, cx + halfSpan, cy + halfSpan)
 
-        ensureShaders(cx, cy, halfSpan, stellarInner, stellarOuter)
+        val boundHalfX = if (state.renderBounds.isEmpty) halfSpan else max(halfSpan, state.renderBounds.width() * 0.485f)
+        val boundHalfY = if (state.renderBounds.isEmpty) halfSpan else max(halfSpan, state.renderBounds.height() * 0.485f)
+        val boundMinHalf = min(boundHalfX, boundHalfY)
+        val expT = state.expansionProgress()
+
+        ensureShaders(stellarInner, stellarOuter)
 
         // Tap burst: momentarily accelerates spiral vortex flow & emits a magenta-cyan shockwave
         val tapElapsed = state.tapBurstElapsedMs
@@ -404,6 +406,27 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         }
         val breathScale = 1.0f + 0.018f * breathWave + 0.016f * tapIntensity
         val pressScale = if (state.isPressed && !hasTapBurst) 0.96f else 1f
+
+        // 0. Expanded peripheral spiral arms in EXPANDED / IMMERSIVE filling renderBounds
+        if (expT > 0.04f && !staticFrame) {
+            drawExpandedPeripheralSpiralStreams(
+                canvas = canvas,
+                state = state,
+                cx = cx,
+                cy = cy,
+                halfSpan = halfSpan,
+                boundHalfX = boundHalfX,
+                boundHalfY = boundHalfY,
+                expT = expT,
+                flowPhase = flowPhase,
+                magenta = magenta,
+                violet = violet,
+                cyan = cyan,
+                tapIntensity = tapIntensity,
+                voiceAmp = voiceAmp,
+                glowFactor = glowFactor
+            )
+        }
 
         // 1. Fluid Spiral Vortex Layer (BlendMode.SRC_OVER + RadialGradient BlendMode.DST_IN + Swirl Shader)
         vortexLayerPaint.alpha = if (stealth) 205 else 255
@@ -460,7 +483,11 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         }
         canvas.restore()
 
-        // Smooth RadialGradient DST_IN mask at outer perimeter for zero visible rotation edge
+        // Smooth RadialGradient DST_IN mask at outer perimeter of the square bitmap
+        val maskScale = max(1f, halfSpan * 0.99f) / 100f
+        overlayShaderMatrix.setScale(maskScale, maskScale)
+        overlayShaderMatrix.postTranslate(cx, cy)
+        radialDstInShader?.setLocalMatrix(overlayShaderMatrix)
         dstInMaskPaint.shader = radialDstInShader
         canvas.drawRect(vortexDestRect, dstInMaskPaint)
         dstInMaskPaint.shader = null
@@ -485,13 +512,13 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
             stealth
         )
         if (starAlpha > 3) {
+            val starShaderScale = max(1f, starRadius) / 100f
+            overlayShaderMatrix.setScale(starShaderScale, starShaderScale)
+            overlayShaderMatrix.postTranslate(cx, cy)
+            stellarCoreShader?.setLocalMatrix(overlayShaderMatrix)
             stellarCorePaint.shader = stellarCoreShader
             stellarCorePaint.alpha = starAlpha
-            canvas.save()
-            val starScale = starRadius / max(1f, halfSpan * 0.28f)
-            canvas.scale(starScale, starScale, cx, cy)
-            canvas.drawCircle(cx, cy, halfSpan * 0.28f, stellarCorePaint)
-            canvas.restore()
+            canvas.drawCircle(cx, cy, starRadius, stellarCorePaint)
             stellarCorePaint.shader = null
         }
 
@@ -523,13 +550,15 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
             particlePaint
         )
 
-        // 3. Cosmic Microparticles orbiting at varied speeds around the spiral
+        // 3. Cosmic Microparticles orbiting at varied speeds across renderBounds
         if (!stealth && spec.particles.enabled && spec.particles.count > 0) {
             drawOrbitingNebulaParticles(
                 canvas = canvas,
                 cx = cx,
                 cy = cy,
                 halfSpan = halfSpan,
+                boundHalfX = boundHalfX,
+                boundHalfY = boundHalfY,
                 strokeComp = state.strokeCompFactor(),
                 tSec = tSec,
                 flowPhase = flowPhase,
@@ -543,11 +572,12 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
             )
         }
 
-        // 4. Radial Magenta-Cyan Shockwave on Tap
+        // 4. Radial Magenta-Cyan Shockwave on Tap filling renderBounds
         if (hasTapBurst) {
             val ease = 1f - (1f - tapP).pow(2.10f)
             val fade = (1f - tapP).pow(1.28f)
-            val outerRingR = halfSpan * (0.18f + 0.72f * ease)
+            val maxRingSpan = max(halfSpan * 0.90f, boundMinHalf * 0.94f)
+            val outerRingR = halfSpan * 0.18f + (maxRingSpan - halfSpan * 0.18f) * ease
             waveRingPaint.strokeWidth = state.scaledStroke(0.020f * (1f - 0.52f * tapP), minPx = 2.2f)
             waveRingPaint.color = withColorAlpha(
                 lerpRgb(magenta, cyan, 0.38f),
@@ -555,7 +585,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
             )
             canvas.drawCircle(cx, cy, outerRingR, waveRingPaint)
 
-            val innerRingR = halfSpan * (0.12f + 0.56f * ease)
+            val innerRingR = halfSpan * 0.12f + (maxRingSpan * 0.76f - halfSpan * 0.12f) * ease
             waveRingPaint.strokeWidth = state.scaledStroke(0.010f, minPx = 1.2f)
             waveRingPaint.color = withColorAlpha(
                 lerpRgb(cyan, magenta, 0.28f),
@@ -566,7 +596,7 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
 
         // 5. Discreet Battery Telemetry Arc
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            val arcR = minDim * 0.445f
+            val arcR = boundMinHalf * 0.89f
             batteryRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
             val bColor = when {
                 stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -607,6 +637,10 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         val rayThickness = max(1.4f, halfSpan * (0.011f + 0.009f * voiceAmp + 0.003f * coreWave))
         val subtleShimmerDeg = if (staticFrame) 0f else sin(tSec * 0.85f) * 3.5f
 
+        val rayShaderScale = max(1f, halfSpan * 0.30f) / 100f
+        overlayShaderMatrix.setScale(rayShaderScale, rayShaderScale)
+        overlayShaderMatrix.postTranslate(cx, cy)
+        stellarRayShader?.setLocalMatrix(overlayShaderMatrix)
         stellarRayPaint.shader = stellarRayShader
         stellarRayPaint.alpha = rayAlpha
 
@@ -637,6 +671,60 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         rayPath.lineTo(cx - armLen, cy)
         rayPath.lineTo(cx - waist, cy - waist)
         rayPath.close()
+    }
+
+    private fun drawExpandedPeripheralSpiralStreams(
+        canvas: Canvas,
+        state: CoreRenderState,
+        cx: Float,
+        cy: Float,
+        halfSpan: Float,
+        boundHalfX: Float,
+        boundHalfY: Float,
+        expT: Float,
+        flowPhase: Float,
+        magenta: Int,
+        violet: Int,
+        cyan: Int,
+        tapIntensity: Float,
+        voiceAmp: Float,
+        glowFactor: Float
+    ) {
+        val streamCount = 6
+        val steps = 14
+        for (arm in 0 until streamCount) {
+            val streamFlow = (flowPhase * 0.44f + arm / streamCount.toFloat()) % 1f
+            val fade = sin(streamFlow * PI.toFloat()).coerceIn(0f, 1f)
+            val baseAngle = arm * ((2.0 * PI) / streamCount).toFloat() + flowPhase * 1.35f
+            val startRx = boundHalfX * (0.95f - streamFlow * 0.24f)
+            val startRy = boundHalfY * (0.95f - streamFlow * 0.24f)
+            val endRx = halfSpan * (0.58f - streamFlow * 0.08f)
+            val endRy = halfSpan * (0.58f - streamFlow * 0.08f)
+
+            spiralPath.reset()
+            for (s in 0..steps) {
+                val u = s / steps.toFloat()
+                val rx = startRx + (endRx - startRx) * u
+                val ry = startRy + (endRy - startRy) * u
+                val ang = baseAngle + u * 2.05f
+                val px = cx + cos(ang) * rx
+                val py = cy + sin(ang) * ry
+                if (s == 0) spiralPath.moveTo(px, py) else spiralPath.lineTo(px, py)
+            }
+
+            val color = when (arm % 3) {
+                0 -> magenta
+                1 -> violet
+                else -> cyan
+            }
+            val alpha = ((68f * fade + 40f * tapIntensity + 30f * voiceAmp) * expT * glowFactor)
+                .toInt()
+                .coerceIn(0, 165)
+            if (alpha <= 4) continue
+            fallbackSpiralPaint.strokeWidth = state.scaledStroke(0.0056f + 0.004f * tapIntensity, minPx = 1.1f)
+            fallbackSpiralPaint.color = withColorAlpha(color, alpha)
+            canvas.drawPath(spiralPath, fallbackSpiralPaint)
+        }
     }
 
     private fun drawFallbackFluidSpiralFilaments(
@@ -691,6 +779,8 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         cx: Float,
         cy: Float,
         halfSpan: Float,
+        boundHalfX: Float,
+        boundHalfY: Float,
         strokeComp: Float,
         tSec: Float,
         flowPhase: Float,
@@ -712,9 +802,11 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
 
             val ang = p.angleRad + baseRad * p.orbitSpeedMul
             val radialBreath = 0.028f * sin(tSec * 1.15f + p.phase * 6.283f)
-            val dist = halfSpan * (p.radialRatio + radialBreath)
-            val px = cx + cos(ang) * dist
-            val py = cy + sin(ang) * dist
+            val ratio = (p.radialRatio + radialBreath)
+            val distX = boundHalfX * ratio * 1.04f
+            val distY = boundHalfY * ratio * 1.04f
+            val px = cx + cos(ang) * distX
+            val py = cy + sin(ang) * distY
 
             val color = when (p.tintKind) {
                 1 -> magenta

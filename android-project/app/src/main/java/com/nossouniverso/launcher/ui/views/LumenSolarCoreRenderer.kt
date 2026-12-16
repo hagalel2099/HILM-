@@ -3,6 +3,7 @@ package com.nossouniverso.launcher.ui.views
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
@@ -89,7 +90,11 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
     private val blinkArcPath = Path()
     private val starPath = Path()
     private val workRect = RectF()
+    private val auraRect = RectF()
     private val eyeRect = RectF()
+    private val auraShaderMatrix = Matrix()
+    private val bodyShaderMatrix = Matrix()
+    private val irisShaderMatrix = Matrix()
 
     private val auraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
@@ -136,9 +141,6 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         strokeCap = Paint.Cap.ROUND
     }
 
-    private var cachedCx: Float = -1f
-    private var cachedCy: Float = -1f
-    private var cachedRadius: Float = -1f
     private var cachedBodyLight: Int = 0
     private var cachedBodyAmber: Int = 0
     private var cachedCoreGlow: Int = 0
@@ -154,9 +156,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
     private var rightCheekShader: RadialGradient? = null
     private var irisGlowShader: LinearGradient? = null
 
-    override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
-        cachedRadius = -1f
-    }
+    override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) = Unit
 
     override fun onSpecChanged(spec: CoreSkinSpec, coreRect: RectF) {
         cachedBodyLight = 0
@@ -172,42 +172,34 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
     }
 
     private fun ensureShaders(
-        cx: Float,
-        cy: Float,
-        r: Float,
         bodyLight: Int,
         bodyAmber: Int,
         coreGlow: Int,
         cheekGlow: Int,
         irisColor: Int
     ) {
-        if (cachedCx == cx &&
-            cachedCy == cy &&
-            cachedRadius == r &&
-            cachedBodyLight == bodyLight &&
+        if (cachedBodyLight == bodyLight &&
             cachedBodyAmber == bodyAmber &&
             cachedCoreGlow == coreGlow &&
             cachedCheekGlow == cheekGlow &&
-            cachedIris == irisColor
+            cachedIris == irisColor &&
+            ambientAuraShader != null
         ) {
             return
         }
-        cachedCx = cx
-        cachedCy = cy
-        cachedRadius = r
         cachedBodyLight = bodyLight
         cachedBodyAmber = bodyAmber
         cachedCoreGlow = coreGlow
         cachedCheekGlow = cheekGlow
         cachedIris = irisColor
 
-        // Wide, borderless golden halo (#FFD166 -> #FF9F1C) with smooth multi-stop exponential fade to 0%
+        // Normalized 100f-unit shaders positioned cleanly at draw time via Matrix
         val goldenLight = lerpRgb(bodyLight, GOLDEN_LIGHT, 0.55f)
         val goldenAmber = lerpRgb(bodyAmber, GOLDEN_AMBER, 0.55f)
         ambientAuraShader = RadialGradient(
-            cx,
-            cy - r * 0.02f,
-            max(1f, r * 2.15f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 withColorAlpha(coreGlow, 232),
                 withColorAlpha(goldenLight, 182),
@@ -222,9 +214,9 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         )
 
         floorGlowShader = RadialGradient(
-            cx,
-            cy + r * 1.12f,
-            max(1f, r * 0.96f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 withColorAlpha(coreGlow, 155),
                 withColorAlpha(goldenLight, 88),
@@ -236,9 +228,9 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         )
 
         bodyFillShader = RadialGradient(
-            cx - r * 0.12f,
-            cy - r * 0.24f,
-            max(1f, r * 1.18f),
+            -12f,
+            -24f,
+            118f,
             intArrayOf(
                 coreGlow,
                 bodyLight,
@@ -250,9 +242,9 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         )
 
         innerChestShader = RadialGradient(
-            cx,
-            cy + r * 0.22f,
-            max(1f, r * 0.56f),
+            0f,
+            22f,
+            56f,
             intArrayOf(
                 withColorAlpha(coreGlow, 210),
                 withColorAlpha(bodyLight, 95),
@@ -263,10 +255,10 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         )
 
         wispTailShader = LinearGradient(
-            cx,
-            cy + r * 0.28f,
-            cx,
-            cy + r * 1.02f,
+            0f,
+            28f,
+            0f,
+            102f,
             intArrayOf(
                 withColorAlpha(bodyLight, 230),
                 withColorAlpha(bodyAmber, 185),
@@ -276,21 +268,18 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             Shader.TileMode.CLAMP
         )
 
-        val cheekXOffset = r * 0.36f
-        val cheekY = cy + r * 0.04f
-        val cheekR = max(1f, r * 0.20f)
         leftCheekShader = RadialGradient(
-            cx - cheekXOffset,
-            cheekY,
-            cheekR,
+            -36f,
+            4f,
+            20f,
             intArrayOf(withColorAlpha(cheekGlow, 145), withColorAlpha(cheekGlow, 45), Color.TRANSPARENT),
             floatArrayOf(0f, 0.56f, 1f),
             Shader.TileMode.CLAMP
         )
         rightCheekShader = RadialGradient(
-            cx + cheekXOffset,
-            cheekY,
-            cheekR,
+            36f,
+            4f,
+            20f,
             intArrayOf(withColorAlpha(cheekGlow, 145), withColorAlpha(cheekGlow, 45), Color.TRANSPARENT),
             floatArrayOf(0f, 0.56f, 1f),
             Shader.TileMode.CLAMP
@@ -298,9 +287,9 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
 
         irisGlowShader = LinearGradient(
             0f,
-            -r * 0.16f,
+            -16f,
             0f,
-            r * 0.18f,
+            18f,
             intArrayOf(
                 irisColor,
                 lerpRgb(irisColor, bodyAmber, 0.62f),
@@ -344,7 +333,23 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         val pupilColor = if (stealth) Color.parseColor("#04121A") else bodyCfg.eyePupilColor
 
         val r = coreR * 0.88f
-        ensureShaders(cx, cy, r, bodyLight, bodyAmber, coreGlow, cheekGlow, irisColor)
+        val boundHalfX = max(coreR, state.renderBounds.width() * 0.50f)
+        val boundHalfY = max(coreR, state.renderBounds.height() * 0.50f)
+        val boundMinHalf = min(boundHalfX, boundHalfY)
+        val expT = state.expansionProgress()
+
+        ensureShaders(bodyLight, bodyAmber, coreGlow, cheekGlow, irisColor)
+
+        val bodyUnitScale = max(1f, r) / 100f
+        bodyShaderMatrix.setScale(bodyUnitScale, bodyUnitScale)
+        bodyShaderMatrix.postTranslate(cx, cy)
+        bodyFillShader?.setLocalMatrix(bodyShaderMatrix)
+        innerChestShader?.setLocalMatrix(bodyShaderMatrix)
+        wispTailShader?.setLocalMatrix(bodyShaderMatrix)
+        leftCheekShader?.setLocalMatrix(bodyShaderMatrix)
+        rightCheekShader?.setLocalMatrix(bodyShaderMatrix)
+        irisShaderMatrix.setScale(bodyUnitScale, bodyUnitScale)
+        irisGlowShader?.setLocalMatrix(irisShaderMatrix)
 
         val stealthMul = if (stealth) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
         val glowFactor = spec.glowIntensity * state.customGlowFactor * stealthMul
@@ -382,44 +387,57 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
 
         // 1. Soft golden floor reflection pool beneath the floating entity
         if (!stealth) {
-            val floorScaleX = 1f - levWave * 0.06f + voiceAmp * 0.16f
-            val floorAlpha = ((86f + 38f * pulse + 88f * voiceAmp + 52f * jumpArc) * glowFactor)
-                .toInt().coerceIn(0, 220)
-            canvas.save()
-            canvas.scale(floorScaleX, 0.28f, cx, cy + r * 1.12f)
-            floorGlowPaint.shader = floorGlowShader
-            floorGlowPaint.alpha = floorAlpha
-            canvas.drawCircle(cx, cy + r * 1.12f, r * 0.96f, floorGlowPaint)
-            floorGlowPaint.shader = null
-            canvas.restore()
+            floorGlowShader?.let { shader ->
+                val floorScaleX = 1f - levWave * 0.06f + voiceAmp * 0.16f
+                val floorRx = min(boundHalfX * 0.90f, max(r * 0.96f, boundHalfX * 0.64f * expT + r * 0.96f * (1f - expT)) * floorScaleX)
+                val floorRy = max(1f, r * 0.96f * 0.28f)
+                val floorCy = cy + r * 1.12f
+                val floorAlpha = ((86f + 38f * pulse + 88f * voiceAmp + 52f * jumpArc) * glowFactor)
+                    .toInt().coerceIn(0, 220)
+                auraShaderMatrix.setScale(max(1f, floorRx) / 100f, floorRy / 100f)
+                auraShaderMatrix.postTranslate(cx, floorCy)
+                shader.setLocalMatrix(auraShaderMatrix)
+                floorGlowPaint.shader = shader
+                floorGlowPaint.alpha = floorAlpha
+                auraRect.set(cx - floorRx, floorCy - floorRy, cx + floorRx, floorCy + floorRy)
+                canvas.drawOval(auraRect, floorGlowPaint)
+                floorGlowPaint.shader = null
+            }
         }
 
-        // 2. Wide, seamless golden aura (#FFD166 -> #FF9F1C) clamped strictly inside component bounds
+        // 2. Wide, seamless golden aura (#FFD166 -> #FF9F1C) expanding cleanly into renderBounds
         val auraShiftY = (levOffsetY + jumpOffsetY) * 0.40f
-        val desiredAuraR = r * 2.15f * (1f + 0.04f * pulse + 0.12f * jumpArc + 0.18f * voiceAmp)
-        val maxSafeAuraR = max(1f, minDim * 0.492f - kotlin.math.abs(auraShiftY - r * 0.02f))
-        val safeAuraScale = min(desiredAuraR, maxSafeAuraR) / max(1f, r * 2.15f)
+        val auraCy = cy - r * 0.02f + auraShiftY
+        val auraPulseMul = 1f + 0.04f * pulse + 0.12f * jumpArc + 0.18f * voiceAmp
+        val maxSafeAuraRx = max(1f, boundHalfX * 0.985f)
+        val maxSafeAuraRy = max(1f, boundHalfY * 0.985f - kotlin.math.abs(auraShiftY - r * 0.02f))
+        val auraRx = min(maxSafeAuraRx, max(r * 2.15f, boundHalfX * 0.95f) * auraPulseMul)
+        val auraRy = min(maxSafeAuraRy, max(r * 2.15f, boundHalfY * 0.95f) * auraPulseMul)
         val auraAlpha = ((148f + 48f * pulse + 92f * voiceAmp + 72f * jumpArc) * glowFactor)
             .toInt().coerceIn(0, 250)
         if (auraAlpha > 2) {
-            canvas.save()
-            canvas.translate(0f, auraShiftY)
-            canvas.scale(safeAuraScale, safeAuraScale, cx, cy - r * 0.02f)
-            auraPaint.shader = ambientAuraShader
-            auraPaint.alpha = auraAlpha
-            canvas.drawCircle(cx, cy - r * 0.02f, r * 2.15f, auraPaint)
-            auraPaint.shader = null
-            canvas.restore()
+            ambientAuraShader?.let { shader ->
+                auraShaderMatrix.setScale(max(1f, auraRx) / 100f, max(1f, auraRy) / 100f)
+                auraShaderMatrix.postTranslate(cx, auraCy)
+                shader.setLocalMatrix(auraShaderMatrix)
+                auraPaint.shader = shader
+                auraPaint.alpha = auraAlpha
+                auraRect.set(cx - auraRx, auraCy - auraRy, cx + auraRx, auraCy + auraRy)
+                canvas.drawOval(auraRect, auraPaint)
+                auraPaint.shader = null
+            }
         }
 
         // Voice-volume golden light pulse rings when speaking in voice command
         if (!stealth && (voiceAmp > 0.025f || state.isVoiceListening)) {
             val effectiveVoice = max(voiceAmp, if (state.isVoiceListening) 0.12f else 0f)
             val ringProgress = (tSec * 1.9f) % 1f
+            val maxVoiceR = max(minDim * 0.47f, boundMinHalf * 0.94f)
             for (waveIdx in 0 until 2) {
                 val p = (ringProgress + waveIdx * 0.5f) % 1f
                 val fade = (1f - p).pow(1.45f)
-                val ringR = min(minDim * 0.47f, r * (0.94f + (0.58f + 0.34f * effectiveVoice) * p))
+                val targetSpanR = max(r * (0.58f + 0.34f * effectiveVoice), (maxVoiceR - r * 0.94f) * (0.78f + 0.22f * effectiveVoice))
+                val ringR = min(maxVoiceR, r * 0.94f + targetSpanR * p)
                 voiceRingPaint.strokeWidth = state.scaledStroke(
                     0.008f * (1f + effectiveVoice * 1.1f) * (1f - 0.45f * p),
                     minPx = 1.2f
@@ -432,7 +450,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             }
         }
 
-        // 3. Upward-rising golden starlight particles & sparkles around the entity
+        // 3. Upward-rising golden starlight particles & sparkles filling renderBounds around the entity
         val strokeComp = state.strokeCompFactor()
         if (!stealth && spec.particles.enabled && spec.particles.count > 0) {
             drawRisingStarlightParticles(
@@ -440,8 +458,8 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
                 cx = cx,
                 cy = cy,
                 r = r,
-                minDim = minDim,
-                renderWidth = state.renderBounds.width(),
+                boundHalfX = boundHalfX,
+                boundHalfY = boundHalfY,
                 strokeComp = strokeComp,
                 elapsedMs = elapsedMs,
                 pulse = pulse,
@@ -463,6 +481,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
                 cx = cx,
                 cy = cy + jumpOffsetY * 0.6f,
                 r = r,
+                boundMinHalf = boundMinHalf,
                 progress = tapP,
                 bodyLight = bodyLight,
                 bodyAmber = bodyAmber,
@@ -863,8 +882,8 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         cx: Float,
         cy: Float,
         r: Float,
-        minDim: Float,
-        renderWidth: Float,
+        boundHalfX: Float,
+        boundHalfY: Float,
         strokeComp: Float,
         elapsedMs: Float,
         pulse: Float,
@@ -878,9 +897,9 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
     ) {
         val activeCount = min(count, risingSeeds.size)
         val tSec = elapsedMs / 1000f
-        val riseSpan = r * 2.45f
-        val baseBottom = cy + r * 1.05f
-        val maxLateral = min(max(minDim, renderWidth) * 0.46f, r * 1.48f)
+        val riseSpan = max(r * 2.45f, boundHalfY * 1.84f)
+        val baseBottom = cy + max(r * 1.05f, boundHalfY * 0.90f)
+        val maxLateral = max(r * 1.48f, boundHalfX * 0.90f)
 
         for (i in 0 until activeCount) {
             val seed = risingSeeds[i]
@@ -920,6 +939,7 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         cx: Float,
         cy: Float,
         r: Float,
+        boundMinHalf: Float,
         progress: Float,
         bodyLight: Int,
         bodyAmber: Int,
@@ -930,15 +950,17 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         val strokeComp = state.strokeCompFactor()
 
         // Expanding golden halo ring
-        val burstR = r * (0.55f + 1.08f * easeOut)
+        val maxRingR = max(r * 1.63f, boundMinHalf * 0.92f)
+        val burstR = r * 0.55f + (maxRingR - r * 0.55f) * easeOut
         burstRingPaint.strokeWidth = state.scaledStroke(0.013f * (1f - 0.65f * progress), minPx = 1.4f)
         burstRingPaint.color = withColorAlpha(bodyLight, (235f * fade).toInt().coerceIn(0, 255))
         canvas.drawCircle(cx, cy, burstR, burstRingPaint)
 
         // Radial 4-point star sparkles & glowing orbs bursting outward
+        val sparkSpreadSpan = max(r * 1.12f, boundMinHalf * 0.88f - r * 0.38f)
         for (i in burstSeeds.indices) {
             val seed = burstSeeds[i]
-            val dist = r * (0.38f + 1.12f * seed.distanceScale * easeOut)
+            val dist = r * 0.38f + sparkSpreadSpan * seed.distanceScale * easeOut
             val sx = cx + cos(seed.angleRad) * dist
             val sy = cy + sin(seed.angleRad) * dist
             val sparkSize = max(1.2f, r * 0.072f * seed.sizeScale * (1.15f - 0.45f * progress) * strokeComp)

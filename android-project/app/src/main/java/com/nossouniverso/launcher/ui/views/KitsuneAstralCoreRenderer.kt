@@ -93,10 +93,12 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
     private var tailWaveShader: Any? = null // RuntimeShader on API 33+
 
     private val kitsuneDestRect = RectF()
+    private val auraOvalRect = RectF()
     private val batteryRect = RectF()
     private val starPath = Path()
     private val tailWispPath = Path()
     private val shaderLocalMatrix = Matrix()
+    private val overlayShaderMatrix = Matrix()
 
     private val kitsuneBitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -170,9 +172,6 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         strokeCap = Paint.Cap.ROUND
     }
 
-    private var cachedCx: Float = -1f
-    private var cachedCy: Float = -1f
-    private var cachedHalf: Float = -1f
     private var cachedCyan: Int = 0
     private var cachedViolet: Int = 0
     private var cachedCoreStar: Int = 0
@@ -193,7 +192,6 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
     }
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
-        cachedHalf = -1f
         val renderMin = max(min(w, h).toFloat(), coreRect.width() / 0.505f)
         val targetPx = (renderMin * 0.88f).toInt().coerceIn(32, 1024)
         ensureProcessedBitmap(targetPx)
@@ -237,33 +235,27 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
     }
 
     private fun ensureShaders(
-        cx: Float,
-        cy: Float,
-        half: Float,
         cyan: Int,
         violet: Int,
         coreStar: Int
     ) {
-        if (cachedCx == cx &&
-            cachedCy == cy &&
-            cachedHalf == half &&
+        if (astralAuraShader != null &&
+            runeGlowShader != null &&
+            eyeGlowShader != null &&
             cachedCyan == cyan &&
             cachedViolet == violet &&
             cachedCoreStar == coreStar
         ) {
             return
         }
-        cachedCx = cx
-        cachedCy = cy
-        cachedHalf = half
         cachedCyan = cyan
         cachedViolet = violet
         cachedCoreStar = coreStar
 
         astralAuraShader = RadialGradient(
-            cx,
-            cy,
-            max(1f, half * 1.12f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 withColorAlpha(cyan, 130),
                 withColorAlpha(violet, 115),
@@ -277,7 +269,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         runeGlowShader = RadialGradient(
             0f,
             0f,
-            max(1f, half * 0.14f),
+            100f,
             intArrayOf(
                 withColorAlpha(Color.WHITE, 240),
                 withColorAlpha(coreStar, 215),
@@ -291,7 +283,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         eyeGlowShader = RadialGradient(
             0f,
             0f,
-            max(1f, half * 0.065f),
+            100f,
             intArrayOf(
                 withColorAlpha(Color.WHITE, 230),
                 withColorAlpha(cyan, 190),
@@ -315,8 +307,14 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         val staticFrame = state.isReducedMotion || stealth
         val cfg = spec.kitsuneAstralBodyOrDefault()
 
-        val targetPx = (minDim * 0.88f).toInt().coerceIn(32, 1024)
-        if (processedKitsuneBitmap == null || processedTargetPx != targetPx) {
+        val focusDim = state.focusDimension(0.34f)
+        val bitmapDim = if (state.isSizeTransitioning && state.targetMinDim > 0f) {
+            state.targetFocusDimension(0.34f)
+        } else {
+            focusDim
+        }
+        val targetPx = (bitmapDim * 0.88f).toInt().coerceIn(32, 1024)
+        if (processedKitsuneBitmap == null || (!state.isSizeTransitioning && processedTargetPx != targetPx)) {
             ensureProcessedBitmap(targetPx)
         }
         val kitsuneBmp = processedKitsuneBitmap ?: return
@@ -342,11 +340,16 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         val voiceAmp = if (stealth) 0f else state.voiceAmplitude.coerceIn(0f, 1f)
         val tSec = elapsedMs / 1000f
 
-        // 88% of component's useful area, zero circular clipPath
-        val drawHalf = minDim * 0.44f
+        // Fox entity stays focused over hitBox; astral tails, aura & starlight expand across renderBounds
+        val drawHalf = focusDim * 0.44f
         kitsuneDestRect.set(cx - drawHalf, cy - drawHalf, cx + drawHalf, cy + drawHalf)
 
-        ensureShaders(cx, cy, drawHalf, cyan, violet, coreStar)
+        val boundHalfX = if (state.renderBounds.isEmpty) drawHalf else max(drawHalf, state.renderBounds.width() * 0.48f)
+        val boundHalfY = if (state.renderBounds.isEmpty) drawHalf else max(drawHalf, state.renderBounds.height() * 0.48f)
+        val boundMinHalf = min(boundHalfX, boundHalfY)
+        val expT = state.expansionProgress()
+
+        ensureShaders(cyan, violet, coreStar)
 
         // Tap reaction: cosmic blue-violet wave + gentle upward energy hop
         val tapElapsed = state.tapBurstElapsedMs
@@ -366,7 +369,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         val breathScale = 1.0f + 0.015f * breathWave + 0.022f * tapHop
         val pressScale = if (state.isPressed && !hasTapBurst) 0.96f else 1f
 
-        // 1. Wide voice-reactive cosmic aura behind the floating Kitsune
+        // 1. Wide voice-reactive cosmic aura expanding cleanly across renderBounds (supports portrait ratios)
         val auraAlpha = StealthVisualPalette.scaleAlpha(
             ((54f + 36f * pulse + 130f * voiceAmp + 65f * tapHop) * glowFactor)
                 .toInt()
@@ -374,16 +377,37 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             stealth
         )
         if (auraAlpha > 3) {
+            val auraMul = 0.88f + 0.06f * pulse + 0.14f * voiceAmp + 0.10f * tapHop
+            val auraRx = min(boundHalfX, max(drawHalf * 1.12f, boundHalfX * 0.96f) * auraMul)
+            val auraRy = min(boundHalfY, max(drawHalf * 1.12f, boundHalfY * 0.96f) * auraMul)
+            val shiftY = levOffsetY * 0.45f
+            overlayShaderMatrix.setScale(max(1f, auraRx) / 100f, max(1f, auraRy) / 100f)
+            overlayShaderMatrix.postTranslate(cx, cy + shiftY)
+            astralAuraShader?.setLocalMatrix(overlayShaderMatrix)
             auraGlowPaint.shader = astralAuraShader
             auraGlowPaint.alpha = auraAlpha
-            val maxSafeScale = (minDim * 0.492f) / max(1f, drawHalf * 1.12f)
-            val auraScale = min(maxSafeScale, 0.88f + 0.06f * pulse + 0.22f * voiceAmp + 0.14f * tapHop)
-            canvas.save()
-            canvas.translate(0f, levOffsetY * 0.45f)
-            canvas.scale(auraScale, auraScale, cx, cy)
-            canvas.drawCircle(cx, cy, drawHalf * 1.12f, auraGlowPaint)
-            canvas.restore()
+            auraOvalRect.set(cx - auraRx, cy + shiftY - auraRy, cx + auraRx, cy + shiftY + auraRy)
+            canvas.drawOval(auraOvalRect, auraGlowPaint)
             auraGlowPaint.shader = null
+        }
+
+        // 1b. Outer flowing astral tail wisps in EXPANDED / IMMERSIVE sweeping across renderBounds
+        if (expT > 0.04f && !staticFrame) {
+            drawExpandedAstralTailWisps(
+                canvas = canvas,
+                state = state,
+                cx = cx,
+                cy = cy + levOffsetY * 0.5f,
+                boundHalfX = boundHalfX,
+                boundHalfY = boundHalfY,
+                expT = expT,
+                tSec = tSec,
+                cyan = cyan,
+                violet = violet,
+                tapHop = tapHop,
+                voiceAmp = voiceAmp,
+                glowFactor = glowFactor
+            )
         }
 
         // 2. Floating Kitsune Entity Transform (Levitation + Micro-Undulation + Rune & Eye Glows)
@@ -451,12 +475,14 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         )
         if (runeAlpha > 3) {
             val runeScale = 0.78f + 0.24f * runeWave + 0.72f * voiceAmp + 0.36f * tapHop
+            val runeR = max(1f, drawHalf * 0.14f * runeScale)
+            overlayShaderMatrix.setScale(runeR / 100f, runeR / 100f)
+            runeGlowShader?.setLocalMatrix(overlayShaderMatrix)
             runeGlowPaint.shader = runeGlowShader
             runeGlowPaint.alpha = runeAlpha
             canvas.save()
             canvas.translate(runeCx, runeCy)
-            canvas.scale(runeScale, runeScale)
-            canvas.drawCircle(0f, 0f, drawHalf * 0.14f, runeGlowPaint)
+            canvas.drawCircle(0f, 0f, runeR, runeGlowPaint)
             canvas.restore()
             runeGlowPaint.shader = null
 
@@ -482,15 +508,15 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
 
         canvas.restore() // end levitation + tilt transform
 
-        // 3. Cosmic starlight microparticles rising and twinkling freely around the Kitsune
+        // 3. Cosmic starlight microparticles rising and twinkling freely across renderBounds
         if (!stealth && spec.particles.enabled && spec.particles.count > 0) {
             drawRisingStarlightParticles(
                 canvas = canvas,
                 cx = cx,
                 cy = cy + levOffsetY * 0.35f,
                 half = drawHalf,
-                minDim = minDim,
-                renderBounds = state.renderBounds,
+                boundHalfX = boundHalfX,
+                boundHalfY = boundHalfY,
                 strokeComp = state.strokeCompFactor(),
                 tSec = tSec,
                 cyan = cyan,
@@ -502,11 +528,12 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             )
         }
 
-        // 4. Tap reaction: cosmic blue-violet light wave expanding outward
+        // 4. Tap reaction: cosmic blue-violet light wave expanding across renderBounds
         if (hasTapBurst) {
             val ease = 1f - (1f - tapP).pow(2.10f)
             val fade = (1f - tapP).pow(1.30f)
-            val outerRingR = drawHalf * (0.28f + 0.78f * ease)
+            val maxRingR = max(drawHalf * 1.06f, boundMinHalf * 0.94f)
+            val outerRingR = drawHalf * 0.28f + (maxRingR - drawHalf * 0.28f) * ease
             waveRingPaint.strokeWidth = state.scaledStroke(0.019f * (1f - 0.52f * tapP), minPx = 2.0f)
             waveRingPaint.color = withColorAlpha(
                 lerpRgb(cyan, violet, 0.42f),
@@ -514,7 +541,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             )
             canvas.drawCircle(cx, cy, outerRingR, waveRingPaint)
 
-            val innerRingR = drawHalf * (0.18f + 0.56f * ease)
+            val innerRingR = drawHalf * 0.18f + (maxRingR * 0.76f - drawHalf * 0.18f) * ease
             waveRingPaint.strokeWidth = state.scaledStroke(0.009f, minPx = 1.1f)
             waveRingPaint.color = withColorAlpha(
                 lerpRgb(cyan, Color.WHITE, 0.35f),
@@ -525,7 +552,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
 
         // 5. Discreet Battery Telemetry Arc
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            val arcR = minDim * 0.445f
+            val arcR = boundMinHalf * 0.90f
             batteryRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
             val bColor = when {
                 stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -549,14 +576,64 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         scale: Float,
         alpha: Int
     ) {
+        val eyeRx = max(1f, half * 0.065f * scale)
+        val eyeRy = max(1f, half * 0.065f * scale * 0.78f)
+        overlayShaderMatrix.setScale(eyeRx / 100f, eyeRy / 100f)
+        eyeGlowShader?.setLocalMatrix(overlayShaderMatrix)
         eyeGlowPaint.shader = eyeGlowShader
         eyeGlowPaint.alpha = alpha
         canvas.save()
         canvas.translate(eyeCx, eyeCy)
-        canvas.scale(scale, scale * 0.78f)
-        canvas.drawCircle(0f, 0f, half * 0.065f, eyeGlowPaint)
+        auraOvalRect.set(-eyeRx, -eyeRy, eyeRx, eyeRy)
+        canvas.drawOval(auraOvalRect, eyeGlowPaint)
         canvas.restore()
         eyeGlowPaint.shader = null
+    }
+
+    private fun drawExpandedAstralTailWisps(
+        canvas: Canvas,
+        state: CoreRenderState,
+        cx: Float,
+        cy: Float,
+        boundHalfX: Float,
+        boundHalfY: Float,
+        expT: Float,
+        tSec: Float,
+        cyan: Int,
+        violet: Int,
+        tapHop: Float,
+        voiceAmp: Float,
+        glowFactor: Float
+    ) {
+        for (idx in 0 until 2) {
+            val wave = sin(tSec * (1.45f + idx * 0.35f) + idx * 1.7f)
+            val swayX = wave * boundHalfX * 0.055f
+            val swayY = cos(tSec * 1.3f + idx) * boundHalfY * 0.045f
+            tailWispPath.reset()
+            if (idx == 0) {
+                tailWispPath.moveTo(cx - boundHalfX * 0.36f, cy + boundHalfY * 0.08f)
+                tailWispPath.cubicTo(
+                    cx - boundHalfX * 0.86f + swayX, cy - boundHalfY * 0.22f,
+                    cx - boundHalfX * 0.88f - swayX, cy - boundHalfY * 0.66f + swayY,
+                    cx - boundHalfX * 0.42f + swayX, cy - boundHalfY * 0.84f
+                )
+            } else {
+                tailWispPath.moveTo(cx - boundHalfX * 0.22f, cy + boundHalfY * 0.48f)
+                tailWispPath.cubicTo(
+                    cx + boundHalfX * 0.16f - swayX, cy + boundHalfY * 0.86f + swayY,
+                    cx + boundHalfX * 0.78f + swayX, cy + boundHalfY * 0.68f,
+                    cx + boundHalfX * 0.84f - swayX, cy + boundHalfY * 0.24f
+                )
+            }
+            val color = if (idx == 0) cyan else violet
+            val alpha = ((54f + 26f * abs(wave) + 36f * tapHop + 30f * voiceAmp) * expT * glowFactor)
+                .toInt()
+                .coerceIn(0, 145)
+            if (alpha <= 3) continue
+            tailWispPaint.strokeWidth = state.scaledStroke(0.0055f, minPx = 1.15f)
+            tailWispPaint.color = withColorAlpha(color, alpha)
+            canvas.drawPath(tailWispPath, tailWispPaint)
+        }
     }
 
     private fun drawFallbackTailShimmerWisps(
@@ -607,8 +684,8 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         cx: Float,
         cy: Float,
         half: Float,
-        minDim: Float,
-        renderBounds: RectF,
+        boundHalfX: Float,
+        boundHalfY: Float,
         strokeComp: Float,
         tSec: Float,
         cyan: Int,
@@ -618,9 +695,9 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         voiceAmp: Float,
         glowFactor: Float
     ) {
-        val riseSpan = half * 1.72f
-        val baseBottom = cy + half * 0.84f
-        val maxLateral = min(max(minDim, renderBounds.width()) * 0.45f, half * 0.96f)
+        val riseSpan = max(half * 1.72f, boundHalfY * 1.88f)
+        val baseBottom = cy + max(half * 0.84f, boundHalfY * 0.92f)
+        val maxLateral = max(half * 0.96f, boundHalfX * 0.94f)
 
         for (i in risingStars.indices) {
             val s = risingStars[i]
@@ -633,7 +710,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             if (alpha <= 8) continue
 
             val px = cx + s.xSpread * maxLateral +
-                sin(progress * s.swayFreq * (2f * PI.toFloat()) + i) * half * s.swayAmp
+                sin(progress * s.swayFreq * (2f * PI.toFloat()) + i) * boundHalfX * s.swayAmp
             val py = baseBottom - progress * riseSpan
             val rad = max(0.9f, half * (0.011f + 0.014f * s.sizeRatio) * (0.76f + 0.34f * twinkle) * strokeComp)
 

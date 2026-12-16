@@ -101,10 +101,12 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
     private var tunnelShader: Any? = null // RuntimeShader on API 33+
 
     private val riftDestRect = RectF()
+    private val auraRect = RectF()
     private val batteryRect = RectF()
     private val lightningPath = Path()
     private val starPath = Path()
     private val shaderLocalMatrix = Matrix()
+    private val overlayShaderMatrix = Matrix()
 
     private val riftBitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -173,9 +175,6 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         strokeCap = Paint.Cap.ROUND
     }
 
-    private var cachedCx: Float = -1f
-    private var cachedCy: Float = -1f
-    private var cachedHalf: Float = -1f
     private var cachedViolet: Int = 0
     private var cachedGold: Int = 0
     private var cachedCyan: Int = 0
@@ -196,7 +195,6 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
     }
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
-        cachedHalf = -1f
         val renderMin = max(min(w, h).toFloat(), coreRect.width() / 0.505f)
         val targetPx = (renderMin * 0.88f).toInt().coerceIn(32, 1024)
         ensureProcessedBitmap(targetPx)
@@ -277,36 +275,28 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
     }
 
     private fun ensureShaders(
-        cx: Float,
-        cy: Float,
-        half: Float,
         violet: Int,
         gold: Int,
         cyan: Int,
         starCore: Int
     ) {
-        if (cachedCx == cx &&
-            cachedCy == cy &&
-            cachedHalf == half &&
-            cachedViolet == violet &&
+        if (cachedViolet == violet &&
             cachedGold == gold &&
             cachedCyan == cyan &&
-            cachedStarCore == starCore
+            cachedStarCore == starCore &&
+            portalAuraShader != null
         ) {
             return
         }
-        cachedCx = cx
-        cachedCy = cy
-        cachedHalf = half
         cachedViolet = violet
         cachedGold = gold
         cachedCyan = cyan
         cachedStarCore = starCore
 
         portalAuraShader = RadialGradient(
-            cx,
-            cy,
-            max(1f, half * 1.15f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 withColorAlpha(gold, 130),
                 withColorAlpha(violet, 128),
@@ -320,7 +310,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         goldenStarShader = RadialGradient(
             0f,
             0f,
-            max(1f, half * 0.295f),
+            100f,
             intArrayOf(
                 withColorAlpha(Color.WHITE, 255),
                 withColorAlpha(starCore, 245),
@@ -345,8 +335,14 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         val staticFrame = state.isReducedMotion || stealth
         val cfg = spec.fendaDimensionalBodyOrDefault()
 
-        val targetPx = (minDim * 0.88f).toInt().coerceIn(32, 1024)
-        if (processedRiftBitmap == null || processedTargetPx != targetPx) {
+        val focusDim = state.focusDimension(0.34f)
+        val bitmapDim = if (state.isSizeTransitioning && state.targetMinDim > 0f) {
+            state.targetFocusDimension(0.34f)
+        } else {
+            focusDim
+        }
+        val targetPx = (bitmapDim * 0.88f).toInt().coerceIn(32, 1024)
+        if (processedRiftBitmap == null || (!state.isSizeTransitioning && processedTargetPx != targetPx)) {
             ensureProcessedBitmap(targetPx)
         }
         val riftBmp = processedRiftBitmap ?: return
@@ -377,10 +373,13 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         val voiceAmp = if (stealth) 0f else state.voiceAmplitude.coerceIn(0f, 1f)
         val tSec = elapsedMs / 1000f
 
-        val drawHalf = minDim * 0.44f
+        val drawHalf = focusDim * 0.44f
+        val boundHalfX = max(drawHalf, state.renderBounds.width() * 0.50f)
+        val boundHalfY = max(drawHalf, state.renderBounds.height() * 0.50f)
+        val boundMinHalf = min(boundHalfX, boundHalfY)
         riftDestRect.set(cx - drawHalf, cy - drawHalf, cx + drawHalf, cy + drawHalf)
 
-        ensureShaders(cx, cy, drawHalf, violet, gold, cyan, starCore)
+        ensureShaders(violet, gold, cyan, starCore)
 
         // Tap reaction: outward electrical shockwave
         val tapElapsed = state.tapBurstElapsedMs
@@ -393,7 +392,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         val bodyScale = (1f + 0.014f * breathWave + 0.022f * shockEnvelope) *
             (if (state.isPressed && !hasTapBurst) 0.96f else 1f)
 
-        // 1. Ambient outer violet-gold dimensional rift glow
+        // 1. Ambient outer violet-gold dimensional rift glow expanding across renderBounds
         val auraAlpha = StealthVisualPalette.scaleAlpha(
             ((52f + 36f * pulse + 125f * voiceAmp + 80f * shockEnvelope) * glowFactor)
                 .toInt()
@@ -401,15 +400,19 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
             stealth
         )
         if (auraAlpha > 3) {
-            screenGlowPaint.shader = portalAuraShader
-            screenGlowPaint.alpha = auraAlpha
-            val maxSafeScale = (minDim * 0.492f) / max(1f, drawHalf * 1.15f)
-            val auraScale = min(maxSafeScale, 0.88f + 0.06f * pulse + 0.20f * voiceAmp + 0.14f * shockEnvelope)
-            canvas.save()
-            canvas.scale(auraScale, auraScale, cx, cy)
-            canvas.drawCircle(cx, cy, drawHalf * 1.15f, screenGlowPaint)
-            canvas.restore()
-            screenGlowPaint.shader = null
+            portalAuraShader?.let { shader ->
+                val pulseMul = 0.88f + 0.06f * pulse + 0.20f * voiceAmp + 0.14f * shockEnvelope
+                val auraRx = min(boundHalfX * 0.985f, max(drawHalf * 1.15f, boundHalfX * 0.94f) * pulseMul)
+                val auraRy = min(boundHalfY * 0.985f, max(drawHalf * 1.15f, boundHalfY * 0.94f) * pulseMul)
+                overlayShaderMatrix.setScale(max(1f, auraRx) / 100f, max(1f, auraRy) / 100f)
+                overlayShaderMatrix.postTranslate(cx, cy)
+                shader.setLocalMatrix(overlayShaderMatrix)
+                screenGlowPaint.shader = shader
+                screenGlowPaint.alpha = auraAlpha
+                auraRect.set(cx - auraRx, cy - auraRy, cx + auraRx, cy + auraRy)
+                canvas.drawOval(auraRect, screenGlowPaint)
+                screenGlowPaint.shader = null
+            }
         }
 
         // 2. Dimensional Tunnel Base (convertBlackToAlpha + BlendMode.SRC_OVER + AGSL inward tunnel warp)
@@ -447,7 +450,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
             canvas.drawBitmap(riftBmp, null, riftDestRect, riftBitmapPaint)
         }
 
-        // 2a. Continuous outside-to-inside concentric depth pulse rings (enhances infinite tunnel depth on all APIs)
+        // 2a. Continuous outside-to-inside concentric depth pulse rings spanning renderBounds
         if (!staticFrame) {
             drawInwardTunnelDepthWaves(
                 canvas = canvas,
@@ -455,6 +458,8 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
                 cx = cx,
                 cy = cy,
                 drawHalf = drawHalf,
+                boundHalfX = boundHalfX,
+                boundHalfY = boundHalfY,
                 tSec = tSec,
                 pulsePeriodSec = max(1.2f, cfg.tunnelPulsePeriodMs / 1000f),
                 violet = violet,
@@ -504,13 +509,15 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
 
         canvas.restore()
 
-        // 3. Converging energy particles drawn inward from outer ring into the stellar rift
+        // 3. Converging energy particles drawn inward from outer renderBounds into the stellar rift
         if (!stealth && spec.particles.enabled && spec.particles.count > 0) {
             drawInwardConvergingSparks(
                 canvas = canvas,
                 cx = cx,
                 cy = cy,
                 drawHalf = drawHalf,
+                boundHalfX = boundHalfX,
+                boundHalfY = boundHalfY,
                 strokeComp = state.strokeCompFactor(),
                 tSec = tSec,
                 violet = violet,
@@ -526,7 +533,8 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         if (hasTapBurst) {
             val ease = 1f - (1f - tapP).pow(2.15f)
             val fade = (1f - tapP).pow(1.30f)
-            val outerR = drawHalf * (0.24f + 0.84f * ease)
+            val maxOuterR = max(drawHalf * 1.08f, boundMinHalf * 0.94f)
+            val outerR = drawHalf * 0.24f + (maxOuterR - drawHalf * 0.24f) * ease
             tunnelRingPaint.strokeWidth = state.scaledStroke(0.020f * (1f - 0.50f * tapP), minPx = 2.2f)
             tunnelRingPaint.color = withColorAlpha(
                 lerpRgb(violet, cyan, 0.45f),
@@ -534,7 +542,8 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
             )
             canvas.drawCircle(cx, cy, outerR, tunnelRingPaint)
 
-            val innerR = drawHalf * (0.16f + 0.62f * ease)
+            val maxInnerR = max(drawHalf * 0.78f, boundMinHalf * 0.72f)
+            val innerR = drawHalf * 0.16f + (maxInnerR - drawHalf * 0.16f) * ease
             tunnelRingPaint.strokeWidth = state.scaledStroke(0.010f, minPx = 1.2f)
             tunnelRingPaint.color = withColorAlpha(
                 lerpRgb(gold, starCore, 0.50f),
@@ -545,7 +554,7 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
 
         // 5. Discreet Battery Telemetry Arc
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            val arcR = minDim * 0.445f
+            val arcR = focusDim * 0.445f
             batteryRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
             val bColor = when {
                 stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -567,6 +576,8 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         cx: Float,
         cy: Float,
         drawHalf: Float,
+        boundHalfX: Float,
+        boundHalfY: Float,
         tSec: Float,
         pulsePeriodSec: Float,
         violet: Int,
@@ -577,11 +588,15 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         stealth: Boolean
     ) {
         val ringCount = 3
+        val startRx = max(drawHalf * 0.86f, boundHalfX * 0.92f)
+        val startRy = max(drawHalf * 0.86f, boundHalfY * 0.92f)
+        val endR = drawHalf * 0.30f
         for (i in 0 until ringCount) {
-            // p goes 0 -> 1 repeatedly while shrinking radius from outer 0.86 down to inner 0.29
+            // p goes 0 -> 1 repeatedly while shrinking from outer renderBounds down to inner 0.30
             val p = ((tSec / pulsePeriodSec) + i / ringCount.toFloat()) % 1f
             val easeIn = p.pow(1.32f)
-            val r = drawHalf * (0.86f - 0.56f * easeIn)
+            val rx = startRx + (endR - startRx) * easeIn
+            val ry = startRy + (endR - startRy) * easeIn
             val envelope = sin(p * PI.toFloat()).pow(0.85f)
             val alpha = StealthVisualPalette.scaleAlpha(
                 ((86f + 56f * voiceAmp) * envelope * glowFactor).toInt().coerceIn(0, 185),
@@ -596,7 +611,8 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
             }
             tunnelRingPaint.strokeWidth = state.scaledStroke(0.015f - 0.008f * easeIn, minPx = 1.4f)
             tunnelRingPaint.color = withColorAlpha(ringColor, alpha)
-            canvas.drawCircle(cx, cy, r, tunnelRingPaint)
+            auraRect.set(cx - rx, cy - ry, cx + rx, cy + ry)
+            canvas.drawOval(auraRect, tunnelRingPaint)
         }
     }
 
@@ -695,13 +711,13 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         )
 
         goldenStarShader?.let { shader ->
+            val sr = max(1f, drawHalf * 0.295f * starScale)
+            overlayShaderMatrix.setScale(sr / 100f, sr / 100f)
+            overlayShaderMatrix.postTranslate(cx, cy)
+            shader.setLocalMatrix(overlayShaderMatrix)
             screenGlowPaint.shader = shader
             screenGlowPaint.alpha = glowAlpha
-            canvas.save()
-            canvas.translate(cx, cy)
-            canvas.scale(starScale, starScale)
-            canvas.drawCircle(0f, 0f, drawHalf * 0.295f, screenGlowPaint)
-            canvas.restore()
+            canvas.drawCircle(cx, cy, sr, screenGlowPaint)
             screenGlowPaint.shader = null
         }
 
@@ -733,6 +749,8 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         cx: Float,
         cy: Float,
         drawHalf: Float,
+        boundHalfX: Float,
+        boundHalfY: Float,
         strokeComp: Float,
         tSec: Float,
         violet: Int,
@@ -743,6 +761,8 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
         glowFactor: Float
     ) {
         val speedBoost = 1f + 0.85f * shockEnvelope + 0.50f * voiceAmp
+        val outerSpanX = max(drawHalf, boundHalfX * 0.96f)
+        val outerSpanY = max(drawHalf, boundHalfY * 0.96f)
         for (i in inwardSparks.indices) {
             val s = inwardSparks[i]
             val p = (s.phase + tSec * s.speed * speedBoost) % 1f
@@ -752,12 +772,15 @@ internal class FendaDimensionalCoreRenderer(context: Context) : CoreRepresentati
                 .coerceIn(0, 245)
             if (alpha <= 6) continue
 
-            // Spiral inward from outer tunnel rim toward the golden central star
-            val radialRatio = s.startRadiusRatio + (s.endRadiusRatio - s.startRadiusRatio) * p
+            // Spiral inward from outer renderBounds rim toward the golden central star
+            val startRx = outerSpanX * s.startRadiusRatio
+            val startRy = outerSpanY * s.startRadiusRatio
+            val endR = drawHalf * s.endRadiusRatio
+            val rx = startRx + (endR - startRx) * p
+            val ry = startRy + (endR - startRy) * p
             val theta = s.baseAngleRad + p * 2.15f + tSec * 0.25f
-            val r = drawHalf * radialRatio
-            val px = cx + cos(theta) * r
-            val py = cy + sin(theta) * r
+            val px = cx + cos(theta) * rx
+            val py = cy + sin(theta) * ry
             val rad = max(0.85f, drawHalf * (0.008f + 0.011f * s.sizeRatio) * (1.05f - 0.35f * p) * strokeComp)
 
             val color = when (s.colorKind) {

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.PorterDuff
@@ -176,9 +177,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         strokeCap = Paint.Cap.ROUND
     }
 
-    private var cachedCx = -1f
-    private var cachedCy = -1f
-    private var cachedHalf = -1f
+    private val shaderMatrix = Matrix()
     private var cachedAmber = 0
     private var cachedHighlight = 0
 
@@ -186,6 +185,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
     private var throatGlowShader: RadialGradient? = null
     private var goldenRimShader: SweepGradient? = null
 
+    private var lastFocusDim = 0f
     private var lastElapsedMs = -1f
     private var suctionPhase = 0f
     private var threatLevel = 0f
@@ -202,7 +202,6 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
     }
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
-        cachedHalf = -1f
         val renderMin = max(min(w, h).toFloat(), coreRect.width() / 0.505f)
         val targetPx = renderMin.toInt().coerceIn(32, 1024)
         ensureProcessedBitmap(targetPx)
@@ -227,9 +226,15 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
 
     override fun getShockwaveLevel(): Float = currentShockwaveFactor()
 
-    override fun getAbyssCenterOffsetX(minDim: Float): Float = -minDim * 0.021f
+    override fun getAbyssCenterOffsetX(minDim: Float): Float {
+        val ref = if (lastFocusDim > 0f) lastFocusDim else minDim
+        return -ref * 0.021f
+    }
 
-    override fun getAbyssCenterOffsetY(minDim: Float): Float = -minDim * 0.055f
+    override fun getAbyssCenterOffsetY(minDim: Float): Float {
+        val ref = if (lastFocusDim > 0f) lastFocusDim else minDim
+        return -ref * 0.055f
+    }
 
     override fun getTelemetryAnchor(cx: Float, cy: Float, coreRect: RectF, outPoint: PointF) {
         val coreR = coreRect.width() * 0.50f
@@ -265,32 +270,24 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
     }
 
     private fun ensureShaders(
-        cx: Float,
-        cy: Float,
-        horizonCx: Float,
-        horizonCy: Float,
-        halfSpan: Float,
         rimHighlight: Int,
         rimAmber: Int
     ) {
-        if (cachedCx == cx &&
-            cachedCy == cy &&
-            cachedHalf == halfSpan &&
+        if (radialDstInShader != null &&
+            throatGlowShader != null &&
+            goldenRimShader != null &&
             cachedAmber == rimAmber &&
             cachedHighlight == rimHighlight
         ) {
             return
         }
-        cachedCx = cx
-        cachedCy = cy
-        cachedHalf = halfSpan
         cachedAmber = rimAmber
         cachedHighlight = rimHighlight
 
         radialDstInShader = RadialGradient(
-            cx,
-            cy,
-            max(1f, halfSpan * 0.985f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 Color.WHITE,
                 Color.WHITE,
@@ -303,9 +300,9 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         )
 
         throatGlowShader = RadialGradient(
-            horizonCx,
-            horizonCy,
-            max(1f, halfSpan * 0.42f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 Color.TRANSPARENT,
                 withColorAlpha(rimHighlight, 165),
@@ -317,8 +314,8 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         )
 
         goldenRimShader = SweepGradient(
-            horizonCx,
-            horizonCy,
+            0f,
+            0f,
             intArrayOf(
                 withColorAlpha(rimAmber, 210),
                 withColorAlpha(rimHighlight, 245),
@@ -342,8 +339,15 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         val staticFrame = state.isReducedMotion || stealth
         val cfg = spec.singularidadeAbissalBodyOrDefault()
 
-        val targetPx = minDim.toInt().coerceIn(32, 1024)
-        if (processedVortexBitmap == null || processedTargetPx != targetPx) {
+        val focusDim = state.focusDimension(0.32f)
+        lastFocusDim = focusDim
+        val bitmapDim = if (state.isSizeTransitioning && state.targetMinDim > 0f) {
+            state.targetFocusDimension(0.32f)
+        } else {
+            focusDim
+        }
+        val targetPx = bitmapDim.toInt().coerceIn(32, 1024)
+        if (processedVortexBitmap == null || (!state.isSizeTransitioning && processedTargetPx != targetPx)) {
             ensureProcessedBitmap(targetPx)
         }
         val vortexBmp = processedVortexBitmap ?: return
@@ -359,26 +363,23 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
             else -> GOLD_AMBER_CORE // #FF9E00
         }
 
-        val halfSpan = minDim * 0.50f
+        val halfSpan = focusDim * 0.50f
         fullLayerRect.set(cx - halfSpan, cy - halfSpan, cx + halfSpan, cy + halfSpan)
 
-        // Coordinates of the tilted oval abyss opening in the static nebula artwork
-        val horizonCx = cx - minDim * 0.021f
-        val horizonCy = cy - minDim * 0.055f
-        val abyssRx = minDim * 0.104f
-        val abyssRy = minDim * 0.085f
-        val rimRx = minDim * 0.136f
-        val rimRy = minDim * 0.110f
+        val boundHalfX = if (state.renderBounds.isEmpty) halfSpan else max(halfSpan, state.renderBounds.width() * 0.485f)
+        val boundHalfY = if (state.renderBounds.isEmpty) halfSpan else max(halfSpan, state.renderBounds.height() * 0.485f)
+        val boundMinHalf = min(boundHalfX, boundHalfY)
+        val expT = state.expansionProgress()
 
-        ensureShaders(
-            cx = cx,
-            cy = cy,
-            horizonCx = horizonCx,
-            horizonCy = horizonCy,
-            halfSpan = halfSpan,
-            rimHighlight = rimHighlight,
-            rimAmber = rimAmber
-        )
+        // Coordinates of the tilted oval abyss opening in the static nebula artwork
+        val horizonCx = cx - focusDim * 0.021f
+        val horizonCy = cy - focusDim * 0.055f
+        val abyssRx = focusDim * 0.104f
+        val abyssRy = focusDim * 0.085f
+        val rimRx = focusDim * 0.136f
+        val rimRy = focusDim * 0.110f
+
+        ensureShaders(rimHighlight = rimHighlight, rimAmber = rimAmber)
 
         val stealthMul = if (stealth) StealthVisualPalette.GLOW_INTENSITY_FACTOR else 1f
         val glowFactor = spec.glowIntensity * state.customGlowFactor * stealthMul
@@ -448,12 +449,16 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         vortexDrawPaint.colorFilter = if (stealth) StealthVisualPalette.STEALTH_ICON_COLOR_FILTER else null
         canvas.drawBitmap(vortexBmp, null, fullLayerRect, vortexDrawPaint)
 
+        val maskScale = max(1f, halfSpan * 0.985f) / 100f
+        shaderMatrix.setScale(maskScale, maskScale)
+        shaderMatrix.postTranslate(cx, cy)
+        radialDstInShader?.setLocalMatrix(shaderMatrix)
         dstInMaskPaint.shader = radialDstInShader
         canvas.drawRect(fullLayerRect, dstInMaskPaint)
         dstInMaskPaint.shader = null
         canvas.restore()
 
-        // 2. 50 Spiraling Luminous Particles (#FFB45C gold & #4CC9F0 cyan) drawn behind the solid black abyss
+        // 2. 50 Spiraling Luminous Particles (#FFB45C gold & #4CC9F0 cyan) expanding across renderBounds
         val strokeComp = state.strokeCompFactor()
         if (!stealth) {
             drawSpiralingInwardParticles(
@@ -461,6 +466,8 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
                 horizonCx = horizonCx,
                 horizonCy = horizonCy,
                 halfSpan = halfSpan,
+                boundHalfX = boundHalfX,
+                boundHalfY = boundHalfY,
                 strokeComp = strokeComp,
                 abyssRx = abyssRx,
                 tSec = tSec,
@@ -472,6 +479,39 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
             )
         }
 
+        // 2b. Crisp outer gravitational accretion arcs spanning renderBounds in EXPANDED / IMMERSIVE
+        if (expT > 0.04f && !stealth) {
+            val arcSpin = (tSec * 14f) % 360f
+            val outerAccRx = boundHalfX * 0.86f
+            val outerAccRy = boundHalfY * 0.64f
+            val midAccRx = halfSpan * 0.62f + (boundHalfX * 0.68f - halfSpan * 0.62f) * expT
+            val midAccRy = halfSpan * 0.48f + (boundHalfY * 0.52f - halfSpan * 0.48f) * expT
+
+            canvas.save()
+            canvas.rotate(ABYSS_TILT_DEG, horizonCx, horizonCy)
+
+            goldenRimPaint.shader = null
+            goldenRimPaint.strokeWidth = state.scaledStroke(0.0044f, minPx = 1.0f)
+            goldenRimPaint.color = withColorAlpha(
+                rimAmber,
+                ((78f + 56f * activeThreat + 40f * tapWave) * expT * glowFactor).toInt().coerceIn(0, 175)
+            )
+            pulseRect.set(cx - outerAccRx, cy - outerAccRy, cx + outerAccRx, cy + outerAccRy)
+            canvas.drawArc(pulseRect, arcSpin, 118f, false, goldenRimPaint)
+            canvas.drawArc(pulseRect, arcSpin + 180f, 118f, false, goldenRimPaint)
+
+            goldenRimPaint.strokeWidth = state.scaledStroke(0.0034f, minPx = 0.85f)
+            goldenRimPaint.color = withColorAlpha(
+                CYAN_PARTICLE,
+                ((68f + 52f * activeThreat + 36f * tapWave) * expT * glowFactor).toInt().coerceIn(0, 160)
+            )
+            pulseRect.set(cx - midAccRx, cy - midAccRy, cx + midAccRx, cy + midAccRy)
+            canvas.drawArc(pulseRect, -arcSpin * 1.25f + 40f, 96f, false, goldenRimPaint)
+            canvas.drawArc(pulseRect, -arcSpin * 1.25f + 220f, 96f, false, goldenRimPaint)
+
+            canvas.restore()
+        }
+
         // 3. Soft Golden-White Inner Glow (#FFF3B0 -> #FF9E00) & Strong Ring Expansion Pulse on Tap
         val throatGlowAlpha = StealthVisualPalette.scaleAlpha(
             ((86f + 34f * pulse + 88f * activeThreat + 92f * voiceAmp + 78f * tapWave) * glowFactor)
@@ -480,9 +520,14 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
             stealth
         )
         if (throatGlowAlpha > 3) {
+            val baseGlowR = max(halfSpan * 0.37f, boundMinHalf * 0.46f)
+            val glowRadius = baseGlowR * (1f + 0.12f * activeThreat + 0.14f * tapWave + 0.10f * voiceAmp)
+            val glowScale = max(1f, glowRadius) / 100f
+            shaderMatrix.setScale(glowScale, glowScale)
+            shaderMatrix.postTranslate(horizonCx, horizonCy)
+            throatGlowShader?.setLocalMatrix(shaderMatrix)
             throatHaloPaint.shader = throatGlowShader
             throatHaloPaint.alpha = throatGlowAlpha
-            val glowRadius = halfSpan * (0.37f + 0.045f * activeThreat + 0.055f * tapWave + 0.04f * voiceAmp)
             canvas.drawCircle(horizonCx, horizonCy, glowRadius, throatHaloPaint)
             throatHaloPaint.shader = null
         }
@@ -502,6 +547,8 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
             horizonCy + activeRimRy
         )
 
+        shaderMatrix.setTranslate(horizonCx, horizonCy)
+        goldenRimShader?.setLocalMatrix(shaderMatrix)
         goldenRimPaint.shader = goldenRimShader
         goldenRimPaint.strokeWidth = state.scaledStroke(
             0.014f + 0.010f * activeThreat + 0.014f * tapWave,
@@ -529,8 +576,10 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
             val p = (shockwaveAgeSec / SHOCKWAVE_DURATION_SEC).coerceIn(0f, 1f)
             val ease = 1f - (1f - p).pow(2.4f)
             val fade = (1f - p).pow(1.3f)
-            val waveRx = rimRx * (1.02f + 1.65f * ease)
-            val waveRy = rimRy * (1.02f + 1.65f * ease)
+            val maxWaveRx = max(rimRx * 2.65f, boundHalfX * 0.88f)
+            val maxWaveRy = max(rimRy * 2.65f, boundHalfY * 0.84f)
+            val waveRx = rimRx * 1.02f + (maxWaveRx - rimRx * 1.02f) * ease
+            val waveRy = rimRy * 1.02f + (maxWaveRy - rimRy * 1.02f) * ease
             pulseRect.set(
                 horizonCx - waveRx,
                 horizonCy - waveRy,
@@ -561,7 +610,7 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
 
         // 5. Discreet Battery Telemetry Arc
         if (state.isCharging || state.batteryLevelPercent <= 15) {
-            val arcR = minDim * 0.455f
+            val arcR = boundMinHalf * 0.90f
             batteryRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
             val bColor = when {
                 stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -585,14 +634,16 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
 
     /**
      * Animates 50 luminous particles (#FFB45C gold and #4CC9F0 cyan) spawning near the outer rim
-     * and spiraling inward with progressive acceleration until disappearing inside the black center.
-     * Because the solid #000000 abyss ellipse is drawn afterward, zero particles ever cross over it.
+     * of renderBounds and spiraling inward with progressive acceleration until disappearing inside
+     * the black center.
      */
     private fun drawSpiralingInwardParticles(
         canvas: Canvas,
         horizonCx: Float,
         horizonCy: Float,
         halfSpan: Float,
+        boundHalfX: Float,
+        boundHalfY: Float,
         strokeComp: Float,
         abyssRx: Float,
         tSec: Float,
@@ -615,15 +666,17 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
             val envelope = spawnFade * swallowFade
             if (envelope <= 0.01f) continue
 
-            // Progressive inward acceleration: gentle outer birth, rapid suction near event horizon
-            val rOuter = halfSpan * seed.outerRadialRatio
+            // Progressive inward acceleration from outer renderBounds into the event horizon
+            val rOuterX = boundHalfX * seed.outerRadialRatio
+            val rOuterY = boundHalfY * seed.outerRadialRatio * 0.88f
             val radialDrop = progress.pow(2.15f)
-            val rNow = captureRadius + (rOuter - captureRadius) * (1f - radialDrop)
+            val rxNow = captureRadius + (rOuterX - captureRadius) * (1f - radialDrop)
+            val ryNow = captureRadius * 0.85f + (rOuterY - captureRadius * 0.85f) * (1f - radialDrop)
             val angularAccel = progress.pow(2.35f) * (2.65f + 2.35f * threatLevel)
             val angNow = seed.angleRad + suctionPhase * 0.95f * seed.orbitSpeedMul + angularAccel
 
-            val px = horizonCx + cos(angNow) * rNow
-            val py = horizonCy + sin(angNow) * rNow * 0.85f
+            val px = horizonCx + cos(angNow) * rxNow
+            val py = horizonCy + sin(angNow) * ryNow
 
             val twinkle = 0.64f + 0.36f * sin(tSec * seed.twinkleSpeed + seed.phase * 6.283f)
             val alpha = ((180f * envelope * twinkle + 55f * threatLevel * envelope + 35f * tapWave + 28f * voiceAmp) * glowFactor)
@@ -641,11 +694,13 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
 
             // Subtle trailing glow dot behind the particle along the spiral path (zero wireframe lines)
             val prevProgress = (progress - 0.024f - 0.022f * threatLevel).coerceAtLeast(0f)
-            val rPrev = captureRadius + (rOuter - captureRadius) * (1f - prevProgress.pow(2.15f))
+            val prevDrop = prevProgress.pow(2.15f)
+            val rxPrev = captureRadius + (rOuterX - captureRadius) * (1f - prevDrop)
+            val ryPrev = captureRadius * 0.85f + (rOuterY - captureRadius * 0.85f) * (1f - prevDrop)
             val angPrev = seed.angleRad + suctionPhase * 0.95f * seed.orbitSpeedMul +
                 prevProgress.pow(2.35f) * (2.65f + 2.35f * threatLevel)
-            val pxPrev = horizonCx + cos(angPrev) * rPrev
-            val pyPrev = horizonCy + sin(angPrev) * rPrev * 0.85f
+            val pxPrev = horizonCx + cos(angPrev) * rxPrev
+            val pyPrev = horizonCy + sin(angPrev) * ryPrev
             particleGlowPaint.color = withColorAlpha(baseColor, (alpha * 0.36f).toInt().coerceIn(0, 150))
             canvas.drawCircle(pxPrev, pyPrev, coreR * 1.15f, particleGlowPaint)
 

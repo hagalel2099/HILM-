@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
@@ -96,6 +97,8 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
 
     private val dragonDestRect = RectF()
     private val batteryRect = RectF()
+    private val outerTrailRect = RectF()
+    private val plasmaShaderMatrix = Matrix()
 
     private val dragonBitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -182,9 +185,6 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         strokeCap = Paint.Cap.ROUND
     }
 
-    private var cachedOrbCx: Float = -1f
-    private var cachedOrbCy: Float = -1f
-    private var cachedOrbR: Float = -1f
     private var cachedCyan: Int = 0
     private var cachedViolet: Int = 0
 
@@ -196,7 +196,6 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
     private var flightPhaseSec: Float = 0f
 
     override fun onSizeChanged(w: Int, h: Int, coreRect: RectF, currentSpec: CoreSkinSpec) {
-        cachedOrbR = -1f
         val renderMin = max(min(w, h).toFloat(), coreRect.width() / 0.505f)
         val targetPx = (renderMin * 0.88f).toInt().coerceIn(32, 1024)
         ensureProcessedBitmap(targetPx)
@@ -244,30 +243,24 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
     }
 
     private fun ensurePlasmaShaders(
-        orbCx: Float,
-        orbCy: Float,
-        orbR: Float,
         cyan: Int,
         violet: Int
     ) {
-        if (cachedOrbCx == orbCx &&
-            cachedOrbCy == orbCy &&
-            cachedOrbR == orbR &&
+        if (plasmaAuraShader != null &&
+            plasmaCoreShader != null &&
+            plasmaFlashShader != null &&
             cachedCyan == cyan &&
             cachedViolet == violet
         ) {
             return
         }
-        cachedOrbCx = orbCx
-        cachedOrbCy = orbCy
-        cachedOrbR = orbR
         cachedCyan = cyan
         cachedViolet = violet
 
         plasmaAuraShader = RadialGradient(
-            orbCx,
-            orbCy,
-            max(1f, orbR * 2.55f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 withColorAlpha(Color.WHITE, 195),
                 withColorAlpha(cyan, 190),
@@ -280,9 +273,9 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         )
 
         plasmaCoreShader = RadialGradient(
-            orbCx,
-            orbCy,
-            max(1f, orbR * 1.15f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 withColorAlpha(Color.WHITE, 235),
                 withColorAlpha(cyan, 200),
@@ -294,9 +287,9 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         )
 
         plasmaFlashShader = RadialGradient(
-            orbCx,
-            orbCy,
-            max(1f, orbR * 2.40f),
+            0f,
+            0f,
+            100f,
             intArrayOf(
                 withColorAlpha(Color.WHITE, 255),
                 withColorAlpha(Color.WHITE, 230),
@@ -321,8 +314,14 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         val staticFrame = state.isReducedMotion || stealth
         val cfg = spec.dragaoPlasmaBodyOrDefault()
 
-        val targetPx = (minDim * 0.88f).toInt().coerceIn(32, 1024)
-        if (processedDragonBitmap == null || processedTargetPx != targetPx) {
+        val focusDim = state.focusDimension(0.32f)
+        val bitmapDim = if (state.isSizeTransitioning && state.targetMinDim > 0f) {
+            state.targetFocusDimension(0.32f)
+        } else {
+            focusDim
+        }
+        val targetPx = (bitmapDim * 0.88f).toInt().coerceIn(32, 1024)
+        if (processedDragonBitmap == null || (!state.isSizeTransitioning && processedTargetPx != targetPx)) {
             ensureProcessedBitmap(targetPx)
         }
         val dragonBmp = processedDragonBitmap ?: return
@@ -357,19 +356,24 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         val voiceAmp = if (stealth) 0f else state.voiceAmplitude.coerceIn(0f, 1f)
         val tSec = elapsedMs / 1000f
 
-        // 88% of component's useful area, zero circular clipPath
-        val drawHalf = minDim * 0.44f
+        // Dragon mesh focused cleanly around hitBox; peripheral trails & sparks expand across renderBounds
+        val drawHalf = focusDim * 0.44f
         val drawSize = drawHalf * 2f
         val destLeft = cx - drawHalf
         val destTop = cy - drawHalf
         dragonDestRect.set(destLeft, destTop, destLeft + drawSize, destTop + drawSize)
+
+        val boundHalfX = if (state.renderBounds.isEmpty) drawHalf else max(drawHalf, state.renderBounds.width() * 0.48f)
+        val boundHalfY = if (state.renderBounds.isEmpty) drawHalf else max(drawHalf, state.renderBounds.height() * 0.48f)
+        val boundMinHalf = min(boundHalfX, boundHalfY)
+        val expT = state.expansionProgress()
 
         // Normalized center of the plasma sphere held between the claws: (0.409, 0.599)
         val orbCx = cx - drawHalf * 0.182f
         val orbCy = cy + drawHalf * 0.198f
         val orbR = drawHalf * 0.195f
 
-        ensurePlasmaShaders(orbCx, orbCy, orbR, cyan, violet)
+        ensurePlasmaShaders(cyan, violet)
 
         // "Sobrecarga de Plasma" click reaction (650ms)
         val tapElapsed = state.tapBurstElapsedMs
@@ -451,13 +455,45 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
             0f
         }
 
+        // 0. Expanded peripheral plasma orbital trails spanning renderBounds in EXPANDED / IMMERSIVE
+        if (expT > 0.04f && !stealth) {
+            val trailSpin = (flightPhaseSec * 22f) % 360f
+            outerTrailRect.set(
+                cx - boundHalfX * 0.90f,
+                cy - boundHalfY * 0.56f,
+                cx + boundHalfX * 0.90f,
+                cy + boundHalfY * 0.56f
+            )
+            boltGlowPaint.strokeWidth = state.scaledStroke(0.0052f, minPx = 1.1f)
+            boltGlowPaint.color = withColorAlpha(
+                cyan,
+                ((86f + 64f * apexFlashIntensity + 40f * voiceAmp) * expT * glowFactor).toInt().coerceIn(0, 185)
+            )
+            canvas.save()
+            canvas.rotate(-18f + trailSpin, cx, cy)
+            canvas.drawArc(outerTrailRect, 15f, 118f, false, boltGlowPaint)
+            canvas.drawArc(outerTrailRect, 195f, 118f, false, boltGlowPaint)
+            canvas.restore()
+
+            boltGlowPaint.strokeWidth = state.scaledStroke(0.0040f, minPx = 0.95f)
+            boltGlowPaint.color = withColorAlpha(
+                violet,
+                ((78f + 56f * apexFlashIntensity + 36f * voiceAmp) * expT * glowFactor).toInt().coerceIn(0, 170)
+            )
+            canvas.save()
+            canvas.rotate(24f - trailSpin * 0.85f, cx, cy)
+            canvas.drawArc(outerTrailRect, 38f, 96f, false, boltGlowPaint)
+            canvas.drawArc(outerTrailRect, 218f, 96f, false, boltGlowPaint)
+            canvas.restore()
+        }
+
         // 1. Floating Dragon Transform (Levitation + Impulse Scale + Rigid Body Mesh)
         canvas.save()
         canvas.translate(0f, levOffsetY)
         canvas.rotate(tiltDeg, cx, cy)
         canvas.scale(totalScale, totalScale, cx, cy)
 
-        // 1a. Soft plasma aura behind claws' sphere
+        // 1a. Soft plasma aura behind claws' sphere (expanded proportionally into renderBounds)
         val backGlowAlpha = StealthVisualPalette.scaleAlpha(
             ((80f + 44f * pulse + 125f * voiceAmp + 105f * apexFlashIntensity) * glowFactor)
                 .toInt()
@@ -465,9 +501,14 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
             stealth
         )
         if (backGlowAlpha > 3) {
+            val baseAuraR = max(orbR * 2.55f, boundMinHalf * 0.72f)
+            val haloR = baseAuraR * (0.80f + 0.14f * pulse + 0.25f * voiceAmp + 0.28f * apexFlashIntensity)
+            val auraScale = max(1f, haloR) / 100f
+            plasmaShaderMatrix.setScale(auraScale, auraScale)
+            plasmaShaderMatrix.postTranslate(orbCx, orbCy)
+            plasmaAuraShader?.setLocalMatrix(plasmaShaderMatrix)
             orbHaloPaint.shader = plasmaAuraShader
             orbHaloPaint.alpha = backGlowAlpha
-            val haloR = orbR * (2.05f + 0.34f * pulse + 0.65f * voiceAmp + 0.72f * apexFlashIntensity)
             canvas.drawCircle(orbCx, orbCy, haloR, orbHaloPaint)
             orbHaloPaint.shader = null
         }
@@ -494,9 +535,13 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
             stealth
         )
         if (coreGlowAlpha > 3) {
+            val coreGlowR = orbR * (0.98f + 0.14f * pulse + 0.36f * voiceAmp + 0.42f * apexFlashIntensity)
+            val coreScale = max(1f, coreGlowR) / 100f
+            plasmaShaderMatrix.setScale(coreScale, coreScale)
+            plasmaShaderMatrix.postTranslate(orbCx, orbCy)
+            plasmaCoreShader?.setLocalMatrix(plasmaShaderMatrix)
             orbCorePaint.shader = plasmaCoreShader
             orbCorePaint.alpha = coreGlowAlpha
-            val coreGlowR = orbR * (0.98f + 0.14f * pulse + 0.36f * voiceAmp + 0.42f * apexFlashIntensity)
             canvas.drawCircle(orbCx, orbCy, coreGlowR, orbCorePaint)
             orbCorePaint.shader = null
         }
@@ -506,9 +551,13 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
             if (apexFlashIntensity > 0.02f) {
                 val flashAlpha = (255f * apexFlashIntensity * min(1.2f, glowFactor)).toInt().coerceIn(0, 255)
                 if (flashAlpha > 3) {
+                    val flashR = orbR * (1.20f + 1.18f * warpedJump)
+                    val flashScale = max(1f, flashR) / 100f
+                    plasmaShaderMatrix.setScale(flashScale, flashScale)
+                    plasmaShaderMatrix.postTranslate(orbCx, orbCy)
+                    plasmaFlashShader?.setLocalMatrix(plasmaShaderMatrix)
                     orbFlashPaint.shader = plasmaFlashShader
                     orbFlashPaint.alpha = flashAlpha
-                    val flashR = orbR * (1.20f + 1.18f * warpedJump)
                     canvas.drawCircle(orbCx, orbCy, flashR, orbFlashPaint)
                     orbFlashPaint.shader = null
                 }
@@ -568,18 +617,19 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
                 )
             }
 
-            // Smooth circular shockwave ring fading cleanly outward from apex to end of 650ms burst
+            // Smooth circular shockwave ring fading cleanly outward across renderBounds
             if (warpedJump > 0.24f) {
                 val shockP = ((warpedJump - 0.24f) / 0.76f).coerceIn(0f, 1f)
                 val ease = 1f - (1f - shockP).pow(2.25f)
                 val fade = (1f - shockP).pow(1.42f)
-                val ringR = orbR * (0.95f + 3.45f * ease)
+                val maxRingR = max(orbR * 4.40f, boundMinHalf * 0.94f)
+                val ringR = orbR * 0.95f + (maxRingR - orbR * 0.95f) * ease
                 val ringColor = lerpRgb(cyan, Color.WHITE, 0.35f * (1f - shockP))
                 pulseRingPaint.strokeWidth = state.scaledStroke(0.017f * (1f - 0.55f * shockP), minPx = 1.6f)
                 pulseRingPaint.color = withColorAlpha(ringColor, (238f * fade).toInt().coerceIn(0, 255))
                 canvas.drawCircle(orbCx, orbCy, ringR, pulseRingPaint)
 
-                val secondaryRingR = orbR * (0.72f + 2.45f * ease)
+                val secondaryRingR = orbR * 0.72f + (maxRingR * 0.72f - orbR * 0.72f) * ease
                 pulseRingPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.0f)
                 pulseRingPaint.color = withColorAlpha(violet, (195f * fade).toInt().coerceIn(0, 255))
                 canvas.drawCircle(orbCx, orbCy, secondaryRingR, pulseRingPaint)
@@ -588,14 +638,15 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
 
         canvas.restore()
 
-        // 2. Floating cyan & violet stellar sparks around the dragon
+        // 2. Floating cyan & violet stellar sparks around the dragon across full renderBounds (X & Y)
         if (!stealth && spec.particles.enabled && spec.particles.count > 0) {
             drawFloatingStellarSparks(
                 canvas = canvas,
                 cx = cx,
                 cy = cy + levOffsetY * 0.45f,
                 half = drawHalf,
-                renderBounds = state.renderBounds,
+                boundHalfX = boundHalfX,
+                boundHalfY = boundHalfY,
                 strokeComp = state.strokeCompFactor(),
                 tSec = tSec,
                 cyan = cyan,
@@ -608,7 +659,7 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
 
         // 3. Discreet Battery Telemetry Arc
         if (state.isCharging || isLowBattery) {
-            val arcR = minDim * 0.445f
+            val arcR = boundMinHalf * 0.90f
             batteryRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
             val bColor = when {
                 stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
@@ -870,7 +921,8 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         cx: Float,
         cy: Float,
         half: Float,
-        renderBounds: RectF,
+        boundHalfX: Float,
+        boundHalfY: Float,
         strokeComp: Float,
         tSec: Float,
         cyan: Int,
@@ -879,8 +931,8 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         voiceAmp: Float,
         glowFactor: Float
     ) {
-        val halfW = max(half, renderBounds.width() * 0.44f)
-        val lateralScale = halfW / max(1f, half)
+        val lateralScaleX = max(half, boundHalfX * 0.96f) / max(1f, half)
+        val lateralScaleY = max(half, boundHalfY * 0.96f) / max(1f, half)
         for (i in stellarSparks.indices) {
             val s = stellarSparks[i]
             val cycle = (s.phase + tSec * s.driftSpeed) % 1f
@@ -892,8 +944,8 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
 
             val ang = s.angleRad + tSec * 0.18f * (if (i % 2 == 0) 1f else -1f)
             val dist = half * (s.radialRatio + 0.045f * sin(tSec * 1.1f + s.phase * 6.283f))
-            val px = cx + cos(ang) * dist * lateralScale
-            val py = cy + sin(ang) * dist - cycle * half * 0.10f
+            val px = cx + cos(ang) * dist * lateralScaleX
+            val py = cy + sin(ang) * dist * lateralScaleY - cycle * boundHalfY * 0.10f
 
             val color = when (s.tintKind) {
                 1 -> violet
