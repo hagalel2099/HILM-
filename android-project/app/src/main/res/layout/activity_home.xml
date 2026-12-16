@@ -4,7 +4,7 @@
     android:id="@+id/homeOuterRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#080A10"
+    android:background="@android:color/transparent"
     android:clipChildren="false"
     android:clipToPadding="false">
 
@@ -16,12 +16,6 @@
         android:contentDescription="@null"
         android:scaleType="centerCrop"
         android:src="@drawable/wallpaper_hilm_command_core"
-        android:visibility="gone" />
-
-    <com.nossouniverso.launcher.ui.views.SingularityGravitationalBackdropView
-        android:id="@+id/singularityBackdropView"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
         android:visibility="gone" />
 
     <com.nossouniverso.launcher.ui.views.IrisHologramAmbientView

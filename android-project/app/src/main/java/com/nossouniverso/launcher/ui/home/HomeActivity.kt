@@ -106,7 +106,6 @@ import com.nossouniverso.launcher.ui.views.HudFrameView
 import com.nossouniverso.launcher.ui.views.HudMediaWidgetView
 import com.nossouniverso.launcher.ui.views.IconTouchPalette
 import com.nossouniverso.launcher.ui.views.IrisHologramAmbientView
-import com.nossouniverso.launcher.ui.views.SingularityGravitationalBackdropView
 import com.nossouniverso.launcher.ui.views.StealthVisualPalette
 import com.nossouniverso.launcher.updater.ApkDownloadResult
 import com.nossouniverso.launcher.updater.LauncherUpdateManager
@@ -131,7 +130,6 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var homeOuterRoot: View
     private lateinit var homeRoot: View
     private lateinit var imgThemeWallpaper: ImageView
-    private lateinit var singularityBackdropView: SingularityGravitationalBackdropView
     private lateinit var irisHologramAmbient: IrisHologramAmbientView
     private lateinit var scrimLunaTop: View
     private lateinit var scrimLunaBottom: View
@@ -447,9 +445,6 @@ class HomeActivity : AppCompatActivity() {
         if (::hilmCoreView.isInitialized) {
             hilmCoreView.setHostResumed(true)
         }
-        if (::singularityBackdropView.isInitialized) {
-            singularityBackdropView.setHostResumed(true)
-        }
         if (::irisHologramAmbient.isInitialized) {
             irisHologramAmbient.setHostResumed(true)
         }
@@ -484,9 +479,6 @@ class HomeActivity : AppCompatActivity() {
         notificationListener = null
         if (::hilmCoreView.isInitialized) {
             hilmCoreView.setHostResumed(false)
-        }
-        if (::singularityBackdropView.isInitialized) {
-            singularityBackdropView.setHostResumed(false)
         }
         if (::irisHologramAmbient.isInitialized) {
             irisHologramAmbient.setHostResumed(false)
@@ -543,9 +535,6 @@ class HomeActivity : AppCompatActivity() {
         batteryReceiver?.let { unregisterReceiver(it) }
         if (::imgThemeWallpaper.isInitialized) {
             imgThemeWallpaper.setImageDrawable(null)
-        }
-        if (::singularityBackdropView.isInitialized) {
-            singularityBackdropView.releaseResources()
         }
         loadedWallpaperBitmap?.let { bmp ->
             if (!bmp.isRecycled) bmp.recycle()
@@ -642,7 +631,6 @@ class HomeActivity : AppCompatActivity() {
 
     private fun bindViews() {
         imgThemeWallpaper = findViewById(R.id.imgThemeWallpaper)
-        singularityBackdropView = findViewById(R.id.singularityBackdropView)
         irisHologramAmbient = findViewById(R.id.irisHologramAmbient)
         scrimLunaTop = findViewById(R.id.scrimLunaTop)
         scrimLunaBottom = findViewById(R.id.scrimLunaBottom)
@@ -669,15 +657,6 @@ class HomeActivity : AppCompatActivity() {
         hudFrameView = findViewById(R.id.hudFrameView)
         hilmCoreView = findViewById(R.id.hilmCoreView)
         hilmCoreView.onSingularityDistortionChanged = { active, threatLevel, shockwave, horizonWinX, horizonWinY ->
-            if (::singularityBackdropView.isInitialized) {
-                singularityBackdropView.updateGravitationalField(
-                    active = active,
-                    threatLevel = threatLevel,
-                    shockwave = shockwave,
-                    coreHorizonWinX = horizonWinX,
-                    coreHorizonWinY = horizonWinY
-                )
-            }
             applySingularityIconGravitationalPull(
                 active = active,
                 threatLevel = threatLevel,
@@ -977,9 +956,6 @@ class HomeActivity : AppCompatActivity() {
         }
         isStealthLowPowerMode = state.isStealthActive
         if (state.isStealthActive) {
-            if (::singularityBackdropView.isInitialized) {
-                singularityBackdropView.updateGravitationalField(false, 0f, 0f, 0f, 0f)
-            }
             resetSingularityIconAttraction()
         }
     }
@@ -1216,16 +1192,6 @@ class HomeActivity : AppCompatActivity() {
         hilmCoreView.applyCoreSkin(resolvedCoreSkin, activeSizeMode)
         val isSingularityActive = showCentralCore &&
             resolvedCoreSkin?.resolveRendererId() == CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY
-        if (::singularityBackdropView.isInitialized) {
-            singularityBackdropView.configureForSingularity(
-                active = isSingularityActive,
-                stealth = isStealthLowPowerMode,
-                fallbackRes = defaultWallpaperResForTheme(activeTheme),
-                fallbackColor = wallpaperBackdropColor,
-                customConfig = activeCustomWallpaperConfig,
-                themeKey = "${activeTheme}|${loadedWallpaperKey.orEmpty()}"
-            )
-        }
         if (!isSingularityActive) {
             resetSingularityIconAttraction()
         }
