@@ -761,6 +761,10 @@
     <string name="core_skin_preview_notice">Pré-visualização em tempo real — sair sem aplicar mantém sua skin atual intacta.</string>
     <string name="core_skin_preview_harmonize_toggle">Harmonizar com acento do HUD Builder</string>
     <string name="core_skin_preview_telemetry_toggle">Simular telemetria (bateria e notificações)</string>
+    <string name="core_skin_preview_size_label">Dimensão do Núcleo</string>
+    <string name="core_skin_size_compact">Compacto</string>
+    <string name="core_skin_size_expanded">Expandido</string>
+    <string name="core_skin_size_immersive">Imersivo</string>
     <string name="core_skin_preview_load_error">Não foi possível carregar a prévia deste pacote.</string>
     <string name="core_skin_import_package">Importar pacote (.hskin)</string>
     <string name="core_skin_importing_package">Validando pacote…</string>

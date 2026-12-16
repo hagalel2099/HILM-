@@ -2,9 +2,11 @@ package com.nossouniverso.launcher.ui.settings
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -15,11 +17,13 @@ import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.ShortcutStorage
 import com.nossouniverso.launcher.i18n.withHilmLocale
+import com.nossouniverso.launcher.model.CoreSizeMode
 import com.nossouniverso.launcher.model.CoreSkinAvailabilityState
 import com.nossouniverso.launcher.model.CoreSkinCatalogEntry
 import com.nossouniverso.launcher.model.CoreSkinHudColorMode
 import com.nossouniverso.launcher.model.CoreSkinSpec
 import com.nossouniverso.launcher.model.CoreSkinTier
+import com.nossouniverso.launcher.model.SkinDimensionSpec
 import com.nossouniverso.launcher.ui.views.HilmCoreView
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
 import java.util.concurrent.Executors
@@ -44,6 +48,10 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
     private lateinit var txtPreviewError: TextView
     private lateinit var switchPreviewHarmonizeHud: SwitchCompat
     private lateinit var switchPreviewTelemetry: SwitchCompat
+    private lateinit var layoutPreviewSizeSelector: LinearLayout
+    private lateinit var btnPreviewSizeCompact: TextView
+    private lateinit var btnPreviewSizeExpanded: TextView
+    private lateinit var btnPreviewSizeImmersive: TextView
     private lateinit var btnPreviewAcquire: Button
     private lateinit var btnPreviewInstall: Button
     private lateinit var btnPreviewApply: Button
@@ -53,6 +61,8 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
     private var targetSkinId: String = ""
     private var currentEntry: CoreSkinCatalogEntry? = null
     private var basePreviewSpec: CoreSkinSpec? = null
+    private var selectedSizeMode: CoreSizeMode = CoreSizeMode.COMPACT
+    private var persistedSizeMode: CoreSizeMode = CoreSizeMode.COMPACT
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,6 +76,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         }
 
         previewHilmCoreView = findViewById(R.id.previewHilmCoreView)
+        previewHilmCoreView.enforceLauncherSafeMargins = false
         progressBar = findViewById(R.id.progressCoreSkinPreview)
         txtPreviewSkinName = findViewById(R.id.txtPreviewSkinName)
         txtPreviewSkinMeta = findViewById(R.id.txtPreviewSkinMeta)
@@ -73,6 +84,10 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         txtPreviewError = findViewById(R.id.txtPreviewError)
         switchPreviewHarmonizeHud = findViewById(R.id.switchPreviewHarmonizeHud)
         switchPreviewTelemetry = findViewById(R.id.switchPreviewTelemetry)
+        layoutPreviewSizeSelector = findViewById(R.id.layoutPreviewSizeSelector)
+        btnPreviewSizeCompact = findViewById(R.id.btnPreviewSizeCompact)
+        btnPreviewSizeExpanded = findViewById(R.id.btnPreviewSizeExpanded)
+        btnPreviewSizeImmersive = findViewById(R.id.btnPreviewSizeImmersive)
         btnPreviewAcquire = findViewById(R.id.btnPreviewAcquire)
         btnPreviewInstall = findViewById(R.id.btnPreviewInstall)
         btnPreviewApply = findViewById(R.id.btnPreviewApply)
@@ -97,6 +112,10 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
                 previewHilmCoreView.updateNotificationTelemetry(0)
             }
         }
+
+        btnPreviewSizeCompact.setOnClickListener { selectPreviewSizeMode(CoreSizeMode.COMPACT) }
+        btnPreviewSizeExpanded.setOnClickListener { selectPreviewSizeMode(CoreSizeMode.EXPANDED) }
+        btnPreviewSizeImmersive.setOnClickListener { selectPreviewSizeMode(CoreSizeMode.IMMERSIVE) }
 
         previewHilmCoreView.setOnClickListener {
             previewHilmCoreView.triggerInteractionBurst()
@@ -145,7 +164,13 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
                 result.onSuccess { prepared ->
                     currentEntry = prepared.entry
                     basePreviewSpec = prepared.spec
+                    persistedSizeMode = app.coreSkinManager.getSizeModeForSkin(
+                        prepared.entry.skinId,
+                        prepared.spec.dimensionSpec
+                    )
+                    selectedSizeMode = persistedSizeMode
                     bindEntryMetadata(prepared.entry)
+                    bindDimensionModeSelector(prepared.spec.dimensionSpec)
                     applySpecToPreviewView()
                     refreshActionButtons()
                 }.onFailure { err ->
@@ -154,6 +179,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
                         currentEntry = fallbackEntry
                         bindEntryMetadata(fallbackEntry)
                     }
+                    layoutPreviewSizeSelector.visibility = View.GONE
                     txtPreviewError.visibility = View.VISIBLE
                     txtPreviewError.text = err.message ?: getString(R.string.core_skin_preview_load_error)
                     refreshActionButtons()
@@ -178,6 +204,62 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         )
         txtPreviewSkinDescription.text = entry.description
         switchPreviewHarmonizeHud.isEnabled = basePreviewSpec?.allowsHudHarmonize ?: true
+    }
+
+    private fun bindDimensionModeSelector(dimSpec: SkinDimensionSpec) {
+        val supported = dimSpec.supportedModes
+        if (supported.isEmpty()) {
+            layoutPreviewSizeSelector.visibility = View.GONE
+            return
+        }
+        layoutPreviewSizeSelector.visibility = View.VISIBLE
+        selectedSizeMode = dimSpec.resolveMode(selectedSizeMode)
+        configureSizeChip(btnPreviewSizeCompact, CoreSizeMode.COMPACT, supported)
+        configureSizeChip(btnPreviewSizeExpanded, CoreSizeMode.EXPANDED, supported)
+        configureSizeChip(btnPreviewSizeImmersive, CoreSizeMode.IMMERSIVE, supported)
+    }
+
+    private fun configureSizeChip(
+        chip: TextView,
+        mode: CoreSizeMode,
+        supported: Set<CoreSizeMode>
+    ) {
+        val isSupported = mode in supported
+        chip.visibility = if (isSupported) View.VISIBLE else View.GONE
+        chip.isEnabled = isSupported && supported.size > 1
+        chip.isClickable = isSupported && supported.size > 1
+        if (!isSupported) return
+
+        val isSelected = selectedSizeMode == mode
+        val density = resources.displayMetrics.density
+        chip.background = GradientDrawable().apply {
+            cornerRadius = 8f * density
+            if (isSelected) {
+                setColor(Color.parseColor("#164E63"))
+                setStroke((1.2f * density).toInt().coerceAtLeast(1), Color.parseColor("#22D3EE"))
+            } else {
+                setColor(Color.TRANSPARENT)
+            }
+        }
+        chip.setTextColor(
+            if (isSelected) Color.parseColor("#ECFEFF") else Color.parseColor("#94A3B8")
+        )
+        chip.alpha = if (supported.size <= 1 && !isSelected) 0.55f else 1f
+    }
+
+    private fun selectPreviewSizeMode(mode: CoreSizeMode) {
+        val dimSpec = basePreviewSpec?.dimensionSpec ?: return
+        if (!dimSpec.supports(mode)) return
+        val resolved = dimSpec.resolveMode(mode)
+        if (selectedSizeMode == resolved) return
+        selectedSizeMode = resolved
+        bindDimensionModeSelector(dimSpec)
+        if (previewHilmCoreView.getCurrentSkinId() == basePreviewSpec?.skinId) {
+            previewHilmCoreView.setCoreSizeMode(selectedSizeMode)
+        } else {
+            applySpecToPreviewView()
+        }
+        refreshActionButtons()
     }
 
     private fun applySpecToPreviewView() {
@@ -205,7 +287,8 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
                 CoreSkinHudColorMode.ORIGINAL
             }
         )
-        previewHilmCoreView.applyCoreSkin(effectiveSpec)
+        selectedSizeMode = effectiveSpec.dimensionSpec.resolveMode(selectedSizeMode)
+        previewHilmCoreView.applyCoreSkin(effectiveSpec, selectedSizeMode)
     }
 
     private fun refreshActionButtons() {
@@ -220,15 +303,18 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         }
 
         val state = refreshed.availabilityState
+        val isActive = state == CoreSkinAvailabilityState.ACTIVE
+        val hasPendingSizeChange = isActive && selectedSizeMode != persistedSizeMode
+        val isAppliedUpToDate = isActive && !hasPendingSizeChange
+
         if (isEmbeddedBuiltInSkin(refreshed.skinId)) {
             btnPreviewAcquire.visibility = View.GONE
             btnPreviewInstall.visibility = View.GONE
             btnPreviewRemove.visibility = View.GONE
             if (refreshed.isCompatible) {
                 btnPreviewApply.visibility = View.VISIBLE
-                val isActive = state == CoreSkinAvailabilityState.ACTIVE
-                btnPreviewApply.isEnabled = !isActive
-                btnPreviewApply.text = if (isActive) {
+                btnPreviewApply.isEnabled = !isAppliedUpToDate
+                btnPreviewApply.text = if (isAppliedUpToDate) {
                     getString(R.string.core_skin_status_applied)
                 } else {
                     getString(R.string.core_skin_action_apply)
@@ -249,10 +335,10 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
             View.GONE
         }
 
-        if (state == CoreSkinAvailabilityState.INSTALLED || state == CoreSkinAvailabilityState.ACTIVE) {
+        if (state == CoreSkinAvailabilityState.INSTALLED || isActive) {
             btnPreviewApply.visibility = View.VISIBLE
-            btnPreviewApply.isEnabled = state != CoreSkinAvailabilityState.ACTIVE
-            btnPreviewApply.text = if (state == CoreSkinAvailabilityState.ACTIVE) {
+            btnPreviewApply.isEnabled = !isAppliedUpToDate
+            btnPreviewApply.text = if (isAppliedUpToDate) {
                 getString(R.string.core_skin_status_applied)
             } else {
                 getString(R.string.core_skin_action_apply)
@@ -345,7 +431,15 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
     }
 
     private fun applyInstalledSkinNow(entry: CoreSkinCatalogEntry) {
+        val savedMode = app.coreSkinManager.setSizeModeForSkin(
+            skinId = entry.skinId,
+            mode = selectedSizeMode,
+            dimensionSpec = basePreviewSpec?.dimensionSpec
+        )
         if (app.coreSkinManager.applySkin(entry.skinId)) {
+            persistedSizeMode = savedMode
+            selectedSizeMode = savedMode
+            basePreviewSpec?.dimensionSpec?.let { bindDimensionModeSelector(it) }
             refreshActionButtons()
             val activeTheme = app.shortcutStorage.getLauncherTheme()
             val msg = when {
@@ -368,6 +462,9 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
             .setMessage(getString(R.string.core_skin_remove_dialog_msg, entry.name))
             .setPositiveButton(R.string.core_skin_action_remove) { _, _ ->
                 app.coreSkinManager.uninstallSkin(entry.skinId)
+                persistedSizeMode = CoreSizeMode.COMPACT
+                selectedSizeMode = CoreSizeMode.COMPACT
+                basePreviewSpec?.dimensionSpec?.let { bindDimensionModeSelector(it) }
                 refreshActionButtons()
                 Toast.makeText(this, R.string.core_skin_removed_toast, Toast.LENGTH_SHORT).show()
             }

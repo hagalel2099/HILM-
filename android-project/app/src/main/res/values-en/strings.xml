@@ -761,6 +761,10 @@
     <string name="core_skin_preview_notice">Real-time preview — exiting without applying keeps your current skin unchanged.</string>
     <string name="core_skin_preview_harmonize_toggle">Harmonize with HUD Builder accent</string>
     <string name="core_skin_preview_telemetry_toggle">Simulate telemetry (battery &amp; notifications)</string>
+    <string name="core_skin_preview_size_label">Core Size</string>
+    <string name="core_skin_size_compact">Compact</string>
+    <string name="core_skin_size_expanded">Expanded</string>
+    <string name="core_skin_size_immersive">Immersive</string>
     <string name="core_skin_preview_load_error">Could not load preview for this package.</string>
     <string name="core_skin_import_package">Import package (.hskin)</string>
     <string name="core_skin_importing_package">Validating package…</string>

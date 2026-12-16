@@ -106,6 +106,17 @@ class HilmCoreView @JvmOverloads constructor(
     private var lastParentHeight: Int = 0
     private var touchStartedInHitBox: Boolean = false
 
+    var enforceLauncherSafeMargins: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                if (lastViewWidth > 0 && lastViewHeight > 0) {
+                    recomputeDimensionGeometry(notifyRenderers = true, forceNotify = true)
+                    invalidate()
+                }
+            }
+        }
+
     var mayaThemeMode: Boolean = false
         set(value) {
             if (field != value) {
@@ -1018,15 +1029,24 @@ class HilmCoreView @JvmOverloads constructor(
         val parentView = parent as? View
         val parentW = parentView?.width ?: 0
         val parentH = parentView?.height ?: 0
+        val safeMarginRatio = dimSpec.marginRatio.coerceIn(0f, 0.25f)
 
-        val safeTop = 104f * density
-        val safeBottom = if (parentH > 0) {
+        val safeTop = if (enforceLauncherSafeMargins) {
+            104f * density
+        } else if (parentH > 0) {
+            parentH * safeMarginRatio.coerceIn(0.02f, 0.10f)
+        } else {
+            0f
+        }
+        val safeBottom = if (!enforceLauncherSafeMargins) {
+            if (parentH > 0) parentH * (1f - safeMarginRatio.coerceIn(0.02f, 0.10f)) else Float.MAX_VALUE
+        } else if (parentH > 0) {
             max(safeTop + baseMin * 0.65f, parentH - 96f * density)
         } else {
             Float.MAX_VALUE
         }
         val safeHorizontalSpan = if (parentW > 0) {
-            max(baseMin, parentW * (1f - dimSpec.marginRatio.coerceIn(0f, 0.25f) * 2f))
+            max(baseMin, parentW * (1f - safeMarginRatio * 2f))
         } else {
             desiredW
         }
@@ -1054,13 +1074,15 @@ class HilmCoreView @JvmOverloads constructor(
             1f + (resolvedVisualScale - 1f) * 0.35f
         }
 
-        val rawOffsetRatio = dimSpec.anchorOffsetYFor(mode)
+        val rawOffsetRatio = if (enforceLauncherSafeMargins) dimSpec.anchorOffsetYFor(mode) else 0f
         val rawOffsetPx = if (mode == CoreSizeMode.COMPACT && rawOffsetRatio == 0f) {
             0f
         } else {
             rawOffsetRatio * baseMin
         }
-        val effectiveOffsetPx = if (parentH > 0 && !(mode == CoreSizeMode.COMPACT && rawOffsetRatio == 0f)) {
+        val effectiveOffsetPx = if (!enforceLauncherSafeMargins) {
+            0f
+        } else if (parentH > 0 && !(mode == CoreSizeMode.COMPACT && rawOffsetRatio == 0f)) {
             val baseCenterInParent = top + translationY + h * 0.5f
             val halfH = clampedH * 0.5f
             val minCenterY = safeTop + halfH

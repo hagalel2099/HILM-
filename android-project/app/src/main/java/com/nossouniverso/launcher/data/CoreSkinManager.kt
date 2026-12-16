@@ -23,6 +23,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.max
 
 data class PreparedCoreSkinPreview(
@@ -58,6 +59,24 @@ class CoreSkinManager(
     )
 
     private val specCache = LruCache<String, CoreSkinSpec>(4)
+    private val skinAppearanceListeners = CopyOnWriteArraySet<() -> Unit>()
+
+    fun addSkinAppearanceListener(listener: () -> Unit) {
+        skinAppearanceListeners.add(listener)
+    }
+
+    fun removeSkinAppearanceListener(listener: () -> Unit) {
+        skinAppearanceListeners.remove(listener)
+    }
+
+    private fun notifySkinAppearanceChanged() {
+        skinAppearanceListeners.forEach { listener ->
+            try {
+                listener.invoke()
+            } catch (_: Throwable) {
+            }
+        }
+    }
 
     fun getAppVersionCode(): Int {
         return try {
@@ -463,11 +482,13 @@ class CoreSkinManager(
     fun applySkin(skinId: String): Boolean {
         if (skinId == ShortcutStorage.CORE_SKIN_AUTO) {
             shortcutStorage.setSelectedCoreSkinId(ShortcutStorage.CORE_SKIN_AUTO)
+            notifySkinAppearanceChanged()
             return true
         }
         val entry = findEntry(skinId) ?: return false
         if (!entry.isInstalled || !entry.isCompatible) return false
         shortcutStorage.setSelectedCoreSkinId(skinId)
+        notifySkinAppearanceChanged()
         return true
     }
 
@@ -490,6 +511,9 @@ class CoreSkinManager(
         }
         shortcutStorage.clearCoreSizeModeForSkin(skinId)
         clearSpecCache()
+        if (existed) {
+            notifySkinAppearanceChanged()
+        }
         return existed
     }
 
@@ -508,6 +532,9 @@ class CoreSkinManager(
     ): CoreSizeMode {
         val resolved = dimensionSpec?.resolveMode(mode) ?: mode
         shortcutStorage.setCoreSizeModeForSkin(skinId, resolved)
+        if (skinId.isNullOrBlank() || shortcutStorage.getSelectedCoreSkinId() == skinId) {
+            notifySkinAppearanceChanged()
+        }
         return resolved
     }
 

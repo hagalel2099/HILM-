@@ -215,6 +215,7 @@ class HomeActivity : AppCompatActivity() {
     private val homePowerUpOvershoot = OvershootInterpolator(1.05f)
     private var isStealthLowPowerMode = false
     private var stealthObserver: ((StealthPowerState) -> Unit)? = null
+    private var coreSkinObserver: (() -> Unit)? = null
     private var pendingSwapSource: SlotPosition? = null
     private var pendingCustomIconTarget: SlotPosition? = null
     private var activeCustomWallpaperConfig: ThemeWallpaperConfig? = null
@@ -389,6 +390,15 @@ class HomeActivity : AppCompatActivity() {
         }
         stealthObserver = powerObserver
         app.stealthPowerManager.addListener(notifyImmediately = true, listener = powerObserver)
+        val skinObserver: () -> Unit = {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && ::hilmCoreView.isInitialized) {
+                    applyLauncherTheme()
+                }
+            }
+        }
+        coreSkinObserver = skinObserver
+        app.coreSkinManager.addSkinAppearanceListener(skinObserver)
         handleIncomingUpdateIntent(intent)
 
         packageReceiver = app.appRepository.registerPackageReceiver {
@@ -522,6 +532,8 @@ class HomeActivity : AppCompatActivity() {
         notificationListener = null
         stealthObserver?.let { app.stealthPowerManager.removeListener(it) }
         stealthObserver = null
+        coreSkinObserver?.let { app.coreSkinManager.removeSkinAppearanceListener(it) }
+        coreSkinObserver = null
         unregisterTorchStateCallback()
         reloadSeq.incrementAndGet()
         bgExecutor.shutdownNow()

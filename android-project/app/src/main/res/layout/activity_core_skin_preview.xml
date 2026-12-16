@@ -67,14 +67,18 @@
 
             <FrameLayout
                 android:layout_width="match_parent"
-                android:layout_height="276dp"
-                android:background="@drawable/bg_hud_panel">
+                android:layout_height="296dp"
+                android:background="@drawable/bg_hud_panel"
+                android:clipChildren="false"
+                android:clipToPadding="false">
 
                 <com.nossouniverso.launcher.ui.views.HilmCoreView
                     android:id="@+id/previewHilmCoreView"
-                    android:layout_width="228dp"
-                    android:layout_height="228dp"
-                    android:layout_gravity="center" />
+                    android:layout_width="168dp"
+                    android:layout_height="168dp"
+                    android:layout_gravity="center"
+                    android:clipChildren="false"
+                    android:clipToPadding="false" />
 
                 <ProgressBar
                     android:id="@+id/progressCoreSkinPreview"
@@ -145,6 +149,82 @@
                     android:text="@string/core_skin_preview_telemetry_toggle"
                     android:textColor="@color/hud_text_primary"
                     android:textSize="13sp" />
+
+                <LinearLayout
+                    android:id="@+id/layoutPreviewSizeSelector"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/core_skin_preview_size_label"
+                        android:textColor="@color/hud_text_secondary"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:background="#060B14"
+                        android:orientation="horizontal"
+                        android:padding="3dp">
+
+                        <TextView
+                            android:id="@+id/btnPreviewSizeCompact"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:ellipsize="end"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:paddingHorizontal="6dp"
+                            android:text="@string/core_skin_size_compact"
+                            android:textColor="@color/hud_text_secondary"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnPreviewSizeExpanded"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:ellipsize="end"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:paddingHorizontal="6dp"
+                            android:text="@string/core_skin_size_expanded"
+                            android:textColor="@color/hud_text_secondary"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnPreviewSizeImmersive"
+                            android:layout_width="0dp"
+                            android:layout_height="34dp"
+                            android:layout_marginStart="4dp"
+                            android:layout_weight="1"
+                            android:clickable="true"
+                            android:ellipsize="end"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:maxLines="1"
+                            android:paddingHorizontal="6dp"
+                            android:text="@string/core_skin_size_immersive"
+                            android:textColor="@color/hud_text_secondary"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+                </LinearLayout>
             </LinearLayout>
 
             <TextView
