@@ -725,10 +725,32 @@ class HilmCoreView @JvmOverloads constructor(
         when (activeSkinSpec.resolveRendererId()) {
             CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY -> triggerSingularityHaptics()
             CoreRendererIds.DRAGAO_PLASMA_ENTITY -> triggerDragonPlasmaOverloadHaptics()
+            CoreRendererIds.KITSUNE_ASTRAL_ENTITY -> triggerKitsuneCelestialHaptics()
             CoreRendererIds.BATIMENTO_CARDIACO_ENTITY -> triggerHeartbeatDoubleHaptics()
             CoreRendererIds.CIDADELA_ORBITAL_ENTITY -> triggerCitadelBeamDischargeHaptics()
             CoreRendererIds.FENDA_DIMENSIONAL_ENTITY -> triggerFendaDimensionalShockwaveHaptics()
         }
+    }
+
+    private fun triggerKitsuneCelestialHaptics() {
+        val vibrator = coreVibrator
+        if (vibrator != null) {
+            try {
+                if (vibrator.hasVibrator()) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        val amp = if (vibrator.hasAmplitudeControl()) 175 else VibrationEffect.DEFAULT_AMPLITUDE
+                        vibrator.vibrate(VibrationEffect.createOneShot(32L, amp))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        vibrator.vibrate(32L)
+                    }
+                    return
+                }
+            } catch (_: Throwable) {
+                // Fall back to view haptic feedback below
+            }
+        }
+        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
     }
 
     private fun triggerSingularityHaptics() {
