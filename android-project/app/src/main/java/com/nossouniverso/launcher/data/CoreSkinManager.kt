@@ -772,11 +772,14 @@ class CoreSkinManager(
         }
 
         private val RECOMMENDED_WALLPAPER_BY_SKIN_ID: Map<String, String> = mapOf(
-            "singularidade_abissal" to "wp_horizonte_nebulosa",
-            "vortice_nebulosa" to "wp_planeta_violeta",
-            "reator_solar" to "wp_superficie_solar",
-            "fenda_dimensional" to "wp_portal_dimensional",
-            "cidadela_orbital" to "wp_estacao_orbital"
+            "singularidade_abissal" to WallpaperCatalog.ID_HORIZONTE_NEBULOSA,
+            "vortice_nebulosa" to WallpaperCatalog.ID_PLANETA_VIOLETA,
+            "reator_solar" to WallpaperCatalog.ID_SUPERFICIE_SOLAR,
+            "fenda_dimensional" to WallpaperCatalog.ID_PORTAL_DIMENSIONAL,
+            "cidadela_orbital" to WallpaperCatalog.ID_ESTACAO_ORBITAL,
+            "kitsune_astral" to WallpaperCatalog.ID_KITSUNE_ASTRAL,
+            "dragao_plasma" to WallpaperCatalog.ID_DRAGAO_PLASMA,
+            "lumen_solar" to WallpaperCatalog.ID_LUMEN_SOLAR
         )
 
         fun recommendedWallpaperIdForSkin(skinId: String?): String? {

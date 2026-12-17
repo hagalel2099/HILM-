@@ -16,6 +16,9 @@ object WallpaperCatalog {
     const val ID_SUPERFICIE_SOLAR = "wp_superficie_solar"
     const val ID_PORTAL_DIMENSIONAL = "wp_portal_dimensional"
     const val ID_ESTACAO_ORBITAL = "wp_estacao_orbital"
+    const val ID_KITSUNE_ASTRAL = "wp_kitsune_astral"
+    const val ID_DRAGAO_PLASMA = "wp_dragao_plasma"
+    const val ID_LUMEN_SOLAR = "wp_lumen_solar"
     const val SYSTEM_DEFAULT_ID = "system_default"
 
     private val idAliases: Map<String, String> = mapOf(
@@ -24,7 +27,10 @@ object WallpaperCatalog {
         "wp_planeta_violeta" to ID_PLANETA_VIOLETA,
         "superficie_solar" to ID_SUPERFICIE_SOLAR,
         "portal_dimensional" to ID_PORTAL_DIMENSIONAL,
-        "estacao_orbital" to ID_ESTACAO_ORBITAL
+        "estacao_orbital" to ID_ESTACAO_ORBITAL,
+        "kitsune_astral" to ID_KITSUNE_ASTRAL,
+        "dragao_plasma" to ID_DRAGAO_PLASMA,
+        "lumen_solar" to ID_LUMEN_SOLAR
     )
 
     val items: List<LauncherWallpaperSpec> = listOf(
@@ -63,6 +69,24 @@ object WallpaperCatalog {
             title = "Estação Orbital",
             category = "Órbita",
             drawableResId = R.drawable.wp_estacao_orbital
+        ),
+        LauncherWallpaperSpec(
+            id = ID_KITSUNE_ASTRAL,
+            title = "Kitsune Astral",
+            category = "Astral",
+            drawableResId = R.drawable.wp_kitsune_astral
+        ),
+        LauncherWallpaperSpec(
+            id = ID_DRAGAO_PLASMA,
+            title = "Dragão de Plasma",
+            category = "Plasma",
+            drawableResId = R.drawable.wp_dragao_plasma
+        ),
+        LauncherWallpaperSpec(
+            id = ID_LUMEN_SOLAR,
+            title = "Lumen Solar",
+            category = "Solar",
+            drawableResId = R.drawable.wp_lumen_solar
         )
     )
 

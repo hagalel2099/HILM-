@@ -64,7 +64,8 @@
         "distributionChannel": "catalog"
       },
       "packageAssetPath": "core_skin_catalog/lumen_solar.hskin",
-      "previewCoverAssetPath": "core_skin_catalog/lumen_solar_cover.png"
+      "previewCoverAssetPath": "core_skin_catalog/lumen_solar_cover.png",
+      "recommendedWallpaperId": "wp_lumen_solar"
     },
     {
       "skinId": "dragao_plasma",
@@ -96,7 +97,8 @@
         "distributionChannel": "catalog"
       },
       "packageAssetPath": "core_skin_catalog/dragao_plasma.hskin",
-      "previewCoverAssetPath": "core_skin_catalog/dragao_plasma_cover.png"
+      "previewCoverAssetPath": "core_skin_catalog/dragao_plasma_cover.png",
+      "recommendedWallpaperId": "wp_dragao_plasma"
     },
     {
       "skinId": "vortice_nebulosa",
@@ -129,7 +131,7 @@
       },
       "packageAssetPath": "core_skin_catalog/vortice_nebulosa.hskin",
       "previewCoverAssetPath": "core_skin_catalog/vortice_nebulosa_cover.png",
-      "recommendedWallpaperId": "wp_planeta_violeta"
+      "recommendedWallpaperId": "planeta_violeta"
     },
     {
       "skinId": "singularidade_abissal",
@@ -162,7 +164,7 @@
       },
       "packageAssetPath": "core_skin_catalog/singularidade_abissal.hskin",
       "previewCoverAssetPath": "core_skin_catalog/singularidade_abissal_cover.png",
-      "recommendedWallpaperId": "wp_horizonte_nebulosa"
+      "recommendedWallpaperId": "horizonte_nebulosa"
     },
     {
       "skinId": "kitsune_astral",
@@ -194,7 +196,8 @@
         "distributionChannel": "catalog"
       },
       "packageAssetPath": "core_skin_catalog/kitsune_astral.hskin",
-      "previewCoverAssetPath": "core_skin_catalog/kitsune_astral_cover.png"
+      "previewCoverAssetPath": "core_skin_catalog/kitsune_astral_cover.png",
+      "recommendedWallpaperId": "wp_kitsune_astral"
     },
     {
       "skinId": "cidadela_orbital",
