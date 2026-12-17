@@ -297,6 +297,39 @@
       "packageAssetPath": "core_skin_catalog/amore_holografica.hskin",
       "previewCoverAssetPath": "core_skin_catalog/amore_holografica_cover.png",
       "recommendedWallpaperId": null
+    },
+    {
+      "skinId": "iris_holografica",
+      "name": "Íris (Presença Holográfica)",
+      "description": "Projeção holográfica orgânica da Íris com varredura em azul cobalto, feixes verticais na base, respiração suave e pulso luminoso na mão estendida.",
+      "localizedNames": {
+        "pt": "Íris (Presença Holográfica)",
+        "en": "Íris (Holographic Presence)",
+        "es": "Íris (Presencia Holográfica)"
+      },
+      "localizedDescriptions": {
+        "pt": "Projeção holográfica orgânica da Íris com varredura em azul cobalto, feixes verticais na base, respiração suave e pulso luminoso na mão estendida.",
+        "en": "Organic holographic projection of Íris with cobalt-blue scanlines, vertical projector rays at the base, gentle breathing, and a luminous hand pulse.",
+        "es": "Proyección holográfica orgánica de Íris con barrido en azul cobalto, haces verticales en la base, respiración suave y pulso luminoso en la mano extendida."
+      },
+      "author": "IRIUNAYA Holo Labs",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "hologram_portrait_v1"
+      },
+      "commerce": {
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/iris_holografica.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/iris_holografica_cover.png",
+      "recommendedWallpaperId": null
     }
   ]
 }
