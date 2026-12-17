@@ -1,6 +1,5 @@
 package com.nossouniverso.launcher.data
 
-import com.nossouniverso.launcher.model.BatimentoCardiacoBodyConfig
 import com.nossouniverso.launcher.model.CidadelaOrbitalBodyConfig
 import com.nossouniverso.launcher.model.CoreBodyMode
 import com.nossouniverso.launcher.model.FendaDimensionalBodyConfig
@@ -737,11 +736,6 @@ object CoreSkinColorHarmonizer {
                 astralCyanColor = hudPrimaryColor,
                 astralVioletColor = hudSecondaryColor,
                 runeGlowColor = blend(hudPrimaryColor, COLOR_WHITE, 0.55f)
-            )
-            is BatimentoCardiacoBodyConfig -> body.copy(
-                ecgColor = hudPrimaryColor,
-                ecgCoreColor = blend(hudPrimaryColor, COLOR_WHITE, 0.80f),
-                heartGlowColor = hudSecondaryColor
             )
             is CidadelaOrbitalBodyConfig -> body.copy(
                 sunCoreColor = blend(hudPrimaryColor, COLOR_WHITE, 0.80f),

@@ -89,7 +89,6 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
     private val browPath = Path()
     private val blinkArcPath = Path()
     private val starPath = Path()
-    private val workRect = RectF()
     private val auraRect = RectF()
     private val eyeRect = RectF()
     private val auraShaderMatrix = Matrix()
@@ -112,9 +111,6 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SCREEN)
         }
     }
-    private val voiceRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-    }
     private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bodyRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -133,14 +129,6 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
     private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
-    private val burstRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-    }
-    private val batteryArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-    }
-
     private var cachedBodyLight: Int = 0
     private var cachedBodyAmber: Int = 0
     private var cachedCoreGlow: Int = 0
@@ -428,28 +416,6 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
             }
         }
 
-        // Voice-volume golden light pulse rings when speaking in voice command
-        if (!stealth && (voiceAmp > 0.025f || state.isVoiceListening)) {
-            val effectiveVoice = max(voiceAmp, if (state.isVoiceListening) 0.12f else 0f)
-            val ringProgress = (tSec * 1.9f) % 1f
-            val maxVoiceR = max(minDim * 0.47f, boundMinHalf * 0.94f)
-            for (waveIdx in 0 until 2) {
-                val p = (ringProgress + waveIdx * 0.5f) % 1f
-                val fade = (1f - p).pow(1.45f)
-                val targetSpanR = max(r * (0.58f + 0.34f * effectiveVoice), (maxVoiceR - r * 0.94f) * (0.78f + 0.22f * effectiveVoice))
-                val ringR = min(maxVoiceR, r * 0.94f + targetSpanR * p)
-                voiceRingPaint.strokeWidth = state.scaledStroke(
-                    0.008f * (1f + effectiveVoice * 1.1f) * (1f - 0.45f * p),
-                    minPx = 1.2f
-                )
-                voiceRingPaint.color = withColorAlpha(
-                    if (waveIdx == 0) GOLDEN_LIGHT else GOLDEN_AMBER,
-                    ((88f + 150f * effectiveVoice) * fade * glowFactor).toInt().coerceIn(0, 235)
-                )
-                canvas.drawCircle(cx, cy + levOffsetY * 0.5f, ringR, voiceRingPaint)
-            }
-        }
-
         // 3. Upward-rising golden starlight particles & sparkles filling renderBounds around the entity
         val strokeComp = state.strokeCompFactor()
         if (!stealth && spec.particles.enabled && spec.particles.count > 0) {
@@ -609,23 +575,6 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         canvas.drawPath(smilePath, featureStrokePaint)
 
         canvas.restore() // end body transform
-
-        // 6. Discreet battery telemetry halo arc (only when charging or battery <= 15%)
-        if (state.isCharging || state.batteryLevelPercent <= 15) {
-            val arcR = coreR * 1.07f
-            workRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
-            val bColor = when {
-                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
-                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
-                state.isCharging -> spec.telemetry.batteryChargingColor
-                else -> spec.telemetry.batteryLowColor
-            }
-            val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
-            val baseA = if (state.isCharging) 74 + (44 * pulse).toInt() else 84 + (46 * pulse).toInt()
-            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
-            batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
-            canvas.drawArc(workRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
-        }
     }
 
     private fun computeBlinkFactor(elapsedMs: Float, blinkIntervalMs: Float, staticFrame: Boolean): Float {
@@ -948,13 +897,6 @@ internal class LumenSolarCoreRenderer : CoreRepresentationRenderer {
         val easeOut = 1f - (1f - progress).pow(2.4f)
         val fade = (1f - progress).pow(1.45f)
         val strokeComp = state.strokeCompFactor()
-
-        // Expanding golden halo ring
-        val maxRingR = max(r * 1.63f, boundMinHalf * 0.92f)
-        val burstR = r * 0.55f + (maxRingR - r * 0.55f) * easeOut
-        burstRingPaint.strokeWidth = state.scaledStroke(0.013f * (1f - 0.65f * progress), minPx = 1.4f)
-        burstRingPaint.color = withColorAlpha(bodyLight, (235f * fade).toInt().coerceIn(0, 255))
-        canvas.drawCircle(cx, cy, burstR, burstRingPaint)
 
         // Radial 4-point star sparkles & glowing orbs bursting outward
         val sparkSpreadSpan = max(r * 1.12f, boundMinHalf * 0.88f - r * 0.38f)

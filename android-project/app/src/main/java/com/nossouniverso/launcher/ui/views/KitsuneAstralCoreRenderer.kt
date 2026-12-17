@@ -116,9 +116,7 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
 
     private val kitsuneDestRect = RectF()
     private val auraOvalRect = RectF()
-    private val batteryRect = RectF()
     private val starPath = Path()
-    private val tailWispPath = Path()
     private val overlayShaderMatrix = Matrix()
 
     private val kitsuneBitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
@@ -166,27 +164,6 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         }
     }
 
-    private val tailWispPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            blendMode = BlendMode.SCREEN
-        } else {
-            @Suppress("DEPRECATION")
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-        }
-    }
-
-    private val waveRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            blendMode = BlendMode.SCREEN
-        } else {
-            @Suppress("DEPRECATION")
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-        }
-    }
-
     private val sparkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -195,11 +172,6 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             @Suppress("DEPRECATION")
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
         }
-    }
-
-    private val batteryArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
     }
 
     private var cachedGold: Int = 0
@@ -508,7 +480,6 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         val boundHalfX = if (state.renderBounds.isEmpty) drawHalf else max(drawHalf, state.renderBounds.width() * 0.48f)
         val boundHalfY = if (state.renderBounds.isEmpty) drawHalf else max(drawHalf, state.renderBounds.height() * 0.48f)
         val boundMinHalf = min(boundHalfX, boundHalfY)
-        val expT = state.expansionProgress()
 
         ensureShaders(gold, cyan)
 
@@ -573,25 +544,6 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             auraOvalRect.set(cx - auraRx, cy + shiftY - auraRy, cx + auraRx, cy + shiftY + auraRy)
             canvas.drawOval(auraOvalRect, auraGlowPaint)
             auraGlowPaint.shader = null
-        }
-
-        // 1b. Subtle peripheral astral gold-cyan ribbons in EXPANDED / IMMERSIVE modes
-        if (expT > 0.04f && !staticFrame) {
-            drawExpandedTailRibbons(
-                canvas = canvas,
-                state = state,
-                cx = cx,
-                cy = cy + levOffsetY * 0.5f,
-                boundHalfX = boundHalfX,
-                boundHalfY = boundHalfY,
-                expT = expT,
-                tSec = tSec,
-                gold = gold,
-                cyan = cyan,
-                tailFlareEnv = tailFlareEnv,
-                voiceAmp = voiceAmp,
-                glowFactor = glowFactor
-            )
         }
 
         // 2. Floating Articulated Kitsune Entity (16x16 Mesh + Pulsing Halo, Chest Jewels & Eyes)
@@ -719,29 +671,9 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
             )
         }
 
-        // 4. "Despertar Celestial" Tap Burst: expanding circular stellar wave + golden spark shower
+        // 4. "Despertar Celestial" Tap Burst: golden spark shower
         if (hasTapBurst) {
-            val ease = 1f - (1f - clickAnim).pow(2.15f)
-            val fade = (1f - clickAnim).pow(1.25f)
             val maxRingR = max(drawHalf * 1.10f, boundMinHalf * 0.96f)
-
-            val outerRingR = drawHalf * 0.24f + (maxRingR - drawHalf * 0.24f) * ease
-            waveRingPaint.strokeWidth = state.scaledStroke(0.018f * (1f - 0.50f * clickAnim), minPx = 1.9f)
-            waveRingPaint.color = withColorAlpha(
-                lerpRgb(gold, cyan, 0.38f),
-                (240f * fade).toInt().coerceIn(0, 255)
-            )
-            canvas.drawCircle(cx, cy + levOffsetY * 0.3f, outerRingR, waveRingPaint)
-
-            val innerRingR = drawHalf * 0.15f + (maxRingR * 0.74f - drawHalf * 0.15f) * ease
-            waveRingPaint.strokeWidth = state.scaledStroke(0.009f, minPx = 1.1f)
-            waveRingPaint.color = withColorAlpha(
-                lerpRgb(gold, Color.WHITE, 0.42f),
-                (215f * fade).toInt().coerceIn(0, 255)
-            )
-            canvas.drawCircle(cx, cy + levOffsetY * 0.3f, innerRingR, waveRingPaint)
-
-            // Shower of golden sparks bursting outward
             drawCelestialSparkShower(
                 canvas = canvas,
                 originX = cx,
@@ -754,23 +686,6 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
                 cyan = cyan,
                 glowFactor = glowFactor
             )
-        }
-
-        // 5. Discreet Battery Telemetry Arc
-        if (state.isCharging || state.batteryLevelPercent <= 15) {
-            val arcR = boundMinHalf * 0.90f
-            batteryRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
-            val bColor = when {
-                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
-                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
-                state.isCharging -> spec.telemetry.batteryChargingColor
-                else -> spec.telemetry.batteryLowColor
-            }
-            val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
-            val baseA = if (state.isCharging) 74 + (44 * pulse).toInt() else 66 + (38 * pulse).toInt()
-            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
-            batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
-            canvas.drawArc(batteryRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
         }
     }
 
@@ -870,52 +785,6 @@ internal class KitsuneAstralCoreRenderer(context: Context) : CoreRepresentationR
         canvas.drawOval(auraOvalRect, eyeGlowPaint)
         canvas.restore()
         eyeGlowPaint.shader = null
-    }
-
-    private fun drawExpandedTailRibbons(
-        canvas: Canvas,
-        state: CoreRenderState,
-        cx: Float,
-        cy: Float,
-        boundHalfX: Float,
-        boundHalfY: Float,
-        expT: Float,
-        tSec: Float,
-        gold: Int,
-        cyan: Int,
-        tailFlareEnv: Float,
-        voiceAmp: Float,
-        glowFactor: Float
-    ) {
-        for (idx in 0 until 2) {
-            val wave = sin(tSec * (1.35f + idx * 0.30f) + idx * 1.6f)
-            val swayX = wave * boundHalfX * 0.050f
-            val swayY = cos(tSec * 1.15f + idx) * boundHalfY * 0.040f
-            tailWispPath.reset()
-            if (idx == 0) {
-                tailWispPath.moveTo(cx - boundHalfX * 0.36f, cy + boundHalfY * 0.08f)
-                tailWispPath.cubicTo(
-                    cx - boundHalfX * 0.86f + swayX, cy - boundHalfY * 0.22f,
-                    cx - boundHalfX * 0.88f - swayX, cy - boundHalfY * 0.66f + swayY,
-                    cx - boundHalfX * 0.42f + swayX, cy - boundHalfY * 0.84f
-                )
-            } else {
-                tailWispPath.moveTo(cx + boundHalfX * 0.36f, cy + boundHalfY * 0.14f)
-                tailWispPath.cubicTo(
-                    cx + boundHalfX * 0.86f - swayX, cy - boundHalfY * 0.18f + swayY,
-                    cx + boundHalfX * 0.88f + swayX, cy - boundHalfY * 0.64f,
-                    cx + boundHalfX * 0.42f - swayX, cy - boundHalfY * 0.82f
-                )
-            }
-            val color = if (idx == 0) gold else cyan
-            val alpha = ((46f + 22f * abs(wave) + 40f * tailFlareEnv + 28f * voiceAmp) * expT * glowFactor)
-                .toInt()
-                .coerceIn(0, 140)
-            if (alpha <= 3) continue
-            tailWispPaint.strokeWidth = state.scaledStroke(0.0052f, minPx = 1.1f)
-            tailWispPaint.color = withColorAlpha(color, alpha)
-            canvas.drawPath(tailWispPath, tailWispPaint)
-        }
     }
 
     private fun drawFloatingGoldenMicroparticles(

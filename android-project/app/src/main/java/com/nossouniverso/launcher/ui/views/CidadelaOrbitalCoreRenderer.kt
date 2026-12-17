@@ -104,8 +104,6 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
 
     private val citadelDestRect = RectF()
     private val auraRect = RectF()
-    private val orbitArcRect = RectF()
-    private val batteryRect = RectF()
     private val starPath = Path()
     private val beamMatrix = Matrix()
     private val overlayShaderMatrix = Matrix()
@@ -139,16 +137,6 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         }
     }
 
-    private val waveRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            blendMode = BlendMode.SCREEN
-        } else {
-            @Suppress("DEPRECATION")
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-        }
-    }
-
     private val dustPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -157,11 +145,6 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
             @Suppress("DEPRECATION")
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
         }
-    }
-
-    private val batteryArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
     }
 
     private var cachedCyan: Int = 0
@@ -382,7 +365,6 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
         val drawHalf = focusDim * 0.44f
         val boundHalfX = max(drawHalf, state.renderBounds.width() * 0.50f)
         val boundHalfY = max(drawHalf, state.renderBounds.height() * 0.50f)
-        val boundMinHalf = min(boundHalfX, boundHalfY)
         val expT = state.expansionProgress()
         citadelDestRect.set(cx - drawHalf, cy - drawHalf, cx + drawHalf, cy + drawHalf)
 
@@ -436,27 +418,6 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
                 canvas.drawOval(auraRect, screenGlowPaint)
                 screenGlowPaint.shader = null
             }
-        }
-
-        // 1b. Expanded outer orbital telemetry arcs framing the megastructure inside renderBounds
-        if (expT > 0.02f && !stealth) {
-            drawOuterOrbitalArcs(
-                canvas = canvas,
-                state = state,
-                cx = cx + levOffsetX * 0.35f,
-                cy = cy + levOffsetY * 0.35f,
-                drawHalf = drawHalf,
-                boundHalfX = boundHalfX,
-                boundHalfY = boundHalfY,
-                expT = expT,
-                tSec = tSec,
-                sunCyan = sunCyan,
-                thrusterBlue = thrusterBlue,
-                voiceAmp = voiceAmp,
-                beamFireEnvelope = beamFireEnvelope,
-                glowFactor = glowFactor,
-                staticFrame = staticFrame
-            )
         }
 
         // 2. Floating Triangular Citadel + Dynamic Thrusters + Central Artificial Sun + Sequential Channels
@@ -550,90 +511,6 @@ internal class CidadelaOrbitalCoreRenderer(context: Context) : CoreRepresentatio
                 beamFireEnvelope = beamFireEnvelope,
                 glowFactor = glowFactor
             )
-        }
-
-        // 4. Tap Reaction: Radial light shockwave ring expanding out from the central star
-        if (hasTapBurst && tapP > 0.32f) {
-            val ringP = ((tapP - 0.32f) / 0.68f).coerceIn(0f, 1f)
-            val ease = 1f - (1f - ringP).pow(2.15f)
-            val fade = (1f - ringP).pow(1.30f)
-            val startR = drawHalf * 0.14f
-            val maxRingR = max(drawHalf * 1.04f, boundMinHalf * 0.94f)
-            val outerR = startR + (maxRingR - startR) * ease
-            waveRingPaint.strokeWidth = state.scaledStroke(0.018f * (1f - 0.55f * ringP), minPx = 1.8f)
-            waveRingPaint.color = withColorAlpha(
-                lerpRgb(sunCyan, sunCore, 0.40f),
-                (235f * fade).toInt().coerceIn(0, 255)
-            )
-            canvas.drawCircle(cx, cy, outerR, waveRingPaint)
-        }
-
-        // 5. Discreet Battery Telemetry Arc
-        if (state.isCharging || state.batteryLevelPercent <= 15) {
-            val arcR = focusDim * 0.445f
-            batteryRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
-            val bColor = when {
-                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
-                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
-                state.isCharging -> spec.telemetry.batteryChargingColor
-                else -> spec.telemetry.batteryLowColor
-            }
-            val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
-            val baseA = if (state.isCharging) 76 + (44 * pulse).toInt() else 68 + (38 * pulse).toInt()
-            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
-            batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
-            canvas.drawArc(batteryRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
-        }
-    }
-
-    private fun drawOuterOrbitalArcs(
-        canvas: Canvas,
-        state: CoreRenderState,
-        cx: Float,
-        cy: Float,
-        drawHalf: Float,
-        boundHalfX: Float,
-        boundHalfY: Float,
-        expT: Float,
-        tSec: Float,
-        sunCyan: Int,
-        thrusterBlue: Int,
-        voiceAmp: Float,
-        beamFireEnvelope: Float,
-        glowFactor: Float,
-        staticFrame: Boolean
-    ) {
-        val rxOuter = drawHalf + (boundHalfX * 0.92f - drawHalf) * expT
-        val ryOuter = drawHalf + (boundHalfY * 0.92f - drawHalf) * expT
-        val rxInner = drawHalf * 0.92f + (boundHalfX * 0.80f - drawHalf * 0.92f) * expT
-        val ryInner = drawHalf * 0.92f + (boundHalfY * 0.80f - drawHalf * 0.92f) * expT
-        val rotOuter = if (staticFrame) 18f else (tSec * 9.5f) % 360f
-        val rotInner = if (staticFrame) -32f else (-tSec * 14f) % 360f
-
-        val outerA = ((66f + 42f * voiceAmp + 50f * beamFireEnvelope) * expT * glowFactor)
-            .toInt()
-            .coerceIn(0, 210)
-        if (outerA > 5) {
-            orbitArcRect.set(cx - rxOuter, cy - ryOuter, cx + rxOuter, cy + ryOuter)
-            waveRingPaint.strokeWidth = state.scaledStroke(0.0055f, minPx = 1.1f)
-            waveRingPaint.color = withColorAlpha(thrusterBlue, outerA)
-            for (seg in 0 until 3) {
-                val startDeg = rotOuter + seg * 120f
-                canvas.drawArc(orbitArcRect, startDeg, 62f, false, waveRingPaint)
-            }
-        }
-
-        val innerA = ((84f + 48f * voiceAmp + 54f * beamFireEnvelope) * expT * glowFactor)
-            .toInt()
-            .coerceIn(0, 225)
-        if (innerA > 5) {
-            orbitArcRect.set(cx - rxInner, cy - ryInner, cx + rxInner, cy + ryInner)
-            waveRingPaint.strokeWidth = state.scaledStroke(0.0045f, minPx = 1.0f)
-            waveRingPaint.color = withColorAlpha(sunCyan, innerA)
-            for (seg in 0 until 2) {
-                val startDeg = rotInner + seg * 180f
-                canvas.drawArc(orbitArcRect, startDeg, 78f, false, waveRingPaint)
-            }
         }
     }
 

@@ -799,11 +799,6 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         style = Paint.Style.STROKE
     }
     private val domeGlossPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val batteryAuraPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-    }
-
-    private val outerReactorRect = RectF()
     private val auraMatrix = Matrix()
 
     private var cachedSkinId: String = ""
@@ -1017,7 +1012,6 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
         val glowMul = spec.glowIntensity * state.customGlowFactor * stealthMul
         val breathScale = 1f + spec.breathScaleAmp * pulse
         val boundMinHalf = if (state.renderBounds.isEmpty) coreR * spec.auraRadiusRatio else min(state.renderBounds.width(), state.renderBounds.height()) * 0.485f
-        val expT = state.expansionProgress()
 
         // 1. Ambient Reactor / Aura Field expanding smoothly into renderBounds
         val auraR = max(coreR * spec.auraRadiusRatio, boundMinHalf)
@@ -1030,30 +1024,6 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
             auraPaint.alpha = auraPriAlpha
             canvas.drawCircle(cx, cy, auraR, auraPaint)
             auraPaint.shader = null
-        }
-
-        // Outer magnetic containment arcs filling expanded/immersive renderBounds
-        if (expT > 0.04f && !stealth) {
-            val spanX = max(coreR * 1.24f, state.renderBounds.width() * 0.46f)
-            val spanY = max(coreR * 1.24f, state.renderBounds.height() * 0.46f)
-            val orbitRot = (elapsedMs * 0.015f) % 360f
-            innerArcPaint.strokeWidth = state.scaledStroke(0.0048f, minPx = 1.0f)
-            innerArcPaint.color = withColorAlpha(spec.primaryColor, (120f * expT * glowMul).toInt().coerceIn(0, 185))
-            outerReactorRect.set(cx - spanX * 0.90f, cy - spanY * 0.44f, cx + spanX * 0.90f, cy + spanY * 0.44f)
-            canvas.save()
-            canvas.rotate(-22f + orbitRot * 0.55f, cx, cy)
-            canvas.drawArc(outerReactorRect, 12f, 132f, false, innerArcPaint)
-            canvas.drawArc(outerReactorRect, 192f, 132f, false, innerArcPaint)
-            canvas.restore()
-
-            innerArcPaint.strokeWidth = state.scaledStroke(0.0036f, minPx = 0.85f)
-            innerArcPaint.color = withColorAlpha(spec.secondaryColor, (105f * expT * glowMul).toInt().coerceIn(0, 165))
-            outerReactorRect.set(cx - spanX * 0.85f, cy - spanY * 0.85f, cx + spanX * 0.85f, cy + spanY * 0.85f)
-            canvas.save()
-            canvas.rotate(28f - orbitRot * 0.45f, cx, cy)
-            canvas.drawArc(outerReactorRect, 30f, 108f, false, innerArcPaint)
-            canvas.drawArc(outerReactorRect, 210f, 108f, false, innerArcPaint)
-            canvas.restore()
         }
 
         canvas.save()
@@ -1182,20 +1152,6 @@ internal class SpherePackageCoreRenderer : CoreRepresentationRenderer {
             specularPaint.alpha = (body.specularIntensity * (165f + 55f * pulse)).toInt().coerceIn(0, 235)
             canvas.drawCircle(cx, cy, coreR * 0.93f, specularPaint)
             specularPaint.shader = null
-        }
-
-        // 8. Integrated battery telemetry ring
-        if (state.isCharging || state.batteryLevelPercent <= 15) {
-            batteryAuraPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.3f)
-            val baseA = if (state.isCharging) 54 + (44 * pulse).toInt() else 58 + (42 * pulse).toInt()
-            val bColor = when {
-                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
-                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
-                state.isCharging -> spec.telemetry.batteryChargingColor
-                else -> spec.telemetry.batteryLowColor
-            }
-            batteryAuraPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
-            canvas.drawCircle(cx, cy, coreR * 1.09f, batteryAuraPaint)
         }
 
         canvas.restore() // end breathScale

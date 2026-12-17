@@ -204,21 +204,6 @@ data class SkinDimensionSpec(
                     hitBoxRadiusRatio = 0.42f
                 )
                 bodyMode == CoreBodyMode.SKIN_PACKAGE &&
-                    geometryType == CoreSkinCompatibility.GEOMETRY_BATIMENTO_CARDIACO_V1 -> SkinDimensionSpec(
-                    supportedModes = DEFAULT_MODES,
-                    naturalAspectRatio = 1.06f,
-                    expandedAspectRatio = 1.16f,
-                    immersiveAspectRatio = 1.24f,
-                    compactScale = 1.0f,
-                    expandedScale = 1.30f,
-                    immersiveScale = 1.56f,
-                    marginRatio = 0.06f,
-                    compactAnchorOffsetY = 0f,
-                    expandedAnchorOffsetY = -0.03f,
-                    immersiveAnchorOffsetY = -0.06f,
-                    hitBoxRadiusRatio = 0.45f
-                )
-                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
                     geometryType == CoreSkinCompatibility.GEOMETRY_CIDADELA_ORBITAL_V1 -> SkinDimensionSpec(
                     supportedModes = DEFAULT_MODES,
                     naturalAspectRatio = 1.08f,
@@ -310,7 +295,6 @@ object CoreRendererIds {
     const val VORTICE_NEBULOSA_ENTITY = "vortice_nebulosa_v1"
     const val SINGULARIDADE_ABISSAL_ENTITY = "singularidade_abissal_v1"
     const val KITSUNE_ASTRAL_ENTITY = "kitsune_astral_v1"
-    const val BATIMENTO_CARDIACO_ENTITY = "batimento_cardiaco_v1"
     const val CIDADELA_ORBITAL_ENTITY = "cidadela_orbital_v1"
     const val FENDA_DIMENSIONAL_ENTITY = "fenda_dimensional_v1"
 
@@ -415,19 +399,10 @@ data class SingularidadeAbissalBodyConfig(
 data class KitsuneAstralBodyConfig(
     override val geometryType: String = CoreSkinCompatibility.GEOMETRY_KITSUNE_ASTRAL_V1,
     override val usesOrbitalSystem: Boolean = false,
-    val astralCyanColor: Int = 0xFF72EFDD.toInt(),
-    val astralVioletColor: Int = 0xFF7B2CBF.toInt(),
-    val runeGlowColor: Int = 0xFFE0FCFF.toInt(),
+    val astralCyanColor: Int = 0xFF00F5D4.toInt(),
+    val astralVioletColor: Int = 0xFFFFF3B0.toInt(),
+    val runeGlowColor: Int = 0xFFFFF3B0.toInt(),
     val levitationPeriodMs: Float = 3500f
-) : CoreBodyConfig
-
-data class BatimentoCardiacoBodyConfig(
-    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_BATIMENTO_CARDIACO_V1,
-    override val usesOrbitalSystem: Boolean = false,
-    val ecgColor: Int = 0xFFFF2A5F.toInt(),
-    val ecgCoreColor: Int = 0xFFFFFFFF.toInt(),
-    val heartGlowColor: Int = 0xFFFF1744.toInt(),
-    val beatPeriodMs: Float = 920f
 ) : CoreBodyConfig
 
 data class CidadelaOrbitalBodyConfig(
@@ -501,10 +476,6 @@ data class CoreSkinSpec(
         return (bodyConfig as? KitsuneAstralBodyConfig) ?: KitsuneAstralBodyConfig()
     }
 
-    fun batimentoCardiacoBodyOrDefault(): BatimentoCardiacoBodyConfig {
-        return (bodyConfig as? BatimentoCardiacoBodyConfig) ?: BatimentoCardiacoBodyConfig()
-    }
-
     fun cidadelaOrbitalBodyOrDefault(): CidadelaOrbitalBodyConfig {
         return (bodyConfig as? CidadelaOrbitalBodyConfig) ?: CidadelaOrbitalBodyConfig()
     }
@@ -527,7 +498,6 @@ data class CoreSkinCompatibility(
         const val GEOMETRY_VORTICE_NEBULOSA_V1 = "vortice_nebulosa_v1"
         const val GEOMETRY_SINGULARIDADE_ABISSAL_V1 = "singularidade_abissal_v1"
         const val GEOMETRY_KITSUNE_ASTRAL_V1 = "kitsune_astral_v1"
-        const val GEOMETRY_BATIMENTO_CARDIACO_V1 = "batimento_cardiaco_v1"
         const val GEOMETRY_CIDADELA_ORBITAL_V1 = "cidadela_orbital_v1"
         const val GEOMETRY_FENDA_DIMENSIONAL_V1 = "fenda_dimensional_v1"
         val SUPPORTED_GEOMETRY_TYPES = setOf(
@@ -537,7 +507,6 @@ data class CoreSkinCompatibility(
             GEOMETRY_VORTICE_NEBULOSA_V1,
             GEOMETRY_SINGULARIDADE_ABISSAL_V1,
             GEOMETRY_KITSUNE_ASTRAL_V1,
-            GEOMETRY_BATIMENTO_CARDIACO_V1,
             GEOMETRY_CIDADELA_ORBITAL_V1,
             GEOMETRY_FENDA_DIMENSIONAL_V1
         )

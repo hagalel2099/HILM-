@@ -167,20 +167,20 @@
     {
       "skinId": "kitsune_astral",
       "name": "KITSUNE ASTRAL",
-      "description": "Espírito celestial de raposa forjado em névoa cósmica azul-violeta e poeira estelar, com caudas etéreas flutuantes e brilho místico.",
+      "description": "Espírito celestial de raposa esculpido em cristal azul-esmeralda com halo dourado radiante, runas luminosas e caudas em leque flutuantes.",
       "localizedNames": {
         "pt": "KITSUNE ASTRAL",
         "en": "ASTRAL KITSUNE",
         "es": "KITSUNE ASTRAL"
       },
       "localizedDescriptions": {
-        "pt": "Espírito celestial de raposa forjado em névoa cósmica azul-violeta e poeira estelar, com caudas etéreas flutuantes e brilho místico.",
-        "en": "Celestial fox spirit forged in cosmic blue-violet mist and stardust, with floating ethereal tails and mystical radiance.",
-        "es": "Espíritu celestial de zorro forjado en niebla cósmica azul-violeta y polvo estelar, con colas etéreas flotantes y brillo místico."
+        "pt": "Espírito celestial de raposa esculpido em cristal azul-esmeralda com halo dourado radiante, runas luminosas e caudas em leque flutuantes.",
+        "en": "Celestial fox spirit sculpted in emerald-blue crystal with a radiant golden halo, luminous runes, and floating fanned tails.",
+        "es": "Espíritu celestial de zorro esculpido en cristal azul esmeralda con halo dorado radiante, runas luminosas y colas en abanico flotantes."
       },
       "author": "IRIUNAYA Astral Labs",
-      "version": "1.0.0",
-      "versionCode": 1,
+      "version": "1.1.0",
+      "versionCode": 2,
       "compatibility": {
         "minHilmVersionCode": 1,
         "maxHilmVersionCode": null,
@@ -195,38 +195,6 @@
       },
       "packageAssetPath": "core_skin_catalog/kitsune_astral.hskin",
       "previewCoverAssetPath": "core_skin_catalog/kitsune_astral_cover.png"
-    },
-    {
-      "skinId": "batimento_cardiaco",
-      "name": "BATIMENTO CARDÍACO",
-      "description": "Coração 3D translúcido atravessado por uma onda de eletrocardiograma (ECG) animada em tempo real que pulsa no ritmo cardíaco.",
-      "localizedNames": {
-        "pt": "BATIMENTO CARDÍACO",
-        "en": "HEARTBEAT",
-        "es": "LATIDO CARDÍACO"
-      },
-      "localizedDescriptions": {
-        "pt": "Coração 3D translúcido atravessado por uma onda de eletrocardiograma (ECG) animada em tempo real que pulsa no ritmo cardíaco.",
-        "en": "Translucent 3D crystal heart crossed by a real-time animated electrocardiogram (ECG) wave pulsing to the heartbeat rhythm.",
-        "es": "Corazón 3D translúcido atravesado por una onda de electrocardiograma (ECG) animada en tiempo real que late al ritmo cardíaco."
-      },
-      "author": "IRIUNAYA BioPulse Labs",
-      "version": "1.0.0",
-      "versionCode": 1,
-      "compatibility": {
-        "minHilmVersionCode": 1,
-        "maxHilmVersionCode": null,
-        "minApiLevel": 23,
-        "geometryType": "batimento_cardiaco_v1"
-      },
-      "commerce": {
-        "tier": "free",
-        "sku": "",
-        "priceLabel": "",
-        "distributionChannel": "catalog"
-      },
-      "packageAssetPath": "core_skin_catalog/batimento_cardiaco.hskin",
-      "previewCoverAssetPath": "core_skin_catalog/batimento_cardiaco_cover.png"
     },
     {
       "skinId": "cidadela_orbital",

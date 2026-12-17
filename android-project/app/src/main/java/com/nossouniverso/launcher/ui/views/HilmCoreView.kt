@@ -306,7 +306,6 @@ class HilmCoreView @JvmOverloads constructor(
         registerRenderer(CoreRendererIds.VORTICE_NEBULOSA_ENTITY) { VorticeNebulosaCoreRenderer(context) }
         registerRenderer(CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY) { SingularidadeAbissalCoreRenderer(context) }
         registerRenderer(CoreRendererIds.KITSUNE_ASTRAL_ENTITY) { KitsuneAstralCoreRenderer(context) }
-        registerRenderer(CoreRendererIds.BATIMENTO_CARDIACO_ENTITY) { BatimentoCardiacoCoreRenderer(context) }
         registerRenderer(CoreRendererIds.CIDADELA_ORBITAL_ENTITY) { CidadelaOrbitalCoreRenderer(context) }
         registerRenderer(CoreRendererIds.FENDA_DIMENSIONAL_ENTITY) { FendaDimensionalCoreRenderer(context) }
     }
@@ -358,7 +357,9 @@ class HilmCoreView @JvmOverloads constructor(
         val dimSpec = resolveDimensionSpec(spec, renderer)
         activeSizeMode = dimSpec.resolveMode(requestedSizeMode)
 
-        val usesOrbits = spec.usesOrbitalSystem && renderer.usesOrbitalSystem
+        val usesOrbits = spec.bodyMode != CoreBodyMode.SKIN_PACKAGE &&
+            spec.usesOrbitalSystem &&
+            renderer.usesOrbitalSystem
         val normalizedOrbs = if (usesOrbits) {
             if (spec.orbs.size == 3) spec.orbs else CoreSkinDefaults.classicOrbSpecs()
         } else {
@@ -726,7 +727,6 @@ class HilmCoreView @JvmOverloads constructor(
             CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY -> triggerSingularityHaptics()
             CoreRendererIds.DRAGAO_PLASMA_ENTITY -> triggerDragonPlasmaOverloadHaptics()
             CoreRendererIds.KITSUNE_ASTRAL_ENTITY -> triggerKitsuneCelestialHaptics()
-            CoreRendererIds.BATIMENTO_CARDIACO_ENTITY -> triggerHeartbeatDoubleHaptics()
             CoreRendererIds.CIDADELA_ORBITAL_ENTITY -> triggerCitadelBeamDischargeHaptics()
             CoreRendererIds.FENDA_DIMENSIONAL_ENTITY -> triggerFendaDimensionalShockwaveHaptics()
         }
@@ -792,26 +792,6 @@ class HilmCoreView @JvmOverloads constructor(
         }
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         postDelayed(dragonSecondHapticRunnable, 180L)
-    }
-
-    private fun triggerHeartbeatDoubleHaptics() {
-        removeCallbacks(dragonSecondHapticRunnable)
-        val vibrator = coreVibrator
-        if (vibrator != null) {
-            try {
-                if (vibrator.hasVibrator()) {
-                    // Crisp rhythmic "tum-tum" cardiac double pulse
-                    val timings = longArrayOf(0L, 22L, 125L, 16L)
-                    val amplitudes = intArrayOf(0, 148, 0, 96)
-                    vibrateWaveformCompat(vibrator, timings, amplitudes)
-                    return
-                }
-            } catch (_: Throwable) {
-                // Fall back to view haptic feedback below
-            }
-        }
-        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        postDelayed(dragonSecondHapticRunnable, 145L)
     }
 
     private fun triggerCitadelBeamDischargeHaptics() {
@@ -1485,7 +1465,11 @@ class HilmCoreView @JvmOverloads constructor(
         val staticFrame = reducedMotion || stealthLowPowerMode
         val elapsedF = if (staticFrame) 0f else simulationTimeMs.toFloat()
         val twoPi = (2.0 * PI).toFloat()
-        val orbCount = if (spec.usesOrbitalSystem && renderer.usesOrbitalSystem) {
+        val orbCount = if (
+            spec.bodyMode != CoreBodyMode.SKIN_PACKAGE &&
+            spec.usesOrbitalSystem &&
+            renderer.usesOrbitalSystem
+        ) {
             min(3, activeCompiledOrbs.size)
         } else {
             0
@@ -1600,7 +1584,6 @@ class HilmCoreView @JvmOverloads constructor(
             renderer.rendererId != CoreRendererIds.VORTICE_NEBULOSA_ENTITY &&
             renderer.rendererId != CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY &&
             renderer.rendererId != CoreRendererIds.KITSUNE_ASTRAL_ENTITY &&
-            renderer.rendererId != CoreRendererIds.BATIMENTO_CARDIACO_ENTITY &&
             renderer.rendererId != CoreRendererIds.CIDADELA_ORBITAL_ENTITY &&
             renderer.rendererId != CoreRendererIds.FENDA_DIMENSIONAL_ENTITY &&
             spec.particles.enabled &&

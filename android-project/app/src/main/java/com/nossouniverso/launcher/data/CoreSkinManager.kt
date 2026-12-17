@@ -61,6 +61,8 @@ class CoreSkinManager(
 
     private val specCache = LruCache<String, CoreSkinSpec>(4)
     private val skinAppearanceListeners = CopyOnWriteArraySet<() -> Unit>()
+    @Volatile
+    private var catalogUpgradesChecked = false
 
     fun addSkinAppearanceListener(listener: () -> Unit) {
         skinAppearanceListeners.add(listener)
@@ -202,6 +204,11 @@ class CoreSkinManager(
                 dir.name.contains(".staging_") ||
                 dir.name.contains(".backup_")
             ) return@forEach
+            if (isRetiredSkinId(dir.name)) {
+                dir.deleteRecursively()
+                File(previewCacheRoot, dir.name).deleteRecursively()
+                return@forEach
+            }
             val manifestFile = File(dir, "manifest.json")
             if (!manifestFile.exists() || !manifestFile.isFile) return@forEach
             val raw = try {
@@ -215,6 +222,11 @@ class CoreSkinManager(
                 sdkInt = Build.VERSION.SDK_INT,
                 enforceCompatibility = false
             ).getOrNull() ?: return@forEach
+            if (isRetiredSkinId(parsed.skinId)) {
+                dir.deleteRecursively()
+                File(previewCacheRoot, parsed.skinId).deleteRecursively()
+                return@forEach
+            }
             if (parsed.skinId == dir.name) {
                 out[parsed.skinId] = dir to parsed
             }
@@ -222,11 +234,45 @@ class CoreSkinManager(
         return out
     }
 
+    private fun ensureInstalledCatalogSkinsUpToDate(
+        feedItems: List<CatalogFeedItem>,
+        installedMap: MutableMap<String, Pair<File, CoreSkinPackageManifest>>
+    ) {
+        if (catalogUpgradesChecked) return
+        val appVer = getAppVersionCode()
+        var upgradedAny = false
+        feedItems.forEach { item ->
+            val current = installedMap[item.skinId] ?: return@forEach
+            val (dir, manifest) = current
+            if (manifest.versionCode >= item.versionCode) return@forEach
+            if (!CoreSkinPackageValidator.checkCompatibility(item.compatibility, appVer, Build.VERSION.SDK_INT)) {
+                return@forEach
+            }
+            val upgraded = CoreSkinPackageValidator.extractAndVerifyPackage(
+                streamProvider = { appContext.assets.open(item.packageAssetPath) },
+                destinationDir = dir,
+                appVersionCode = appVer,
+                sdkInt = Build.VERSION.SDK_INT,
+                enforceCompatibility = true
+            ).getOrNull()
+            if (upgraded != null) {
+                installedMap[item.skinId] = dir to upgraded
+                File(previewCacheRoot, item.skinId).deleteRecursively()
+                upgradedAny = true
+            }
+        }
+        if (upgradedAny) {
+            clearSpecCache()
+        }
+        catalogUpgradesChecked = true
+    }
+
     fun getCatalogEntries(): List<CoreSkinCatalogEntry> {
         val appVer = getAppVersionCode()
         val appliedSkinId = shortcutStorage.getSelectedCoreSkinId()
         val feedItems = readCatalogFeed()
-        val installedMap = scanInstalledManifests()
+        val installedMap = scanInstalledManifests().toMutableMap()
+        ensureInstalledCatalogSkinsUpToDate(feedItems, installedMap)
         val seenIds = HashSet<String>()
         val result = ArrayList<CoreSkinCatalogEntry>(feedItems.size + installedMap.size)
 
@@ -454,6 +500,11 @@ class CoreSkinManager(
                 return Result.failure(it)
             }
 
+            if (isRetiredSkinId(manifest.skinId)) {
+                tempStage.deleteRecursively()
+                return Result.failure(IllegalArgumentException("Skin '${manifest.skinId}' has been retired."))
+            }
+
             val destDir = File(installedRoot, manifest.skinId)
             CoreSkinPackageValidator.replaceDirectoryAtomically(
                 stagingDir = tempStage,
@@ -496,7 +547,7 @@ class CoreSkinManager(
      * Operation 4: APLICAR skin instalada (ou retornar para Automática)
      */
     fun applySkin(skinId: String): Boolean {
-        if (skinId == ShortcutStorage.CORE_SKIN_AUTO) {
+        if (skinId == ShortcutStorage.CORE_SKIN_AUTO || isRetiredSkinId(skinId)) {
             shortcutStorage.setSelectedCoreSkinId(ShortcutStorage.CORE_SKIN_AUTO)
             notifySkinAppearanceChanged()
             return true
@@ -580,8 +631,16 @@ class CoreSkinManager(
             return null
         }
         val selectedId = shortcutStorage.getSelectedCoreSkinId()
-        if (selectedId == ShortcutStorage.CORE_SKIN_AUTO || selectedId.isBlank()) {
+        if (selectedId == ShortcutStorage.CORE_SKIN_AUTO || selectedId.isBlank() || isRetiredSkinId(selectedId)) {
+            if (isRetiredSkinId(selectedId)) {
+                shortcutStorage.setSelectedCoreSkinId(ShortcutStorage.CORE_SKIN_AUTO)
+            }
             return null
+        }
+
+        if (!catalogUpgradesChecked) {
+            val installedMap = scanInstalledManifests().toMutableMap()
+            ensureInstalledCatalogSkinsUpToDate(readCatalogFeed(), installedMap)
         }
 
         val dir = File(installedRoot, selectedId)
@@ -704,6 +763,13 @@ class CoreSkinManager(
         private const val PREVIEW_CACHE_DIR_NAME = "core_skin_previews"
         private const val CATALOG_INDEX_ASSET = "core_skin_catalog/catalog.json"
         private const val ASSET_URI_PREFIX = "asset://"
+
+        private val RETIRED_CORE_SKIN_IDS = setOf("batimento_cardiaco")
+
+        fun isRetiredSkinId(skinId: String?): Boolean {
+            val clean = skinId?.trim()?.lowercase(Locale.US).orEmpty()
+            return clean in RETIRED_CORE_SKIN_IDS
+        }
 
         private val RECOMMENDED_WALLPAPER_BY_SKIN_ID: Map<String, String> = mapOf(
             "singularidade_abissal" to "wp_horizonte_nebulosa",

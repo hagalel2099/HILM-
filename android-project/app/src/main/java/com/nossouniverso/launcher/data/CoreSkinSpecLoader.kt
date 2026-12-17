@@ -13,7 +13,6 @@ import com.nossouniverso.launcher.model.CoreSkinPackageManifest
 import com.nossouniverso.launcher.model.CoreSkinSpec
 import com.nossouniverso.launcher.model.CoreTelemetryStyle
 import com.nossouniverso.launcher.model.SkinDimensionSpec
-import com.nossouniverso.launcher.model.BatimentoCardiacoBodyConfig
 import com.nossouniverso.launcher.model.CidadelaOrbitalBodyConfig
 import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
 import com.nossouniverso.launcher.model.FendaDimensionalBodyConfig
@@ -60,10 +59,6 @@ object CoreSkinSpecLoader {
                 localizedTitle = localizedTitle
             )
             CoreSkinCompatibility.GEOMETRY_KITSUNE_ASTRAL_V1 -> loadKitsuneAstralV1Spec(
-                manifest = manifest,
-                localizedTitle = localizedTitle
-            )
-            CoreSkinCompatibility.GEOMETRY_BATIMENTO_CARDIACO_V1 -> loadBatimentoCardiacoV1Spec(
                 manifest = manifest,
                 localizedTitle = localizedTitle
             )
@@ -483,144 +478,6 @@ object CoreSkinSpecLoader {
         }
     }
 
-    private fun loadBatimentoCardiacoV1Spec(
-        manifest: CoreSkinPackageManifest,
-        localizedTitle: String
-    ): Result<CoreSkinSpec> {
-        return try {
-            val visual = JSONObject(manifest.rawVisualJson)
-            val colors = visual.optJSONObject("colors") ?: JSONObject()
-            val heartbeatObj = visual.optJSONObject("heartbeat") ?: JSONObject()
-            val lighting = visual.optJSONObject("lighting") ?: JSONObject()
-            val particlesObj = visual.optJSONObject("particles")
-            val telemetryObj = visual.optJSONObject("telemetry")
-
-            val primaryColor = CoreSkinPackageValidator.parseHexColorInt(
-                colors.optString("primary"),
-                0xFFFF2A5F.toInt()
-            )
-            val secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
-                colors.optString("secondary"),
-                0xFFFF1744.toInt()
-            )
-            val auraColor = CoreSkinPackageValidator.parseHexColorInt(
-                colors.optString("aura"),
-                primaryColor
-            )
-            val ecgColor = CoreSkinPackageValidator.parseHexColorInt(
-                heartbeatObj.optString("ecgColor"),
-                primaryColor
-            )
-            val ecgCoreColor = CoreSkinPackageValidator.parseHexColorInt(
-                heartbeatObj.optString("ecgCoreColor"),
-                0xFFFFFFFF.toInt()
-            )
-            val heartGlowColor = CoreSkinPackageValidator.parseHexColorInt(
-                heartbeatObj.optString("heartGlowColor"),
-                secondaryColor
-            )
-
-            val particleSpec = if (particlesObj != null) {
-                CoreParticleSpec(
-                    enabled = particlesObj.optBoolean("enabled", true),
-                    count = particlesObj.optInt("count", 18).coerceIn(0, 24),
-                    primaryColor = CoreSkinPackageValidator.parseHexColorInt(
-                        particlesObj.optString("primaryColor"),
-                        ecgColor
-                    ),
-                    secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
-                        particlesObj.optString("secondaryColor"),
-                        ecgCoreColor
-                    ),
-                    speedScale = particlesObj.optDouble("speedScale", 0.90).toFloat().coerceIn(0.2f, 2.5f),
-                    minRadiusDp = particlesObj.optDouble("minRadiusDp", 0.8).toFloat().coerceIn(0.5f, 4.0f),
-                    maxRadiusDp = particlesObj.optDouble("maxRadiusDp", 1.8).toFloat().coerceIn(0.8f, 5.0f),
-                    orbitDriftScale = particlesObj.optDouble("orbitDriftScale", 0.75).toFloat().coerceIn(0.1f, 2.5f),
-                    alphaScale = particlesObj.optDouble("alphaScale", 0.80).toFloat().coerceIn(0.1f, 1.0f)
-                )
-            } else {
-                CoreParticleSpec(
-                    enabled = true,
-                    count = 18,
-                    primaryColor = ecgColor,
-                    secondaryColor = ecgCoreColor,
-                    alphaScale = 0.80f
-                )
-            }
-
-            val telemetryStyle = if (telemetryObj != null) {
-                CoreTelemetryStyle(
-                    batteryChargingColor = CoreSkinPackageValidator.parseHexColorInt(
-                        telemetryObj.optString("batteryChargingColor"),
-                        ecgColor
-                    ),
-                    batteryLowColor = CoreSkinPackageValidator.parseHexColorInt(
-                        telemetryObj.optString("batteryLowColor"),
-                        0xFFFF6B8B.toInt()
-                    ),
-                    pillBgColor = CoreSkinPackageValidator.parseHexColorInt(
-                        telemetryObj.optString("pillBgColor"),
-                        0xEB18060D.toInt()
-                    ),
-                    pillStrokeColor = CoreSkinPackageValidator.parseHexColorInt(
-                        telemetryObj.optString("pillStrokeColor"),
-                        ecgColor
-                    ),
-                    pillDotColor = CoreSkinPackageValidator.parseHexColorInt(
-                        telemetryObj.optString("pillDotColor"),
-                        ecgCoreColor
-                    ),
-                    pillTextColor = CoreSkinPackageValidator.parseHexColorInt(
-                        telemetryObj.optString("pillTextColor"),
-                        0xFFFFF0F4.toInt()
-                    )
-                )
-            } else {
-                CoreTelemetryStyle(
-                    batteryChargingColor = ecgColor,
-                    batteryLowColor = 0xFFFF6B8B.toInt(),
-                    pillBgColor = 0xEB18060D.toInt(),
-                    pillStrokeColor = ecgColor,
-                    pillDotColor = ecgCoreColor,
-                    pillTextColor = 0xFFFFF0F4.toInt()
-                )
-            }
-
-            Result.success(
-                CoreSkinSpec(
-                    skinId = manifest.skinId,
-                    displayName = localizedTitle,
-                    bodyMode = CoreBodyMode.SKIN_PACKAGE,
-                    geometryType = manifest.compatibility.geometryType,
-                    rendererId = CoreRendererIds.BATIMENTO_CARDIACO_ENTITY,
-                    primaryColor = primaryColor,
-                    secondaryColor = secondaryColor,
-                    auraColor = auraColor,
-                    glowIntensity = lighting.optDouble("glowIntensity", 1.16).toFloat().coerceIn(0.2f, 1.6f),
-                    auraRadiusRatio = lighting.optDouble("auraRadiusRatio", 1.34).toFloat().coerceIn(1.02f, 1.52f),
-                    breathPeriodMs = lighting.optDouble("breathPeriodMs", 920.0).toFloat().coerceIn(500f, 5000f),
-                    breathScaleAmp = lighting.optDouble("breathScaleAmp", 0.030).toFloat().coerceIn(0f, 0.08f),
-                    orbs = emptyList(),
-                    particles = particleSpec,
-                    telemetry = telemetryStyle,
-                    allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
-                    dimensionSpec = parseDimensionSpec(visual, manifest.compatibility.geometryType),
-                    bodyConfig = BatimentoCardiacoBodyConfig(
-                        geometryType = manifest.compatibility.geometryType,
-                        usesOrbitalSystem = false,
-                        ecgColor = ecgColor,
-                        ecgCoreColor = ecgCoreColor,
-                        heartGlowColor = heartGlowColor,
-                        beatPeriodMs = heartbeatObj.optDouble("beatPeriodMs", 920.0)
-                            .toFloat().coerceIn(520f, 2200f)
-                    )
-                )
-            )
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
-
     private fun loadKitsuneAstralV1Spec(
         manifest: CoreSkinPackageManifest,
         localizedTitle: String
@@ -635,11 +492,11 @@ object CoreSkinSpecLoader {
 
             val primaryColor = CoreSkinPackageValidator.parseHexColorInt(
                 colors.optString("primary"),
-                0xFF72EFDD.toInt()
+                0xFF00F5D4.toInt()
             )
             val secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
                 colors.optString("secondary"),
-                0xFF7B2CBF.toInt()
+                0xFFFFF3B0.toInt()
             )
             val auraColor = CoreSkinPackageValidator.parseHexColorInt(
                 colors.optString("aura"),
@@ -655,7 +512,7 @@ object CoreSkinSpecLoader {
             )
             val runeGlow = CoreSkinPackageValidator.parseHexColorInt(
                 kitsuneObj.optString("runeGlow"),
-                0xFFE0FCFF.toInt()
+                0xFFFFF3B0.toInt()
             )
 
             val particleSpec = if (particlesObj != null) {

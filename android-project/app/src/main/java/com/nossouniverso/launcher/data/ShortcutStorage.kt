@@ -604,7 +604,7 @@ class ShortcutStorage internal constructor(
                 val keys = skinSizeModesNode.keys()
                 while (keys.hasNext()) {
                     val skinId = keys.next().trim()
-                    if (skinId.isNotEmpty()) {
+                    if (skinId.isNotEmpty() && !CoreSkinManager.isRetiredSkinId(skinId)) {
                         parsedModes[skinId] = CoreSizeMode.fromPrefValue(skinSizeModesNode.optString(skinId))
                     }
                 }
@@ -863,14 +863,21 @@ class ShortcutStorage internal constructor(
         setUseSystemWallpaper(true)
     }
 
+    private fun normalizeCoreSkinId(skinId: String?): String {
+        val clean = skinId?.trim().orEmpty()
+        return if (clean.isEmpty() || CoreSkinManager.isRetiredSkinId(clean)) {
+            CORE_SKIN_AUTO
+        } else {
+            clean
+        }
+    }
+
     fun getSelectedCoreSkinId(): String {
-        val raw = prefs.getString(KEY_CORE_SKIN_ID, CORE_SKIN_AUTO)?.trim().orEmpty()
-        return if (raw.isEmpty()) CORE_SKIN_AUTO else raw
+        return normalizeCoreSkinId(prefs.getString(KEY_CORE_SKIN_ID, CORE_SKIN_AUTO))
     }
 
     fun setSelectedCoreSkinId(skinId: String?) {
-        val clean = skinId?.trim().orEmpty().ifEmpty { CORE_SKIN_AUTO }
-        prefs.edit().putString(KEY_CORE_SKIN_ID, clean).apply()
+        prefs.edit().putString(KEY_CORE_SKIN_ID, normalizeCoreSkinId(skinId)).apply()
     }
 
     fun getCoreSkinHudColorMode(): CoreSkinHudColorMode {
@@ -901,7 +908,7 @@ class ShortcutStorage internal constructor(
             val keys = obj.keys()
             while (keys.hasNext()) {
                 val skinId = keys.next().trim()
-                if (skinId.isNotEmpty()) {
+                if (skinId.isNotEmpty() && !CoreSkinManager.isRetiredSkinId(skinId)) {
                     result[skinId] = CoreSizeMode.fromPrefValue(obj.optString(skinId))
                 }
             }
@@ -915,7 +922,7 @@ class ShortcutStorage internal constructor(
         val obj = JSONObject()
         modes.forEach { (skinId, mode) ->
             val cleanId = skinId.trim()
-            if (cleanId.isNotEmpty()) {
+            if (cleanId.isNotEmpty() && !CoreSkinManager.isRetiredSkinId(cleanId)) {
                 obj.put(cleanId, mode.prefValue)
             }
         }
@@ -923,19 +930,17 @@ class ShortcutStorage internal constructor(
     }
 
     fun getCoreSizeModeForSkin(skinId: String?): CoreSizeMode {
-        val cleanId = skinId?.trim().orEmpty().ifEmpty { CORE_SKIN_AUTO }
+        val cleanId = normalizeCoreSkinId(skinId)
         return getAllCoreSkinSizeModes()[cleanId] ?: getCoreSizeMode()
     }
 
     fun setCoreSizeModeForSkin(skinId: String?, mode: CoreSizeMode) {
-        val cleanId = skinId?.trim().orEmpty()
-        if (cleanId.isEmpty() || cleanId == CORE_SKIN_AUTO) {
+        val cleanId = normalizeCoreSkinId(skinId)
+        if (cleanId == CORE_SKIN_AUTO) {
             setCoreSizeMode(mode)
-            if (cleanId == CORE_SKIN_AUTO) {
-                val current = getAllCoreSkinSizeModes().toMutableMap()
-                current[CORE_SKIN_AUTO] = mode
-                saveAllCoreSkinSizeModes(current)
-            }
+            val current = getAllCoreSkinSizeModes().toMutableMap()
+            current[CORE_SKIN_AUTO] = mode
+            saveAllCoreSkinSizeModes(current)
             return
         }
         val current = getAllCoreSkinSizeModes().toMutableMap()

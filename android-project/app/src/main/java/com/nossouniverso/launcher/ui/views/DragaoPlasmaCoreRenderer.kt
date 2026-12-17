@@ -96,8 +96,6 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
     private val boltPaths = Array(BOLT_COUNT) { Path() }
 
     private val dragonDestRect = RectF()
-    private val batteryRect = RectF()
-    private val outerTrailRect = RectF()
     private val plasmaShaderMatrix = Matrix()
 
     private val dragonBitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
@@ -128,16 +126,6 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
     }
 
     private val orbFlashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            blendMode = BlendMode.SCREEN
-        } else {
-            @Suppress("DEPRECATION")
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-        }
-    }
-
-    private val pulseRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             blendMode = BlendMode.SCREEN
         } else {
@@ -178,11 +166,6 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
             @Suppress("DEPRECATION")
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
         }
-    }
-
-    private val batteryArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
     }
 
     private var cachedCyan: Int = 0
@@ -366,7 +349,6 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
         val boundHalfX = if (state.renderBounds.isEmpty) drawHalf else max(drawHalf, state.renderBounds.width() * 0.48f)
         val boundHalfY = if (state.renderBounds.isEmpty) drawHalf else max(drawHalf, state.renderBounds.height() * 0.48f)
         val boundMinHalf = min(boundHalfX, boundHalfY)
-        val expT = state.expansionProgress()
 
         // Normalized center of the plasma sphere held between the claws: (0.409, 0.599)
         val orbCx = cx - drawHalf * 0.182f
@@ -453,38 +435,6 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
             (exp(-d * d) * jumpApexEnv.pow(0.45f)).coerceIn(0f, 1f)
         } else {
             0f
-        }
-
-        // 0. Expanded peripheral plasma orbital trails spanning renderBounds in EXPANDED / IMMERSIVE
-        if (expT > 0.04f && !stealth) {
-            val trailSpin = (flightPhaseSec * 22f) % 360f
-            outerTrailRect.set(
-                cx - boundHalfX * 0.90f,
-                cy - boundHalfY * 0.56f,
-                cx + boundHalfX * 0.90f,
-                cy + boundHalfY * 0.56f
-            )
-            boltGlowPaint.strokeWidth = state.scaledStroke(0.0052f, minPx = 1.1f)
-            boltGlowPaint.color = withColorAlpha(
-                cyan,
-                ((86f + 64f * apexFlashIntensity + 40f * voiceAmp) * expT * glowFactor).toInt().coerceIn(0, 185)
-            )
-            canvas.save()
-            canvas.rotate(-18f + trailSpin, cx, cy)
-            canvas.drawArc(outerTrailRect, 15f, 118f, false, boltGlowPaint)
-            canvas.drawArc(outerTrailRect, 195f, 118f, false, boltGlowPaint)
-            canvas.restore()
-
-            boltGlowPaint.strokeWidth = state.scaledStroke(0.0040f, minPx = 0.95f)
-            boltGlowPaint.color = withColorAlpha(
-                violet,
-                ((78f + 56f * apexFlashIntensity + 36f * voiceAmp) * expT * glowFactor).toInt().coerceIn(0, 170)
-            )
-            canvas.save()
-            canvas.rotate(24f - trailSpin * 0.85f, cx, cy)
-            canvas.drawArc(outerTrailRect, 38f, 96f, false, boltGlowPaint)
-            canvas.drawArc(outerTrailRect, 218f, 96f, false, boltGlowPaint)
-            canvas.restore()
         }
 
         // 1. Floating Dragon Transform (Levitation + Impulse Scale + Rigid Body Mesh)
@@ -615,25 +565,6 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
                     violet = violet,
                     glowFactor = glowFactor
                 )
-            }
-
-            // Smooth circular shockwave ring fading cleanly outward across renderBounds
-            if (warpedJump > 0.24f) {
-                val shockP = ((warpedJump - 0.24f) / 0.76f).coerceIn(0f, 1f)
-                val ease = 1f - (1f - shockP).pow(2.25f)
-                val fade = (1f - shockP).pow(1.42f)
-                val maxRingR = max(orbR * 4.40f, boundMinHalf * 0.94f)
-                val ringR = orbR * 0.95f + (maxRingR - orbR * 0.95f) * ease
-                val ringColor = lerpRgb(cyan, Color.WHITE, 0.35f * (1f - shockP))
-                pulseRingPaint.strokeWidth = state.scaledStroke(0.017f * (1f - 0.55f * shockP), minPx = 1.6f)
-                pulseRingPaint.color = withColorAlpha(ringColor, (238f * fade).toInt().coerceIn(0, 255))
-                canvas.drawCircle(orbCx, orbCy, ringR, pulseRingPaint)
-
-                val secondaryRingR = orbR * 0.72f + (maxRingR * 0.72f - orbR * 0.72f) * ease
-                pulseRingPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.0f)
-                pulseRingPaint.color = withColorAlpha(violet, (195f * fade).toInt().coerceIn(0, 255))
-                canvas.drawCircle(orbCx, orbCy, secondaryRingR, pulseRingPaint)
-            }
         }
 
         canvas.restore()
@@ -655,23 +586,6 @@ internal class DragaoPlasmaCoreRenderer(context: Context) : CoreRepresentationRe
                 voiceAmp = voiceAmp,
                 glowFactor = glowFactor
             )
-        }
-
-        // 3. Discreet Battery Telemetry Arc
-        if (state.isCharging || isLowBattery) {
-            val arcR = boundMinHalf * 0.90f
-            batteryRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
-            val bColor = when {
-                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
-                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
-                state.isCharging -> spec.telemetry.batteryChargingColor
-                else -> spec.telemetry.batteryLowColor
-            }
-            val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
-            val baseA = if (state.isCharging) 74 + (44 * pulse).toInt() else 66 + (38 * pulse).toInt()
-            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
-            batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
-            canvas.drawArc(batteryRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
         }
     }
 

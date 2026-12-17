@@ -89,7 +89,6 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
     private val horizonRect = RectF()
     private val rimRect = RectF()
     private val pulseRect = RectF()
-    private val batteryRect = RectF()
 
     private val singularityLayerPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -185,11 +184,6 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
             @Suppress("DEPRECATION")
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
         }
-    }
-
-    private val batteryArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
     }
 
     private val shaderMatrix = Matrix()
@@ -422,7 +416,6 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         val boundHalfX = if (state.renderBounds.isEmpty) halfSpan else max(halfSpan, state.renderBounds.width() * 0.485f)
         val boundHalfY = if (state.renderBounds.isEmpty) halfSpan else max(halfSpan, state.renderBounds.height() * 0.485f)
         val boundMinHalf = min(boundHalfX, boundHalfY)
-        val expT = state.expansionProgress()
 
         // Coordinates of the tilted oval abyss opening in the static nebula artwork
         val horizonCx = cx - focusDim * 0.021f
@@ -534,39 +527,6 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
                 voiceAmp = voiceAmp,
                 glowFactor = glowFactor
             )
-        }
-
-        // 2b. Crisp outer gravitational accretion arcs spanning renderBounds in EXPANDED / IMMERSIVE
-        if (expT > 0.04f && !stealth) {
-            val arcSpin = (tSec * 14f) % 360f
-            val outerAccRx = boundHalfX * 0.86f
-            val outerAccRy = boundHalfY * 0.64f
-            val midAccRx = halfSpan * 0.62f + (boundHalfX * 0.68f - halfSpan * 0.62f) * expT
-            val midAccRy = halfSpan * 0.48f + (boundHalfY * 0.52f - halfSpan * 0.48f) * expT
-
-            canvas.save()
-            canvas.rotate(ABYSS_TILT_DEG, horizonCx, horizonCy)
-
-            goldenRimPaint.shader = null
-            goldenRimPaint.strokeWidth = state.scaledStroke(0.0044f, minPx = 1.0f)
-            goldenRimPaint.color = withColorAlpha(
-                rimAmber,
-                ((78f + 56f * activeThreat + 40f * tapWave) * expT * glowFactor).toInt().coerceIn(0, 175)
-            )
-            pulseRect.set(cx - outerAccRx, cy - outerAccRy, cx + outerAccRx, cy + outerAccRy)
-            canvas.drawArc(pulseRect, arcSpin, 118f, false, goldenRimPaint)
-            canvas.drawArc(pulseRect, arcSpin + 180f, 118f, false, goldenRimPaint)
-
-            goldenRimPaint.strokeWidth = state.scaledStroke(0.0034f, minPx = 0.85f)
-            goldenRimPaint.color = withColorAlpha(
-                CYAN_PARTICLE,
-                ((68f + 52f * activeThreat + 36f * tapWave) * expT * glowFactor).toInt().coerceIn(0, 160)
-            )
-            pulseRect.set(cx - midAccRx, cy - midAccRy, cx + midAccRx, cy + midAccRy)
-            canvas.drawArc(pulseRect, -arcSpin * 1.25f + 40f, 96f, false, goldenRimPaint)
-            canvas.drawArc(pulseRect, -arcSpin * 1.25f + 220f, 96f, false, goldenRimPaint)
-
-            canvas.restore()
         }
 
         // 3. Soft Golden-White Inner Glow (#FFF3B0 -> #FF9E00) & Strong Ring Expansion Pulse on Tap
@@ -717,23 +677,6 @@ internal class SingularidadeAbissalCoreRenderer(context: Context) : CoreRepresen
         canvas.drawOval(horizonRect, horizonAbyssPaint)
 
         canvas.restore()
-
-        // 5. Discreet Battery Telemetry Arc
-        if (state.isCharging || state.batteryLevelPercent <= 15) {
-            val arcR = boundMinHalf * 0.90f
-            batteryRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
-            val bColor = when {
-                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
-                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
-                state.isCharging -> spec.telemetry.batteryChargingColor
-                else -> spec.telemetry.batteryLowColor
-            }
-            val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
-            val baseA = if (state.isCharging) 74 + (44 * pulse).toInt() else 66 + (38 * pulse).toInt()
-            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
-            batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
-            canvas.drawArc(batteryRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
-        }
     }
 
     private fun currentShockwaveFactor(): Float {

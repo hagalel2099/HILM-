@@ -97,7 +97,6 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
     private var runtimeSwirlShader: Any? = null // RuntimeShader on API 33+
 
     private val vortexDestRect = RectF()
-    private val batteryRect = RectF()
     private val spiralPath = Path()
     private val rayPath = Path()
     private val shaderLocalMatrix = Matrix()
@@ -160,16 +159,6 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         }
     }
 
-    private val waveRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            blendMode = BlendMode.SCREEN
-        } else {
-            @Suppress("DEPRECATION")
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
-        }
-    }
-
     private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -178,11 +167,6 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
             @Suppress("DEPRECATION")
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
         }
-    }
-
-    private val batteryArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
     }
 
     private var cachedStellarInner = 0
@@ -369,8 +353,6 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
 
         val boundHalfX = if (state.renderBounds.isEmpty) halfSpan else max(halfSpan, state.renderBounds.width() * 0.485f)
         val boundHalfY = if (state.renderBounds.isEmpty) halfSpan else max(halfSpan, state.renderBounds.height() * 0.485f)
-        val boundMinHalf = min(boundHalfX, boundHalfY)
-        val expT = state.expansionProgress()
 
         ensureShaders(stellarInner, stellarOuter)
 
@@ -406,27 +388,6 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         }
         val breathScale = 1.0f + 0.018f * breathWave + 0.016f * tapIntensity
         val pressScale = if (state.isPressed && !hasTapBurst) 0.96f else 1f
-
-        // 0. Expanded peripheral spiral arms in EXPANDED / IMMERSIVE filling renderBounds
-        if (expT > 0.04f && !staticFrame) {
-            drawExpandedPeripheralSpiralStreams(
-                canvas = canvas,
-                state = state,
-                cx = cx,
-                cy = cy,
-                halfSpan = halfSpan,
-                boundHalfX = boundHalfX,
-                boundHalfY = boundHalfY,
-                expT = expT,
-                flowPhase = flowPhase,
-                magenta = magenta,
-                violet = violet,
-                cyan = cyan,
-                tapIntensity = tapIntensity,
-                voiceAmp = voiceAmp,
-                glowFactor = glowFactor
-            )
-        }
 
         // 1. Fluid Spiral Vortex Layer (BlendMode.SRC_OVER + RadialGradient BlendMode.DST_IN + Swirl Shader)
         vortexLayerPaint.alpha = if (stealth) 205 else 255
@@ -571,45 +532,6 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
                 glowFactor = glowFactor
             )
         }
-
-        // 4. Radial Magenta-Cyan Shockwave on Tap filling renderBounds
-        if (hasTapBurst) {
-            val ease = 1f - (1f - tapP).pow(2.10f)
-            val fade = (1f - tapP).pow(1.28f)
-            val maxRingSpan = max(halfSpan * 0.90f, boundMinHalf * 0.94f)
-            val outerRingR = halfSpan * 0.18f + (maxRingSpan - halfSpan * 0.18f) * ease
-            waveRingPaint.strokeWidth = state.scaledStroke(0.020f * (1f - 0.52f * tapP), minPx = 2.2f)
-            waveRingPaint.color = withColorAlpha(
-                lerpRgb(magenta, cyan, 0.38f),
-                (240f * fade).toInt().coerceIn(0, 255)
-            )
-            canvas.drawCircle(cx, cy, outerRingR, waveRingPaint)
-
-            val innerRingR = halfSpan * 0.12f + (maxRingSpan * 0.76f - halfSpan * 0.12f) * ease
-            waveRingPaint.strokeWidth = state.scaledStroke(0.010f, minPx = 1.2f)
-            waveRingPaint.color = withColorAlpha(
-                lerpRgb(cyan, magenta, 0.28f),
-                (210f * fade).toInt().coerceIn(0, 255)
-            )
-            canvas.drawCircle(cx, cy, innerRingR, waveRingPaint)
-        }
-
-        // 5. Discreet Battery Telemetry Arc
-        if (state.isCharging || state.batteryLevelPercent <= 15) {
-            val arcR = boundMinHalf * 0.89f
-            batteryRect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
-            val bColor = when {
-                stealth && !state.isCharging -> StealthVisualPalette.COLOR_STEALTH_AMBER
-                stealth -> StealthVisualPalette.COLOR_STEALTH_CYAN
-                state.isCharging -> spec.telemetry.batteryChargingColor
-                else -> spec.telemetry.batteryLowColor
-            }
-            val sweepDeg = 36f + (state.batteryLevelPercent / 100f) * 68f
-            val baseA = if (state.isCharging) 74 + (44 * pulse).toInt() else 66 + (38 * pulse).toInt()
-            batteryArcPaint.strokeWidth = state.scaledStroke(0.0085f, minPx = 1.4f)
-            batteryArcPaint.color = withColorAlpha(bColor, StealthVisualPalette.scaleAlpha(baseA, stealth))
-            canvas.drawArc(batteryRect, 90f - sweepDeg * 0.5f, sweepDeg, false, batteryArcPaint)
-        }
     }
 
     private fun drawCentralStellarRays(
@@ -671,60 +593,6 @@ internal class VorticeNebulosaCoreRenderer(context: Context) : CoreRepresentatio
         rayPath.lineTo(cx - armLen, cy)
         rayPath.lineTo(cx - waist, cy - waist)
         rayPath.close()
-    }
-
-    private fun drawExpandedPeripheralSpiralStreams(
-        canvas: Canvas,
-        state: CoreRenderState,
-        cx: Float,
-        cy: Float,
-        halfSpan: Float,
-        boundHalfX: Float,
-        boundHalfY: Float,
-        expT: Float,
-        flowPhase: Float,
-        magenta: Int,
-        violet: Int,
-        cyan: Int,
-        tapIntensity: Float,
-        voiceAmp: Float,
-        glowFactor: Float
-    ) {
-        val streamCount = 6
-        val steps = 14
-        for (arm in 0 until streamCount) {
-            val streamFlow = (flowPhase * 0.44f + arm / streamCount.toFloat()) % 1f
-            val fade = sin(streamFlow * PI.toFloat()).coerceIn(0f, 1f)
-            val baseAngle = arm * ((2.0 * PI) / streamCount).toFloat() + flowPhase * 1.35f
-            val startRx = boundHalfX * (0.95f - streamFlow * 0.24f)
-            val startRy = boundHalfY * (0.95f - streamFlow * 0.24f)
-            val endRx = halfSpan * (0.58f - streamFlow * 0.08f)
-            val endRy = halfSpan * (0.58f - streamFlow * 0.08f)
-
-            spiralPath.reset()
-            for (s in 0..steps) {
-                val u = s / steps.toFloat()
-                val rx = startRx + (endRx - startRx) * u
-                val ry = startRy + (endRy - startRy) * u
-                val ang = baseAngle + u * 2.05f
-                val px = cx + cos(ang) * rx
-                val py = cy + sin(ang) * ry
-                if (s == 0) spiralPath.moveTo(px, py) else spiralPath.lineTo(px, py)
-            }
-
-            val color = when (arm % 3) {
-                0 -> magenta
-                1 -> violet
-                else -> cyan
-            }
-            val alpha = ((68f * fade + 40f * tapIntensity + 30f * voiceAmp) * expT * glowFactor)
-                .toInt()
-                .coerceIn(0, 165)
-            if (alpha <= 4) continue
-            fallbackSpiralPaint.strokeWidth = state.scaledStroke(0.0056f + 0.004f * tapIntensity, minPx = 1.1f)
-            fallbackSpiralPaint.color = withColorAlpha(color, alpha)
-            canvas.drawPath(spiralPath, fallbackSpiralPaint)
-        }
     }
 
     private fun drawFallbackFluidSpiralFilaments(

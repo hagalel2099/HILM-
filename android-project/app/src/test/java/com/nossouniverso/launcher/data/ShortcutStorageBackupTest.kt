@@ -299,4 +299,48 @@ class ShortcutStorageBackupTest {
         assertTrue(aliasTarget.importBackupJson(aliasJson))
         assertEquals(ShortcutStorage.THEME_RELOJOARIA_ASTRAL, aliasTarget.getLauncherTheme())
     }
+
+    @Test
+    fun retiredCoreSkinIdFallsBackSafelyToAuto() {
+        val legacyPrefs = InMemorySharedPreferences()
+        legacyPrefs.edit()
+            .putString("hilm_core_skin_id_v1", "batimento_cardiaco")
+            .putString(
+                "hilm_core_skin_size_modes_v1",
+                """{"batimento_cardiaco":"expanded","reator_solar":"immersive"}"""
+            )
+            .apply()
+        val storage = ShortcutStorage(legacyPrefs)
+        assertEquals(ShortcutStorage.CORE_SKIN_AUTO, storage.getSelectedCoreSkinId())
+        assertFalse(storage.getAllCoreSkinSizeModes().containsKey("batimento_cardiaco"))
+        assertEquals(
+            com.nossouniverso.launcher.model.CoreSizeMode.IMMERSIVE,
+            storage.getCoreSizeModeForSkin("reator_solar")
+        )
+
+        val backupJson = """
+            {
+              "schema": "nosso_universo_layout_v2",
+              "coreSkinId": "batimento_cardiaco",
+              "coreSkinSizeModes": {
+                "batimento_cardiaco": "immersive",
+                "kitsune_astral": "expanded"
+              },
+              "slots": {
+                "dock_1": {
+                  "slotId": "dock_1",
+                  "packageName": "com.example.app"
+                }
+              }
+            }
+        """.trimIndent()
+        val imported = ShortcutStorage(InMemorySharedPreferences())
+        assertTrue(imported.importBackupJson(backupJson))
+        assertEquals(ShortcutStorage.CORE_SKIN_AUTO, imported.getSelectedCoreSkinId())
+        assertFalse(imported.getAllCoreSkinSizeModes().containsKey("batimento_cardiaco"))
+        assertEquals(
+            com.nossouniverso.launcher.model.CoreSizeMode.EXPANDED,
+            imported.getCoreSizeModeForSkin("kitsune_astral")
+        )
+    }
 }
