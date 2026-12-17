@@ -442,7 +442,8 @@ data class FendaDimensionalBodyConfig(
 
 enum class HologramAnimationPreset(val id: String) {
     PLAYFUL_3D("playful_3d"),
-    ORGANIC_IRIS("organic_iris");
+    ORGANIC_IRIS("organic_iris"),
+    MAYA_INTERACTIVE("maya_interactive");
 
     companion object {
         fun fromId(raw: String?): HologramAnimationPreset {
@@ -464,6 +465,7 @@ data class HologramPortraitBodyConfig(
     companion object {
         const val DEFAULT_DRAWABLE_NAME = "skin_hologram_amore"
         const val IRIS_DRAWABLE_NAME = "skin_hologram_iris"
+        const val MAYA_DRAWABLE_NAME = "skin_hologram_maya"
     }
 }
 

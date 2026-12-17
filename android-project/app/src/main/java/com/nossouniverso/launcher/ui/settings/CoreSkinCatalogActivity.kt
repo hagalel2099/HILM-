@@ -564,6 +564,7 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
         private const val FENDA_DIMENSIONAL_SKIN_ID = "fenda_dimensional"
         private const val AMORE_HOLOGRAFICA_SKIN_ID = "amore_holografica"
         private const val IRIS_HOLOGRAFICA_SKIN_ID = "iris_holografica"
+        private const val MAYA_HOLOGRAFICA_SKIN_ID = "maya_holografica"
         private val EMBEDDED_BUILTIN_SKIN_IDS = setOf(
             REATOR_SOLAR_SKIN_ID,
             LUMEN_SOLAR_SKIN_ID,
@@ -574,7 +575,8 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
             CIDADELA_ORBITAL_SKIN_ID,
             FENDA_DIMENSIONAL_SKIN_ID,
             AMORE_HOLOGRAFICA_SKIN_ID,
-            IRIS_HOLOGRAFICA_SKIN_ID
+            IRIS_HOLOGRAFICA_SKIN_ID,
+            MAYA_HOLOGRAFICA_SKIN_ID
         )
 
         private fun isEmbeddedBuiltInSkin(skinId: String): Boolean {

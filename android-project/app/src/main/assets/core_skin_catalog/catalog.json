@@ -330,6 +330,39 @@
       "packageAssetPath": "core_skin_catalog/iris_holografica.hskin",
       "previewCoverAssetPath": "core_skin_catalog/iris_holografica_cover.png",
       "recommendedWallpaperId": null
+    },
+    {
+      "skinId": "maya_holografica",
+      "name": "Maya (Presença Holográfica)",
+      "description": "Projeção holográfica interativa da Maya com base emissora circular ativa, partículas digitais ascendentes até a mão estendida, colar orbital reativo à voz e varredura em azul-ciano.",
+      "localizedNames": {
+        "pt": "Maya (Presença Holográfica)",
+        "en": "Maya (Holographic Presence)",
+        "es": "Maya (Presencia Holográfica)"
+      },
+      "localizedDescriptions": {
+        "pt": "Projeção holográfica interativa da Maya com base emissora circular ativa, partículas digitais ascendentes até a mão estendida, colar orbital reativo à voz e varredura em azul-ciano.",
+        "en": "Interactive holographic projection of Maya featuring an active circular emitter base, rising digital particles flowing to her outstretched hand, voice-reactive orbital planet necklace, and cyan-blue scanlines.",
+        "es": "Proyección holográfica interactiva de Maya con base emisora circular activa, partículas digitales ascendentes hacia la mano extendida, collar orbital reactivo a la voz y barrido en azul cian."
+      },
+      "author": "IRIUNAYA Holo Labs",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "hologram_portrait_v1"
+      },
+      "commerce": {
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/maya_holografica.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/maya_holografica_cover.png",
+      "recommendedWallpaperId": "horizonte_nebulosa"
     }
   ]
 }

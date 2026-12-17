@@ -779,7 +779,8 @@ class CoreSkinManager(
             "cidadela_orbital" to WallpaperCatalog.ID_ESTACAO_ORBITAL,
             "kitsune_astral" to WallpaperCatalog.ID_KITSUNE_ASTRAL,
             "dragao_plasma" to WallpaperCatalog.ID_DRAGAO_PLASMA,
-            "lumen_solar" to WallpaperCatalog.ID_LUMEN_SOLAR
+            "lumen_solar" to WallpaperCatalog.ID_LUMEN_SOLAR,
+            "maya_holografica" to WallpaperCatalog.ID_HORIZONTE_NEBULOSA
         )
 
         fun recommendedWallpaperIdForSkin(skinId: String?): String? {

@@ -38,18 +38,20 @@ import kotlin.math.sin
  * Animated holographic portrait renderer for character skins:
  * - "Amore Holográfica" (`HologramAnimationPreset.PLAYFUL_3D`)
  * - "Íris — Presença Holográfica" (`HologramAnimationPreset.ORGANIC_IRIS`)
+ * - "Maya — Presença Holográfica" (`HologramAnimationPreset.MAYA_INTERACTIVE`)
  *
  * Key architecture & visual behavior:
  * - Zero generic orbital rings (`usesOrbitalSystem = false`).
  * - True Luma-to-Alpha background removal via `HybridSkinBitmapCache` + preset-calibrated
  *   interior opacity recovery + soft outer border smoothing so no rectangular box ever shows.
  * - Fixed bottom anchor inside `renderBounds` (never levitates vertically).
- * - `drawBitmapMesh` (18x22) drives either playful tilt/curls (`PLAYFUL_3D`) or slow chest/shoulder
- *   breathing, lateral hair-tip sway, rigid crisp face, and organic outstretched hand poise
- *   (`ORGANIC_IRIS`).
+ * - `drawBitmapMesh` (18x22) drives either playful tilt/curls (`PLAYFUL_3D`), slow chest/shoulder
+ *   breathing with outstretched hand poise (`ORGANIC_IRIS`), or curly-hair wave, rigid orbital
+ *   necklace/face/emitter, and subtle foreground hand motion (`MAYA_INTERACTIVE`).
  * - Silhouette-scoped scanlines (`SRC_ATOP`), vertical base projector rays (`ORGANIC_IRIS`),
- *   occasional contour micro-glitches, rising holo particles, and tap/voice reactivity
- *   (including a cobalt-blue pulse radiating from Íris's outstretched hand).
+ *   pulsing circular emitter core + base-to-hand digital stream + voice-reactive necklace glow
+ *   (`MAYA_INTERACTIVE`), occasional contour micro-glitches, rising holo particles, and tap/voice
+ *   light waves radiating from outstretched hand and circular base emitter.
  */
 internal class HologramPortraitCoreRenderer(
     context: Context,
@@ -119,6 +121,34 @@ internal class HologramPortraitCoreRenderer(
             sizeRatio = 0.75f + (i % 4) * 0.25f,
             isPink = i % 2 == 0,
             isPixelSquare = i % 3 != 0
+        )
+    }
+
+    private data class BaseToHandParticleSeed(
+        val phase: Float,
+        val speed: Float,
+        val startOffsetU: Float,
+        val endOffsetU: Float,
+        val endOffsetV: Float,
+        val curveAmp: Float,
+        val sizeRatio: Float,
+        val isAccent: Boolean,
+        val isPixelSquare: Boolean
+    )
+
+    private val mayaBaseToHandParticles = List(20) { i ->
+        val signed = if (i % 2 == 0) 1f else -1f
+        val norm = ((i * 0.6180339887f) % 1f)
+        BaseToHandParticleSeed(
+            phase = (i * 0.137f) % 1f,
+            speed = 0.28f + (i % 5) * 0.055f,
+            startOffsetU = (norm - 0.5f) * 0.32f,
+            endOffsetU = signed * (0.02f + (i % 4) * 0.032f),
+            endOffsetV = ((i % 3) - 1) * 0.045f,
+            curveAmp = signed * (0.022f + (i % 3) * 0.014f),
+            sizeRatio = 0.70f + (i % 4) * 0.22f,
+            isAccent = i % 3 == 0,
+            isPixelSquare = i % 5 != 0
         )
     }
 
@@ -219,6 +249,7 @@ internal class HologramPortraitCoreRenderer(
         return when (bodyCfg.drawableName.trim().lowercase()) {
             "", HologramPortraitBodyConfig.DEFAULT_DRAWABLE_NAME -> R.drawable.skin_hologram_amore
             HologramPortraitBodyConfig.IRIS_DRAWABLE_NAME -> R.drawable.skin_hologram_iris
+            HologramPortraitBodyConfig.MAYA_DRAWABLE_NAME -> R.drawable.skin_hologram_maya
             else -> {
                 val id = appContext.resources.getIdentifier(
                     bodyCfg.drawableName.trim(),
@@ -236,6 +267,7 @@ internal class HologramPortraitCoreRenderer(
         }
         return when (preset) {
             HologramAnimationPreset.ORGANIC_IRIS -> IRIS_PORTRAIT_ASPECT_RATIO
+            HologramAnimationPreset.MAYA_INTERACTIVE -> MAYA_PORTRAIT_ASPECT_RATIO
             HologramAnimationPreset.PLAYFUL_3D -> AMORE_PORTRAIT_ASPECT_RATIO
         }
     }
@@ -353,7 +385,35 @@ internal class HologramPortraitCoreRenderer(
                 var b = c and 0xFF
                 var newA = a0.toFloat()
 
-                if (preset == HologramAnimationPreset.ORGANIC_IRIS) {
+                if (preset == HologramAnimationPreset.MAYA_INTERACTIVE) {
+                    val inHeadCore = u in 0.29f..0.75f && v in 0.05f..0.37f &&
+                        hypot((u - MAYA_FACE_U) / 0.22f, (v - MAYA_FACE_V) / 0.16f) <= 1.05f
+                    val inTorsoTop = u in 0.24f..0.81f && v in 0.39f..0.89f
+                    val threshold = if (inTorsoTop) 32 else 26
+
+                    if ((inHeadCore || inTorsoTop) && a0 >= threshold) {
+                        val bodyWeight = smoothstep(threshold.toFloat(), threshold + 58f, a0.toFloat())
+                        val targetAlpha = if (inTorsoTop) 236f else 246f
+                        if (targetAlpha > newA && bodyWeight > 0.001f) {
+                            val boostedA = newA + (targetAlpha - newA) * bodyWeight
+                            val rgbRatio = newA / max(1f, boostedA)
+                            r = (r * rgbRatio).toInt().coerceIn(0, 255)
+                            g = (g * rgbRatio).toInt().coerceIn(0, 255)
+                            b = (b * rgbRatio).toInt().coerceIn(0, 255)
+                            newA = boostedA
+                        }
+                    }
+
+                    // Keep circular emitter base crisp and unclipped down to renderBounds.bottom
+                    val sideFade = smoothstep(0.006f, 0.030f, u) * (1f - smoothstep(0.970f, 0.994f, u))
+                    val topFade = smoothstep(0.006f, 0.032f, v)
+                    val finalA = (newA * sideFade * topFade).toInt().coerceIn(0, 255)
+                    pixels[rowOff + px] = if (finalA <= 1) {
+                        0
+                    } else {
+                        (finalA shl 24) or (r shl 16) or (g shl 8) or b
+                    }
+                } else if (preset == HologramAnimationPreset.ORGANIC_IRIS) {
                     val inHeadCore = u in 0.27f..0.73f && v in 0.06f..0.44f &&
                         hypot((u - 0.50f) / 0.23f, (v - 0.24f) / 0.19f) <= 1.05f
                     val inTorsoTank = u in 0.18f..0.82f && v in 0.44f..0.96f
@@ -579,15 +639,19 @@ internal class HologramPortraitCoreRenderer(
         ensureShaders(cyan, pink)
 
         // Tap elastic spring (anchored at fixed bottom center so base never floats upward)
-        val tapDurationMs = if (preset == HologramAnimationPreset.ORGANIC_IRIS) {
-            IRIS_TAP_PULSE_DURATION_MS
-        } else {
-            TAP_PULSE_DURATION_MS
+        val tapDurationMs = when (preset) {
+            HologramAnimationPreset.ORGANIC_IRIS,
+            HologramAnimationPreset.MAYA_INTERACTIVE -> IRIS_TAP_PULSE_DURATION_MS
+            HologramAnimationPreset.PLAYFUL_3D -> TAP_PULSE_DURATION_MS
         }
         val tapElapsed = state.tapBurstElapsedMs
         val hasTapBurst = !staticFrame && tapElapsed >= 0f && tapElapsed < tapDurationMs
         val tapProgress = if (hasTapBurst) (tapElapsed / tapDurationMs).coerceIn(0f, 1f) else 0f
-        val elasticAmp = if (preset == HologramAnimationPreset.ORGANIC_IRIS) 0.018f else 0.042f
+        val elasticAmp = when (preset) {
+            HologramAnimationPreset.ORGANIC_IRIS -> 0.018f
+            HologramAnimationPreset.MAYA_INTERACTIVE -> 0.020f
+            HologramAnimationPreset.PLAYFUL_3D -> 0.042f
+        }
         val elasticPulse = if (hasTapBurst) {
             val env = sin(tapProgress * PI.toFloat()).pow(0.75f)
             val spring = cos(tapProgress * PI.toFloat() * 1.45f)
@@ -598,8 +662,12 @@ internal class HologramPortraitCoreRenderer(
         val pressScale = if (state.isPressed && !hasTapBurst) 0.978f else 1f
         val totalScale = (1f + elasticPulse) * pressScale
 
-        // 1. Voice-reactive & ambient aura behind portrait (cobalt-blue rhythm on ORGANIC_IRIS)
-        val voiceBoost = if (preset == HologramAnimationPreset.ORGANIC_IRIS) 185f else 148f
+        // 1. Voice-reactive & ambient aura behind portrait
+        val voiceBoost = when (preset) {
+            HologramAnimationPreset.ORGANIC_IRIS -> 185f
+            HologramAnimationPreset.MAYA_INTERACTIVE -> 192f
+            HologramAnimationPreset.PLAYFUL_3D -> 148f
+        }
         val baseAuraAlpha = ((52f + 22f * state.pulse + voiceBoost * voiceAmp + 82f * max(0f, elasticPulse) * 20f) * glowFactor)
             .toInt()
             .coerceIn(10, 248)
@@ -619,7 +687,11 @@ internal class HologramPortraitCoreRenderer(
             auraOvalRect.set(cyanCx - rx, cyanCy - ry, cyanCx + rx, cyanCy + ry)
             canvas.drawOval(auraOvalRect, auraGlowPaint)
 
-            val secAlphaBoost = if (preset == HologramAnimationPreset.ORGANIC_IRIS) 195f else 165f
+            val secAlphaBoost = when (preset) {
+                HologramAnimationPreset.ORGANIC_IRIS -> 195f
+                HologramAnimationPreset.MAYA_INTERACTIVE -> 200f
+                HologramAnimationPreset.PLAYFUL_3D -> 165f
+            }
             val pinkAlpha = ((48f + secAlphaBoost * voiceAmp + 70f * max(0f, elasticPulse) * 20f) * glowFactor)
                 .toInt()
                 .coerceIn(8, 250)
@@ -641,7 +713,7 @@ internal class HologramPortraitCoreRenderer(
         // 2. Grounded Hologram Projection Base Line at destRect.bottom (fixed, never levitates)
         if (!stealth) {
             val emitterW = portraitW * (0.78f + 0.12f * voiceAmp + 1.8f * max(0f, elasticPulse))
-            val emitterH = max(2f, portraitW * (if (preset == HologramAnimationPreset.ORGANIC_IRIS) 0.015f else 0.012f))
+            val emitterH = max(2f, portraitW * (if (preset == HologramAnimationPreset.PLAYFUL_3D) 0.012f else 0.015f))
             val emitterLeft = boundsCx - emitterW * 0.5f
             val emitterTop = boundsBottom - emitterH * 0.7f
             overlayMatrix.setScale(max(1f, emitterW) / 100f, 1f)
@@ -664,6 +736,23 @@ internal class HologramPortraitCoreRenderer(
                     tSec = tSec,
                     staticFrame = staticFrame,
                     voiceAmp = voiceAmp,
+                    glowFactor = glowFactor
+                )
+            } else if (preset == HologramAnimationPreset.MAYA_INTERACTIVE) {
+                drawMayaBaseEmitterCore(
+                    canvas = canvas,
+                    baseLeft = baseLeft,
+                    baseTop = baseTop,
+                    portraitW = portraitW,
+                    portraitH = portraitH,
+                    strokeComp = state.strokeCompFactor(),
+                    tSec = tSec,
+                    staticFrame = staticFrame,
+                    hasTapBurst = hasTapBurst,
+                    tapProgress = tapProgress,
+                    voiceAmp = voiceAmp,
+                    cyan = cyan,
+                    electricBlue = pink,
                     glowFactor = glowFactor
                 )
             }
@@ -712,7 +801,11 @@ internal class HologramPortraitCoreRenderer(
                 staticFrame = staticFrame,
                 scanlineBaseAlpha = bodyCfg.scanlineAlpha,
                 cyan = cyan,
-                voiceAmp = voiceAmp,
+                voiceAmp = if (preset == HologramAnimationPreset.MAYA_INTERACTIVE) {
+                    (voiceAmp * 1.25f).coerceIn(0f, 1f)
+                } else {
+                    voiceAmp
+                },
                 glowFactor = glowFactor
             )
         }
@@ -734,7 +827,7 @@ internal class HologramPortraitCoreRenderer(
             )
         }
 
-        // 6. For Íris: Cobalt-blue luminous light pulse radiating directly from her outstretched hand
+        // 6. Preset-specific hand & necklace reactivity
         if (!stealth && preset == HologramAnimationPreset.ORGANIC_IRIS && (hasTapBurst || voiceAmp > 0.02f)) {
             drawHandCobaltPulse(
                 canvas = canvas,
@@ -742,6 +835,8 @@ internal class HologramPortraitCoreRenderer(
                 baseTop = baseTop,
                 portraitW = portraitW,
                 portraitH = portraitH,
+                handU = IRIS_HAND_U,
+                handV = IRIS_HAND_V,
                 strokeComp = state.strokeCompFactor(),
                 tSec = tSec,
                 hasTapBurst = hasTapBurst,
@@ -751,12 +846,66 @@ internal class HologramPortraitCoreRenderer(
                 cobaltDeep = pink,
                 glowFactor = glowFactor
             )
+        } else if (!stealth && preset == HologramAnimationPreset.MAYA_INTERACTIVE) {
+            if (hasTapBurst) {
+                drawHandCobaltPulse(
+                    canvas = canvas,
+                    baseLeft = baseLeft,
+                    baseTop = baseTop,
+                    portraitW = portraitW,
+                    portraitH = portraitH,
+                    handU = MAYA_HAND_U,
+                    handV = MAYA_HAND_V,
+                    strokeComp = state.strokeCompFactor(),
+                    tSec = tSec,
+                    hasTapBurst = true,
+                    tapProgress = tapProgress,
+                    voiceAmp = voiceAmp,
+                    cobaltBright = cyan,
+                    cobaltDeep = pink,
+                    glowFactor = glowFactor
+                )
+            }
+            if (voiceAmp > 0.02f || hasTapBurst) {
+                drawMayaNecklaceVoiceGlow(
+                    canvas = canvas,
+                    baseLeft = baseLeft,
+                    baseTop = baseTop,
+                    portraitW = portraitW,
+                    portraitH = portraitH,
+                    strokeComp = state.strokeCompFactor(),
+                    tSec = tSec,
+                    voiceAmp = voiceAmp,
+                    tapProgress = tapProgress,
+                    hasTapBurst = hasTapBurst,
+                    cyan = cyan,
+                    electricBlue = pink,
+                    glowFactor = glowFactor
+                )
+            }
         }
 
         canvas.restore() // end fixed-bottom elastic scale
 
         // 7. Rising luminous holographic particles
         if (!stealth) {
+            if (preset == HologramAnimationPreset.MAYA_INTERACTIVE) {
+                drawMayaBaseToHandParticles(
+                    canvas = canvas,
+                    baseLeft = baseLeft,
+                    baseTop = baseTop,
+                    portraitW = portraitW,
+                    portraitH = portraitH,
+                    strokeComp = state.strokeCompFactor(),
+                    tSec = tSec,
+                    hasTapBurst = hasTapBurst,
+                    tapProgress = tapProgress,
+                    cyan = cyan,
+                    electricBlue = pink,
+                    voiceAmp = voiceAmp,
+                    glowFactor = glowFactor
+                )
+            }
             drawRisingHoloParticles(
                 canvas = canvas,
                 cx = boundsCx,
@@ -774,15 +923,15 @@ internal class HologramPortraitCoreRenderer(
 
         // 8. Tap burst particles
         if (hasTapBurst) {
-            val burstCx = if (preset == HologramAnimationPreset.ORGANIC_IRIS) {
-                baseLeft + portraitW * IRIS_HAND_U
-            } else {
-                boundsCx
+            val burstCx = when (preset) {
+                HologramAnimationPreset.ORGANIC_IRIS -> baseLeft + portraitW * IRIS_HAND_U
+                HologramAnimationPreset.MAYA_INTERACTIVE -> baseLeft + portraitW * MAYA_HAND_U
+                HologramAnimationPreset.PLAYFUL_3D -> boundsCx
             }
-            val burstOriginY = if (preset == HologramAnimationPreset.ORGANIC_IRIS) {
-                baseTop + portraitH * IRIS_HAND_V
-            } else {
-                boundsBottom - portraitH * 0.34f
+            val burstOriginY = when (preset) {
+                HologramAnimationPreset.ORGANIC_IRIS -> baseTop + portraitH * IRIS_HAND_V
+                HologramAnimationPreset.MAYA_INTERACTIVE -> baseTop + portraitH * MAYA_HAND_V
+                HologramAnimationPreset.PLAYFUL_3D -> boundsBottom - portraitH * 0.34f
             }
             drawTapBurstParticles(
                 canvas = canvas,
@@ -814,6 +963,80 @@ internal class HologramPortraitCoreRenderer(
         staticFrame: Boolean,
         tSec: Float
     ) {
+        if (preset == HologramAnimationPreset.MAYA_INTERACTIVE) {
+            val breathWave = if (staticFrame) 0f else sin(tSec * 1.48f)
+            val handWave = if (staticFrame) 0f else sin(tSec * 1.75f - 0.25f)
+            val handMicro = if (staticFrame) 0f else cos(tSec * 2.40f)
+
+            var idx = 0
+            for (row in 0..MESH_ROWS) {
+                val v = row / MESH_ROWS.toFloat()
+                val baseY = top + v * height
+
+                // Circular base emitter & lower rings (v >= 0.895) stay 100% rigid and anchored at bottom
+                val baseAnchorMask = smoothstep(0.895f, 0.775f, v)
+                val chestBreathMask = baseAnchorMask * smoothstep(0.39f, 0.48f, v) * smoothstep(0.88f, 0.68f, v)
+                val hairVertMask = smoothstep(0.08f, 0.20f, v) * smoothstep(0.62f, 0.44f, v)
+
+                for (col in 0..MESH_COLS) {
+                    val u = col / MESH_COLS.toFloat()
+                    val baseX = left + u * width
+
+                    var targetX = baseX
+                    var targetY = baseY
+
+                    if (!staticFrame && baseAnchorMask > 0.001f) {
+                        // Keep face oval AND orbital planet necklace 100% rigid and distortion-free
+                        val faceDist = hypot((u - MAYA_FACE_U) / 0.165f, (v - MAYA_FACE_V) / 0.130f)
+                        val faceFreedom = smoothstep(0.92f, 1.32f, faceDist)
+
+                        val necklaceDist = hypot((u - MAYA_NECKLACE_U) / 0.085f, (v - MAYA_NECKLACE_V) / 0.065f)
+                        val necklaceFreedom = smoothstep(0.85f, 1.25f, necklaceDist)
+
+                        val rigidFreedom = faceFreedom * necklaceFreedom
+
+                        // 1. Smooth breathing on shoulders & chest
+                        if (chestBreathMask > 0.001f && rigidFreedom > 0.001f) {
+                            val wMask = chestBreathMask * rigidFreedom
+                            targetY -= height * 0.0046f * breathWave * wMask
+                            targetX += width * 0.0038f * breathWave * wMask * ((u - 0.52f) * 2f)
+                        }
+
+                        // 2. Gentle natural wave on curly hair tips
+                        if ((u < MAYA_HAIR_LEFT_U || u > MAYA_HAIR_RIGHT_U) &&
+                            hairVertMask > 0.001f &&
+                            rigidFreedom > 0.001f
+                        ) {
+                            val isLeft = u < MAYA_HAIR_LEFT_U
+                            val distFromFace = if (isLeft) {
+                                (MAYA_HAIR_LEFT_U - u) / MAYA_HAIR_LEFT_U
+                            } else {
+                                (u - MAYA_HAIR_RIGHT_U) / (1f - MAYA_HAIR_RIGHT_U)
+                            }.coerceIn(0f, 1f)
+                            val hairPhase = tSec * 2.05f + v * 5.1f + (if (isLeft) 0f else 1.15f)
+                            val hairWeight = distFromFace.pow(1.12f) * hairVertMask * rigidFreedom * baseAnchorMask
+                            targetX += (if (isLeft) -1f else 1f) * width * 0.0092f * hairWeight * sin(hairPhase)
+                            targetY += height * 0.0048f * hairWeight * cos(hairPhase * 0.85f)
+                        }
+
+                        // 3. Subtle organic micro-movement on outstretched foreground hand
+                        val handDist = hypot((u - MAYA_HAND_U) / 0.175f, (v - MAYA_HAND_V) / 0.135f)
+                        if (handDist < 1.05f) {
+                            val handMask = (1f - smoothstep(0.20f, 1.05f, handDist)) * baseAnchorMask * rigidFreedom
+                            if (handMask > 0.001f) {
+                                targetY -= height * (0.0068f * handWave + 0.0020f * handMicro) * handMask
+                                targetX += width * 0.0032f * cos(tSec * 1.40f) * handMask
+                            }
+                        }
+                    }
+
+                    meshVerts[idx++] = targetX
+                    meshVerts[idx++] = targetY
+                }
+            }
+            return
+        }
+
         if (preset == HologramAnimationPreset.ORGANIC_IRIS) {
             val breathWave = if (staticFrame) 0f else sin(tSec * 1.45f)
             val handWave = if (staticFrame) 0f else sin(tSec * 1.85f - 0.35f)
@@ -988,10 +1211,148 @@ internal class HologramPortraitCoreRenderer(
     }
 
     /**
-     * Emits a luminous cobalt-blue light pulse radiating directly from Íris's outstretched palm
-     * when tapped or in rhythm with speech (`voiceAmp > 0`).
+     * Pulsing luminous energy core at the center of Maya's circular hologram emitter base,
+     * plus expanding cyan-blue light wave rings on tap or voice activity.
      */
-    private fun drawHandCobaltPulse(
+    private fun drawMayaBaseEmitterCore(
+        canvas: Canvas,
+        baseLeft: Float,
+        baseTop: Float,
+        portraitW: Float,
+        portraitH: Float,
+        strokeComp: Float,
+        tSec: Float,
+        staticFrame: Boolean,
+        hasTapBurst: Boolean,
+        tapProgress: Float,
+        voiceAmp: Float,
+        cyan: Int,
+        electricBlue: Int,
+        glowFactor: Float
+    ) {
+        val emitterX = baseLeft + portraitW * MAYA_EMITTER_U
+        val emitterY = baseTop + portraitH * MAYA_EMITTER_V
+        val idlePulse = if (staticFrame) 0.55f else 0.5f + 0.5f * sin(tSec * 3.1f)
+        val tapStrength = if (hasTapBurst) sin(tapProgress * PI.toFloat()).pow(0.65f).coerceIn(0f, 1f) else 0f
+        val strength = max(idlePulse * 0.42f, max(voiceAmp * 1.15f, tapStrength)).coerceIn(0f, 1.15f)
+
+        // Core radial flare flattened in Y to match emitter perspective
+        val rx = portraitW * (0.19f + 0.14f * strength)
+        val ry = rx * 0.34f
+        cyanAuraShader?.let { shader ->
+            overlayMatrix.setScale(max(1f, rx) / 100f, max(1f, ry) / 100f)
+            overlayMatrix.postTranslate(emitterX, emitterY)
+            shader.setLocalMatrix(overlayMatrix)
+            auraGlowPaint.shader = shader
+            auraGlowPaint.alpha = ((115f + 130f * strength) * glowFactor).toInt().coerceIn(0, 250)
+            auraOvalRect.set(emitterX - rx, emitterY - ry, emitterX + rx, emitterY + ry)
+            canvas.drawOval(auraOvalRect, auraGlowPaint)
+        }
+        pinkAuraShader?.let { shader ->
+            val rxOuter = rx * 1.55f
+            val ryOuter = ry * 1.45f
+            overlayMatrix.setScale(max(1f, rxOuter) / 100f, max(1f, ryOuter) / 100f)
+            overlayMatrix.postTranslate(emitterX, emitterY)
+            shader.setLocalMatrix(overlayMatrix)
+            auraGlowPaint.shader = shader
+            auraGlowPaint.alpha = ((80f + 115f * strength) * glowFactor).toInt().coerceIn(0, 235)
+            auraOvalRect.set(emitterX - rxOuter, emitterY - ryOuter, emitterX + rxOuter, emitterY + ryOuter)
+            canvas.drawOval(auraOvalRect, auraGlowPaint)
+        }
+        auraGlowPaint.shader = null
+
+        // Expanding light waves from circular base emitter on tap
+        if (hasTapBurst) {
+            for (wave in 0..1) {
+                val localP = ((tapProgress - wave * 0.16f) / 0.84f).coerceIn(0f, 1f)
+                if (localP <= 0f || localP >= 1f) continue
+                val ease = 1f - (1f - localP).pow(2f)
+                val ringRx = portraitW * (0.09f + 0.38f * ease)
+                val ringRy = ringRx * 0.28f
+                val ringAlpha = ((225f * (1f - localP).pow(1.2f)) * glowFactor).toInt().coerceIn(0, 245)
+                handRingPaint.color = withColorAlpha(if (wave == 0) cyan else electricBlue, ringAlpha)
+                handRingPaint.strokeWidth = max(1.4f, portraitW * (0.011f - 0.005f * localP) * strokeComp)
+                auraOvalRect.set(emitterX - ringRx, emitterY - ringRy, emitterX + ringRx, emitterY + ringRy)
+                canvas.drawOval(auraOvalRect, handRingPaint)
+            }
+        }
+
+        // Speech-reactive expanding ellipse across emitter disk
+        if (!staticFrame && voiceAmp > 0.03f) {
+            val phase = (tSec * 2.15f) % 1f
+            val ringRx = portraitW * (0.11f + (0.24f + 0.14f * voiceAmp) * phase)
+            val ringRy = ringRx * 0.28f
+            val ringAlpha = ((175f * voiceAmp * (1f - phase)) * glowFactor).toInt().coerceIn(0, 225)
+            handRingPaint.color = withColorAlpha(cyan, ringAlpha)
+            handRingPaint.strokeWidth = max(1.2f, portraitW * 0.008f * strokeComp)
+            auraOvalRect.set(emitterX - ringRx, emitterY - ringRy, emitterX + ringRx, emitterY + ringRy)
+            canvas.drawOval(auraOvalRect, handRingPaint)
+        }
+    }
+
+    /**
+     * Intensifies the orbital planet necklace glow in cyan/electric-blue in rhythm with speech.
+     */
+    private fun drawMayaNecklaceVoiceGlow(
+        canvas: Canvas,
+        baseLeft: Float,
+        baseTop: Float,
+        portraitW: Float,
+        portraitH: Float,
+        strokeComp: Float,
+        tSec: Float,
+        voiceAmp: Float,
+        tapProgress: Float,
+        hasTapBurst: Boolean,
+        cyan: Int,
+        electricBlue: Int,
+        glowFactor: Float
+    ) {
+        val neckX = baseLeft + portraitW * MAYA_NECKLACE_U
+        val neckY = baseTop + portraitH * MAYA_NECKLACE_V
+        val tapBoost = if (hasTapBurst) sin(tapProgress * PI.toFloat()).pow(0.8f) * 0.45f else 0f
+        val strength = max(voiceAmp, tapBoost).coerceIn(0f, 1f)
+        if (strength <= 0.02f) return
+
+        val glowR = portraitW * (0.055f + 0.065f * strength)
+        cyanAuraShader?.let { shader ->
+            overlayMatrix.setScale(max(1f, glowR) / 100f, max(1f, glowR) / 100f)
+            overlayMatrix.postTranslate(neckX, neckY)
+            shader.setLocalMatrix(overlayMatrix)
+            auraGlowPaint.shader = shader
+            auraGlowPaint.alpha = ((105f + 145f * strength) * glowFactor).toInt().coerceIn(0, 250)
+            auraOvalRect.set(neckX - glowR, neckY - glowR, neckX + glowR, neckY + glowR)
+            canvas.drawOval(auraOvalRect, auraGlowPaint)
+        }
+        pinkAuraShader?.let { shader ->
+            val outerR = glowR * 1.45f
+            overlayMatrix.setScale(max(1f, outerR) / 100f, max(1f, outerR) / 100f)
+            overlayMatrix.postTranslate(neckX, neckY)
+            shader.setLocalMatrix(overlayMatrix)
+            auraGlowPaint.shader = shader
+            auraGlowPaint.alpha = ((85f + 135f * strength) * glowFactor).toInt().coerceIn(0, 235)
+            auraOvalRect.set(neckX - outerR, neckY - outerR, neckX + outerR, neckY + outerR)
+            canvas.drawOval(auraOvalRect, auraGlowPaint)
+        }
+        auraGlowPaint.shader = null
+
+        val ringPhase = (tSec * 2.4f) % 1f
+        val ringR = portraitW * (0.025f + (0.045f + 0.030f * strength) * ringPhase)
+        val ringAlpha = ((185f * strength * (1f - ringPhase)) * glowFactor).toInt().coerceIn(0, 230)
+        handRingPaint.color = withColorAlpha(electricBlue, ringAlpha)
+        handRingPaint.strokeWidth = max(1.0f, portraitW * 0.0055f * strokeComp)
+        canvas.drawCircle(neckX, neckY, ringR, handRingPaint)
+        if (voiceAmp > 0.12f) {
+            particlePaint.color = withColorAlpha(cyan, (190f * voiceAmp * glowFactor).toInt().coerceIn(0, 240))
+            canvas.drawCircle(neckX, neckY, max(1.2f, portraitW * 0.009f * strokeComp), particlePaint)
+        }
+    }
+
+    /**
+     * Digital hologram stream rising smoothly from Maya's circular base emitter toward and around
+     * her outstretched foreground hand. Zero per-frame allocations.
+     */
+    private fun drawMayaBaseToHandParticles(
         canvas: Canvas,
         baseLeft: Float,
         baseTop: Float,
@@ -1001,13 +1362,66 @@ internal class HologramPortraitCoreRenderer(
         tSec: Float,
         hasTapBurst: Boolean,
         tapProgress: Float,
+        cyan: Int,
+        electricBlue: Int,
+        voiceAmp: Float,
+        glowFactor: Float
+    ) {
+        val tapBoost = if (hasTapBurst) sin(tapProgress * PI.toFloat()) * 0.35f else 0f
+        for (i in mayaBaseToHandParticles.indices) {
+            val s = mayaBaseToHandParticles[i]
+            val p = (s.phase + tSec * (s.speed * (1f + 0.45f * voiceAmp + tapBoost))) % 1f
+            val fade = sin(p * PI.toFloat()).pow(0.75f).coerceIn(0f, 1f)
+            val twinkle = 0.58f + 0.42f * sin(tSec * 4.4f + i * 1.19f)
+            val alpha = ((195f * fade * twinkle + 75f * voiceAmp + 90f * tapBoost) * glowFactor)
+                .toInt().coerceIn(0, 248)
+            if (alpha <= 6) continue
+
+            val startU = MAYA_EMITTER_U + s.startOffsetU
+            val endU = MAYA_HAND_U + s.endOffsetU
+            val endV = MAYA_HAND_V + s.endOffsetV
+            val easeP = 1f - (1f - p).pow(1.45f)
+            val arcSway = sin(p * PI.toFloat()) * s.curveAmp
+            val u = startU + (endU - startU) * easeP + arcSway
+            val v = MAYA_EMITTER_V + (endV - MAYA_EMITTER_V) * easeP
+
+            val px = baseLeft + portraitW * u
+            val py = baseTop + portraitH * v
+            val rad = max(1.1f, portraitW * (0.0068f + 0.0072f * s.sizeRatio) * strokeComp)
+
+            particlePaint.color = withColorAlpha(if (s.isAccent) electricBlue else cyan, alpha)
+            if (s.isPixelSquare) {
+                particleRect.set(px - rad, py - rad, px + rad, py + rad)
+                canvas.drawRect(particleRect, particlePaint)
+            } else {
+                canvas.drawCircle(px, py, rad, particlePaint)
+            }
+        }
+    }
+
+    /**
+     * Emits a luminous cyan/cobalt-blue light pulse radiating directly from the outstretched palm
+     * when tapped or in rhythm with speech (`voiceAmp > 0`).
+     */
+    private fun drawHandCobaltPulse(
+        canvas: Canvas,
+        baseLeft: Float,
+        baseTop: Float,
+        portraitW: Float,
+        portraitH: Float,
+        handU: Float,
+        handV: Float,
+        strokeComp: Float,
+        tSec: Float,
+        hasTapBurst: Boolean,
+        tapProgress: Float,
         voiceAmp: Float,
         cobaltBright: Int,
         cobaltDeep: Int,
         glowFactor: Float
     ) {
-        val handX = baseLeft + portraitW * IRIS_HAND_U
-        val handY = baseTop + portraitH * IRIS_HAND_V
+        val handX = baseLeft + portraitW * handU
+        val handY = baseTop + portraitH * handV
 
         val tapIntensity = if (hasTapBurst) {
             sin(tapProgress * PI.toFloat()).pow(0.65f).coerceIn(0f, 1f)
@@ -1017,7 +1431,7 @@ internal class HologramPortraitCoreRenderer(
         val combinedStrength = max(tapIntensity, (voiceAmp * 1.15f).coerceIn(0f, 1f))
         if (combinedStrength <= 0.02f) return
 
-        // 1. Radial cobalt-blue + luminous sky-blue palm core glow
+        // 1. Radial cyan-blue + electric sky-blue palm core glow
         val glowR = portraitW * (0.14f + 0.16f * combinedStrength)
         val shader = cyanAuraShader
         if (shader != null) {
@@ -1042,7 +1456,7 @@ internal class HologramPortraitCoreRenderer(
         }
         auraGlowPaint.shader = null
 
-        // 2. Expanding cobalt-blue pulse wave rings from the outstretched palm
+        // 2. Expanding cyan-blue pulse wave rings from the outstretched palm
         if (hasTapBurst) {
             for (wave in 0..1) {
                 val localP = ((tapProgress - wave * 0.18f) / 0.82f).coerceIn(0f, 1f)
@@ -1242,6 +1656,7 @@ internal class HologramPortraitCoreRenderer(
     companion object {
         private const val AMORE_PORTRAIT_ASPECT_RATIO = 0.75f // 864 x 1152
         private const val IRIS_PORTRAIT_ASPECT_RATIO = 896f / 1119f // ~0.8007 (4:5)
+        private const val MAYA_PORTRAIT_ASPECT_RATIO = 832f / 1248f // 0.6667 (2:3)
         private const val MESH_COLS = 18
         private const val MESH_ROWS = 22
         private const val TAP_PULSE_DURATION_MS = 460f
@@ -1253,11 +1668,23 @@ internal class HologramPortraitCoreRenderer(
         private const val CURL_LEFT_U = 0.24f
         private const val CURL_RIGHT_U = 0.75f
 
-        // Face exclusion, hair tips, and outstretched palm coordinates measured on skin_hologram_iris (896x1119)
+        // Face exclusion, hair tips, and outstretched palm coordinates measured on skin_hologram_iris
         private const val IRIS_HAIR_LEFT_U = 0.34f
         private const val IRIS_HAIR_RIGHT_U = 0.66f
         private const val IRIS_HAND_U = 0.335f
         private const val IRIS_HAND_V = 0.605f
+
+        // Rigid landmarks, hair tips, outstretched hand, necklace, and emitter core measured on skin_hologram_maya (832x1248)
+        private const val MAYA_FACE_U = 0.525f
+        private const val MAYA_FACE_V = 0.215f
+        private const val MAYA_NECKLACE_U = 0.505f
+        private const val MAYA_NECKLACE_V = 0.415f
+        private const val MAYA_HAIR_LEFT_U = 0.375f
+        private const val MAYA_HAIR_RIGHT_U = 0.675f
+        private const val MAYA_HAND_U = 0.235f
+        private const val MAYA_HAND_V = 0.725f
+        private const val MAYA_EMITTER_U = 0.505f
+        private const val MAYA_EMITTER_V = 0.945f
 
         private val IRIS_BEAM_U = floatArrayOf(0.16f, 0.24f, 0.33f, 0.42f, 0.50f, 0.59f, 0.67f, 0.76f, 0.84f)
         private val IRIS_BEAM_W = floatArrayOf(0.032f, 0.044f, 0.036f, 0.048f, 0.052f, 0.042f, 0.046f, 0.038f, 0.030f)
