@@ -9,6 +9,7 @@ import com.nossouniverso.launcher.model.CoreParticleSpec
 import com.nossouniverso.launcher.model.CoreSkinSpec
 import com.nossouniverso.launcher.model.CoreTelemetryStyle
 import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
+import com.nossouniverso.launcher.model.HologramPortraitBodyConfig
 import com.nossouniverso.launcher.model.KitsuneAstralBodyConfig
 import com.nossouniverso.launcher.model.LumenSolarBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
@@ -747,6 +748,10 @@ object CoreSkinColorHarmonizer {
                 goldColor = hudSecondaryColor,
                 cyanColor = blend(hudPrimaryColor, COLOR_WHITE, 0.35f),
                 starCoreColor = blend(hudSecondaryColor, COLOR_WHITE, 0.72f)
+            )
+            is HologramPortraitBodyConfig -> body.copy(
+                neonCyanColor = hudPrimaryColor,
+                neonPinkColor = hudSecondaryColor
             )
             else -> body
         }

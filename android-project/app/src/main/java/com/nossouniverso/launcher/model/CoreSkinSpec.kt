@@ -231,6 +231,21 @@ data class SkinDimensionSpec(
                     immersiveAnchorOffsetY = -0.07f,
                     hitBoxRadiusRatio = 0.44f
                 )
+                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+                    geometryType == CoreSkinCompatibility.GEOMETRY_HOLOGRAM_PORTRAIT_V1 -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 0.75f,
+                    expandedAspectRatio = 0.75f,
+                    immersiveAspectRatio = 0.75f,
+                    compactScale = 0.94f,
+                    expandedScale = 1.18f,
+                    immersiveScale = 1.44f,
+                    marginRatio = 0.06f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = 0.02f,
+                    immersiveAnchorOffsetY = 0.08f,
+                    hitBoxRadiusRatio = 0.44f
+                )
                 else -> SkinDimensionSpec()
             }
         }
@@ -297,6 +312,7 @@ object CoreRendererIds {
     const val KITSUNE_ASTRAL_ENTITY = "kitsune_astral_v1"
     const val CIDADELA_ORBITAL_ENTITY = "cidadela_orbital_v1"
     const val FENDA_DIMENSIONAL_ENTITY = "fenda_dimensional_v1"
+    const val HOLOGRAM_PORTRAIT_V1 = "hologram_portrait_v1"
 
     fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
         if (bodyMode == CoreBodyMode.SKIN_PACKAGE &&
@@ -424,6 +440,31 @@ data class FendaDimensionalBodyConfig(
     val tunnelPulsePeriodMs: Float = 2800f
 ) : CoreBodyConfig
 
+enum class HologramAnimationPreset(val id: String) {
+    PLAYFUL_3D("playful_3d");
+
+    companion object {
+        fun fromId(raw: String?): HologramAnimationPreset {
+            val clean = raw?.trim()?.lowercase().orEmpty()
+            return values().firstOrNull { it.id == clean } ?: PLAYFUL_3D
+        }
+    }
+}
+
+data class HologramPortraitBodyConfig(
+    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_HOLOGRAM_PORTRAIT_V1,
+    override val usesOrbitalSystem: Boolean = false,
+    val drawableName: String = DEFAULT_DRAWABLE_NAME,
+    val animationPreset: HologramAnimationPreset = HologramAnimationPreset.PLAYFUL_3D,
+    val neonCyanColor: Int = 0xFF00F0FF.toInt(),
+    val neonPinkColor: Int = 0xFFFF4FD8.toInt(),
+    val scanlineAlpha: Float = 0.24f
+) : CoreBodyConfig {
+    companion object {
+        const val DEFAULT_DRAWABLE_NAME = "skin_hologram_amore"
+    }
+}
+
 data class CoreSkinSpec(
     val skinId: String,
     val displayName: String,
@@ -483,6 +524,10 @@ data class CoreSkinSpec(
     fun fendaDimensionalBodyOrDefault(): FendaDimensionalBodyConfig {
         return (bodyConfig as? FendaDimensionalBodyConfig) ?: FendaDimensionalBodyConfig()
     }
+
+    fun hologramPortraitBodyOrDefault(): HologramPortraitBodyConfig {
+        return (bodyConfig as? HologramPortraitBodyConfig) ?: HologramPortraitBodyConfig()
+    }
 }
 
 data class CoreSkinCompatibility(
@@ -500,6 +545,7 @@ data class CoreSkinCompatibility(
         const val GEOMETRY_KITSUNE_ASTRAL_V1 = "kitsune_astral_v1"
         const val GEOMETRY_CIDADELA_ORBITAL_V1 = "cidadela_orbital_v1"
         const val GEOMETRY_FENDA_DIMENSIONAL_V1 = "fenda_dimensional_v1"
+        const val GEOMETRY_HOLOGRAM_PORTRAIT_V1 = "hologram_portrait_v1"
         val SUPPORTED_GEOMETRY_TYPES = setOf(
             GEOMETRY_SPHERE_V1,
             GEOMETRY_LUMEN_SOLAR_V1,
@@ -508,7 +554,8 @@ data class CoreSkinCompatibility(
             GEOMETRY_SINGULARIDADE_ABISSAL_V1,
             GEOMETRY_KITSUNE_ASTRAL_V1,
             GEOMETRY_CIDADELA_ORBITAL_V1,
-            GEOMETRY_FENDA_DIMENSIONAL_V1
+            GEOMETRY_FENDA_DIMENSIONAL_V1,
+            GEOMETRY_HOLOGRAM_PORTRAIT_V1
         )
     }
 }

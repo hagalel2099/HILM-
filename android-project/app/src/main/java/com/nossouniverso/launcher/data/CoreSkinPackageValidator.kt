@@ -251,12 +251,33 @@ object CoreSkinPackageValidator {
             CoreSkinCompatibility.GEOMETRY_KITSUNE_ASTRAL_V1 -> validateKitsuneAstralVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_CIDADELA_ORBITAL_V1 -> validateCidadelaOrbitalVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_FENDA_DIMENSIONAL_V1 -> validateFendaDimensionalVisualSchema(visual)
+            CoreSkinCompatibility.GEOMETRY_HOLOGRAM_PORTRAIT_V1 -> validateHologramPortraitVisualSchema(visual)
             else -> if (enforceCompatibility) {
                 "Unsupported core geometryType: $geometryType"
             } else {
                 null
             }
         }
+    }
+
+    private fun validateHologramPortraitVisualSchema(visual: JSONObject): String? {
+        val colors = visual.optJSONObject("colors") ?: return "Missing visual.colors section."
+        listOf("primary", "secondary", "coreTint", "aura", "specular").forEach { colorField ->
+            val raw = colors.optString(colorField, "")
+            if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                return "Invalid hex color in visual.colors.$colorField"
+            }
+        }
+        val hologram = visual.optJSONObject("hologram")
+        if (hologram != null) {
+            listOf("neonCyan", "neonPink").forEach { colorField ->
+                val raw = hologram.optString(colorField, "")
+                if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                    return "Invalid hex color in visual.hologram.$colorField"
+                }
+            }
+        }
+        return null
     }
 
     private fun validateFendaDimensionalVisualSchema(visual: JSONObject): String? {

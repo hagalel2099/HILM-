@@ -16,6 +16,8 @@ import com.nossouniverso.launcher.model.SkinDimensionSpec
 import com.nossouniverso.launcher.model.CidadelaOrbitalBodyConfig
 import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
 import com.nossouniverso.launcher.model.FendaDimensionalBodyConfig
+import com.nossouniverso.launcher.model.HologramAnimationPreset
+import com.nossouniverso.launcher.model.HologramPortraitBodyConfig
 import com.nossouniverso.launcher.model.KitsuneAstralBodyConfig
 import com.nossouniverso.launcher.model.LumenSolarBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
@@ -67,6 +69,10 @@ object CoreSkinSpecLoader {
                 localizedTitle = localizedTitle
             )
             CoreSkinCompatibility.GEOMETRY_FENDA_DIMENSIONAL_V1 -> loadFendaDimensionalV1Spec(
+                manifest = manifest,
+                localizedTitle = localizedTitle
+            )
+            CoreSkinCompatibility.GEOMETRY_HOLOGRAM_PORTRAIT_V1 -> loadHologramPortraitV1Spec(
                 manifest = manifest,
                 localizedTitle = localizedTitle
             )
@@ -195,6 +201,124 @@ object CoreSkinSpecLoader {
             hitBoxRadiusRatio = dimObj.optDouble("hitBoxRadiusRatio", base.hitBoxRadiusRatio.toDouble())
                 .toFloat().coerceIn(0.28f, 0.62f)
         )
+    }
+
+    private fun loadHologramPortraitV1Spec(
+        manifest: CoreSkinPackageManifest,
+        localizedTitle: String
+    ): Result<CoreSkinSpec> {
+        return try {
+            val visual = JSONObject(manifest.rawVisualJson)
+            val colors = visual.optJSONObject("colors") ?: JSONObject()
+            val holoObj = visual.optJSONObject("hologram") ?: JSONObject()
+            val lighting = visual.optJSONObject("lighting") ?: JSONObject()
+            val telemetryObj = visual.optJSONObject("telemetry")
+
+            val primaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("primary"),
+                0xFF00F0FF.toInt()
+            )
+            val secondaryColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("secondary"),
+                0xFFFF4FD8.toInt()
+            )
+            val auraColor = CoreSkinPackageValidator.parseHexColorInt(
+                colors.optString("aura"),
+                primaryColor
+            )
+            val neonCyan = CoreSkinPackageValidator.parseHexColorInt(
+                holoObj.optString("neonCyan"),
+                primaryColor
+            )
+            val neonPink = CoreSkinPackageValidator.parseHexColorInt(
+                holoObj.optString("neonPink"),
+                secondaryColor
+            )
+            val drawableName = holoObj.optString("drawableName")
+                .trim()
+                .ifEmpty { HologramPortraitBodyConfig.DEFAULT_DRAWABLE_NAME }
+            val preset = HologramAnimationPreset.fromId(holoObj.optString("preset"))
+            val scanlineAlpha = holoObj.optDouble("scanlineAlpha", 0.24)
+                .toFloat().coerceIn(0.05f, 0.70f)
+
+            val telemetryStyle = if (telemetryObj != null) {
+                CoreTelemetryStyle(
+                    batteryChargingColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryChargingColor"),
+                        neonCyan
+                    ),
+                    batteryLowColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("batteryLowColor"),
+                        neonPink
+                    ),
+                    pillBgColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillBgColor"),
+                        0xEB070C18.toInt()
+                    ),
+                    pillStrokeColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillStrokeColor"),
+                        neonCyan
+                    ),
+                    pillDotColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillDotColor"),
+                        neonPink
+                    ),
+                    pillTextColor = CoreSkinPackageValidator.parseHexColorInt(
+                        telemetryObj.optString("pillTextColor"),
+                        0xFFECFEFF.toInt()
+                    )
+                )
+            } else {
+                CoreTelemetryStyle(
+                    batteryChargingColor = neonCyan,
+                    batteryLowColor = neonPink,
+                    pillBgColor = 0xEB070C18.toInt(),
+                    pillStrokeColor = neonCyan,
+                    pillDotColor = neonPink,
+                    pillTextColor = 0xFFECFEFF.toInt()
+                )
+            }
+
+            Result.success(
+                CoreSkinSpec(
+                    skinId = manifest.skinId,
+                    displayName = localizedTitle,
+                    bodyMode = CoreBodyMode.SKIN_PACKAGE,
+                    geometryType = manifest.compatibility.geometryType,
+                    rendererId = CoreRendererIds.HOLOGRAM_PORTRAIT_V1,
+                    primaryColor = primaryColor,
+                    secondaryColor = secondaryColor,
+                    auraColor = auraColor,
+                    glowIntensity = lighting.optDouble("glowIntensity", 1.12).toFloat().coerceIn(0.2f, 1.6f),
+                    auraRadiusRatio = lighting.optDouble("auraRadiusRatio", 1.28).toFloat().coerceIn(1.02f, 1.52f),
+                    breathPeriodMs = lighting.optDouble("breathPeriodMs", 3600.0).toFloat().coerceIn(1400f, 9000f),
+                    breathScaleAmp = lighting.optDouble("breathScaleAmp", 0.015).toFloat().coerceIn(0f, 0.08f),
+                    orbs = emptyList(),
+                    particles = CoreParticleSpec(
+                        enabled = true,
+                        count = 24,
+                        primaryColor = neonCyan,
+                        secondaryColor = neonPink,
+                        alphaScale = 0.85f
+                    ),
+                    telemetry = telemetryStyle,
+                    allowsHudHarmonize = visual.optBoolean("allowsHudHarmonize", true),
+                    dimensionSpec = parseDimensionSpec(visual, manifest.compatibility.geometryType),
+                    bodyConfig = HologramPortraitBodyConfig(
+                        geometryType = manifest.compatibility.geometryType,
+                        usesOrbitalSystem = false,
+                        drawableName = drawableName,
+                        animationPreset = preset,
+                        neonCyanColor = neonCyan,
+                        neonPinkColor = neonPink,
+                        scanlineAlpha = scanlineAlpha
+                    ),
+                    recommendedWallpaperId = null
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
     }
 
     private fun loadFendaDimensionalV1Spec(

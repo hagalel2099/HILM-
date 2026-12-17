@@ -308,6 +308,7 @@ class HilmCoreView @JvmOverloads constructor(
         registerRenderer(CoreRendererIds.KITSUNE_ASTRAL_ENTITY) { KitsuneAstralCoreRenderer(context) }
         registerRenderer(CoreRendererIds.CIDADELA_ORBITAL_ENTITY) { CidadelaOrbitalCoreRenderer(context) }
         registerRenderer(CoreRendererIds.FENDA_DIMENSIONAL_ENTITY) { FendaDimensionalCoreRenderer(context) }
+        registerRenderer(CoreRendererIds.HOLOGRAM_PORTRAIT_V1) { HologramPortraitCoreRenderer(context) }
     }
 
     fun registerRenderer(rendererId: String, factory: () -> CoreRepresentationRenderer) {
@@ -729,6 +730,7 @@ class HilmCoreView @JvmOverloads constructor(
             CoreRendererIds.KITSUNE_ASTRAL_ENTITY -> triggerKitsuneCelestialHaptics()
             CoreRendererIds.CIDADELA_ORBITAL_ENTITY -> triggerCitadelBeamDischargeHaptics()
             CoreRendererIds.FENDA_DIMENSIONAL_ENTITY -> triggerFendaDimensionalShockwaveHaptics()
+            CoreRendererIds.HOLOGRAM_PORTRAIT_V1 -> triggerKitsuneCelestialHaptics()
         }
     }
 
@@ -1586,6 +1588,7 @@ class HilmCoreView @JvmOverloads constructor(
             renderer.rendererId != CoreRendererIds.KITSUNE_ASTRAL_ENTITY &&
             renderer.rendererId != CoreRendererIds.CIDADELA_ORBITAL_ENTITY &&
             renderer.rendererId != CoreRendererIds.FENDA_DIMENSIONAL_ENTITY &&
+            renderer.rendererId != CoreRendererIds.HOLOGRAM_PORTRAIT_V1 &&
             spec.particles.enabled &&
             spec.particles.count > 0
         ) {

@@ -264,6 +264,39 @@
       "packageAssetPath": "core_skin_catalog/fenda_dimensional.hskin",
       "previewCoverAssetPath": "core_skin_catalog/fenda_dimensional_cover.png",
       "recommendedWallpaperId": "wp_portal_dimensional"
+    },
+    {
+      "skinId": "amore_holografica",
+      "name": "AMORE HOLOGRÁFICA",
+      "description": "Projeção holográfica 3D estilizada com óculos neon rosa, piscadela expressiva, linhas de varredura em ciano e reatividade à voz e ao toque.",
+      "localizedNames": {
+        "pt": "AMORE HOLOGRÁFICA",
+        "en": "HOLOGRAPHIC AMORE",
+        "es": "AMORE HOLOGRÁFICA"
+      },
+      "localizedDescriptions": {
+        "pt": "Projeção holográfica 3D estilizada com óculos neon rosa, piscadela expressiva, linhas de varredura em ciano e reatividade à voz e ao toque.",
+        "en": "Stylized 3D holographic projection with neon pink glasses, expressive wink, cyan scanlines, and voice and touch reactivity.",
+        "es": "Proyección holográfica 3D estilizada con gafas neón rosa, guiño expresivo, líneas de barrido en cian y reactividad a la voz y al toque."
+      },
+      "author": "IRIUNAYA Holo Labs",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "hologram_portrait_v1"
+      },
+      "commerce": {
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/amore_holografica.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/amore_holografica_cover.png",
+      "recommendedWallpaperId": null
     }
   ]
 }
