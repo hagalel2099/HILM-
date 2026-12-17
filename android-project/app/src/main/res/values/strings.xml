@@ -910,4 +910,7 @@
     <string name="wallpaper_gallery_applied_system_lock_toast">%1$s definido na Tela de Bloqueio do Android.</string>
     <string name="wallpaper_gallery_applied_system_both_toast">%1$s definido na Tela Inicial e de Bloqueio.</string>
     <string name="wallpaper_gallery_apply_system_error">Não foi possível definir o papel de parede no sistema Android.</string>
+    <string name="core_skin_apply_recommended_wallpaper">Aplicar papel de parede recomendado</string>
+    <string name="core_skin_recommended_wallpaper_applied_btn">✓ Papel de parede recomendado ativo</string>
+    <string name="core_skin_recommended_wallpaper_applied_toast">Papel de parede \"%1$s\" aplicado ao launcher.</string>
 </resources>

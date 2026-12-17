@@ -31,7 +31,8 @@
         "distributionChannel": "catalog"
       },
       "packageAssetPath": "core_skin_catalog/reator_solar.hskin",
-      "previewCoverAssetPath": "core_skin_catalog/reator_solar_cover.png"
+      "previewCoverAssetPath": "core_skin_catalog/reator_solar_cover.png",
+      "recommendedWallpaperId": "wp_superficie_solar"
     },
     {
       "skinId": "lumen_solar",
@@ -127,7 +128,8 @@
         "distributionChannel": "catalog"
       },
       "packageAssetPath": "core_skin_catalog/vortice_nebulosa.hskin",
-      "previewCoverAssetPath": "core_skin_catalog/vortice_nebulosa_cover.png"
+      "previewCoverAssetPath": "core_skin_catalog/vortice_nebulosa_cover.png",
+      "recommendedWallpaperId": "wp_planeta_violeta"
     },
     {
       "skinId": "singularidade_abissal",
@@ -159,7 +161,8 @@
         "distributionChannel": "catalog"
       },
       "packageAssetPath": "core_skin_catalog/singularidade_abissal.hskin",
-      "previewCoverAssetPath": "core_skin_catalog/singularidade_abissal_cover.png"
+      "previewCoverAssetPath": "core_skin_catalog/singularidade_abissal_cover.png",
+      "recommendedWallpaperId": "wp_horizonte_nebulosa"
     },
     {
       "skinId": "kitsune_astral",
@@ -255,7 +258,8 @@
         "distributionChannel": "catalog"
       },
       "packageAssetPath": "core_skin_catalog/cidadela_orbital.hskin",
-      "previewCoverAssetPath": "core_skin_catalog/cidadela_orbital_cover.png"
+      "previewCoverAssetPath": "core_skin_catalog/cidadela_orbital_cover.png",
+      "recommendedWallpaperId": "wp_estacao_orbital"
     },
     {
       "skinId": "fenda_dimensional",
@@ -287,7 +291,8 @@
         "distributionChannel": "catalog"
       },
       "packageAssetPath": "core_skin_catalog/fenda_dimensional.hskin",
-      "previewCoverAssetPath": "core_skin_catalog/fenda_dimensional_cover.png"
+      "previewCoverAssetPath": "core_skin_catalog/fenda_dimensional_cover.png",
+      "recommendedWallpaperId": "wp_portal_dimensional"
     }
   ]
 }

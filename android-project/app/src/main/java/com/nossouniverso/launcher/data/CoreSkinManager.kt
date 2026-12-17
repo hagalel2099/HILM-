@@ -55,7 +55,8 @@ class CoreSkinManager(
         val compatibility: CoreSkinCompatibility,
         val commerce: CoreSkinCommerceInfo,
         val packageAssetPath: String,
-        val previewCoverAssetPath: String
+        val previewCoverAssetPath: String,
+        val recommendedWallpaperId: String? = null
     )
 
     private val specCache = LruCache<String, CoreSkinSpec>(4)
@@ -165,7 +166,11 @@ class CoreSkinManager(
                         compatibility = compat,
                         commerce = commerce,
                         packageAssetPath = pkgAsset,
-                        previewCoverAssetPath = obj.optString("previewCoverAssetPath", "").trim()
+                        previewCoverAssetPath = obj.optString("previewCoverAssetPath", "").trim(),
+                        recommendedWallpaperId = obj.optString("recommendedWallpaperId", "")
+                            .trim()
+                            .takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+                            ?: recommendedWallpaperIdForSkin(skinId)
                     )
                 )
             }
@@ -263,7 +268,8 @@ class CoreSkinManager(
                     isApplied = isApplied,
                     coverImageFilePath = coverFile,
                     catalogPackageAssetPath = item.packageAssetPath,
-                    installedDirPath = installedDir?.absolutePath
+                    installedDirPath = installedDir?.absolutePath,
+                    recommendedWallpaperId = item.recommendedWallpaperId
                 )
             )
         }
@@ -345,7 +351,12 @@ class CoreSkinManager(
                     localizedTitle = resolveLocalizedText(manifest.name, manifest.localizedNames),
                     decodeBitmaps = true
                 ).getOrElse { return Result.failure(it) }
-                return Result.success(PreparedCoreSkinPreview(entry = entry, spec = spec))
+                val effectiveSpec = if (spec.recommendedWallpaperId == null && entry.recommendedWallpaperId != null) {
+                    spec.copy(recommendedWallpaperId = entry.recommendedWallpaperId)
+                } else {
+                    spec
+                }
+                return Result.success(PreparedCoreSkinPreview(entry = entry, spec = effectiveSpec))
             }
         }
 
@@ -368,8 +379,13 @@ class CoreSkinManager(
             localizedTitle = resolveLocalizedText(manifest.name, manifest.localizedNames),
             decodeBitmaps = true
         ).getOrElse { return Result.failure(it) }
+        val effectiveSpec = if (spec.recommendedWallpaperId == null && entry.recommendedWallpaperId != null) {
+            spec.copy(recommendedWallpaperId = entry.recommendedWallpaperId)
+        } else {
+            spec
+        }
 
-        return Result.success(PreparedCoreSkinPreview(entry = entry, spec = spec))
+        return Result.success(PreparedCoreSkinPreview(entry = entry, spec = effectiveSpec))
     }
 
     /**
@@ -688,5 +704,18 @@ class CoreSkinManager(
         private const val PREVIEW_CACHE_DIR_NAME = "core_skin_previews"
         private const val CATALOG_INDEX_ASSET = "core_skin_catalog/catalog.json"
         private const val ASSET_URI_PREFIX = "asset://"
+
+        private val RECOMMENDED_WALLPAPER_BY_SKIN_ID: Map<String, String> = mapOf(
+            "singularidade_abissal" to "wp_horizonte_nebulosa",
+            "vortice_nebulosa" to "wp_planeta_violeta",
+            "reator_solar" to "wp_superficie_solar",
+            "fenda_dimensional" to "wp_portal_dimensional",
+            "cidadela_orbital" to "wp_estacao_orbital"
+        )
+
+        fun recommendedWallpaperIdForSkin(skinId: String?): String? {
+            val clean = skinId?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() } ?: return null
+            return RECOMMENDED_WALLPAPER_BY_SKIN_ID[clean]
+        }
     }
 }

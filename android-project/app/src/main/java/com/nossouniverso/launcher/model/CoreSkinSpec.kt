@@ -467,7 +467,8 @@ data class CoreSkinSpec(
     val telemetry: CoreTelemetryStyle = CoreTelemetryStyle(),
     val allowsHudHarmonize: Boolean = true,
     val dimensionSpec: SkinDimensionSpec = SkinDimensionSpec.defaultFor(bodyMode, geometryType),
-    val bodyConfig: CoreBodyConfig = SphereBodyConfig()
+    val bodyConfig: CoreBodyConfig = SphereBodyConfig(),
+    val recommendedWallpaperId: String? = null
 ) {
     val usesOrbitalSystem: Boolean
         get() = bodyConfig.usesOrbitalSystem
@@ -610,7 +611,8 @@ data class CoreSkinCatalogEntry(
     val isApplied: Boolean,
     val coverImageFilePath: String?,
     val catalogPackageAssetPath: String? = null,
-    val installedDirPath: String? = null
+    val installedDirPath: String? = null,
+    val recommendedWallpaperId: String? = null
 ) {
     val availabilityState: CoreSkinAvailabilityState
         get() = when {

@@ -1,6 +1,7 @@
 package com.nossouniverso.launcher.ui.settings
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -16,6 +17,7 @@ import androidx.appcompat.widget.SwitchCompat
 import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.ShortcutStorage
+import com.nossouniverso.launcher.data.WallpaperCatalog
 import com.nossouniverso.launcher.i18n.withHilmLocale
 import com.nossouniverso.launcher.model.CoreSizeMode
 import com.nossouniverso.launcher.model.CoreSkinAvailabilityState
@@ -52,6 +54,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
     private lateinit var btnPreviewSizeCompact: TextView
     private lateinit var btnPreviewSizeExpanded: TextView
     private lateinit var btnPreviewSizeImmersive: TextView
+    private lateinit var btnPreviewApplyRecommendedWallpaper: Button
     private lateinit var btnPreviewAcquire: Button
     private lateinit var btnPreviewInstall: Button
     private lateinit var btnPreviewApply: Button
@@ -88,6 +91,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         btnPreviewSizeCompact = findViewById(R.id.btnPreviewSizeCompact)
         btnPreviewSizeExpanded = findViewById(R.id.btnPreviewSizeExpanded)
         btnPreviewSizeImmersive = findViewById(R.id.btnPreviewSizeImmersive)
+        btnPreviewApplyRecommendedWallpaper = findViewById(R.id.btnPreviewApplyRecommendedWallpaper)
         btnPreviewAcquire = findViewById(R.id.btnPreviewAcquire)
         btnPreviewInstall = findViewById(R.id.btnPreviewInstall)
         btnPreviewApply = findViewById(R.id.btnPreviewApply)
@@ -116,6 +120,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         btnPreviewSizeCompact.setOnClickListener { selectPreviewSizeMode(CoreSizeMode.COMPACT) }
         btnPreviewSizeExpanded.setOnClickListener { selectPreviewSizeMode(CoreSizeMode.EXPANDED) }
         btnPreviewSizeImmersive.setOnClickListener { selectPreviewSizeMode(CoreSizeMode.IMMERSIVE) }
+        btnPreviewApplyRecommendedWallpaper.setOnClickListener { handleApplyRecommendedWallpaperClick() }
 
         previewHilmCoreView.setOnClickListener {
             previewHilmCoreView.triggerInteractionBurst()
@@ -132,6 +137,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         previewHilmCoreView.setHostResumed(true)
+        refreshRecommendedWallpaperButton()
     }
 
     override fun onPause() {
@@ -171,6 +177,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
                     selectedSizeMode = persistedSizeMode
                     bindEntryMetadata(prepared.entry)
                     bindDimensionModeSelector(prepared.spec.dimensionSpec)
+                    refreshRecommendedWallpaperButton()
                     applySpecToPreviewView()
                     refreshActionButtons()
                 }.onFailure { err ->
@@ -180,12 +187,52 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
                         bindEntryMetadata(fallbackEntry)
                     }
                     layoutPreviewSizeSelector.visibility = View.GONE
+                    btnPreviewApplyRecommendedWallpaper.visibility = View.GONE
                     txtPreviewError.visibility = View.VISIBLE
                     txtPreviewError.text = err.message ?: getString(R.string.core_skin_preview_load_error)
                     refreshActionButtons()
                 }
             }
         }
+    }
+
+    private fun refreshRecommendedWallpaperButton() {
+        val wallpaperId = basePreviewSpec?.recommendedWallpaperId
+            ?: currentEntry?.recommendedWallpaperId
+        val wallpaperSpec = WallpaperCatalog.findById(wallpaperId)
+        if (wallpaperSpec == null) {
+            btnPreviewApplyRecommendedWallpaper.visibility = View.GONE
+            return
+        }
+        val isActive = !app.shortcutStorage.isUseSystemWallpaper() &&
+            app.shortcutStorage.getActiveWallpaperId() == wallpaperSpec.id
+        btnPreviewApplyRecommendedWallpaper.visibility = View.VISIBLE
+        if (isActive) {
+            btnPreviewApplyRecommendedWallpaper.text =
+                getString(R.string.core_skin_recommended_wallpaper_applied_btn)
+            btnPreviewApplyRecommendedWallpaper.backgroundTintList =
+                ColorStateList.valueOf(Color.parseColor("#164E63"))
+            btnPreviewApplyRecommendedWallpaper.setTextColor(Color.parseColor("#ECFEFF"))
+        } else {
+            btnPreviewApplyRecommendedWallpaper.text =
+                getString(R.string.core_skin_apply_recommended_wallpaper)
+            btnPreviewApplyRecommendedWallpaper.backgroundTintList =
+                ColorStateList.valueOf(Color.parseColor("#0D1B2E"))
+            btnPreviewApplyRecommendedWallpaper.setTextColor(Color.parseColor("#22D3EE"))
+        }
+    }
+
+    private fun handleApplyRecommendedWallpaperClick() {
+        val wallpaperId = basePreviewSpec?.recommendedWallpaperId
+            ?: currentEntry?.recommendedWallpaperId
+        val wallpaperSpec = WallpaperCatalog.findById(wallpaperId) ?: return
+        app.shortcutStorage.setActiveWallpaperId(wallpaperSpec.id)
+        refreshRecommendedWallpaperButton()
+        Toast.makeText(
+            this,
+            getString(R.string.core_skin_recommended_wallpaper_applied_toast, wallpaperSpec.title),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun bindEntryMetadata(entry: CoreSkinCatalogEntry) {

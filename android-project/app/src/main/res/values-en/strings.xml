@@ -910,4 +910,7 @@
     <string name="wallpaper_gallery_applied_system_lock_toast">%1$s set on Android Lock Screen.</string>
     <string name="wallpaper_gallery_applied_system_both_toast">%1$s set on Home and Lock Screens.</string>
     <string name="wallpaper_gallery_apply_system_error">Could not set the wallpaper on the Android system.</string>
+    <string name="core_skin_apply_recommended_wallpaper">Apply recommended wallpaper</string>
+    <string name="core_skin_recommended_wallpaper_applied_btn">✓ Recommended wallpaper active</string>
+    <string name="core_skin_recommended_wallpaper_applied_toast">Wallpaper \"%1$s\" applied to the launcher.</string>
 </resources>

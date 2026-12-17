@@ -36,7 +36,7 @@ object CoreSkinSpecLoader {
         localizedTitle: String = manifest.name,
         decodeBitmaps: Boolean = true
     ): Result<CoreSkinSpec> {
-        return when (manifest.compatibility.geometryType) {
+        val loaded = when (manifest.compatibility.geometryType) {
             CoreSkinCompatibility.GEOMETRY_SPHERE_V1 -> loadSphereV1Spec(
                 packageDir = packageDir,
                 manifest = manifest,
@@ -80,6 +80,22 @@ object CoreSkinSpecLoader {
                     "Unsupported core geometryType '${manifest.compatibility.geometryType}'."
                 )
             )
+        }
+        return loaded.map { spec ->
+            val explicitWallpaperId = runCatching {
+                JSONObject(manifest.rawVisualJson)
+                    .optString("recommendedWallpaperId")
+                    .trim()
+                    .takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) }
+            }.getOrNull()
+            val resolvedWallpaperId = spec.recommendedWallpaperId
+                ?: explicitWallpaperId
+                ?: CoreSkinManager.recommendedWallpaperIdForSkin(manifest.skinId)
+            if (resolvedWallpaperId == spec.recommendedWallpaperId) {
+                spec
+            } else {
+                spec.copy(recommendedWallpaperId = resolvedWallpaperId)
+            }
         }
     }
 

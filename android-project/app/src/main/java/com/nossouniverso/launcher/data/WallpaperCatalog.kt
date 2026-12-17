@@ -13,7 +13,19 @@ object WallpaperCatalog {
     const val ID_HORIZONTE_NEBULOSA = "horizonte_nebulosa"
     const val ID_NEBULOSA_AZUL = "nebulosa_azul"
     const val ID_PLANETA_VIOLETA = "planeta_violeta"
+    const val ID_SUPERFICIE_SOLAR = "wp_superficie_solar"
+    const val ID_PORTAL_DIMENSIONAL = "wp_portal_dimensional"
+    const val ID_ESTACAO_ORBITAL = "wp_estacao_orbital"
     const val SYSTEM_DEFAULT_ID = "system_default"
+
+    private val idAliases: Map<String, String> = mapOf(
+        "wp_horizonte_nebulosa" to ID_HORIZONTE_NEBULOSA,
+        "wp_nebulosa_azul" to ID_NEBULOSA_AZUL,
+        "wp_planeta_violeta" to ID_PLANETA_VIOLETA,
+        "superficie_solar" to ID_SUPERFICIE_SOLAR,
+        "portal_dimensional" to ID_PORTAL_DIMENSIONAL,
+        "estacao_orbital" to ID_ESTACAO_ORBITAL
+    )
 
     val items: List<LauncherWallpaperSpec> = listOf(
         LauncherWallpaperSpec(
@@ -33,6 +45,24 @@ object WallpaperCatalog {
             title = "Planeta Violeta",
             category = "Planetas",
             drawableResId = R.drawable.wp_planeta_violeta
+        ),
+        LauncherWallpaperSpec(
+            id = ID_SUPERFICIE_SOLAR,
+            title = "Superfície Solar",
+            category = "Estrelas",
+            drawableResId = R.drawable.wp_superficie_solar
+        ),
+        LauncherWallpaperSpec(
+            id = ID_PORTAL_DIMENSIONAL,
+            title = "Portal Dimensional",
+            category = "Dimensões",
+            drawableResId = R.drawable.wp_portal_dimensional
+        ),
+        LauncherWallpaperSpec(
+            id = ID_ESTACAO_ORBITAL,
+            title = "Estação Orbital",
+            category = "Órbita",
+            drawableResId = R.drawable.wp_estacao_orbital
         )
     )
 
@@ -41,7 +71,8 @@ object WallpaperCatalog {
     fun normalizeId(rawId: String?): String? {
         val clean = rawId?.trim()?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
         if (clean == SYSTEM_DEFAULT_ID || clean == "null" || clean == "none") return null
-        return items.firstOrNull { it.id == clean }?.id
+        val canonical = idAliases[clean] ?: clean
+        return items.firstOrNull { it.id == canonical }?.id
     }
 
     fun findById(id: String?): LauncherWallpaperSpec? {

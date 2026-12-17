@@ -910,4 +910,7 @@
     <string name="wallpaper_gallery_applied_system_lock_toast">%1$s definido en la Pantalla de Bloqueo.</string>
     <string name="wallpaper_gallery_applied_system_both_toast">%1$s definido en Inicio y Bloqueo.</string>
     <string name="wallpaper_gallery_apply_system_error">No se pudo establecer el fondo de pantalla en el sistema Android.</string>
+    <string name="core_skin_apply_recommended_wallpaper">Aplicar fondo de pantalla recomendado</string>
+    <string name="core_skin_recommended_wallpaper_applied_btn">✓ Fondo recomendado activo</string>
+    <string name="core_skin_recommended_wallpaper_applied_toast">Fondo \"%1$s\" aplicado al launcher.</string>
 </resources>
