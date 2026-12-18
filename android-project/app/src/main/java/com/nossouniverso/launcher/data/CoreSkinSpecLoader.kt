@@ -348,7 +348,11 @@ object CoreSkinSpecLoader {
                         neonPinkColor = neonPink,
                         scanlineAlpha = scanlineAlpha
                     ),
-                    recommendedWallpaperId = null,
+                    recommendedWallpaperId = if (cleanSkinId == "amore_holografica") {
+                        WallpaperCatalog.ID_AMORE_NEBULA
+                    } else {
+                        null
+                    },
                     hasIriunayaEntityHud = isEntityHud,
                     hudTagline = hudTagline
                 )

@@ -19,6 +19,7 @@ object WallpaperCatalog {
     const val ID_KITSUNE_ASTRAL = "wp_kitsune_astral"
     const val ID_DRAGAO_PLASMA = "wp_dragao_plasma"
     const val ID_LUMEN_SOLAR = "wp_lumen_solar"
+    const val ID_AMORE_NEBULA = "amore_nebula"
     const val SYSTEM_DEFAULT_ID = "system_default"
 
     private val idAliases: Map<String, String> = mapOf(
@@ -30,7 +31,8 @@ object WallpaperCatalog {
         "estacao_orbital" to ID_ESTACAO_ORBITAL,
         "kitsune_astral" to ID_KITSUNE_ASTRAL,
         "dragao_plasma" to ID_DRAGAO_PLASMA,
-        "lumen_solar" to ID_LUMEN_SOLAR
+        "lumen_solar" to ID_LUMEN_SOLAR,
+        "wp_amore_nebula" to ID_AMORE_NEBULA
     )
 
     val items: List<LauncherWallpaperSpec> = listOf(
@@ -87,6 +89,12 @@ object WallpaperCatalog {
             title = "Lumen Solar",
             category = "Solar",
             drawableResId = R.drawable.wp_lumen_solar
+        ),
+        LauncherWallpaperSpec(
+            id = ID_AMORE_NEBULA,
+            title = "Nebulosa Estelar — Amore",
+            category = "Holograma",
+            drawableResId = R.drawable.wallpaper_amore_nebula
         )
     )
 
