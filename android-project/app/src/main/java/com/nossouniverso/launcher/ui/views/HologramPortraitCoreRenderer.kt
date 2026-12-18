@@ -93,17 +93,23 @@ internal class HologramPortraitCoreRenderer(
     private var processedDrawableResId: Int = 0
     private var processedPreset: HologramAnimationPreset = defaultPreset
 
-    // Pre-allocated 18x22 mesh vertex buffer (19 * 23 * 2 = 874 floats, zero per-frame alloc)
+    // Pre-allocated 12x16 mesh vertex buffers (13 * 17 * 2 = 442 floats, zero per-frame alloc)
+    private val baseVerts = FloatArray((MESH_COLS + 1) * (MESH_ROWS + 1) * 2)
     private val meshVerts = FloatArray((MESH_COLS + 1) * (MESH_ROWS + 1) * 2)
+    private var lastMeshLeft: Float = Float.NaN
+    private var lastMeshTop: Float = Float.NaN
+    private var lastMeshW: Float = Float.NaN
+    private var lastMeshH: Float = Float.NaN
 
-    private val ambientParticles = List(26) { i ->
+    // 12 pre-allocated rising holographic microparticles
+    private val ambientParticles = List(12) { i ->
         val golden = ((i * 0.6180339887f) % 1f) * 2f - 1f
         HoloParticleSeed(
-            xNorm = golden * 0.46f,
+            xNorm = golden * 0.44f,
             speed = 0.14f + (i % 5) * 0.036f,
             phase = (i * 0.173f) % 1f,
-            swayFreq = 1.4f + (i % 4) * 0.45f,
-            swayAmp = 0.018f + (i % 3) * 0.010f,
+            swayFreq = 1.35f + (i % 4) * 0.42f,
+            swayAmp = 0.016f + (i % 3) * 0.009f,
             sizeRatio = (i % 6) / 5f,
             isPink = i % 3 == 0 || i % 7 == 0,
             isPixelSquare = i % 2 == 0
@@ -232,7 +238,6 @@ internal class HologramPortraitCoreRenderer(
     private var pinkAuraShader: RadialGradient? = null
     private var scanBeamShader: LinearGradient? = null
     private var baseEmitterShader: LinearGradient? = null
-    private var baseVerticalRayShader: LinearGradient? = null
     private var cyanGlitchFilter: PorterDuffColorFilter? = null
     private var pinkGlitchFilter: PorterDuffColorFilter? = null
 
@@ -442,14 +447,14 @@ internal class HologramPortraitCoreRenderer(
                         (finalA shl 24) or (r shl 16) or (g shl 8) or b
                     }
                 } else if (preset == HologramAnimationPreset.ORGANIC_IRIS) {
-                    val inHeadCore = u in 0.27f..0.73f && v in 0.06f..0.44f &&
-                        hypot((u - 0.50f) / 0.23f, (v - 0.24f) / 0.19f) <= 1.05f
-                    val inTorsoTank = u in 0.18f..0.82f && v in 0.44f..0.96f
-                    val threshold = if (inTorsoTank) 42 else 28
+                    val inHeadCore = u in 0.25f..0.75f && v in 0.03f..0.38f &&
+                        hypot((u - IRIS_FACE_U) / 0.24f, (v - IRIS_FACE_V) / 0.175f) <= 1.08f
+                    val inTorsoTank = u in 0.22f..0.78f && v in 0.39f..0.74f
+                    val threshold = if (inTorsoTank) 28 else 26
 
                     if ((inHeadCore || inTorsoTank) && a0 >= threshold) {
-                        val bodyWeight = smoothstep(threshold.toFloat(), threshold + 64f, a0.toFloat())
-                        val targetAlpha = if (inTorsoTank) 236f else 245f
+                        val bodyWeight = smoothstep(threshold.toFloat(), threshold + 58f, a0.toFloat())
+                        val targetAlpha = if (inTorsoTank) 236f else 246f
                         if (targetAlpha > newA && bodyWeight > 0.001f) {
                             val boostedA = newA + (targetAlpha - newA) * bodyWeight
                             val rgbRatio = newA / max(1f, boostedA)
@@ -460,9 +465,11 @@ internal class HologramPortraitCoreRenderer(
                         }
                     }
 
-                    val sideFade = smoothstep(0.010f, 0.045f, u) * (1f - smoothstep(0.955f, 0.990f, u))
-                    val topFade = smoothstep(0.008f, 0.036f, v)
-                    val finalA = (newA * sideFade * topFade).toInt().coerceIn(0, 255)
+                    val sideFade = smoothstep(0.004f, 0.024f, u) * (1f - smoothstep(0.976f, 0.996f, u))
+                    val topFade = smoothstep(0.000f, 0.012f, v)
+                    // Soft alpha fade-out across the bottom 4% of the bitmap for natural background blend
+                    val bottomFade = 1f - smoothstep(0.96f, 1.00f, v)
+                    val finalA = (newA * sideFade * topFade * bottomFade).toInt().coerceIn(0, 255)
                     pixels[rowOff + px] = if (finalA <= 1) {
                         0
                     } else {
@@ -550,12 +557,12 @@ internal class HologramPortraitCoreRenderer(
             100f,
             intArrayOf(
                 Color.TRANSPARENT,
-                withColorAlpha(cyan, 95),
-                withColorAlpha(Color.WHITE, 195),
-                withColorAlpha(cyan, 115),
+                withColorAlpha(cyan, 42),
+                withColorAlpha(cyan, 118),
+                withColorAlpha(Color.WHITE, 210),
                 Color.TRANSPARENT
             ),
-            floatArrayOf(0f, 0.34f, 0.50f, 0.68f, 1f),
+            floatArrayOf(0f, 0.25f, 0.74f, 0.94f, 1f),
             Shader.TileMode.CLAMP
         )
 
@@ -572,21 +579,6 @@ internal class HologramPortraitCoreRenderer(
                 Color.TRANSPARENT
             ),
             floatArrayOf(0f, 0.24f, 0.50f, 0.76f, 1f),
-            Shader.TileMode.CLAMP
-        )
-
-        baseVerticalRayShader = LinearGradient(
-            0f,
-            100f,
-            0f,
-            0f,
-            intArrayOf(
-                withColorAlpha(Color.WHITE, 215),
-                withColorAlpha(cyan, 165),
-                withColorAlpha(pink, 82),
-                Color.TRANSPARENT
-            ),
-            floatArrayOf(0f, 0.22f, 0.62f, 1f),
             Shader.TileMode.CLAMP
         )
 
@@ -632,7 +624,8 @@ internal class HologramPortraitCoreRenderer(
         val bmp = processedBitmap ?: return
 
         val actualAspect = resolvePresetAspectRatio(preset, bmp)
-        val portraitH = min(boundsH, boundsW / actualAspect)
+        val verticalHeadroom = if (preset == HologramAnimationPreset.ORGANIC_IRIS) 0.96f else 1f
+        val portraitH = min(boundsH * verticalHeadroom, boundsW / actualAspect)
         val portraitW = portraitH * actualAspect
         val baseLeft = boundsCx - portraitW * 0.5f
         val baseTop = boundsBottom - portraitH
@@ -742,8 +735,8 @@ internal class HologramPortraitCoreRenderer(
             auraGlowPaint.shader = null
         }
 
-        // 2. Grounded Hologram Projection Base Line at destRect.bottom (fixed, never levitates)
-        if (!stealth) {
+        // 2. Grounded Hologram Projection Base Line (skipped for ORGANIC_IRIS to keep base clean without procedural bars)
+        if (!stealth && preset != HologramAnimationPreset.ORGANIC_IRIS) {
             val emitterW = portraitW * (0.78f + 0.12f * voiceAmp + 1.8f * max(0f, elasticPulse))
             val emitterH = max(2f, portraitW * (if (preset == HologramAnimationPreset.PLAYFUL_3D) 0.012f else 0.015f))
             val emitterLeft = boundsCx - emitterW * 0.5f
@@ -759,19 +752,6 @@ internal class HologramPortraitCoreRenderer(
             auraGlowPaint.shader = null
 
             when (preset) {
-                HologramAnimationPreset.ORGANIC_IRIS -> {
-                    drawBaseVerticalBeams(
-                        canvas = canvas,
-                        baseLeft = baseLeft,
-                        boundsBottom = boundsBottom,
-                        portraitW = portraitW,
-                        portraitH = portraitH,
-                        tSec = tSec,
-                        staticFrame = staticFrame,
-                        voiceAmp = voiceAmp,
-                        glowFactor = glowFactor
-                    )
-                }
                 HologramAnimationPreset.MAYA_INTERACTIVE -> {
                     drawMayaBaseEmitterCore(
                         canvas = canvas,
@@ -810,11 +790,18 @@ internal class HologramPortraitCoreRenderer(
                         glowFactor = glowFactor
                     )
                 }
+                HologramAnimationPreset.ORGANIC_IRIS,
                 HologramAnimationPreset.PLAYFUL_3D -> Unit
             }
         }
 
-        // 3. Populate articulated 18x22 mesh anchored firmly at destRect.bottom
+        val touchPulse = if (hasTapBurst) {
+            sin(tapProgress * PI.toFloat()).pow(0.75f).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+        // 3. Populate articulated 12x16 mesh anchored firmly at destRect.bottom
         updatePortraitMesh(
             preset = preset,
             left = baseLeft,
@@ -822,7 +809,9 @@ internal class HologramPortraitCoreRenderer(
             width = portraitW,
             height = portraitH,
             staticFrame = staticFrame,
-            tSec = tSec
+            tSec = tSec,
+            voiceAmp = voiceAmp,
+            touchPulse = touchPulse
         )
 
         // 4. Render Portrait Mesh + Silhouette-Scoped Scanlines inside Layer
@@ -885,21 +874,21 @@ internal class HologramPortraitCoreRenderer(
 
         // 6. Preset-specific hand & necklace reactivity
         if (!stealth && preset == HologramAnimationPreset.ORGANIC_IRIS && (hasTapBurst || voiceAmp > 0.02f)) {
-            drawHandCobaltPulse(
+            drawOrbitalNecklaceVoiceGlow(
                 canvas = canvas,
                 baseLeft = baseLeft,
                 baseTop = baseTop,
                 portraitW = portraitW,
                 portraitH = portraitH,
-                handU = IRIS_HAND_U,
-                handV = IRIS_HAND_V,
+                neckU = IRIS_NECKLACE_U,
+                neckV = IRIS_NECKLACE_V,
                 strokeComp = state.strokeCompFactor(),
                 tSec = tSec,
-                hasTapBurst = hasTapBurst,
-                tapProgress = tapProgress,
                 voiceAmp = voiceAmp,
-                cobaltBright = cyan,
-                cobaltDeep = pink,
+                tapProgress = tapProgress,
+                hasTapBurst = hasTapBurst,
+                cyan = cyan,
+                electricBlue = pink,
                 glowFactor = glowFactor
             )
         } else if (!stealth && preset == HologramAnimationPreset.MAYA_INTERACTIVE) {
@@ -1002,13 +991,13 @@ internal class HologramPortraitCoreRenderer(
         // 8. Tap burst particles
         if (hasTapBurst) {
             val burstCx = when (preset) {
-                HologramAnimationPreset.ORGANIC_IRIS -> baseLeft + portraitW * IRIS_HAND_U
+                HologramAnimationPreset.ORGANIC_IRIS -> baseLeft + portraitW * IRIS_EMITTER_U
                 HologramAnimationPreset.MAYA_INTERACTIVE -> baseLeft + portraitW * MAYA_HAND_U
                 HologramAnimationPreset.LUNA_EXPRESSIVE -> baseLeft + portraitW * LUNA_EMITTER_U
                 HologramAnimationPreset.PLAYFUL_3D -> boundsCx
             }
             val burstOriginY = when (preset) {
-                HologramAnimationPreset.ORGANIC_IRIS -> baseTop + portraitH * IRIS_HAND_V
+                HologramAnimationPreset.ORGANIC_IRIS -> baseTop + portraitH * IRIS_EMITTER_V
                 HologramAnimationPreset.MAYA_INTERACTIVE -> baseTop + portraitH * MAYA_HAND_V
                 HologramAnimationPreset.LUNA_EXPRESSIVE -> baseTop + portraitH * LUNA_EMITTER_V
                 HologramAnimationPreset.PLAYFUL_3D -> boundsBottom - portraitH * 0.34f
@@ -1028,11 +1017,28 @@ internal class HologramPortraitCoreRenderer(
         }
     }
 
+    private fun ensureBaseVerts(left: Float, top: Float, width: Float, height: Float) {
+        if (lastMeshLeft == left && lastMeshTop == top && lastMeshW == width && lastMeshH == height) {
+            return
+        }
+        lastMeshLeft = left
+        lastMeshTop = top
+        lastMeshW = width
+        lastMeshH = height
+        var idx = 0
+        for (row in 0..MESH_ROWS) {
+            val v = row / MESH_ROWS.toFloat()
+            val baseY = top + v * height
+            for (col in 0..MESH_COLS) {
+                val u = col / MESH_COLS.toFloat()
+                baseVerts[idx++] = left + u * width
+                baseVerts[idx++] = baseY
+            }
+        }
+    }
+
     /**
-     * Populates the pre-allocated 18x22 vertex grid anchored firmly at destRect.bottom:
-     * - `PLAYFUL_3D`: shoulder/waist sway, neck-pivoted head micro-tilt, lateral curls.
-     * - `ORGANIC_IRIS`: 100% rigid crisp face, slow chest/shoulder breathing, gentle lateral
-     *   hair-tip sway, and natural organic poise on the outstretched left-foreground hand.
+     * Populates the pre-allocated 12x16 vertex grid anchored firmly at destRect.bottom.
      */
     private fun updatePortraitMesh(
         preset: HologramAnimationPreset,
@@ -1041,8 +1047,11 @@ internal class HologramPortraitCoreRenderer(
         width: Float,
         height: Float,
         staticFrame: Boolean,
-        tSec: Float
+        tSec: Float,
+        voiceAmp: Float,
+        touchPulse: Float
     ) {
+        ensureBaseVerts(left, top, width, height)
         if (preset == HologramAnimationPreset.LUNA_EXPRESSIVE) {
             val pivotX = left + width * LUNA_HEAD_PIVOT_U
             val pivotY = top + height * LUNA_HEAD_PIVOT_V
@@ -1201,64 +1210,77 @@ internal class HologramPortraitCoreRenderer(
         }
 
         if (preset == HologramAnimationPreset.ORGANIC_IRIS) {
-            val breathWave = if (staticFrame) 0f else sin(tSec * 1.45f)
-            val handWave = if (staticFrame) 0f else sin(tSec * 1.85f - 0.35f)
-            val handMicro = if (staticFrame) 0f else cos(tSec * 2.55f)
+            val pivotX = left + width * 0.5f
+            val pivotY = top + height * 0.42f
+            val breathWave = if (staticFrame) 0f else sin(tSec * (2f * PI.toFloat() / 3.8f))
+            val breathAmp = 1f + 0.85f * voiceAmp
+            val headTiltRad = if (staticFrame) 0f else sin(tSec * 1.15f) * Math.toRadians(2.2).toFloat()
+            val cosTilt = cos(headTiltRad)
+            val sinTilt = sin(headTiltRad)
+            val rippleEnergy = if (staticFrame) 0f else (touchPulse * 1.15f + voiceAmp * 0.85f).coerceIn(0f, 1.5f)
+            val ripplePhase = tSec * 9.5f
 
             var idx = 0
             for (row in 0..MESH_ROWS) {
                 val v = row / MESH_ROWS.toFloat()
-                val baseY = top + v * height
-
-                // Bottom base rows (v >= 0.96) strictly anchored to renderBounds.bottom
-                val baseAnchorMask = smoothstep(0.97f, 0.84f, v)
-                val chestBreathMask = baseAnchorMask * smoothstep(0.39f, 0.49f, v) * smoothstep(0.95f, 0.72f, v)
-                val hairVertMask = smoothstep(0.10f, 0.24f, v) * smoothstep(0.66f, 0.48f, v)
+                // Bottom anchor (v >= 0.85f): zero displacement (weight = 0f)
+                val baseAnchorMask = if (v >= 0.85f) 0f else smoothstep(0.85f, 0.76f, v)
+                val chestBreathMask = if (v in 0.40f..0.78f) {
+                    baseAnchorMask * smoothstep(0.40f, 0.47f, v) * smoothstep(0.78f, 0.70f, v)
+                } else {
+                    0f
+                }
+                val headWeight = if (v < 0.42f) smoothstep(0.42f, 0.34f, v) else 0f
+                val hairVertMask = if (v < 0.52f) {
+                    smoothstep(0.02f, 0.14f, v) * smoothstep(0.52f, 0.36f, v)
+                } else {
+                    0f
+                }
+                val rippleWave = if (rippleEnergy > 0.005f && baseAnchorMask > 0.001f) {
+                    sin(v * PI.toFloat() * 4f - ripplePhase)
+                } else {
+                    0f
+                }
 
                 for (col in 0..MESH_COLS) {
                     val u = col / MESH_COLS.toFloat()
-                    val baseX = left + u * width
+                    val baseX = baseVerts[idx]
+                    val baseY = baseVerts[idx + 1]
 
                     var targetX = baseX
                     var targetY = baseY
 
-                    if (!staticFrame) {
-                        // Keep face oval (eyes, brows, nose, mouth) 100% rigid and distortion-free
-                        val faceDist = hypot((u - 0.50f) / 0.165f, (v - 0.245f) / 0.145f)
-                        val faceFreedom = smoothstep(0.95f, 1.38f, faceDist)
-
-                        // 1. Slow breathing on shoulders & chest
-                        if (chestBreathMask > 0.001f && faceFreedom > 0.001f) {
-                            val wMask = chestBreathMask * faceFreedom
-                            targetY -= height * 0.0044f * breathWave * wMask
-                            targetX += width * 0.0036f * breathWave * wMask * ((u - 0.50f) * 2f)
+                    if (!staticFrame && baseAnchorMask > 0.001f) {
+                        // 1. Pendulum angular head tilt (±2.2°) around neck pivot (0.5f, 0.42f) for v < 0.42f
+                        if (headWeight > 0.001f) {
+                            val relX = baseX - pivotX
+                            val relY = baseY - pivotY
+                            val rotX = pivotX + relX * cosTilt - relY * sinTilt
+                            val rotY = pivotY + relX * sinTilt + relY * cosTilt
+                            targetX += (rotX - baseX) * headWeight
+                            targetY += (rotY - baseY) * headWeight
                         }
 
-                        // 2. Gentle sway on lateral hair tips outside central face zone
-                        if ((u < IRIS_HAIR_LEFT_U || u > IRIS_HAIR_RIGHT_U) &&
-                            hairVertMask > 0.001f &&
-                            faceFreedom > 0.001f
-                        ) {
-                            val isLeft = u < IRIS_HAIR_LEFT_U
-                            val distFromFace = if (isLeft) {
-                                (IRIS_HAIR_LEFT_U - u) / IRIS_HAIR_LEFT_U
-                            } else {
-                                (u - IRIS_HAIR_RIGHT_U) / (1f - IRIS_HAIR_RIGHT_U)
-                            }.coerceIn(0f, 1f)
-                            val hairPhase = tSec * 2.10f + v * 4.8f + (if (isLeft) 0f else 1.05f)
-                            val hairWeight = distFromFace.pow(1.10f) * hairVertMask * faceFreedom
-                            targetX += (if (isLeft) -1f else 1f) * width * 0.0095f * hairWeight * sin(hairPhase)
-                            targetY += height * 0.0052f * hairWeight * cos(hairPhase * 0.85f)
+                        // 2. Desynchronized sinusoidal micro-sway on lateral hair/curls (|u - 0.5f| > 0.22f)
+                        val lateralOffset = abs(u - 0.5f)
+                        if (lateralOffset > 0.22f && hairVertMask > 0.001f) {
+                            val isLeft = u < 0.5f
+                            val hairDist = ((lateralOffset - 0.22f) / 0.28f).coerceIn(0f, 1f)
+                            val hairPhase = tSec * 2.15f + v * 5.4f + (if (isLeft) 0f else 1.35f)
+                            val hairWeight = hairDist.pow(1.10f) * hairVertMask * baseAnchorMask
+                            targetX += (if (isLeft) -1f else 1f) * width * 0.0105f * hairWeight * sin(hairPhase)
+                            targetY += height * 0.0055f * hairWeight * cos(hairPhase * 0.87f)
                         }
 
-                        // 3. Natural organic motion on the outstretched left-foreground hand
-                        val handDist = hypot((u - IRIS_HAND_U) / 0.155f, (v - IRIS_HAND_V) / 0.125f)
-                        if (handDist < 1.05f) {
-                            val handMask = (1f - smoothstep(0.22f, 1.05f, handDist)) * baseAnchorMask * faceFreedom
-                            if (handMask > 0.001f) {
-                                targetY -= height * (0.0072f * handWave + 0.0022f * handMicro) * handMask
-                                targetX += width * 0.0034f * cos(tSec * 1.45f) * handMask
-                            }
+                        // 3. Shoulder & torso breathing (v in 0.40f..0.78f, ~3.8s cycle), amplified by voiceAmp
+                        if (chestBreathMask > 0.001f) {
+                            targetX += width * 0.0048f * breathWave * breathAmp * chestBreathMask * ((u - 0.5f) * 2f)
+                            targetY -= height * 0.0052f * breathWave * breathAmp * chestBreathMask
+                        }
+
+                        // 4. Touch & voice horizontal holographic ripple wave
+                        if (rippleEnergy > 0.005f) {
+                            targetX += width * 0.016f * rippleEnergy * rippleWave * baseAnchorMask
                         }
                     }
 
@@ -1332,45 +1354,6 @@ internal class HologramPortraitCoreRenderer(
                 meshVerts[idx++] = targetY
             }
         }
-    }
-
-    /**
-     * Soft pulsing vertical projector light beams rising gently along the fixed base for Íris.
-     */
-    private fun drawBaseVerticalBeams(
-        canvas: Canvas,
-        baseLeft: Float,
-        boundsBottom: Float,
-        portraitW: Float,
-        portraitH: Float,
-        tSec: Float,
-        staticFrame: Boolean,
-        voiceAmp: Float,
-        glowFactor: Float
-    ) {
-        val shader = baseVerticalRayShader ?: return
-        val beamCount = IRIS_BEAM_U.size
-        for (i in 0 until beamCount) {
-            val pulse = if (staticFrame) {
-                0.75f
-            } else {
-                0.45f + 0.55f * (0.5f + 0.5f * sin(tSec * (1.7f + (i % 3) * 0.45f) + i * 1.15f))
-            }
-            val beamW = max(3f, portraitW * IRIS_BEAM_W[i])
-            val beamH = portraitH * IRIS_BEAM_H[i] * (0.88f + 0.22f * pulse + 0.28f * voiceAmp)
-            val bx = baseLeft + portraitW * IRIS_BEAM_U[i] - beamW * 0.5f
-            val by = boundsBottom - beamH
-
-            overlayMatrix.setScale(1f, max(1f, beamH) / 100f)
-            overlayMatrix.postTranslate(bx, by)
-            shader.setLocalMatrix(overlayMatrix)
-            auraGlowPaint.shader = shader
-            auraGlowPaint.alpha = ((58f + 78f * pulse + 105f * voiceAmp) * glowFactor)
-                .toInt().coerceIn(8, 220)
-            baseLineRect.set(bx, by, bx + beamW, boundsBottom)
-            canvas.drawRect(baseLineRect, auraGlowPaint)
-        }
-        auraGlowPaint.shader = null
     }
 
     /**
@@ -1774,17 +1757,28 @@ internal class HologramPortraitCoreRenderer(
             y -= ribStep
         }
 
-        // Primary continuous cyan scanline sweep traveling bottom -> top
-        val sweepProgress = if (staticFrame) 0.42f else (tSec * 0.42f) % 1f
-        val beamH = max(12f, height * 0.14f)
-        val beamTop = bottom - sweepProgress * (height + beamH)
-        overlayMatrix.setScale(1f, beamH / 100f)
-        overlayMatrix.postTranslate(left, beamTop)
-        scanBeamShader?.setLocalMatrix(overlayMatrix)
-        scanlineAtopPaint.shader = scanBeamShader
-        scanlineAtopPaint.alpha = ((92f + 95f * voiceAmp) * glowFactor).toInt().coerceIn(18, 220)
-        canvas.drawRect(left, beamTop, right, beamTop + beamH, scanlineAtopPaint)
-        scanlineAtopPaint.shader = null
+        // Periodic sharp horizontal scan beam (1 crisp bright leading line + short trailing gradient)
+        val sweepCycle = if (staticFrame) 0.42f else (tSec * 0.44f) % 1.38f
+        if (sweepCycle <= 1f) {
+            val beamH = max(10f, height * 0.08f)
+            val beamBottom = top + sweepCycle * (height + beamH)
+            val beamTop = beamBottom - beamH
+            overlayMatrix.setScale(1f, beamH / 100f)
+            overlayMatrix.postTranslate(left, beamTop)
+            scanBeamShader?.setLocalMatrix(overlayMatrix)
+            scanlineAtopPaint.shader = scanBeamShader
+            scanlineAtopPaint.alpha = ((105f + 105f * voiceAmp) * glowFactor).toInt().coerceIn(22, 235)
+            canvas.drawRect(left, beamTop, right, beamBottom, scanlineAtopPaint)
+            scanlineAtopPaint.shader = null
+
+            val lineY = beamBottom - beamH * 0.06f
+            scanlineRibPaint.color = withColorAlpha(
+                Color.WHITE,
+                ((165f + 80f * voiceAmp) * glowFactor).toInt().coerceIn(40, 245)
+            )
+            scanlineRibPaint.strokeWidth = max(1.2f, height * 0.0028f)
+            canvas.drawLine(left, lineY, right, lineY, scanlineRibPaint)
+        }
     }
 
     /**
@@ -1851,8 +1845,8 @@ internal class HologramPortraitCoreRenderer(
         for (i in ambientParticles.indices) {
             val p = ambientParticles[i]
             val progress = (p.phase + tSec * p.speed) % 1f
-            val fade = sin(progress * PI.toFloat()).coerceIn(0f, 1f)
-            val twinkle = 0.52f + 0.48f * sin(tSec * 3.6f + i * 1.37f)
+            val fade = smoothstep(0f, 0.16f, progress) * (1f - smoothstep(0.84f, 1f, progress))
+            val twinkle = 0.56f + 0.44f * sin(tSec * 3.6f + i * 1.37f)
             val alpha = ((175f * fade * twinkle + 65f * voiceAmp) * glowFactor)
                 .toInt().coerceIn(0, 240)
             if (alpha <= 6) continue
@@ -1915,11 +1909,11 @@ internal class HologramPortraitCoreRenderer(
 
     companion object {
         private const val AMORE_PORTRAIT_ASPECT_RATIO = 0.75f // 864 x 1152
-        private const val IRIS_PORTRAIT_ASPECT_RATIO = 896f / 1119f // ~0.8007 (4:5)
+        private const val IRIS_PORTRAIT_ASPECT_RATIO = 1024f / 1536f // 0.6667 (2:3)
         private const val MAYA_PORTRAIT_ASPECT_RATIO = 832f / 1248f // 0.6667 (2:3)
         private const val LUNA_PORTRAIT_ASPECT_RATIO = 896f / 1119f // ~0.8007 (4:5)
-        private const val MESH_COLS = 18
-        private const val MESH_ROWS = 22
+        private const val MESH_COLS = 12
+        private const val MESH_ROWS = 16
         private const val TAP_PULSE_DURATION_MS = 460f
         private const val IRIS_TAP_PULSE_DURATION_MS = 580f
 
@@ -1929,11 +1923,13 @@ internal class HologramPortraitCoreRenderer(
         private const val CURL_LEFT_U = 0.24f
         private const val CURL_RIGHT_U = 0.75f
 
-        // Face exclusion, hair tips, and outstretched palm coordinates measured on skin_hologram_iris
-        private const val IRIS_HAIR_LEFT_U = 0.34f
-        private const val IRIS_HAIR_RIGHT_U = 0.66f
-        private const val IRIS_HAND_U = 0.335f
-        private const val IRIS_HAND_V = 0.605f
+        // Landmarks, orbital necklace, and circular base emitter measured on skin_hologram_iris (1024x1536)
+        private const val IRIS_FACE_U = 0.495f
+        private const val IRIS_FACE_V = 0.195f
+        private const val IRIS_NECKLACE_U = 0.530f
+        private const val IRIS_NECKLACE_V = 0.405f
+        private const val IRIS_EMITTER_U = 0.500f
+        private const val IRIS_EMITTER_V = 0.960f
 
         // Rigid landmarks, hair tips, outstretched hand, necklace, and emitter core measured on skin_hologram_maya (832x1248)
         private const val MAYA_FACE_U = 0.525f
@@ -1959,10 +1955,6 @@ internal class HologramPortraitCoreRenderer(
         private const val LUNA_HAIR_RIGHT_U = 0.735f
         private const val LUNA_EMITTER_U = 0.495f
         private const val LUNA_EMITTER_V = 0.960f
-
-        private val IRIS_BEAM_U = floatArrayOf(0.16f, 0.24f, 0.33f, 0.42f, 0.50f, 0.59f, 0.67f, 0.76f, 0.84f)
-        private val IRIS_BEAM_W = floatArrayOf(0.032f, 0.044f, 0.036f, 0.048f, 0.052f, 0.042f, 0.046f, 0.038f, 0.030f)
-        private val IRIS_BEAM_H = floatArrayOf(0.15f, 0.21f, 0.17f, 0.23f, 0.25f, 0.19f, 0.22f, 0.18f, 0.14f)
 
         private val GLITCH_SLICE_V = floatArrayOf(0.24f, 0.56f, 0.77f)
         private val GLITCH_SLICE_H_NORM = floatArrayOf(0.024f, 0.028f, 0.030f)
