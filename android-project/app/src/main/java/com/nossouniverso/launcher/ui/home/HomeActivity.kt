@@ -1354,6 +1354,7 @@ class HomeActivity : AppCompatActivity() {
             iriunayaHudOverlay.stealthLowPowerMode = false
             iriunayaHudOverlay.setAvailableEntitySkins(
                 setOf(
+                    IriunayaHudOverlayView.SKIN_ID_HAGALEL,
                     IriunayaHudOverlayView.SKIN_ID_LUNA,
                     IriunayaHudOverlayView.SKIN_ID_IRIS,
                     IriunayaHudOverlayView.SKIN_ID_MAYA
@@ -1897,6 +1898,7 @@ class HomeActivity : AppCompatActivity() {
     private fun switchEntitySkinFromHud(targetSkinId: String) {
         val cleanId = targetSkinId.trim().lowercase(Locale.US)
         if (cleanId !in setOf(
+                IriunayaHudOverlayView.SKIN_ID_HAGALEL,
                 IriunayaHudOverlayView.SKIN_ID_LUNA,
                 IriunayaHudOverlayView.SKIN_ID_IRIS,
                 IriunayaHudOverlayView.SKIN_ID_MAYA

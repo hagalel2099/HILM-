@@ -40,6 +40,7 @@ import kotlin.math.sin
  * - "Íris — Presença Holográfica" (`HologramAnimationPreset.ORGANIC_IRIS`)
  * - "Maya — Presença Holográfica" (`HologramAnimationPreset.MAYA_INTERACTIVE`)
  * - "Luna — Presença Holográfica" (`HologramAnimationPreset.LUNA_EXPRESSIVE`)
+ * - "Hagalel — Comandante do Núcleo" (`HologramAnimationPreset.HAGALEL_TACTICAL`)
  *
  * Key architecture & visual behavior:
  * - Zero generic orbital rings (`usesOrbitalSystem = false`).
@@ -163,6 +164,7 @@ internal class HologramPortraitCoreRenderer(
     private val particleRect = RectF()
     private val glitchSrcRect = Rect()
     private val glitchDstRect = RectF()
+    private val commArcRect = RectF()
     private val overlayMatrix = Matrix()
 
     private val portraitPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
@@ -232,6 +234,17 @@ internal class HologramPortraitCoreRenderer(
         }
     }
 
+    private val commArcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            blendMode = BlendMode.SCREEN
+        } else {
+            @Suppress("DEPRECATION")
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+        }
+    }
+
     private var cachedCyan: Int = 0
     private var cachedPink: Int = 0
     private var cyanAuraShader: RadialGradient? = null
@@ -254,6 +267,7 @@ internal class HologramPortraitCoreRenderer(
             HologramPortraitBodyConfig.IRIS_DRAWABLE_NAME -> R.drawable.skin_hologram_iris
             HologramPortraitBodyConfig.MAYA_DRAWABLE_NAME -> R.drawable.skin_hologram_maya
             HologramPortraitBodyConfig.LUNA_DRAWABLE_NAME -> R.drawable.skin_hologram_luna
+            HologramPortraitBodyConfig.HAGALEL_DRAWABLE_NAME -> R.drawable.hagalel_hologram
             else -> {
                 val id = appContext.resources.getIdentifier(
                     bodyCfg.drawableName.trim(),
@@ -273,6 +287,7 @@ internal class HologramPortraitCoreRenderer(
             HologramAnimationPreset.ORGANIC_IRIS -> IRIS_PORTRAIT_ASPECT_RATIO
             HologramAnimationPreset.MAYA_INTERACTIVE -> MAYA_PORTRAIT_ASPECT_RATIO
             HologramAnimationPreset.LUNA_EXPRESSIVE -> LUNA_PORTRAIT_ASPECT_RATIO
+            HologramAnimationPreset.HAGALEL_TACTICAL -> HAGALEL_PORTRAIT_ASPECT_RATIO
             HologramAnimationPreset.PLAYFUL_3D -> AMORE_PORTRAIT_ASPECT_RATIO
         }
     }
@@ -475,6 +490,34 @@ internal class HologramPortraitCoreRenderer(
                     } else {
                         (finalA shl 24) or (r shl 16) or (g shl 8) or b
                     }
+                } else if (preset == HologramAnimationPreset.HAGALEL_TACTICAL) {
+                    val inHelmetCore = u in 0.34f..0.70f && v in 0.06f..0.38f &&
+                        hypot((u - 0.52f) / 0.18f, (v - 0.22f) / 0.16f) <= 1.06f
+                    val inArmoredTorso = u in 0.12f..0.88f && v in 0.36f..0.98f
+                    val threshold = if (inHelmetCore) 24 else 28
+
+                    if ((inHelmetCore || inArmoredTorso) && a0 >= threshold) {
+                        val bodyWeight = smoothstep(threshold.toFloat(), threshold + 54f, a0.toFloat())
+                        val targetAlpha = if (inHelmetCore) 246f else 238f
+                        if (targetAlpha > newA && bodyWeight > 0.001f) {
+                            val boostedA = newA + (targetAlpha - newA) * bodyWeight
+                            val rgbRatio = newA / max(1f, boostedA)
+                            r = (r * rgbRatio).toInt().coerceIn(0, 255)
+                            g = (g * rgbRatio).toInt().coerceIn(0, 255)
+                            b = (b * rgbRatio).toInt().coerceIn(0, 255)
+                            newA = boostedA
+                        }
+                    }
+
+                    val sideFade = smoothstep(0.006f, 0.032f, u) * (1f - smoothstep(0.968f, 0.994f, u))
+                    val topFade = smoothstep(0.006f, 0.028f, v)
+                    val bottomFade = 1f - smoothstep(0.96f, 1.00f, v)
+                    val finalA = (newA * sideFade * topFade * bottomFade).toInt().coerceIn(0, 255)
+                    pixels[rowOff + px] = if (finalA <= 1) {
+                        0
+                    } else {
+                        (finalA shl 24) or (r shl 16) or (g shl 8) or b
+                    }
                 } else {
                     // PLAYFUL_3D (Amore)
                     val inHeadInterior = u in 0.23f..0.75f && v in 0.13f..0.58f &&
@@ -663,7 +706,8 @@ internal class HologramPortraitCoreRenderer(
         val tapDurationMs = when (preset) {
             HologramAnimationPreset.ORGANIC_IRIS,
             HologramAnimationPreset.MAYA_INTERACTIVE,
-            HologramAnimationPreset.LUNA_EXPRESSIVE -> IRIS_TAP_PULSE_DURATION_MS
+            HologramAnimationPreset.LUNA_EXPRESSIVE,
+            HologramAnimationPreset.HAGALEL_TACTICAL -> IRIS_TAP_PULSE_DURATION_MS
             HologramAnimationPreset.PLAYFUL_3D -> TAP_PULSE_DURATION_MS
         }
         val tapElapsed = state.tapBurstElapsedMs
@@ -673,6 +717,7 @@ internal class HologramPortraitCoreRenderer(
             HologramAnimationPreset.ORGANIC_IRIS -> 0.018f
             HologramAnimationPreset.MAYA_INTERACTIVE -> 0.020f
             HologramAnimationPreset.LUNA_EXPRESSIVE -> 0.020f
+            HologramAnimationPreset.HAGALEL_TACTICAL -> 0.016f
             HologramAnimationPreset.PLAYFUL_3D -> 0.042f
         }
         val elasticPulse = if (hasTapBurst) {
@@ -690,6 +735,7 @@ internal class HologramPortraitCoreRenderer(
             HologramAnimationPreset.ORGANIC_IRIS -> 185f
             HologramAnimationPreset.MAYA_INTERACTIVE -> 192f
             HologramAnimationPreset.LUNA_EXPRESSIVE -> 195f
+            HologramAnimationPreset.HAGALEL_TACTICAL -> 190f
             HologramAnimationPreset.PLAYFUL_3D -> 148f
         }
         val baseAuraAlpha = ((52f + 22f * state.pulse + voiceBoost * voiceAmp + 82f * max(0f, elasticPulse) * 20f) * glowFactor)
@@ -715,6 +761,7 @@ internal class HologramPortraitCoreRenderer(
                 HologramAnimationPreset.ORGANIC_IRIS -> 195f
                 HologramAnimationPreset.MAYA_INTERACTIVE -> 200f
                 HologramAnimationPreset.LUNA_EXPRESSIVE -> 205f
+                HologramAnimationPreset.HAGALEL_TACTICAL -> 200f
                 HologramAnimationPreset.PLAYFUL_3D -> 165f
             }
             val pinkAlpha = ((48f + secAlphaBoost * voiceAmp + 70f * max(0f, elasticPulse) * 20f) * glowFactor)
@@ -791,6 +838,7 @@ internal class HologramPortraitCoreRenderer(
                     )
                 }
                 HologramAnimationPreset.ORGANIC_IRIS,
+                HologramAnimationPreset.HAGALEL_TACTICAL,
                 HologramAnimationPreset.PLAYFUL_3D -> Unit
             }
         }
@@ -849,6 +897,7 @@ internal class HologramPortraitCoreRenderer(
                 voiceAmp = when (preset) {
                     HologramAnimationPreset.MAYA_INTERACTIVE -> (voiceAmp * 1.25f).coerceIn(0f, 1f)
                     HologramAnimationPreset.LUNA_EXPRESSIVE -> (voiceAmp * 1.28f).coerceIn(0f, 1f)
+                    HologramAnimationPreset.HAGALEL_TACTICAL -> (voiceAmp * 1.22f).coerceIn(0f, 1f)
                     else -> voiceAmp
                 },
                 glowFactor = glowFactor
@@ -950,6 +999,24 @@ internal class HologramPortraitCoreRenderer(
                     glowFactor = glowFactor
                 )
             }
+        } else if (!stealth && preset == HologramAnimationPreset.HAGALEL_TACTICAL) {
+            drawHagalelTacticalTransmissionEffects(
+                canvas = canvas,
+                baseLeft = baseLeft,
+                baseTop = baseTop,
+                portraitW = portraitW,
+                portraitH = portraitH,
+                strokeComp = state.strokeCompFactor(),
+                tSec = tSec,
+                staticFrame = staticFrame,
+                hasTapBurst = hasTapBurst,
+                tapProgress = tapProgress,
+                touchPulse = touchPulse,
+                voiceAmp = voiceAmp,
+                cyan = cyan,
+                amber = pink,
+                glowFactor = glowFactor
+            )
         }
 
         canvas.restore() // end fixed-bottom elastic scale
@@ -994,12 +1061,14 @@ internal class HologramPortraitCoreRenderer(
                 HologramAnimationPreset.ORGANIC_IRIS -> baseLeft + portraitW * IRIS_EMITTER_U
                 HologramAnimationPreset.MAYA_INTERACTIVE -> baseLeft + portraitW * MAYA_HAND_U
                 HologramAnimationPreset.LUNA_EXPRESSIVE -> baseLeft + portraitW * LUNA_EMITTER_U
+                HologramAnimationPreset.HAGALEL_TACTICAL -> baseLeft + portraitW * HAGALEL_COMM_U
                 HologramAnimationPreset.PLAYFUL_3D -> boundsCx
             }
             val burstOriginY = when (preset) {
                 HologramAnimationPreset.ORGANIC_IRIS -> baseTop + portraitH * IRIS_EMITTER_V
                 HologramAnimationPreset.MAYA_INTERACTIVE -> baseTop + portraitH * MAYA_HAND_V
                 HologramAnimationPreset.LUNA_EXPRESSIVE -> baseTop + portraitH * LUNA_EMITTER_V
+                HologramAnimationPreset.HAGALEL_TACTICAL -> baseTop + portraitH * HAGALEL_COMM_V
                 HologramAnimationPreset.PLAYFUL_3D -> boundsBottom - portraitH * 0.34f
             }
             drawTapBurstParticles(
@@ -1281,6 +1350,70 @@ internal class HologramPortraitCoreRenderer(
                         // 4. Touch & voice horizontal holographic ripple wave
                         if (rippleEnergy > 0.005f) {
                             targetX += width * 0.016f * rippleEnergy * rippleWave * baseAnchorMask
+                        }
+                    }
+
+                    meshVerts[idx++] = targetX
+                    meshVerts[idx++] = targetY
+                }
+            }
+            return
+        }
+
+        if (preset == HologramAnimationPreset.HAGALEL_TACTICAL) {
+            val pivotX = left + width * HAGALEL_HEAD_PIVOT_U
+            val pivotY = top + height * HAGALEL_HEAD_PIVOT_V
+            val breathWave = if (staticFrame) 0f else sin(tSec * (2f * PI.toFloat() / 4.0f))
+            val breathBoost = 1f + 0.45f * voiceAmp
+            val hairSway = 0f
+            val headTiltRad = if (staticFrame) {
+                0f
+            } else {
+                sin(tSec * 1.10f) * Math.toRadians(1.2).toFloat()
+            }
+            val cosTilt = cos(headTiltRad)
+            val sinTilt = sin(headTiltRad)
+
+            var idx = 0
+            for (row in 0..MESH_ROWS) {
+                val v = row / MESH_ROWS.toFloat()
+                // Bottom anchor (v >= 0.85f): zero displacement
+                val baseAnchorMask = if (v >= 0.85f) 0f else smoothstep(0.85f, 0.76f, v)
+                // Firm thoracic breathing on armored chest (v in 0.42f..0.75f)
+                val chestBreathMask = if (v in 0.42f..0.75f) {
+                    baseAnchorMask * smoothstep(0.42f, 0.48f, v) * smoothstep(0.75f, 0.68f, v)
+                } else {
+                    0f
+                }
+                val headVertMask = if (v < 0.39f) smoothstep(0.39f, 0.30f, v) else 0f
+
+                for (col in 0..MESH_COLS) {
+                    val u = col / MESH_COLS.toFloat()
+                    val baseX = baseVerts[idx]
+                    val baseY = baseVerts[idx + 1]
+
+                    var targetX = baseX
+                    var targetY = baseY
+
+                    if (!staticFrame && baseAnchorMask > 0.001f) {
+                        // Zero lateral hair sway for armored commander
+                        targetX += hairSway
+
+                        // 1. Subtle tactical micro-tilt on helmet (±1.2°) as a rigid block
+                        val helmetWeight = headVertMask * smoothstep(0.24f, 0.36f, u) * (1f - smoothstep(0.70f, 0.80f, u))
+                        if (helmetWeight > 0.001f) {
+                            val relX = baseX - pivotX
+                            val relY = baseY - pivotY
+                            val rotX = pivotX + relX * cosTilt - relY * sinTilt
+                            val rotY = pivotY + relX * sinTilt + relY * cosTilt
+                            targetX += (rotX - baseX) * helmetWeight
+                            targetY += (rotY - baseY) * helmetWeight
+                        }
+
+                        // 2. Firm armored thoracic breathing (v in 0.42f..0.75f)
+                        if (chestBreathMask > 0.001f) {
+                            targetY -= height * 0.0038f * breathWave * breathBoost * chestBreathMask
+                            targetX += width * 0.0030f * breathWave * breathBoost * chestBreathMask * ((u - 0.50f) * 2f)
                         }
                     }
 
@@ -1724,6 +1857,107 @@ internal class HologramPortraitCoreRenderer(
     }
 
     /**
+     * Tactical communicator acoustic waves (3 concentric cyan/amber arcs around ~36%, 22%)
+     * plus visor and chest emblem transmission glow when voiceAmp > 0.05f or tapped.
+     * Zero per-frame allocations.
+     */
+    private fun drawHagalelTacticalTransmissionEffects(
+        canvas: Canvas,
+        baseLeft: Float,
+        baseTop: Float,
+        portraitW: Float,
+        portraitH: Float,
+        strokeComp: Float,
+        tSec: Float,
+        staticFrame: Boolean,
+        hasTapBurst: Boolean,
+        tapProgress: Float,
+        touchPulse: Float,
+        voiceAmp: Float,
+        cyan: Int,
+        amber: Int,
+        glowFactor: Float
+    ) {
+        val commX = baseLeft + portraitW * HAGALEL_COMM_U
+        val commY = baseTop + portraitH * HAGALEL_COMM_V
+        val tapStrength = if (hasTapBurst) {
+            sin(tapProgress * PI.toFloat()).pow(0.70f).coerceIn(0f, 1f)
+        } else {
+            touchPulse
+        }
+        val activeLevel = max(voiceAmp, tapStrength).coerceIn(0f, 1f)
+
+        // 1. 3 concentric acoustic arcs emanating from helmet communicator
+        val baseArcRadius = portraitW * 0.046f
+        val expansionBoost = portraitW * (0.052f * voiceAmp + 0.064f * tapStrength)
+        val idlePulse = if (staticFrame) 0.35f else 0.5f + 0.5f * sin(tSec * 2.4f)
+        val strokeBase = max(1.3f, portraitW * 0.0052f * strokeComp)
+
+        for (i in 0 until 3) {
+            val phase = if (staticFrame) {
+                (i + 1) / 3.2f
+            } else {
+                ((tSec * (1.15f + 1.15f * activeLevel) + i * 0.333f) % 1f)
+            }
+            val radius = baseArcRadius + (portraitW * 0.075f + expansionBoost) * phase
+            val waveFade = if (staticFrame) 0.45f else (1f - phase).pow(0.85f)
+            val baseAlpha = (54f + 188f * activeLevel + 24f * idlePulse) * waveFade * glowFactor
+            val alpha = baseAlpha.toInt().coerceIn(8, 248)
+            commArcPaint.color = withColorAlpha(if (i == 1 && activeLevel > 0.22f) amber else cyan, alpha)
+            commArcPaint.strokeWidth = strokeBase * (1f + 0.42f * activeLevel) * (1f - 0.22f * phase)
+            commArcRect.set(commX - radius, commY - radius, commX + radius, commY + radius)
+            canvas.drawArc(commArcRect, 142f, 76f, false, commArcPaint)
+        }
+
+        // Subtle communicator LED core
+        val commGlowR = portraitW * (0.042f + 0.048f * activeLevel)
+        cyanAuraShader?.let { shader ->
+            overlayMatrix.setScale(max(1f, commGlowR) / 100f, max(1f, commGlowR) / 100f)
+            overlayMatrix.postTranslate(commX, commY)
+            shader.setLocalMatrix(overlayMatrix)
+            auraGlowPaint.shader = shader
+            auraGlowPaint.alpha = ((58f + 165f * activeLevel) * glowFactor).toInt().coerceIn(0, 245)
+            auraOvalRect.set(commX - commGlowR, commY - commGlowR, commX + commGlowR, commY + commGlowR)
+            canvas.drawOval(auraOvalRect, auraGlowPaint)
+        }
+
+        // 2. Visor & chest emblem transmission pulse when voiceAmp > 0.05f (or tap)
+        if (voiceAmp > 0.05f || tapStrength > 0.05f) {
+            val pulseWave = if (staticFrame) 1f else 0.78f + 0.22f * sin(tSec * 7.5f)
+            val txStrength = max(voiceAmp, tapStrength * 0.85f).coerceIn(0f, 1f) * pulseWave
+
+            val visorX = baseLeft + portraitW * HAGALEL_VISOR_U
+            val visorY = baseTop + portraitH * HAGALEL_VISOR_V
+            val visorRx = portraitW * (0.145f + 0.045f * txStrength)
+            val visorRy = portraitH * (0.055f + 0.020f * txStrength)
+            cyanAuraShader?.let { shader ->
+                overlayMatrix.setScale(max(1f, visorRx) / 100f, max(1f, visorRy) / 100f)
+                overlayMatrix.postTranslate(visorX, visorY)
+                shader.setLocalMatrix(overlayMatrix)
+                auraGlowPaint.shader = shader
+                auraGlowPaint.alpha = ((125f * txStrength) * glowFactor).toInt().coerceIn(0, 215)
+                auraOvalRect.set(visorX - visorRx, visorY - visorRy, visorX + visorRx, visorY + visorRy)
+                canvas.drawOval(auraOvalRect, auraGlowPaint)
+            }
+
+            val chestX = baseLeft + portraitW * HAGALEL_CHEST_U
+            val chestY = baseTop + portraitH * HAGALEL_CHEST_V
+            val chestRx = portraitW * (0.20f + 0.06f * txStrength)
+            val chestRy = portraitH * (0.075f + 0.025f * txStrength)
+            pinkAuraShader?.let { shader ->
+                overlayMatrix.setScale(max(1f, chestRx) / 100f, max(1f, chestRy) / 100f)
+                overlayMatrix.postTranslate(chestX, chestY)
+                shader.setLocalMatrix(overlayMatrix)
+                auraGlowPaint.shader = shader
+                auraGlowPaint.alpha = ((138f * txStrength) * glowFactor).toInt().coerceIn(0, 225)
+                auraOvalRect.set(chestX - chestRx, chestY - chestRy, chestX + chestRx, chestY + chestRy)
+                canvas.drawOval(auraOvalRect, auraGlowPaint)
+            }
+        }
+        auraGlowPaint.shader = null
+    }
+
+    /**
      * Draws fine horizontal scanlines and a continuous bottom-to-top cyan holographic sweep
      * strictly masked by SRC_ATOP onto the portrait silhouette pixels.
      */
@@ -1909,6 +2143,7 @@ internal class HologramPortraitCoreRenderer(
 
     companion object {
         private const val AMORE_PORTRAIT_ASPECT_RATIO = 0.75f // 864 x 1152
+        private const val HAGALEL_PORTRAIT_ASPECT_RATIO = 0.75f // 864 x 1152
         private const val IRIS_PORTRAIT_ASPECT_RATIO = 1024f / 1536f // 0.6667 (2:3)
         private const val MAYA_PORTRAIT_ASPECT_RATIO = 832f / 1248f // 0.6667 (2:3)
         private const val LUNA_PORTRAIT_ASPECT_RATIO = 896f / 1119f // ~0.8007 (4:5)
@@ -1922,6 +2157,16 @@ internal class HologramPortraitCoreRenderer(
         private const val NECK_PIVOT_V = 0.57f
         private const val CURL_LEFT_U = 0.24f
         private const val CURL_RIGHT_U = 0.75f
+
+        // Tactical helmet pivot, communicator, visor, and chest emblem measured on hagalel_hologram (864x1152)
+        private const val HAGALEL_HEAD_PIVOT_U = 0.52f
+        private const val HAGALEL_HEAD_PIVOT_V = 0.37f
+        private const val HAGALEL_COMM_U = 0.36f
+        private const val HAGALEL_COMM_V = 0.22f
+        private const val HAGALEL_VISOR_U = 0.54f
+        private const val HAGALEL_VISOR_V = 0.21f
+        private const val HAGALEL_CHEST_U = 0.49f
+        private const val HAGALEL_CHEST_V = 0.50f
 
         // Landmarks, orbital necklace, and circular base emitter measured on skin_hologram_iris (1024x1536)
         private const val IRIS_FACE_U = 0.495f

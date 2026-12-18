@@ -491,7 +491,8 @@ enum class HologramAnimationPreset(val id: String) {
     PLAYFUL_3D("playful_3d"),
     ORGANIC_IRIS("organic_iris"),
     MAYA_INTERACTIVE("maya_interactive"),
-    LUNA_EXPRESSIVE("luna_expressive");
+    LUNA_EXPRESSIVE("luna_expressive"),
+    HAGALEL_TACTICAL("hagalel_tactical");
 
     companion object {
         fun fromId(raw: String?): HologramAnimationPreset {
@@ -515,6 +516,7 @@ data class HologramPortraitBodyConfig(
         const val IRIS_DRAWABLE_NAME = "skin_hologram_iris"
         const val MAYA_DRAWABLE_NAME = "skin_hologram_maya"
         const val LUNA_DRAWABLE_NAME = "skin_hologram_luna"
+        const val HAGALEL_DRAWABLE_NAME = "hagalel_hologram"
     }
 }
 

@@ -299,6 +299,39 @@
       "recommendedWallpaperId": "amore_nebula"
     },
     {
+      "skinId": "hagalel",
+      "name": "Hagalel (Comandante do Núcleo)",
+      "description": "Projeção holográfica tática do Comandante Hagalel com armadura blindada em grafite e âmbar-dourado, respiração torácica firme, micro-inclinação de capacete e ondas acústicas no comunicador reativas à voz.",
+      "localizedNames": {
+        "pt": "Hagalel (Comandante do Núcleo)",
+        "en": "Hagalel (Core Commander)",
+        "es": "Hagalel (Comandante del Núcleo)"
+      },
+      "localizedDescriptions": {
+        "pt": "Projeção holográfica tática do Comandante Hagalel com armadura blindada em grafite e âmbar-dourado, respiração torácica firme, micro-inclinação de capacete e ondas acústicas no comunicador reativas à voz.",
+        "en": "Tactical holographic projection of Commander Hagalel featuring armored graphite-and-amber plating, steady thoracic breathing, subtle helmet micro-tilt, and voice-reactive communicator acoustic waves.",
+        "es": "Proyección holográfica táctica del Comandante Hagalel con armadura blindada en grafito y ámbar dorado, respiración torácica firme, micro-inclinación del casco y ondas acústicas reactivas a la voz."
+      },
+      "author": "IRIUNAYA Holo Labs",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "hologram_portrait_v1"
+      },
+      "commerce": {
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/hagalel.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/hagalel_cover.png",
+      "recommendedWallpaperId": null
+    },
+    {
       "skinId": "iris_holografica",
       "name": "Íris (Presença Holográfica)",
       "description": "Projeção holográfica orgânica da Íris com varredura em azul cobalto, feixes verticais na base, respiração suave e pulso luminoso na mão estendida.",

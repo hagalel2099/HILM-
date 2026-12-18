@@ -292,9 +292,10 @@ object CoreSkinSpecLoader {
 
             val cleanSkinId = manifest.skinId.trim().lowercase(Locale.US)
             val isEntityHud = when (cleanSkinId) {
-                "iris_holografica", "luna_holografica", "maya_holografica" -> true
+                "hagalel", "iris_holografica", "luna_holografica", "maya_holografica" -> true
                 "amore_holografica" -> false
-                else -> preset == HologramAnimationPreset.ORGANIC_IRIS ||
+                else -> preset == HologramAnimationPreset.HAGALEL_TACTICAL ||
+                    preset == HologramAnimationPreset.ORGANIC_IRIS ||
                     preset == HologramAnimationPreset.LUNA_EXPRESSIVE ||
                     preset == HologramAnimationPreset.MAYA_INTERACTIVE
             }
@@ -303,6 +304,8 @@ object CoreSkinSpecLoader {
             } else {
                 holoObj.optString("hudTagline").trim().ifEmpty {
                     when {
+                        cleanSkinId == "hagalel" ||
+                            preset == HologramAnimationPreset.HAGALEL_TACTICAL -> "Canal tático ativo. ⚡"
                         cleanSkinId == "iris_holografica" ||
                             preset == HologramAnimationPreset.ORGANIC_IRIS -> "Sempre com você. ♡"
                         cleanSkinId == "luna_holografica" ||

@@ -62,7 +62,7 @@ class IriunayaHudOverlayView @JvmOverloads constructor(
     )
 
     private val entities = arrayOf(
-        EntityOption(KEY_HAGALEL, "HAGALEL", "hagalel"),
+        EntityOption(KEY_HAGALEL, "HAGALEL", SKIN_ID_HAGALEL),
         EntityOption(KEY_LUNA, "LUNA", SKIN_ID_LUNA),
         EntityOption(KEY_IRIS, "ÍRIS", SKIN_ID_IRIS),
         EntityOption(KEY_MAYA, "MAYA", SKIN_ID_MAYA)
@@ -279,10 +279,12 @@ class IriunayaHudOverlayView @JvmOverloads constructor(
 
         val cleanId = spec.skinId.trim().lowercase(Locale.US)
         val nextKey = when (cleanId) {
+            SKIN_ID_HAGALEL -> KEY_HAGALEL
             SKIN_ID_IRIS -> KEY_IRIS
             SKIN_ID_LUNA -> KEY_LUNA
             SKIN_ID_MAYA -> KEY_MAYA
             else -> when {
+                spec.displayName.contains("hagalel", ignoreCase = true) -> KEY_HAGALEL
                 spec.displayName.contains("íris", ignoreCase = true) ||
                     spec.displayName.contains("iris", ignoreCase = true) -> KEY_IRIS
                 spec.displayName.contains("luna", ignoreCase = true) -> KEY_LUNA
@@ -290,18 +292,21 @@ class IriunayaHudOverlayView @JvmOverloads constructor(
             }
         }
         val nextDisplay = when (nextKey) {
+            KEY_HAGALEL -> "HAGALEL"
             KEY_IRIS -> "ÍRIS"
             KEY_LUNA -> "LUNA"
             else -> "MAYA"
         }
         val nextTagline = spec.hudTagline.trim().ifEmpty {
             when (nextKey) {
+                KEY_HAGALEL -> "Canal tático ativo. ⚡"
                 KEY_IRIS -> "Sempre com você. ♡"
                 KEY_LUNA -> "Em sintonia. ♡"
                 else -> "Sempre aqui. ♡"
             }
         }
         val nextGreeting = when (nextKey) {
+            KEY_HAGALEL -> "Núcleo IRIUNAYA online... Qual é a próxima diretriz?"
             KEY_MAYA -> "Olá, viajante... O que vamos explorar hoje?"
             KEY_LUNA -> "Sob a luz lunar... Qual mistério vamos desvendar?"
             else -> "Luz e prisma... Como posso ajudar hoje?"
@@ -1133,11 +1138,13 @@ class IriunayaHudOverlayView @JvmOverloads constructor(
         private const val KEY_IRIS = "IRIS"
         private const val KEY_MAYA = "MAYA"
 
+        const val SKIN_ID_HAGALEL = "hagalel"
         const val SKIN_ID_IRIS = "iris_holografica"
         const val SKIN_ID_LUNA = "luna_holografica"
         const val SKIN_ID_MAYA = "maya_holografica"
 
         private val DEFAULT_AVAILABLE_ENTITY_SKINS = setOf(
+            SKIN_ID_HAGALEL,
             SKIN_ID_LUNA,
             SKIN_ID_IRIS,
             SKIN_ID_MAYA

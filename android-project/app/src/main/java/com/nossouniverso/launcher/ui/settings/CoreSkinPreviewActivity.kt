@@ -568,6 +568,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         private const val CIDADELA_ORBITAL_SKIN_ID = "cidadela_orbital"
         private const val FENDA_DIMENSIONAL_SKIN_ID = "fenda_dimensional"
         private const val AMORE_HOLOGRAFICA_SKIN_ID = "amore_holografica"
+        private const val HAGALEL_SKIN_ID = "hagalel"
         private const val IRIS_HOLOGRAFICA_SKIN_ID = "iris_holografica"
         private const val MAYA_HOLOGRAFICA_SKIN_ID = "maya_holografica"
         private const val LUNA_HOLOGRAFICA_SKIN_ID = "luna_holografica"
@@ -583,6 +584,7 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
             CIDADELA_ORBITAL_SKIN_ID,
             FENDA_DIMENSIONAL_SKIN_ID,
             AMORE_HOLOGRAFICA_SKIN_ID,
+            HAGALEL_SKIN_ID,
             IRIS_HOLOGRAFICA_SKIN_ID,
             MAYA_HOLOGRAFICA_SKIN_ID,
             LUNA_HOLOGRAFICA_SKIN_ID,
