@@ -429,6 +429,39 @@
       "packageAssetPath": "core_skin_catalog/reliquia_astral.hskin",
       "previewCoverAssetPath": "core_skin_catalog/reliquia_astral_cover.png",
       "recommendedWallpaperId": null
+    },
+    {
+      "skinId": "esfera_primordial",
+      "name": "ESFERA PRIMORDIAL",
+      "description": "Núcleo planetário de energia cósmica envolto por filamentos incandescentes de plasma azul-ciano e magenta em constante turbilhão.",
+      "localizedNames": {
+        "pt": "ESFERA PRIMORDIAL",
+        "en": "PRIMORDIAL SPHERE",
+        "es": "ESFERA PRIMORDIAL"
+      },
+      "localizedDescriptions": {
+        "pt": "Núcleo planetário de energia cósmica envolto por filamentos incandescentes de plasma azul-ciano e magenta em constante turbilhão.",
+        "en": "Planetary cosmic energy core wrapped in incandescent cyan-blue and magenta plasma filaments in perpetual whirl.",
+        "es": "Núcleo planetario de energía cósmica envuelto por filamentos incandescentes de plasma azul cian y magenta en constante torbellino."
+      },
+      "author": "IRIUNAYA Cosmic Labs",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "esfera_primordial_v1"
+      },
+      "commerce": {
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/esfera_primordial.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/esfera_primordial_cover.png",
+      "recommendedWallpaperId": null
     }
   ]
 }

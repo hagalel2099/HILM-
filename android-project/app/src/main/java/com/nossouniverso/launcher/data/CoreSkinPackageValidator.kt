@@ -252,6 +252,7 @@ object CoreSkinPackageValidator {
             CoreSkinCompatibility.GEOMETRY_CIDADELA_ORBITAL_V1 -> validateCidadelaOrbitalVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_FENDA_DIMENSIONAL_V1 -> validateFendaDimensionalVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_RELIQUIA_ASTRAL_V1 -> validateReliquiaAstralVisualSchema(visual)
+            CoreSkinCompatibility.GEOMETRY_ESFERA_PRIMORDIAL_V1 -> validateEsferaPrimordialVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_HOLOGRAM_PORTRAIT_V1 -> validateHologramPortraitVisualSchema(visual)
             else -> if (enforceCompatibility) {
                 "Unsupported core geometryType: $geometryType"
@@ -316,6 +317,27 @@ object CoreSkinPackageValidator {
                     val raw = relic.optString(colorField, "")
                     if (raw.isNotBlank() && !isValidHexColor(raw)) {
                         return "Invalid hex color in visual.relic.$colorField"
+                    }
+                }
+        }
+        return null
+    }
+
+    private fun validateEsferaPrimordialVisualSchema(visual: JSONObject): String? {
+        val colors = visual.optJSONObject("colors") ?: return "Missing visual.colors section."
+        listOf("primary", "secondary", "coreTint", "aura", "specular").forEach { colorField ->
+            val raw = colors.optString(colorField, "")
+            if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                return "Invalid hex color in visual.colors.$colorField"
+            }
+        }
+        val primordial = visual.optJSONObject("primordial")
+        if (primordial != null) {
+            listOf("plasmaCyanColor", "plasmaMagentaColor", "coreBlueColor")
+                .forEach { colorField ->
+                    val raw = primordial.optString(colorField, "")
+                    if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                        return "Invalid hex color in visual.primordial.$colorField"
                     }
                 }
         }
