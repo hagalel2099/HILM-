@@ -15,11 +15,13 @@ import com.nossouniverso.launcher.model.CoreTelemetryStyle
 import com.nossouniverso.launcher.model.SkinDimensionSpec
 import com.nossouniverso.launcher.model.CidadelaOrbitalBodyConfig
 import com.nossouniverso.launcher.model.DragaoPlasmaBodyConfig
+import com.nossouniverso.launcher.model.EsferaPrimordialBodyConfig
 import com.nossouniverso.launcher.model.FendaDimensionalBodyConfig
 import com.nossouniverso.launcher.model.HologramAnimationPreset
 import com.nossouniverso.launcher.model.HologramPortraitBodyConfig
 import com.nossouniverso.launcher.model.KitsuneAstralBodyConfig
 import com.nossouniverso.launcher.model.LumenSolarBodyConfig
+import com.nossouniverso.launcher.model.ReliquiaAstralBodyConfig
 import com.nossouniverso.launcher.model.SphereBodyConfig
 import com.nossouniverso.launcher.model.VorticeNebulosaBodyConfig
 import com.nossouniverso.launcher.model.SingularidadeAbissalBodyConfig
