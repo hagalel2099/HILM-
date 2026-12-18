@@ -251,6 +251,7 @@ object CoreSkinPackageValidator {
             CoreSkinCompatibility.GEOMETRY_KITSUNE_ASTRAL_V1 -> validateKitsuneAstralVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_CIDADELA_ORBITAL_V1 -> validateCidadelaOrbitalVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_FENDA_DIMENSIONAL_V1 -> validateFendaDimensionalVisualSchema(visual)
+            CoreSkinCompatibility.GEOMETRY_RELIQUIA_ASTRAL_V1 -> validateReliquiaAstralVisualSchema(visual)
             CoreSkinCompatibility.GEOMETRY_HOLOGRAM_PORTRAIT_V1 -> validateHologramPortraitVisualSchema(visual)
             else -> if (enforceCompatibility) {
                 "Unsupported core geometryType: $geometryType"
@@ -296,6 +297,27 @@ object CoreSkinPackageValidator {
                     return "Invalid hex color in visual.rift.$colorField"
                 }
             }
+        }
+        return null
+    }
+
+    private fun validateReliquiaAstralVisualSchema(visual: JSONObject): String? {
+        val colors = visual.optJSONObject("colors") ?: return "Missing visual.colors section."
+        listOf("primary", "secondary", "coreTint", "aura", "specular").forEach { colorField ->
+            val raw = colors.optString(colorField, "")
+            if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                return "Invalid hex color in visual.colors.$colorField"
+            }
+        }
+        val relic = visual.optJSONObject("relic")
+        if (relic != null) {
+            listOf("goldColor", "plasmaVioletColor", "galaxyBlueColor", "crystalCyanColor")
+                .forEach { colorField ->
+                    val raw = relic.optString(colorField, "")
+                    if (raw.isNotBlank() && !isValidHexColor(raw)) {
+                        return "Invalid hex color in visual.relic.$colorField"
+                    }
+                }
         }
         return null
     }

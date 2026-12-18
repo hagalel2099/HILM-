@@ -396,6 +396,39 @@
       "packageAssetPath": "core_skin_catalog/luna_holografica.hskin",
       "previewCoverAssetPath": "core_skin_catalog/luna_holografica_cover.png",
       "recommendedWallpaperId": "planeta_violeta"
+    },
+    {
+      "skinId": "reliquia_astral",
+      "name": "RELÍQUIA ASTRAL",
+      "description": "Artefato geométrico em ouro incandescente abrigando uma mini-galáxia espiral cercada por cristais flutuantes e arcos de plasma violeta.",
+      "localizedNames": {
+        "pt": "RELÍQUIA ASTRAL",
+        "en": "ASTRAL RELIC",
+        "es": "RELIQUIA ASTRAL"
+      },
+      "localizedDescriptions": {
+        "pt": "Artefato geométrico em ouro incandescente abrigando uma mini-galáxia espiral cercada por cristais flutuantes e arcos de plasma violeta.",
+        "en": "Incandescent golden geometric artifact housing a spiral mini-galaxy surrounded by floating crystals and violet plasma arcs.",
+        "es": "Artefacto geométrico en oro incandescente que alberga una minigalaxia espiral rodeada de cristales flotantes y arcos de plasma violeta."
+      },
+      "author": "IRIUNAYA Astral Labs",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "reliquia_astral_v1"
+      },
+      "commerce": {
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/reliquia_astral.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/reliquia_astral_cover.png",
+      "recommendedWallpaperId": null
     }
   ]
 }

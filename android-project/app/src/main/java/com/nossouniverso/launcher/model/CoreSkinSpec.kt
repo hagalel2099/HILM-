@@ -232,6 +232,19 @@ data class SkinDimensionSpec(
                     hitBoxRadiusRatio = 0.44f
                 )
                 bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+                    geometryType == CoreSkinCompatibility.GEOMETRY_RELIQUIA_ASTRAL_V1 -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 1.0f,
+                    compactScale = 1.0f,
+                    expandedScale = 1.34f,
+                    immersiveScale = 1.62f,
+                    marginRatio = 0.06f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = -0.04f,
+                    immersiveAnchorOffsetY = -0.07f,
+                    hitBoxRadiusRatio = 0.44f
+                )
+                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
                     geometryType == CoreSkinCompatibility.GEOMETRY_HOLOGRAM_PORTRAIT_V1 -> SkinDimensionSpec(
                     supportedModes = DEFAULT_MODES,
                     naturalAspectRatio = 0.75f,
@@ -312,6 +325,7 @@ object CoreRendererIds {
     const val KITSUNE_ASTRAL_ENTITY = "kitsune_astral_v1"
     const val CIDADELA_ORBITAL_ENTITY = "cidadela_orbital_v1"
     const val FENDA_DIMENSIONAL_ENTITY = "fenda_dimensional_v1"
+    const val RELIQUIA_ASTRAL_ENTITY = "reliquia_astral_v1"
     const val HOLOGRAM_PORTRAIT_V1 = "hologram_portrait_v1"
 
     fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
@@ -440,6 +454,16 @@ data class FendaDimensionalBodyConfig(
     val tunnelPulsePeriodMs: Float = 2800f
 ) : CoreBodyConfig
 
+data class ReliquiaAstralBodyConfig(
+    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_RELIQUIA_ASTRAL_V1,
+    override val usesOrbitalSystem: Boolean = false,
+    val goldColor: Int = 0xFFFFC94D.toInt(),
+    val plasmaVioletColor: Int = 0xFFD946EF.toInt(),
+    val galaxyBlueColor: Int = 0xFF38BDF8.toInt(),
+    val crystalCyanColor: Int = 0xFF22D3EE.toInt(),
+    val levitationPeriodMs: Float = 3600f
+) : CoreBodyConfig
+
 enum class HologramAnimationPreset(val id: String) {
     PLAYFUL_3D("playful_3d"),
     ORGANIC_IRIS("organic_iris"),
@@ -531,6 +555,10 @@ data class CoreSkinSpec(
         return (bodyConfig as? FendaDimensionalBodyConfig) ?: FendaDimensionalBodyConfig()
     }
 
+    fun reliquiaAstralBodyOrDefault(): ReliquiaAstralBodyConfig {
+        return (bodyConfig as? ReliquiaAstralBodyConfig) ?: ReliquiaAstralBodyConfig()
+    }
+
     fun hologramPortraitBodyOrDefault(): HologramPortraitBodyConfig {
         return (bodyConfig as? HologramPortraitBodyConfig) ?: HologramPortraitBodyConfig()
     }
@@ -551,6 +579,7 @@ data class CoreSkinCompatibility(
         const val GEOMETRY_KITSUNE_ASTRAL_V1 = "kitsune_astral_v1"
         const val GEOMETRY_CIDADELA_ORBITAL_V1 = "cidadela_orbital_v1"
         const val GEOMETRY_FENDA_DIMENSIONAL_V1 = "fenda_dimensional_v1"
+        const val GEOMETRY_RELIQUIA_ASTRAL_V1 = "reliquia_astral_v1"
         const val GEOMETRY_HOLOGRAM_PORTRAIT_V1 = "hologram_portrait_v1"
         val SUPPORTED_GEOMETRY_TYPES = setOf(
             GEOMETRY_SPHERE_V1,
@@ -561,6 +590,7 @@ data class CoreSkinCompatibility(
             GEOMETRY_KITSUNE_ASTRAL_V1,
             GEOMETRY_CIDADELA_ORBITAL_V1,
             GEOMETRY_FENDA_DIMENSIONAL_V1,
+            GEOMETRY_RELIQUIA_ASTRAL_V1,
             GEOMETRY_HOLOGRAM_PORTRAIT_V1
         )
     }
