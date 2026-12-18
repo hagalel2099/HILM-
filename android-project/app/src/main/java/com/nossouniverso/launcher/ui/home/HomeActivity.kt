@@ -1,5 +1,6 @@
 package com.nossouniverso.launcher.ui.home
 
+import android.Manifest
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -83,6 +84,7 @@ import com.nossouniverso.launcher.i18n.withHilmLocale
 import com.nossouniverso.launcher.model.AppInfo
 import com.nossouniverso.launcher.model.CoreRendererIds
 import com.nossouniverso.launcher.model.CoreSizeMode
+import com.nossouniverso.launcher.model.CoreSkinCatalogEntry
 import com.nossouniverso.launcher.model.HilmTransitionConfig
 import com.nossouniverso.launcher.model.IconPackInfo
 import com.nossouniverso.launcher.model.ShortcutSlot
@@ -96,6 +98,9 @@ import com.nossouniverso.launcher.system.StealthPowerState
 import com.nossouniverso.launcher.ui.drawer.AppDrawerBottomSheet
 import com.nossouniverso.launcher.ui.settings.IconPackManagerActivity
 import com.nossouniverso.launcher.ui.settings.LauncherSettingsActivity
+import com.nossouniverso.launcher.ui.settings.WallpaperGalleryActivity
+import com.nossouniverso.launcher.voice.IriunayaVoiceCommandRouter
+import com.nossouniverso.launcher.voice.IriunayaVoiceManager
 import com.nossouniverso.launcher.ui.views.ElectricIconTouchFrame
 import com.nossouniverso.launcher.ui.views.HilmCoreView
 import com.nossouniverso.launcher.ui.views.HilmPortalDrawerButton
@@ -156,6 +161,13 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var hudClockWidget: HudClockWidgetView
     private lateinit var hudBatteryWidget: HudBatteryWidgetView
     private lateinit var hudMediaWidget: HudMediaWidgetView
+    private lateinit var btnVoiceCommand: ImageButton
+    private lateinit var txtVoiceStatusPill: TextView
+    private lateinit var voiceManager: IriunayaVoiceManager
+    private val voiceCommandRouter = IriunayaVoiceCommandRouter()
+    private var voiceMicBackground: GradientDrawable? = null
+    private var voicePulseAnimator: ValueAnimator? = null
+    private val voiceClearRunnable = Runnable { clearVoiceStatus() }
 
     private lateinit var coreUpdatePopover: LinearLayout
     private lateinit var btnCloseUpdatePopover: TextView
@@ -267,6 +279,18 @@ class HomeActivity : AppCompatActivity() {
         READY_TO_INSTALL,
         INSTALLED_SUCCESS,
         ERROR
+    }
+
+    private val recordAudioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            if (::voiceManager.isInitialized) {
+                voiceManager.startListening()
+            }
+        } else {
+            showVoiceStatus("Permissão de microfone negada.", autoClearMs = 2600L)
+        }
     }
 
     private val requestInstallPermissionLauncher = registerForActivityResult(
@@ -387,6 +411,7 @@ class HomeActivity : AppCompatActivity() {
         updateManager = LauncherUpdateManager(this)
         bindViews()
         setupListeners()
+        setupVoiceCommands()
         preventHomeBackExit()
         registerInstallUiReceiver()
         registerBatteryReceiver()
@@ -498,6 +523,7 @@ class HomeActivity : AppCompatActivity() {
         if (::iriunayaHudOverlay.isInitialized) {
             iriunayaHudOverlay.setHostResumed(false)
         }
+        cancelVoiceSessionForBackground()
         super.onPause()
     }
 
@@ -542,6 +568,7 @@ class HomeActivity : AppCompatActivity() {
         coreSkinObserver?.let { app.coreSkinManager.removeSkinAppearanceListener(it) }
         coreSkinObserver = null
         unregisterTorchStateCallback()
+        teardownVoiceCommands()
         reloadSeq.incrementAndGet()
         bgExecutor.shutdownNow()
         updateManager.shutdown()
@@ -681,6 +708,8 @@ class HomeActivity : AppCompatActivity() {
 
         hudFrameView = findViewById(R.id.hudFrameView)
         iriunayaHudOverlay = findViewById(R.id.iriunayaHudOverlay)
+        btnVoiceCommand = findViewById(R.id.btnVoiceCommand)
+        txtVoiceStatusPill = findViewById(R.id.txtVoiceStatusPill)
         hilmCoreView = findViewById(R.id.hilmCoreView)
         hilmCoreView.onRenderBoundsChanged = { rect ->
             syncIriunayaHudCoreBounds(rect)
@@ -1923,6 +1952,278 @@ class HomeActivity : AppCompatActivity() {
                     app.coreSkinManager.applySkin(cleanId)
                 }
             }
+        }
+    }
+
+    private fun setupVoiceCommands() {
+        val density = resources.displayMetrics.density
+        voiceMicBackground = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.argb(148, 4, 16, 30))
+            setStroke((1.2f * density).toInt().coerceAtLeast(1), Color.argb(185, 0, 216, 255))
+        }
+        btnVoiceCommand.background = voiceMicBackground
+        btnVoiceCommand.setColorFilter(Color.parseColor("#D8F5FF"))
+
+        txtVoiceStatusPill.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 16f * density
+            setColor(Color.argb(196, 4, 14, 28))
+            setStroke((1f * density).toInt().coerceAtLeast(1), Color.argb(180, 0, 216, 255))
+        }
+
+        voiceManager = IriunayaVoiceManager(this).apply {
+            onStateChanged = { state ->
+                updateVoiceMicAppearance(state)
+                if (::hilmCoreView.isInitialized) {
+                    hilmCoreView.setVoiceListening(state == IriunayaVoiceManager.VoiceState.LISTENING)
+                }
+                when (state) {
+                    IriunayaVoiceManager.VoiceState.LISTENING -> showVoiceStatus("Ouvindo...")
+                    IriunayaVoiceManager.VoiceState.PROCESSING -> showVoiceStatus("Processando...")
+                    IriunayaVoiceManager.VoiceState.IDLE -> Unit
+                    IriunayaVoiceManager.VoiceState.RESULT,
+                    IriunayaVoiceManager.VoiceState.ERROR -> Unit
+                }
+            }
+            onAmplitudeChanged = { amp ->
+                if (::hilmCoreView.isInitialized) {
+                    hilmCoreView.updateVoiceAmplitude(amp)
+                }
+            }
+            onPartialText = { partial ->
+                if (partial.isNotBlank()) {
+                    showVoiceStatus("\"$partial\"")
+                }
+            }
+            onFinalCommand = { commandText ->
+                handleVoiceCommand(commandText)
+            }
+            onError = { message ->
+                showVoiceStatus(message, autoClearMs = 2400L)
+            }
+        }
+
+        btnVoiceCommand.setOnClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+            toggleVoiceCommand()
+        }
+    }
+
+    private fun toggleVoiceCommand() {
+        if (!::voiceManager.isInitialized) return
+        if (voiceManager.isActiveSession()) {
+            voiceManager.stopListening()
+            return
+        }
+        cancelVoicePulseAnimator()
+        if (!voiceManager.hasAudioPermission()) {
+            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        hideUpdatePopover()
+        hideCoreDashboard()
+        voiceManager.startListening()
+    }
+
+    private fun handleVoiceCommand(rawText: String) {
+        val action = voiceCommandRouter.route(
+            rawText = rawText,
+            catalogEntries = app.coreSkinManager.getCatalogEntries(),
+            installedApps = installedApps
+        )
+        showVoiceStatus(action.feedback, autoClearMs = 2600L)
+        triggerVoiceConfirmationPulse()
+
+        when (action) {
+            is IriunayaVoiceCommandRouter.VoiceAction.SwitchSkin -> applySkinFromVoice(action.entry)
+            is IriunayaVoiceCommandRouter.VoiceAction.SetCoreSizeMode -> {
+                val activeSkinId = app.shortcutStorage.getSelectedCoreSkinId()
+                val primaryAccentColor = app.shortcutStorage.parseColorSafe(
+                    app.shortcutStorage.getHudPrimaryAccentHex(),
+                    Color.parseColor(ShortcutStorage.DEFAULT_PRIMARY_ACCENT_HEX)
+                )
+                val secondaryAccentColor = app.shortcutStorage.parseColorSafe(
+                    app.shortcutStorage.getHudSecondaryAccentHex(),
+                    Color.parseColor(ShortcutStorage.DEFAULT_SECONDARY_ACCENT_HEX)
+                )
+                val activeSpec = app.coreSkinManager.resolveActiveCoreSkinSpec(
+                    launcherTheme = app.shortcutStorage.getLauncherTheme(),
+                    primaryAccentColor = primaryAccentColor,
+                    secondaryAccentColor = secondaryAccentColor,
+                    glowIntensityPercent = app.shortcutStorage.getHudGlowIntensity(),
+                    customAccentEnabled = app.shortcutStorage.isHudCustomAccentEnabled()
+                )
+                app.coreSkinManager.setSizeModeForSkin(
+                    skinId = activeSpec?.skinId ?: activeSkinId,
+                    mode = action.mode,
+                    dimensionSpec = activeSpec?.dimensionSpec
+                )
+            }
+            is IriunayaVoiceCommandRouter.VoiceAction.SetTorch -> {
+                val ok = setTorchEnabled(action.enabled)
+                if (!ok) {
+                    showVoiceStatus("Lanterna indisponível.", autoClearMs = 2400L)
+                }
+            }
+            is IriunayaVoiceCommandRouter.VoiceAction.OpenWallpapers -> {
+                startActivity(Intent(this, WallpaperGalleryActivity::class.java))
+            }
+            is IriunayaVoiceCommandRouter.VoiceAction.OpenSettings -> openSettingsScreen()
+            is IriunayaVoiceCommandRouter.VoiceAction.OpenTelemetry -> showCoreDashboard()
+            is IriunayaVoiceCommandRouter.VoiceAction.LaunchApp -> {
+                app.appRepository.launchApp(action.app.packageName, action.app.activityName)
+            }
+            is IriunayaVoiceCommandRouter.VoiceAction.NotFound,
+            is IriunayaVoiceCommandRouter.VoiceAction.Unknown -> Unit
+        }
+    }
+
+    private fun applySkinFromVoice(entry: CoreSkinCatalogEntry) {
+        if (!entry.isCompatible) {
+            showVoiceStatus("Skin incompatível.", autoClearMs = 2400L)
+            return
+        }
+        if (entry.isInstalled) {
+            app.coreSkinManager.applySkin(entry.skinId)
+            return
+        }
+        bgExecutor.execute {
+            val installRes = app.coreSkinManager.installCatalogSkin(entry.skinId)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                installRes.onSuccess {
+                    app.coreSkinManager.applySkin(entry.skinId)
+                }.onFailure {
+                    showVoiceStatus("Não foi possível instalar ${entry.name}.", autoClearMs = 2600L)
+                }
+            }
+        }
+    }
+
+    private fun setTorchEnabled(enabled: Boolean): Boolean {
+        val cm = getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return false
+        return try {
+            val cameraId = cm.cameraIdList.firstOrNull { id ->
+                val chars = cm.getCameraCharacteristics(id)
+                chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                    chars.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
+            } ?: cm.cameraIdList.firstOrNull { id ->
+                cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+            } ?: return false
+            cm.setTorchMode(cameraId, enabled)
+            isTorchEnabled = enabled
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun updateVoiceMicAppearance(state: IriunayaVoiceManager.VoiceState) {
+        if (!::btnVoiceCommand.isInitialized) return
+        val density = resources.displayMetrics.density
+        val strokePx = (1.35f * density).toInt().coerceAtLeast(1)
+        when (state) {
+            IriunayaVoiceManager.VoiceState.LISTENING -> {
+                voiceMicBackground?.setColor(Color.argb(200, 32, 18, 4))
+                voiceMicBackground?.setStroke(strokePx, Color.argb(245, 255, 158, 44))
+                btnVoiceCommand.setColorFilter(Color.parseColor("#FFBE6B"))
+                btnVoiceCommand.animate().scaleX(1.08f).scaleY(1.08f).setDuration(140L).start()
+            }
+            IriunayaVoiceManager.VoiceState.PROCESSING -> {
+                voiceMicBackground?.setColor(Color.argb(185, 4, 24, 42))
+                voiceMicBackground?.setStroke(strokePx, Color.argb(235, 0, 216, 255))
+                btnVoiceCommand.setColorFilter(Color.parseColor("#7FEAFF"))
+                btnVoiceCommand.animate().scaleX(1.0f).scaleY(1.0f).setDuration(140L).start()
+            }
+            else -> {
+                voiceMicBackground?.setColor(Color.argb(148, 4, 16, 30))
+                voiceMicBackground?.setStroke((1.2f * density).toInt().coerceAtLeast(1), Color.argb(185, 0, 216, 255))
+                btnVoiceCommand.setColorFilter(Color.parseColor("#D8F5FF"))
+                btnVoiceCommand.animate().scaleX(1.0f).scaleY(1.0f).setDuration(140L).start()
+            }
+        }
+    }
+
+    private fun showVoiceStatus(message: String, autoClearMs: Long? = null) {
+        dashboardHandler.removeCallbacks(voiceClearRunnable)
+        val useHudOverlay = ::iriunayaHudOverlay.isInitialized &&
+            iriunayaHudOverlay.visibility == View.VISIBLE
+        if (useHudOverlay) {
+            iriunayaHudOverlay.setVoiceStatusText(message)
+            if (::txtVoiceStatusPill.isInitialized) {
+                txtVoiceStatusPill.visibility = View.GONE
+            }
+        } else {
+            if (::iriunayaHudOverlay.isInitialized) {
+                iriunayaHudOverlay.setVoiceStatusText(null)
+            }
+            if (::txtVoiceStatusPill.isInitialized) {
+                txtVoiceStatusPill.text = message
+                txtVoiceStatusPill.visibility = View.VISIBLE
+            }
+        }
+        if (autoClearMs != null && autoClearMs > 0L) {
+            dashboardHandler.postDelayed(voiceClearRunnable, autoClearMs)
+        }
+    }
+
+    private fun clearVoiceStatus() {
+        dashboardHandler.removeCallbacks(voiceClearRunnable)
+        if (::iriunayaHudOverlay.isInitialized) {
+            iriunayaHudOverlay.setVoiceStatusText(null)
+        }
+        if (::txtVoiceStatusPill.isInitialized) {
+            txtVoiceStatusPill.visibility = View.GONE
+        }
+        if (::voiceManager.isInitialized &&
+            (voiceManager.state == IriunayaVoiceManager.VoiceState.RESULT ||
+                voiceManager.state == IriunayaVoiceManager.VoiceState.ERROR)
+        ) {
+            voiceManager.resetToIdle()
+        }
+    }
+
+    private fun triggerVoiceConfirmationPulse() {
+        cancelVoicePulseAnimator()
+        if (!::hilmCoreView.isInitialized || isStealthLowPowerMode) return
+        voicePulseAnimator = ValueAnimator.ofFloat(0.88f, 0f).apply {
+            duration = 1200L
+            interpolator = LinearInterpolator()
+            addUpdateListener { anim ->
+                val raw = (anim.animatedValue as Float).coerceIn(0f, 1f)
+                val ripple = (0.72f + 0.28f * kotlin.math.sin(raw * PI.toFloat() * 3.5f)) * raw
+                if (::hilmCoreView.isInitialized) {
+                    hilmCoreView.updateVoiceAmplitude(ripple.coerceIn(0f, 1f))
+                }
+            }
+            start()
+        }
+    }
+
+    private fun cancelVoicePulseAnimator() {
+        voicePulseAnimator?.cancel()
+        voicePulseAnimator = null
+    }
+
+    private fun cancelVoiceSessionForBackground() {
+        dashboardHandler.removeCallbacks(voiceClearRunnable)
+        cancelVoicePulseAnimator()
+        if (::voiceManager.isInitialized) {
+            voiceManager.cancel()
+        }
+        if (::hilmCoreView.isInitialized) {
+            hilmCoreView.setVoiceListening(false)
+            hilmCoreView.updateVoiceAmplitude(0f)
+        }
+        clearVoiceStatus()
+    }
+
+    private fun teardownVoiceCommands() {
+        dashboardHandler.removeCallbacks(voiceClearRunnable)
+        cancelVoicePulseAnimator()
+        if (::voiceManager.isInitialized) {
+            voiceManager.destroy()
         }
     }
 

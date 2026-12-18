@@ -176,6 +176,7 @@ class IriunayaHudOverlayView @JvmOverloads constructor(
     private var activeEntityDisplay: String = ""
     private var activeTagline: String = ""
     private var activeGreeting: String = ""
+    private var voiceStatusOverride: String? = null
     private val greetingLines = ArrayList<String>(4)
     private var availableSkinIds: Set<String> = DEFAULT_AVAILABLE_ENTITY_SKINS
     private var isInteractiveSelectorEnabled: Boolean = true
@@ -329,6 +330,14 @@ class IriunayaHudOverlayView @JvmOverloads constructor(
             recomputeLayoutGeometry()
         }
         syncAnimationLoop()
+        invalidate()
+    }
+
+    fun setVoiceStatusText(text: String?) {
+        val clean = text?.trim()?.takeIf { it.isNotEmpty() }
+        if (voiceStatusOverride == clean) return
+        voiceStatusOverride = clean
+        recomputeGreetingBoxGeometry()
         invalidate()
     }
 
@@ -569,10 +578,24 @@ class IriunayaHudOverlayView @JvmOverloads constructor(
         buildOctagonPath(waveBoxPath, waveBoxRect, 8f * density * sc)
 
         // 4. Right-side contextual greeting octagonal box
+        recomputeGreetingBoxGeometry()
+    }
+
+    private fun recomputeGreetingBoxGeometry() {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f || safeRect.width() < 40f || menuBoxRect.isEmpty) return
+
+        val isCompactStage = h < 410f * density
+        val sc = compactUiScale
+        val innerPad = 10f * density * sc
+        val safeW = safeRect.width()
+        val displayGreeting = voiceStatusOverride ?: activeGreeting
+
         val rightBoxW = min(safeW * (if (isCompactStage) 0.31f else 0.35f), 132f * density * sc)
         greetingTextPaint.textSize = (if (isCompactStage) 8.4f else 9.6f) * density
         wrapTextIntoLines(
-            text = activeGreeting,
+            text = displayGreeting,
             paint = greetingTextPaint,
             maxWidth = max(20f, rightBoxW - 14f * density * sc),
             outLines = greetingLines
