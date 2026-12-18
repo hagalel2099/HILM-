@@ -913,4 +913,6 @@
     <string name="core_skin_apply_recommended_wallpaper">Aplicar papel de parede recomendado</string>
     <string name="core_skin_recommended_wallpaper_applied_btn">✓ Papel de parede recomendado ativo</string>
     <string name="core_skin_recommended_wallpaper_applied_toast">Papel de parede \"%1$s\" aplicado ao launcher.</string>
+    <string name="core_skin_entity_hud_toggle">Cenário HUD das Entidades</string>
+    <string name="core_skin_entity_hud_desc">Exibe o cenário espacial com moldura e painéis holográficos do Núcleo IRIUNAYA atrás das entidades (Íris, Luna e Maya). Desative para manter seu papel de parede normal.</string>
 </resources>

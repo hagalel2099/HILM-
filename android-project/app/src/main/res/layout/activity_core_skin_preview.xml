@@ -72,6 +72,12 @@
                 android:clipChildren="false"
                 android:clipToPadding="false">
 
+                <com.nossouniverso.launcher.ui.views.IriunayaHudOverlayView
+                    android:id="@+id/previewIriunayaHudOverlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
+
                 <com.nossouniverso.launcher.ui.views.HilmCoreView
                     android:id="@+id/previewHilmCoreView"
                     android:layout_width="168dp"

@@ -3,6 +3,7 @@ package com.nossouniverso.launcher.ui.settings
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.View
@@ -28,6 +29,7 @@ import com.nossouniverso.launcher.model.CoreSkinTier
 import com.nossouniverso.launcher.model.SkinDimensionSpec
 import com.nossouniverso.launcher.ui.views.HilmCoreView
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
+import com.nossouniverso.launcher.ui.views.IriunayaHudOverlayView
 import java.util.concurrent.Executors
 
 /**
@@ -42,7 +44,9 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
     }
 
     private lateinit var app: NossoUniversoApp
+    private lateinit var previewIriunayaHudOverlay: IriunayaHudOverlayView
     private lateinit var previewHilmCoreView: HilmCoreView
+    private val previewCoreBoundsScratch = RectF()
     private lateinit var progressBar: ProgressBar
     private lateinit var txtPreviewSkinName: TextView
     private lateinit var txtPreviewSkinMeta: TextView
@@ -78,8 +82,21 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
             return
         }
 
+        previewIriunayaHudOverlay = findViewById(R.id.previewIriunayaHudOverlay)
+        previewIriunayaHudOverlay.setInteractiveSelectorEnabled(false)
         previewHilmCoreView = findViewById(R.id.previewHilmCoreView)
         previewHilmCoreView.enforceLauncherSafeMargins = false
+        previewHilmCoreView.onRenderBoundsChanged = { rect ->
+            syncPreviewIriunayaHudCoreBounds(rect)
+        }
+        previewHilmCoreView.onVoiceAmplitudeChanged = { amp ->
+            if (::previewIriunayaHudOverlay.isInitialized) {
+                previewIriunayaHudOverlay.setVoiceAmplitude(amp)
+            }
+        }
+        previewIriunayaHudOverlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            syncPreviewIriunayaHudCoreBounds()
+        }
         progressBar = findViewById(R.id.progressCoreSkinPreview)
         txtPreviewSkinName = findViewById(R.id.txtPreviewSkinName)
         txtPreviewSkinMeta = findViewById(R.id.txtPreviewSkinMeta)
@@ -137,11 +154,16 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         previewHilmCoreView.setHostResumed(true)
+        previewIriunayaHudOverlay.setHostResumed(true)
+        if (basePreviewSpec != null) {
+            applySpecToPreviewView()
+        }
         refreshRecommendedWallpaperButton()
     }
 
     override fun onPause() {
         previewHilmCoreView.setHostResumed(false)
+        previewIriunayaHudOverlay.setHostResumed(false)
         super.onPause()
     }
 
@@ -336,6 +358,22 @@ class CoreSkinPreviewActivity : AppCompatActivity() {
         )
         selectedSizeMode = effectiveSpec.dimensionSpec.resolveMode(selectedSizeMode)
         previewHilmCoreView.applyCoreSkin(effectiveSpec, selectedSizeMode)
+        previewIriunayaHudOverlay.updateActiveSkin(
+            effectiveSpec,
+            app.shortcutStorage.isIriunayaEntityHudEnabled()
+        )
+        previewIriunayaHudOverlay.setVoiceAmplitude(previewHilmCoreView.getVoiceAmplitude())
+        previewHilmCoreView.post { syncPreviewIriunayaHudCoreBounds() }
+    }
+
+    private fun syncPreviewIriunayaHudCoreBounds(bounds: RectF? = null) {
+        if (!::previewIriunayaHudOverlay.isInitialized || !::previewHilmCoreView.isInitialized) return
+        if (previewIriunayaHudOverlay.visibility != View.VISIBLE) return
+        val rect = bounds ?: previewCoreBoundsScratch.also { previewHilmCoreView.getRenderBounds(it) }
+        if (rect.isEmpty || previewHilmCoreView.width <= 0 || previewHilmCoreView.height <= 0) return
+        val centerX = previewHilmCoreView.left + previewHilmCoreView.translationX + rect.centerX() - previewIriunayaHudOverlay.left
+        val bottomY = previewHilmCoreView.top + previewHilmCoreView.translationY + rect.bottom - previewIriunayaHudOverlay.top
+        previewIriunayaHudOverlay.syncCoreBounds(centerX, bottomY, rect.width())
     }
 
     private fun refreshActionButtons() {

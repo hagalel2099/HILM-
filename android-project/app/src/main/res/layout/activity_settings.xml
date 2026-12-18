@@ -807,6 +807,25 @@
                             android:textSize="12.5sp" />
                     </RadioGroup>
 
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/switchIriunayaEntityHud"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:minHeight="44dp"
+                        android:text="@string/core_skin_entity_hud_toggle"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="@string/core_skin_entity_hud_desc"
+                        android:textColor="@color/hud_text_secondary"
+                        android:textSize="11.5sp" />
+
                     <Button
                         android:id="@+id/btnOpenCoreSkinCatalog"
                         android:layout_width="match_parent"

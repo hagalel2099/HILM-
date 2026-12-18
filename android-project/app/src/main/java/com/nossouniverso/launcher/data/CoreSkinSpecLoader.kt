@@ -289,6 +289,30 @@ object CoreSkinSpecLoader {
                 )
             }
 
+            val cleanSkinId = manifest.skinId.trim().lowercase(Locale.US)
+            val isEntityHud = when (cleanSkinId) {
+                "iris_holografica", "luna_holografica", "maya_holografica" -> true
+                "amore_holografica" -> false
+                else -> preset == HologramAnimationPreset.ORGANIC_IRIS ||
+                    preset == HologramAnimationPreset.LUNA_EXPRESSIVE ||
+                    preset == HologramAnimationPreset.MAYA_INTERACTIVE
+            }
+            val hudTagline = if (!isEntityHud) {
+                ""
+            } else {
+                holoObj.optString("hudTagline").trim().ifEmpty {
+                    when {
+                        cleanSkinId == "iris_holografica" ||
+                            preset == HologramAnimationPreset.ORGANIC_IRIS -> "Sempre com você. ♡"
+                        cleanSkinId == "luna_holografica" ||
+                            preset == HologramAnimationPreset.LUNA_EXPRESSIVE -> "Em sintonia. ♡"
+                        cleanSkinId == "maya_holografica" ||
+                            preset == HologramAnimationPreset.MAYA_INTERACTIVE -> "Sempre aqui. ♡"
+                        else -> ""
+                    }
+                }
+            }
+
             Result.success(
                 CoreSkinSpec(
                     skinId = manifest.skinId,
@@ -323,7 +347,9 @@ object CoreSkinSpecLoader {
                         neonPinkColor = neonPink,
                         scanlineAlpha = scanlineAlpha
                     ),
-                    recommendedWallpaperId = null
+                    recommendedWallpaperId = null,
+                    hasIriunayaEntityHud = isEntityHud,
+                    hudTagline = hudTagline
                 )
             )
         } catch (e: Exception) {

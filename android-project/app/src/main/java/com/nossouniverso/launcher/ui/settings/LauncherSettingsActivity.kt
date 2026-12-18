@@ -90,6 +90,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private lateinit var txtCoreSkinActiveStatus: TextView
     private lateinit var txtCoreSkinActiveNote: TextView
     private lateinit var radioCoreSkinHudMode: RadioGroup
+    private lateinit var switchIriunayaEntityHud: SwitchCompat
     private lateinit var btnOpenCoreSkinCatalog: Button
     private lateinit var radioIconPacks: RadioGroup
     private lateinit var seekOpacity: SeekBar
@@ -314,6 +315,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
         txtCoreSkinActiveStatus = findViewById(R.id.txtCoreSkinActiveStatus)
         txtCoreSkinActiveNote = findViewById(R.id.txtCoreSkinActiveNote)
         radioCoreSkinHudMode = findViewById(R.id.radioCoreSkinHudMode)
+        switchIriunayaEntityHud = findViewById(R.id.switchIriunayaEntityHud)
         btnOpenCoreSkinCatalog = findViewById(R.id.btnOpenCoreSkinCatalog)
         radioIconPacks = findViewById(R.id.radioIconPacks)
         seekOpacity = findViewById(R.id.seekOpacity)
@@ -1066,10 +1068,20 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 refreshCoreSkinSection()
             }
         }
+        switchIriunayaEntityHud.setOnCheckedChangeListener(null)
+        switchIriunayaEntityHud.isChecked = app.shortcutStorage.isIriunayaEntityHudEnabled()
+        switchIriunayaEntityHud.setOnCheckedChangeListener { _, isChecked ->
+            app.shortcutStorage.setIriunayaEntityHudEnabled(isChecked)
+        }
         refreshCoreSkinSection()
     }
 
     private fun refreshCoreSkinSection() {
+        if (::switchIriunayaEntityHud.isInitialized &&
+            switchIriunayaEntityHud.isChecked != app.shortcutStorage.isIriunayaEntityHudEnabled()
+        ) {
+            switchIriunayaEntityHud.isChecked = app.shortcutStorage.isIriunayaEntityHudEnabled()
+        }
         val selectedId = app.shortcutStorage.getSelectedCoreSkinId()
         val activeTheme = app.shortcutStorage.getLauncherTheme()
         val isLuna = activeTheme == ShortcutStorage.THEME_LUNA

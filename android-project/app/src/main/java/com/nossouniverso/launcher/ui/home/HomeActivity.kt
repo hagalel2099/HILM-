@@ -15,6 +15,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -107,6 +108,7 @@ import com.nossouniverso.launcher.ui.views.HudFrameView
 import com.nossouniverso.launcher.ui.views.HudMediaWidgetView
 import com.nossouniverso.launcher.ui.views.IconTouchPalette
 import com.nossouniverso.launcher.ui.views.IrisHologramAmbientView
+import com.nossouniverso.launcher.ui.views.IriunayaHudOverlayView
 import com.nossouniverso.launcher.ui.views.StealthVisualPalette
 import com.nossouniverso.launcher.updater.ApkDownloadResult
 import com.nossouniverso.launcher.updater.LauncherUpdateManager
@@ -138,7 +140,9 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var txtHomeStealthBadge: TextView
     private lateinit var btnLunaOrbitalCore: ImageButton
     private lateinit var hudFrameView: HudFrameView
+    private lateinit var iriunayaHudOverlay: IriunayaHudOverlayView
     private lateinit var hilmCoreView: HilmCoreView
+    private val iriunayaCoreBoundsScratch = RectF()
     private lateinit var editModeBar: LinearLayout
     private lateinit var btnFinishEdit: TextView
 
@@ -453,6 +457,9 @@ class HomeActivity : AppCompatActivity() {
         if (::irisHologramAmbient.isInitialized) {
             irisHologramAmbient.setHostResumed(true)
         }
+        if (::iriunayaHudOverlay.isInitialized) {
+            iriunayaHudOverlay.setHostResumed(true)
+        }
         if (notificationListener == null) {
             val listener = {
                 runOnUiThread {
@@ -487,6 +494,9 @@ class HomeActivity : AppCompatActivity() {
         }
         if (::irisHologramAmbient.isInitialized) {
             irisHologramAmbient.setHostResumed(false)
+        }
+        if (::iriunayaHudOverlay.isInitialized) {
+            iriunayaHudOverlay.setHostResumed(false)
         }
         super.onPause()
     }
@@ -670,7 +680,22 @@ class HomeActivity : AppCompatActivity() {
         btnLunaOrbitalCore.background = orbitalDrawable
 
         hudFrameView = findViewById(R.id.hudFrameView)
+        iriunayaHudOverlay = findViewById(R.id.iriunayaHudOverlay)
         hilmCoreView = findViewById(R.id.hilmCoreView)
+        hilmCoreView.onRenderBoundsChanged = { rect ->
+            syncIriunayaHudCoreBounds(rect)
+        }
+        hilmCoreView.onVoiceAmplitudeChanged = { amp ->
+            if (::iriunayaHudOverlay.isInitialized) {
+                iriunayaHudOverlay.setVoiceAmplitude(amp)
+            }
+        }
+        iriunayaHudOverlay.onEntitySelected = { targetSkinId ->
+            switchEntitySkinFromHud(targetSkinId)
+        }
+        iriunayaHudOverlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            syncIriunayaHudCoreBounds()
+        }
         hilmCoreView.onSingularityDistortionChanged = { active, threatLevel, shockwave, horizonWinX, horizonWinY ->
             applySingularityIconGravitationalPull(
                 active = active,
@@ -684,7 +709,10 @@ class HomeActivity : AppCompatActivity() {
             if (activeCustomWallpaperConfig != null) {
                 applyCustomWallpaperMatrix()
             }
-            if (::app.isInitialized &&
+            val entityHudVisible = ::iriunayaHudOverlay.isInitialized &&
+                iriunayaHudOverlay.visibility == View.VISIBLE
+            if (!entityHudVisible &&
+                ::app.isInitialized &&
                 app.shortcutStorage.isMainCoreVisible() &&
                 app.shortcutStorage.getActiveWallpaperId() == null &&
                 !app.shortcutStorage.isUseSystemWallpaper()
@@ -696,6 +724,7 @@ class HomeActivity : AppCompatActivity() {
                     ShortcutStorage.THEME_RELOJOARIA_ASTRAL -> positionHilmCoreOverAstrolabe()
                 }
             }
+            syncIriunayaHudCoreBounds()
         }
         imgThemeWallpaper.addOnLayoutChangeListener(syncIrisPalmCore)
         hilmCoreView.addOnLayoutChangeListener(syncIrisPalmCore)
@@ -974,6 +1003,9 @@ class HomeActivity : AppCompatActivity() {
             }
         }
         isStealthLowPowerMode = state.isStealthActive
+        if (::iriunayaHudOverlay.isInitialized) {
+            iriunayaHudOverlay.stealthLowPowerMode = state.isStealthActive
+        }
         if (state.isStealthActive) {
             resetSingularityIconAttraction()
         }
@@ -1304,20 +1336,48 @@ class HomeActivity : AppCompatActivity() {
             CoreSizeMode.COMPACT
         }
         hilmCoreView.applyCoreSkin(resolvedCoreSkin, activeSizeMode)
+        val entityHudEnabled = app.shortcutStorage.isIriunayaEntityHudEnabled()
+        val entityHudSpec = if (showCentralCore && resolvedCoreSkin?.hasIriunayaEntityHud == true && entityHudEnabled) {
+            resolvedCoreSkin
+        } else {
+            null
+        }
+        if (entityHudSpec != null) {
+            homeOuterRoot.setBackgroundColor(Color.parseColor("#02050B"))
+            imgThemeWallpaper.visibility = View.GONE
+            imgCuratedWallpaper.visibility = View.GONE
+            irisHologramAmbient.visibility = View.GONE
+            scrimLunaTop.visibility = View.GONE
+            scrimLunaBottom.visibility = View.GONE
+        }
+        if (::iriunayaHudOverlay.isInitialized) {
+            iriunayaHudOverlay.stealthLowPowerMode = false
+            iriunayaHudOverlay.setAvailableEntitySkins(
+                setOf(
+                    IriunayaHudOverlayView.SKIN_ID_LUNA,
+                    IriunayaHudOverlayView.SKIN_ID_IRIS,
+                    IriunayaHudOverlayView.SKIN_ID_MAYA
+                )
+            )
+            iriunayaHudOverlay.updateActiveSkin(entityHudSpec, entityHudEnabled)
+            iriunayaHudOverlay.setVoiceAmplitude(hilmCoreView.getVoiceAmplitude())
+            hilmCoreView.post { syncIriunayaHudCoreBounds() }
+        }
         val isSingularityActive = showCentralCore &&
             resolvedCoreSkin?.resolveRendererId() == CoreRendererIds.SINGULARIDADE_ABISSAL_ENTITY
         if (!isSingularityActive) {
             resetSingularityIconAttraction()
         }
 
-        val usingThemeBackdrop = curatedSpec == null && !useSystemWallpaper
+        val usingThemeBackdrop = curatedSpec == null && !useSystemWallpaper && entityHudSpec == null
         if (showCentralCore && usingThemeBackdrop && isIris) {
             positionHilmCoreOverIrisPalm()
             hilmCoreView.post {
                 if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_IRIS &&
                     app.shortcutStorage.isMainCoreVisible() &&
                     app.shortcutStorage.getActiveWallpaperId() == null &&
-                    !app.shortcutStorage.isUseSystemWallpaper()
+                    !app.shortcutStorage.isUseSystemWallpaper() &&
+                    (!::iriunayaHudOverlay.isInitialized || iriunayaHudOverlay.visibility != View.VISIBLE)
                 ) {
                     positionHilmCoreOverIrisPalm()
                 }
@@ -1328,7 +1388,8 @@ class HomeActivity : AppCompatActivity() {
                 if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_FLORA_ETEREA &&
                     app.shortcutStorage.isMainCoreVisible() &&
                     app.shortcutStorage.getActiveWallpaperId() == null &&
-                    !app.shortcutStorage.isUseSystemWallpaper()
+                    !app.shortcutStorage.isUseSystemWallpaper() &&
+                    (!::iriunayaHudOverlay.isInitialized || iriunayaHudOverlay.visibility != View.VISIBLE)
                 ) {
                     positionHilmCoreOverFloraRing()
                 }
@@ -1339,7 +1400,8 @@ class HomeActivity : AppCompatActivity() {
                 if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_KINTSUGI_LUNAR &&
                     app.shortcutStorage.isMainCoreVisible() &&
                     app.shortcutStorage.getActiveWallpaperId() == null &&
-                    !app.shortcutStorage.isUseSystemWallpaper()
+                    !app.shortcutStorage.isUseSystemWallpaper() &&
+                    (!::iriunayaHudOverlay.isInitialized || iriunayaHudOverlay.visibility != View.VISIBLE)
                 ) {
                     positionHilmCoreOverKintsugiMoon()
                 }
@@ -1350,7 +1412,8 @@ class HomeActivity : AppCompatActivity() {
                 if (app.shortcutStorage.getLauncherTheme() == ShortcutStorage.THEME_RELOJOARIA_ASTRAL &&
                     app.shortcutStorage.isMainCoreVisible() &&
                     app.shortcutStorage.getActiveWallpaperId() == null &&
-                    !app.shortcutStorage.isUseSystemWallpaper()
+                    !app.shortcutStorage.isUseSystemWallpaper() &&
+                    (!::iriunayaHudOverlay.isInitialized || iriunayaHudOverlay.visibility != View.VISIBLE)
                 ) {
                     positionHilmCoreOverAstrolabe()
                 }
@@ -1358,6 +1421,7 @@ class HomeActivity : AppCompatActivity() {
         } else {
             resetHilmCoreDefaultPlacement()
         }
+        syncIriunayaHudCoreBounds()
 
         hudFrameView.lunaThemeMode = isLuna
         hudFrameView.mayaThemeMode = isMaya
@@ -1818,6 +1882,46 @@ class HomeActivity : AppCompatActivity() {
         }
         hilmCoreView.translationX = 0f
         hilmCoreView.translationY = 0f
+    }
+
+    private fun syncIriunayaHudCoreBounds(bounds: RectF? = null) {
+        if (!::iriunayaHudOverlay.isInitialized || !::hilmCoreView.isInitialized) return
+        if (iriunayaHudOverlay.visibility != View.VISIBLE) return
+        val rect = bounds ?: iriunayaCoreBoundsScratch.also { hilmCoreView.getRenderBounds(it) }
+        if (rect.isEmpty || hilmCoreView.width <= 0 || hilmCoreView.height <= 0) return
+        val centerX = hilmCoreView.left + hilmCoreView.translationX + rect.centerX() - iriunayaHudOverlay.left
+        val bottomY = hilmCoreView.top + hilmCoreView.translationY + rect.bottom - iriunayaHudOverlay.top
+        iriunayaHudOverlay.syncCoreBounds(centerX, bottomY, rect.width())
+    }
+
+    private fun switchEntitySkinFromHud(targetSkinId: String) {
+        val cleanId = targetSkinId.trim().lowercase(Locale.US)
+        if (cleanId !in setOf(
+                IriunayaHudOverlayView.SKIN_ID_LUNA,
+                IriunayaHudOverlayView.SKIN_ID_IRIS,
+                IriunayaHudOverlayView.SKIN_ID_MAYA
+            )
+        ) {
+            return
+        }
+        if (app.shortcutStorage.getSelectedCoreSkinId().equals(cleanId, ignoreCase = true)) {
+            return
+        }
+        val entry = app.coreSkinManager.findEntry(cleanId) ?: return
+        if (!entry.isCompatible) return
+        if (entry.isInstalled) {
+            app.coreSkinManager.applySkin(cleanId)
+            return
+        }
+        bgExecutor.execute {
+            val installRes = app.coreSkinManager.installCatalogSkin(cleanId)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                installRes.onSuccess {
+                    app.coreSkinManager.applySkin(cleanId)
+                }
+            }
+        }
     }
 
     private fun defaultWallpaperResForTheme(themeId: String): Int {

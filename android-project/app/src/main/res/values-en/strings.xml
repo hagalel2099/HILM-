@@ -913,4 +913,6 @@
     <string name="core_skin_apply_recommended_wallpaper">Apply recommended wallpaper</string>
     <string name="core_skin_recommended_wallpaper_applied_btn">✓ Recommended wallpaper active</string>
     <string name="core_skin_recommended_wallpaper_applied_toast">Wallpaper \"%1$s\" applied to the launcher.</string>
+    <string name="core_skin_entity_hud_toggle">Entity HUD Stage</string>
+    <string name="core_skin_entity_hud_desc">Displays the space backdrop, cybernetic frame, and IRIUNAYA Core HUD panels behind entity skins (Íris, Luna, and Maya). Disable to keep your normal wallpaper visible.</string>
 </resources>

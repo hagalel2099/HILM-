@@ -493,6 +493,9 @@ class HilmCoreView @JvmOverloads constructor(
         }
     }
 
+    var onRenderBoundsChanged: ((renderBounds: RectF) -> Unit)? = null
+    var onVoiceAmplitudeChanged: ((amplitude: Float) -> Unit)? = null
+
     var onSingularityDistortionChanged: ((
         active: Boolean,
         threatLevel: Float,
@@ -504,6 +507,7 @@ class HilmCoreView @JvmOverloads constructor(
     private var lastSingularityThreatActive: Boolean = false
     private var lastSingularityHorizonX: Float = 0f
     private var lastSingularityHorizonY: Float = 0f
+    private var lastDispatchedVoiceAmp: Float = -1f
 
     private val coreVibrator: Vibrator? by lazy(LazyThreadSafetyMode.NONE) {
         try {
@@ -531,6 +535,7 @@ class HilmCoreView @JvmOverloads constructor(
                 if (smoothedVoiceAmplitude < 0.002f && targetVoiceAmplitude <= 0f) {
                     smoothedVoiceAmplitude = 0f
                 }
+                dispatchVoiceAmplitudeIfChanged()
             }
             lastFrameTimeMs = nowMs
             invalidate()
@@ -691,6 +696,18 @@ class HilmCoreView @JvmOverloads constructor(
         syncOrbitLoopState()
     }
 
+    fun getVoiceAmplitude(): Float {
+        return if (isReducedMotionEnabled() || stealthLowPowerMode) 0f else smoothedVoiceAmplitude
+    }
+
+    private fun dispatchVoiceAmplitudeIfChanged() {
+        val effective = getVoiceAmplitude()
+        if (abs(effective - lastDispatchedVoiceAmp) > 0.002f) {
+            lastDispatchedVoiceAmp = effective
+            onVoiceAmplitudeChanged?.invoke(effective)
+        }
+    }
+
     /**
      * Updates normalized voice command audio amplitude (0f..1f) so reactive core skins
      * (such as LUMEN SOLAR) can pulse their golden aura proportionally to voice volume.
@@ -699,7 +716,10 @@ class HilmCoreView @JvmOverloads constructor(
         targetVoiceAmplitude = amplitude.coerceIn(0f, 1f)
         if (isReducedMotionEnabled() || stealthLowPowerMode) {
             smoothedVoiceAmplitude = 0f
+        } else if (!isLoopRunning) {
+            smoothedVoiceAmplitude = targetVoiceAmplitude
         }
+        dispatchVoiceAmplitudeIfChanged()
         invalidate()
     }
 
@@ -708,7 +728,11 @@ class HilmCoreView @JvmOverloads constructor(
             voiceListeningActive = listening
             if (!listening) {
                 targetVoiceAmplitude = 0f
+                if (!isLoopRunning) {
+                    smoothedVoiceAmplitude = 0f
+                }
             }
+            dispatchVoiceAmplitudeIfChanged()
             invalidate()
         }
     }
@@ -1084,6 +1108,7 @@ class HilmCoreView @JvmOverloads constructor(
         val coreDrawSize = computeCoreDrawSize(baseMin, visualScale)
         val coreHalf = coreDrawSize * 0.5f
         coreRect.set(rcx - coreHalf, rcy - coreHalf, rcx + coreHalf, rcy + coreHalf)
+        onRenderBoundsChanged?.invoke(renderBounds)
     }
 
     private fun updateStaticHitBox(w: Int, h: Int, baseMin: Float, dimSpec: SkinDimensionSpec) {

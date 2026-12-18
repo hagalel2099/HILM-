@@ -537,7 +537,9 @@ data class CoreSkinSpec(
     val allowsHudHarmonize: Boolean = true,
     val dimensionSpec: SkinDimensionSpec = SkinDimensionSpec.defaultFor(bodyMode, geometryType),
     val bodyConfig: CoreBodyConfig = SphereBodyConfig(),
-    val recommendedWallpaperId: String? = null
+    val recommendedWallpaperId: String? = null,
+    val hasIriunayaEntityHud: Boolean = false,
+    val hudTagline: String = ""
 ) {
     val usesOrbitalSystem: Boolean
         get() = bodyConfig.usesOrbitalSystem

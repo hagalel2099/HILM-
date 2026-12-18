@@ -425,6 +425,7 @@ class ShortcutStorage internal constructor(
             put("activeWallpaperId", getActiveWallpaperId() ?: "")
             put("useSystemWallpaper", isUseSystemWallpaper())
             put("showMainCore", isMainCoreVisible())
+            put("iriunayaEntityHudEnabled", isIriunayaEntityHudEnabled())
             put("coreSkinId", getSelectedCoreSkinId())
             put("coreSkinHudColorMode", getCoreSkinHudColorMode().prefValue)
             put("coreSizeMode", getCoreSizeMode().prefValue)
@@ -580,6 +581,11 @@ class ShortcutStorage internal constructor(
                 setMainCoreVisible(root.optBoolean("showMainCore", true))
             } else {
                 setMainCoreVisible(true)
+            }
+            if (root.has("iriunayaEntityHudEnabled")) {
+                setIriunayaEntityHudEnabled(root.optBoolean("iriunayaEntityHudEnabled", true))
+            } else {
+                setIriunayaEntityHudEnabled(true)
             }
             if (root.has("coreSkinId")) {
                 setSelectedCoreSkinId(root.optString("coreSkinId", CORE_SKIN_AUTO))
@@ -771,6 +777,14 @@ class ShortcutStorage internal constructor(
 
     fun setMainCoreVisible(visible: Boolean) {
         prefs.edit().putBoolean(KEY_SHOW_MAIN_CORE, visible).apply()
+    }
+
+    fun isIriunayaEntityHudEnabled(): Boolean {
+        return prefs.getBoolean(KEY_IRIUNAYA_ENTITY_HUD_ENABLED, true)
+    }
+
+    fun setIriunayaEntityHudEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_IRIUNAYA_ENTITY_HUD_ENABLED, enabled).apply()
     }
 
     fun getThemeWallpaperConfig(themeId: String): ThemeWallpaperConfig? {
@@ -1657,6 +1671,7 @@ class ShortcutStorage internal constructor(
         private const val KEY_SLOTS = "shortcut_slots_v1"
         private const val KEY_LAUNCHER_THEME = "launcher_theme_v1"
         private const val KEY_SHOW_MAIN_CORE = "hilm_show_main_core_v1"
+        private const val KEY_IRIUNAYA_ENTITY_HUD_ENABLED = "hilm_iriunaya_entity_hud_enabled_v1"
         private const val KEY_ICON_PACK = "selected_icon_pack_v1"
         private const val KEY_PANEL_OPACITY = "hud_panel_opacity_v1"
         private const val KEY_RECENT_PACKAGES = "recent_packages_v1"

@@ -913,4 +913,6 @@
     <string name="core_skin_apply_recommended_wallpaper">Aplicar fondo de pantalla recomendado</string>
     <string name="core_skin_recommended_wallpaper_applied_btn">✓ Fondo recomendado activo</string>
     <string name="core_skin_recommended_wallpaper_applied_toast">Fondo \"%1$s\" aplicado al launcher.</string>
+    <string name="core_skin_entity_hud_toggle">Escenario HUD de Entidades</string>
+    <string name="core_skin_entity_hud_desc">Muestra el escenario espacial con marco y paneles holográficos del Núcleo IRIUNAYA detrás de las entidades (Íris, Luna y Maya). Desactívalo para mantener tu fondo de pantalla normal.</string>
 </resources>
