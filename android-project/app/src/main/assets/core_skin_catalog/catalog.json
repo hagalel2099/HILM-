@@ -363,6 +363,39 @@
       "packageAssetPath": "core_skin_catalog/maya_holografica.hskin",
       "previewCoverAssetPath": "core_skin_catalog/maya_holografica_cover.png",
       "recommendedWallpaperId": "horizonte_nebulosa"
+    },
+    {
+      "skinId": "luna_holografica",
+      "name": "Luna (Presença Holográfica)",
+      "description": "Projeção holográfica expressiva da Luna com cachos fluidos, piscadela divertida, jaqueta translúcida, emissor inferior pulsante em azul-ciano/safira e colar orbital reativo à voz.",
+      "localizedNames": {
+        "pt": "Luna (Presença Holográfica)",
+        "en": "Luna (Holographic Presence)",
+        "es": "Luna (Presencia Holográfica)"
+      },
+      "localizedDescriptions": {
+        "pt": "Projeção holográfica expressiva da Luna com cachos fluidos, piscadela divertida, jaqueta translúcida, emissor inferior pulsante em azul-ciano/safira e colar orbital reativo à voz.",
+        "en": "Expressive holographic projection of Luna featuring flowing curls, playful wink, translucent jacket, pulsing cyan-sapphire base emitter, and voice-reactive orbital planet necklace.",
+        "es": "Proyección holográfica expresiva de Luna con rizos fluidos, guiño divertido, chaqueta translúcida, emisor inferior pulsante en azul cian/zafiro y collar orbital reactivo a la voz."
+      },
+      "author": "IRIUNAYA Holo Labs",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "hologram_portrait_v1"
+      },
+      "commerce": {
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/luna_holografica.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/luna_holografica_cover.png",
+      "recommendedWallpaperId": "planeta_violeta"
     }
   ]
 }
