@@ -126,6 +126,14 @@ class IriunayaVoiceManager(context: Context) {
         return state == VoiceState.LISTENING || state == VoiceState.PROCESSING
     }
 
+    fun toggleListening() {
+        if (isActiveSession()) {
+            stopListening()
+        } else {
+            startListening()
+        }
+    }
+
     fun startListening() {
         runOnMain {
             if (isDestroyed) return@runOnMain

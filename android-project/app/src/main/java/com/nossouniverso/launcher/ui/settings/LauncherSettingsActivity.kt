@@ -49,6 +49,7 @@ import com.nossouniverso.launcher.model.IconPackInfo
 import com.nossouniverso.launcher.model.IconPackKind
 import com.nossouniverso.launcher.notifications.HilmNotificationHub
 import com.nossouniverso.launcher.system.HilmAccessibilityService
+import com.nossouniverso.launcher.ui.home.HomeActivity
 import com.nossouniverso.launcher.ui.views.HilmTransitionAnimator
 import com.nossouniverso.launcher.ui.views.TransitionPreviewView
 import java.io.File
@@ -461,6 +462,15 @@ class LauncherSettingsActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.btnImportBackup).setOnClickListener {
             importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        }
+
+        findViewById<Button>(R.id.btnCheckLauncherUpdate).setOnClickListener {
+            val intent = Intent(this, HomeActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(HomeActivity.EXTRA_TRIGGER_UPDATE_CHECK, true)
+            }
+            startActivity(intent)
+            finish()
         }
 
         findViewById<Button>(R.id.btnResetShortcuts).setOnClickListener {

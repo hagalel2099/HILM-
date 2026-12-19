@@ -161,11 +161,9 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var hudClockWidget: HudClockWidgetView
     private lateinit var hudBatteryWidget: HudBatteryWidgetView
     private lateinit var hudMediaWidget: HudMediaWidgetView
-    private lateinit var btnVoiceCommand: ImageButton
     private lateinit var txtVoiceStatusPill: TextView
     private lateinit var voiceManager: IriunayaVoiceManager
     private val voiceCommandRouter = IriunayaVoiceCommandRouter()
-    private var voiceMicBackground: GradientDrawable? = null
     private var voicePulseAnimator: ValueAnimator? = null
     private val voiceClearRunnable = Runnable { clearVoiceStatus() }
 
@@ -708,7 +706,6 @@ class HomeActivity : AppCompatActivity() {
 
         hudFrameView = findViewById(R.id.hudFrameView)
         iriunayaHudOverlay = findViewById(R.id.iriunayaHudOverlay)
-        btnVoiceCommand = findViewById(R.id.btnVoiceCommand)
         txtVoiceStatusPill = findViewById(R.id.txtVoiceStatusPill)
         hilmCoreView = findViewById(R.id.hilmCoreView)
         hilmCoreView.onRenderBoundsChanged = { rect ->
@@ -1957,14 +1954,6 @@ class HomeActivity : AppCompatActivity() {
 
     private fun setupVoiceCommands() {
         val density = resources.displayMetrics.density
-        voiceMicBackground = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.argb(148, 4, 16, 30))
-            setStroke((1.2f * density).toInt().coerceAtLeast(1), Color.argb(185, 0, 216, 255))
-        }
-        btnVoiceCommand.background = voiceMicBackground
-        btnVoiceCommand.setColorFilter(Color.parseColor("#D8F5FF"))
-
         txtVoiceStatusPill.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = 16f * density
@@ -1974,7 +1963,6 @@ class HomeActivity : AppCompatActivity() {
 
         voiceManager = IriunayaVoiceManager(this).apply {
             onStateChanged = { state ->
-                updateVoiceMicAppearance(state)
                 if (::hilmCoreView.isInitialized) {
                     hilmCoreView.setVoiceListening(state == IriunayaVoiceManager.VoiceState.LISTENING)
                 }
@@ -2003,17 +1991,12 @@ class HomeActivity : AppCompatActivity() {
                 showVoiceStatus(message, autoClearMs = 2400L)
             }
         }
-
-        btnVoiceCommand.setOnClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
-            toggleVoiceCommand()
-        }
     }
 
     private fun toggleVoiceCommand() {
         if (!::voiceManager.isInitialized) return
         if (voiceManager.isActiveSession()) {
-            voiceManager.stopListening()
+            voiceManager.toggleListening()
             return
         }
         cancelVoicePulseAnimator()
@@ -2023,7 +2006,7 @@ class HomeActivity : AppCompatActivity() {
         }
         hideUpdatePopover()
         hideCoreDashboard()
-        voiceManager.startListening()
+        voiceManager.toggleListening()
     }
 
     private fun handleVoiceCommand(rawText: String) {
@@ -2071,6 +2054,7 @@ class HomeActivity : AppCompatActivity() {
             }
             is IriunayaVoiceCommandRouter.VoiceAction.OpenSettings -> openSettingsScreen()
             is IriunayaVoiceCommandRouter.VoiceAction.OpenTelemetry -> showCoreDashboard()
+            is IriunayaVoiceCommandRouter.VoiceAction.CheckUpdate -> openAndCheckForUpdates()
             is IriunayaVoiceCommandRouter.VoiceAction.LaunchApp -> {
                 app.appRepository.launchApp(action.app.packageName, action.app.activityName)
             }
@@ -2116,32 +2100,6 @@ class HomeActivity : AppCompatActivity() {
             true
         } catch (_: Exception) {
             false
-        }
-    }
-
-    private fun updateVoiceMicAppearance(state: IriunayaVoiceManager.VoiceState) {
-        if (!::btnVoiceCommand.isInitialized) return
-        val density = resources.displayMetrics.density
-        val strokePx = (1.35f * density).toInt().coerceAtLeast(1)
-        when (state) {
-            IriunayaVoiceManager.VoiceState.LISTENING -> {
-                voiceMicBackground?.setColor(Color.argb(200, 32, 18, 4))
-                voiceMicBackground?.setStroke(strokePx, Color.argb(245, 255, 158, 44))
-                btnVoiceCommand.setColorFilter(Color.parseColor("#FFBE6B"))
-                btnVoiceCommand.animate().scaleX(1.08f).scaleY(1.08f).setDuration(140L).start()
-            }
-            IriunayaVoiceManager.VoiceState.PROCESSING -> {
-                voiceMicBackground?.setColor(Color.argb(185, 4, 24, 42))
-                voiceMicBackground?.setStroke(strokePx, Color.argb(235, 0, 216, 255))
-                btnVoiceCommand.setColorFilter(Color.parseColor("#7FEAFF"))
-                btnVoiceCommand.animate().scaleX(1.0f).scaleY(1.0f).setDuration(140L).start()
-            }
-            else -> {
-                voiceMicBackground?.setColor(Color.argb(148, 4, 16, 30))
-                voiceMicBackground?.setStroke((1.2f * density).toInt().coerceAtLeast(1), Color.argb(185, 0, 216, 255))
-                btnVoiceCommand.setColorFilter(Color.parseColor("#D8F5FF"))
-                btnVoiceCommand.animate().scaleX(1.0f).scaleY(1.0f).setDuration(140L).start()
-            }
         }
     }
 
@@ -4466,6 +4424,14 @@ class HomeActivity : AppCompatActivity() {
         )
     }
 
+    private fun openAndCheckForUpdates() {
+        hideCoreDashboard()
+        if (updateState != UpdateUiState.CHECKING && updateState != UpdateUiState.DOWNLOADING) {
+            startUpdateCheck()
+        }
+        ensureUpdatePopoverVisible()
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     private fun attachCoreTouchDetector(targetView: View) {
         val detector = GestureDetector(
@@ -4479,7 +4445,8 @@ class HomeActivity : AppCompatActivity() {
                     } else if (coreDashboardPanel.visibility == View.VISIBLE) {
                         hideCoreDashboard()
                     } else {
-                        toggleCoreUpdatePopover()
+                        targetView.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        toggleVoiceCommand()
                     }
                     return true
                 }
@@ -5191,6 +5158,12 @@ class HomeActivity : AppCompatActivity() {
             incomingIntent.removeExtra(UpdateInstallReceiver.EXTRA_RELAUNCHED_AFTER_UPDATE)
             disableUpdateTransitions()
             showPostUpdateSuccessUi()
+            return
+        }
+
+        if (incomingIntent.getBooleanExtra(EXTRA_TRIGGER_UPDATE_CHECK, false)) {
+            incomingIntent.removeExtra(EXTRA_TRIGGER_UPDATE_CHECK)
+            openAndCheckForUpdates()
         }
     }
 
@@ -5334,6 +5307,8 @@ class HomeActivity : AppCompatActivity() {
     }
 
     companion object {
+        const val EXTRA_TRIGGER_UPDATE_CHECK = "com.nossouniverso.launcher.EXTRA_TRIGGER_UPDATE_CHECK"
+
         @Volatile
         private var activeForegroundRef: WeakReference<HomeActivity>? = null
 

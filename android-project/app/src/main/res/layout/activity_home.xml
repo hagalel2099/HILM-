@@ -629,39 +629,22 @@
     <!-- Discrete Holographic Voice Status Pill (used when IriunayaHudOverlay is hidden) -->
     <TextView
         android:id="@+id/txtVoiceStatusPill"
-        android:layout_width="0dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="22dp"
-        android:layout_marginEnd="10dp"
+        android:layout_marginHorizontal="24dp"
+        android:layout_marginBottom="10dp"
         android:elevation="6dp"
         android:ellipsize="end"
-        android:gravity="end|center_vertical"
+        android:gravity="center"
         android:maxLines="2"
-        android:paddingHorizontal="14dp"
+        android:paddingHorizontal="16dp"
         android:paddingVertical="8dp"
         android:textColor="#D8F5FF"
         android:textSize="12sp"
         android:visibility="gone"
-        app:layout_constraintBottom_toBottomOf="@id/btnVoiceCommand"
-        app:layout_constraintEnd_toStartOf="@id/btnVoiceCommand"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toTopOf="@id/btnVoiceCommand" />
-
-    <!-- Compact Translucent Holographic Voice Command Button -->
-    <ImageButton
-        android:id="@+id/btnVoiceCommand"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:layout_marginEnd="20dp"
-        android:layout_marginBottom="10dp"
-        android:background="@android:color/transparent"
-        android:contentDescription="Comando de voz do Núcleo IRIUNAYA"
-        android:elevation="6dp"
-        android:padding="10dp"
-        android:scaleType="centerInside"
-        android:src="@drawable/ic_voice_mic"
         app:layout_constraintBottom_toTopOf="@id/hudMediaWidget"
         app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
         app:layout_goneMarginBottom="12dp" />
 
     <!-- Optional Bespoke Holographic Media Deck -->

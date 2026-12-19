@@ -24,6 +24,7 @@ class IriunayaVoiceCommandRouter {
         class OpenWallpapers(feedback: String) : VoiceAction(feedback)
         class OpenSettings(feedback: String) : VoiceAction(feedback)
         class OpenTelemetry(feedback: String) : VoiceAction(feedback)
+        class CheckUpdate(feedback: String) : VoiceAction(feedback)
         class LaunchApp(val app: AppInfo, feedback: String) : VoiceAction(feedback)
         class NotFound(feedback: String) : VoiceAction(feedback)
         class Unknown(feedback: String) : VoiceAction(feedback)
@@ -135,6 +136,8 @@ class IriunayaVoiceCommandRouter {
                 VoiceAction.OpenSettings("Abrindo configurações...")
             TELEMETRY_COMMANDS.any { normalized == it || normalized.contains(it) } ->
                 VoiceAction.OpenTelemetry("Exibindo telemetria...")
+            UPDATE_COMMANDS.any { normalized == it || normalized.contains(it) } ->
+                VoiceAction.CheckUpdate("Verificando atualizações...")
             else -> null
         }
     }
@@ -343,6 +346,21 @@ class IriunayaVoiceCommandRouter {
             "painel de telemetria",
             "status do nucleo",
             "status do sistema"
+        )
+
+        private val UPDATE_COMMANDS = listOf(
+            "verificar atualizacao",
+            "verificar atualizacoes",
+            "buscar atualizacao",
+            "buscar atualizacoes",
+            "checar atualizacao",
+            "checar atualizacoes",
+            "procurar atualizacao",
+            "atualizar launcher",
+            "atualizar sistema",
+            "atualizar aplicativo",
+            "atualizar app",
+            "nova versao"
         )
 
         private val APP_NICKNAMES = mapOf(
