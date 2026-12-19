@@ -258,6 +258,19 @@ data class SkinDimensionSpec(
                     hitBoxRadiusRatio = 0.42f
                 )
                 bodyMode == CoreBodyMode.SKIN_PACKAGE &&
+                    geometryType == CoreSkinCompatibility.GEOMETRY_RUNA_CIBERNETICA_V1 -> SkinDimensionSpec(
+                    supportedModes = DEFAULT_MODES,
+                    naturalAspectRatio = 1.0f,
+                    compactScale = 1.0f,
+                    expandedScale = 1.35f,
+                    immersiveScale = 1.62f,
+                    marginRatio = 0.05f,
+                    compactAnchorOffsetY = 0f,
+                    expandedAnchorOffsetY = -0.04f,
+                    immersiveAnchorOffsetY = -0.07f,
+                    hitBoxRadiusRatio = 0.43f
+                )
+                bodyMode == CoreBodyMode.SKIN_PACKAGE &&
                     geometryType == CoreSkinCompatibility.GEOMETRY_HOLOGRAM_PORTRAIT_V1 -> SkinDimensionSpec(
                     supportedModes = DEFAULT_MODES,
                     naturalAspectRatio = 0.75f,
@@ -340,6 +353,7 @@ object CoreRendererIds {
     const val FENDA_DIMENSIONAL_ENTITY = "fenda_dimensional_v1"
     const val RELIQUIA_ASTRAL_ENTITY = "reliquia_astral_v1"
     const val ESFERA_PRIMORDIAL_ENTITY = "esfera_primordial_v1"
+    const val RUNA_CIBERNETICA_ENTITY = "runa_cibernetica_v1"
     const val HOLOGRAM_PORTRAIT_V1 = "hologram_portrait_v1"
 
     fun defaultFor(bodyMode: CoreBodyMode, geometryType: String): String {
@@ -487,6 +501,15 @@ data class EsferaPrimordialBodyConfig(
     val plasmaPulsePeriodMs: Float = 2600f
 ) : CoreBodyConfig
 
+data class RunaCiberneticaBodyConfig(
+    override val geometryType: String = CoreSkinCompatibility.GEOMETRY_RUNA_CIBERNETICA_V1,
+    override val usesOrbitalSystem: Boolean = false,
+    val crimsonCoreColor: Int = 0xFFFF1E56.toInt(),
+    val electricVioletColor: Int = 0xFFA855F7.toInt(),
+    val prismCyanColor: Int = 0xFF38BDF8.toInt(),
+    val levitationPeriodMs: Float = 3400f
+) : CoreBodyConfig
+
 enum class HologramAnimationPreset(val id: String) {
     PLAYFUL_3D("playful_3d"),
     ORGANIC_IRIS("organic_iris"),
@@ -590,6 +613,10 @@ data class CoreSkinSpec(
         return (bodyConfig as? EsferaPrimordialBodyConfig) ?: EsferaPrimordialBodyConfig()
     }
 
+    fun runaCiberneticaBodyOrDefault(): RunaCiberneticaBodyConfig {
+        return (bodyConfig as? RunaCiberneticaBodyConfig) ?: RunaCiberneticaBodyConfig()
+    }
+
     fun hologramPortraitBodyOrDefault(): HologramPortraitBodyConfig {
         return (bodyConfig as? HologramPortraitBodyConfig) ?: HologramPortraitBodyConfig()
     }
@@ -612,6 +639,7 @@ data class CoreSkinCompatibility(
         const val GEOMETRY_FENDA_DIMENSIONAL_V1 = "fenda_dimensional_v1"
         const val GEOMETRY_RELIQUIA_ASTRAL_V1 = "reliquia_astral_v1"
         const val GEOMETRY_ESFERA_PRIMORDIAL_V1 = "esfera_primordial_v1"
+        const val GEOMETRY_RUNA_CIBERNETICA_V1 = "runa_cibernetica_v1"
         const val GEOMETRY_HOLOGRAM_PORTRAIT_V1 = "hologram_portrait_v1"
         val SUPPORTED_GEOMETRY_TYPES = setOf(
             GEOMETRY_SPHERE_V1,
@@ -624,6 +652,7 @@ data class CoreSkinCompatibility(
             GEOMETRY_FENDA_DIMENSIONAL_V1,
             GEOMETRY_RELIQUIA_ASTRAL_V1,
             GEOMETRY_ESFERA_PRIMORDIAL_V1,
+            GEOMETRY_RUNA_CIBERNETICA_V1,
             GEOMETRY_HOLOGRAM_PORTRAIT_V1
         )
     }

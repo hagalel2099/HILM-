@@ -310,6 +310,7 @@ class HilmCoreView @JvmOverloads constructor(
         registerRenderer(CoreRendererIds.FENDA_DIMENSIONAL_ENTITY) { FendaDimensionalCoreRenderer(context) }
         registerRenderer(CoreRendererIds.RELIQUIA_ASTRAL_ENTITY) { ReliquiaAstralCoreRenderer(context) }
         registerRenderer(CoreRendererIds.ESFERA_PRIMORDIAL_ENTITY) { EsferaPrimordialCoreRenderer(context) }
+        registerRenderer(CoreRendererIds.RUNA_CIBERNETICA_ENTITY) { RunaCiberneticaCoreRenderer(context) }
         registerRenderer(CoreRendererIds.HOLOGRAM_PORTRAIT_V1) { HologramPortraitCoreRenderer(context) }
     }
 
@@ -758,6 +759,7 @@ class HilmCoreView @JvmOverloads constructor(
             CoreRendererIds.FENDA_DIMENSIONAL_ENTITY -> triggerFendaDimensionalShockwaveHaptics()
             CoreRendererIds.RELIQUIA_ASTRAL_ENTITY -> triggerFendaDimensionalShockwaveHaptics()
             CoreRendererIds.ESFERA_PRIMORDIAL_ENTITY -> triggerFendaDimensionalShockwaveHaptics()
+            CoreRendererIds.RUNA_CIBERNETICA_ENTITY -> triggerKitsuneCelestialHaptics()
             CoreRendererIds.HOLOGRAM_PORTRAIT_V1 -> triggerKitsuneCelestialHaptics()
         }
     }
@@ -1619,6 +1621,7 @@ class HilmCoreView @JvmOverloads constructor(
             renderer.rendererId != CoreRendererIds.FENDA_DIMENSIONAL_ENTITY &&
             renderer.rendererId != CoreRendererIds.RELIQUIA_ASTRAL_ENTITY &&
             renderer.rendererId != CoreRendererIds.ESFERA_PRIMORDIAL_ENTITY &&
+            renderer.rendererId != CoreRendererIds.RUNA_CIBERNETICA_ENTITY &&
             renderer.rendererId != CoreRendererIds.HOLOGRAM_PORTRAIT_V1 &&
             spec.particles.enabled &&
             spec.particles.count > 0

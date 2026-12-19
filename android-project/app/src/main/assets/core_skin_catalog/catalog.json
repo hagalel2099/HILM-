@@ -495,6 +495,39 @@
       "packageAssetPath": "core_skin_catalog/esfera_primordial.hskin",
       "previewCoverAssetPath": "core_skin_catalog/esfera_primordial_cover.png",
       "recommendedWallpaperId": null
+    },
+    {
+      "skinId": "runa_cibernetica",
+      "name": "RUNA CIBERNÉTICA",
+      "description": "Selo tecnológico forjado em metal prismático iridescente com núcleo energético carmesim e descargas neon vermelhas e violetas.",
+      "localizedNames": {
+        "pt": "RUNA CIBERNÉTICA",
+        "en": "CYBERNETIC RUNE",
+        "es": "RUNA CIBERNÉTICA"
+      },
+      "localizedDescriptions": {
+        "pt": "Selo tecnológico forjado em metal prismático iridescente com núcleo energético carmesim e descargas neon vermelhas e violetas.",
+        "en": "Technological seal forged in iridescent prismatic metal with a crimson energy core and red and violet neon discharges.",
+        "es": "Sello tecnológico forjado en metal prismático iridiscente con núcleo energético carmesí y descargas de neón rojas y violetas."
+      },
+      "author": "IRIUNAYA Cyber Forge",
+      "version": "1.0.0",
+      "versionCode": 1,
+      "compatibility": {
+        "minHilmVersionCode": 1,
+        "maxHilmVersionCode": null,
+        "minApiLevel": 23,
+        "geometryType": "runa_cibernetica_v1"
+      },
+      "commerce": {
+        "tier": "free",
+        "sku": "",
+        "priceLabel": "",
+        "distributionChannel": "catalog"
+      },
+      "packageAssetPath": "core_skin_catalog/runa_cibernetica.hskin",
+      "previewCoverAssetPath": "core_skin_catalog/runa_cibernetica_cover.png",
+      "recommendedWallpaperId": null
     }
   ]
 }

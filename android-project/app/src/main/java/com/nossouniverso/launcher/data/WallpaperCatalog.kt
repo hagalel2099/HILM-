@@ -74,20 +74,20 @@ object WallpaperCatalog {
         ),
         LauncherWallpaperSpec(
             id = ID_KITSUNE_ASTRAL,
-            title = "Kitsune Astral",
-            category = "Astral",
+            title = "Correntes Esmeralda",
+            category = "MÍSTICO",
             drawableResId = R.drawable.wp_kitsune_astral
         ),
         LauncherWallpaperSpec(
             id = ID_DRAGAO_PLASMA,
-            title = "Dragão de Plasma",
-            category = "Plasma",
+            title = "Tempestade de Plasma",
+            category = "ENERGIA",
             drawableResId = R.drawable.wp_dragao_plasma
         ),
         LauncherWallpaperSpec(
             id = ID_LUMEN_SOLAR,
-            title = "Lumen Solar",
-            category = "Solar",
+            title = "Alvorada Dourada",
+            category = "ESTRELAS",
             drawableResId = R.drawable.wp_lumen_solar
         ),
         LauncherWallpaperSpec(

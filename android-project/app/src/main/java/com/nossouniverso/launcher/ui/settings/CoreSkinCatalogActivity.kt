@@ -569,6 +569,7 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
         private const val LUNA_HOLOGRAFICA_SKIN_ID = "luna_holografica"
         private const val RELIQUIA_ASTRAL_SKIN_ID = "reliquia_astral"
         private const val ESFERA_PRIMORDIAL_SKIN_ID = "esfera_primordial"
+        private const val RUNA_CIBERNETICA_SKIN_ID = "runa_cibernetica"
         private val EMBEDDED_BUILTIN_SKIN_IDS = setOf(
             REATOR_SOLAR_SKIN_ID,
             LUMEN_SOLAR_SKIN_ID,
@@ -584,7 +585,8 @@ class CoreSkinCatalogActivity : AppCompatActivity() {
             MAYA_HOLOGRAFICA_SKIN_ID,
             LUNA_HOLOGRAFICA_SKIN_ID,
             RELIQUIA_ASTRAL_SKIN_ID,
-            ESFERA_PRIMORDIAL_SKIN_ID
+            ESFERA_PRIMORDIAL_SKIN_ID,
+            RUNA_CIBERNETICA_SKIN_ID
         )
 
         private fun isEmbeddedBuiltInSkin(skinId: String): Boolean {
