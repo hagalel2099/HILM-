@@ -568,7 +568,7 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 body = findViewById(R.id.folderBodyKeyboard),
                 chevron = findViewById(R.id.folderChevronKeyboard),
                 summary = folderSummaryKeyboard,
-                expanded = savedInstanceState?.getBoolean("folder_keyboard", true) ?: true
+                expanded = savedInstanceState?.getBoolean("folder_keyboard", false) ?: false
             ),
             FolderUi(
                 key = "adaptive",
