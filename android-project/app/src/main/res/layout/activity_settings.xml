@@ -60,342 +60,6 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- FOLDER 0: IDIOMA GLOBAL -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/bg_hud_folder_card"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:id="@+id/folderHeaderLanguage"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:clickable="true"
-                android:focusable="true"
-                android:foreground="?attr/selectableItemBackground"
-                android:gravity="center_vertical"
-                android:minHeight="60dp"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="10dp">
-
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_hud_folder_icon_badge">
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:layout_gravity="center"
-                        android:contentDescription="@string/folder_language_title"
-                        android:src="@drawable/ic_cat_language" />
-                </FrameLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/folder_language_title"
-                        android:textColor="@color/hud_text_primary"
-                        android:textSize="14.5sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/folderSummaryLanguage"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="@string/folder_language_summary"
-                        android:textColor="@color/hud_text_secondary"
-                        android:textSize="11.5sp" />
-                </LinearLayout>
-
-                <ImageView
-                    android:id="@+id/folderChevronLanguage"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:contentDescription="@string/folder_language_title"
-                    android:rotation="0"
-                    android:src="@drawable/ic_hud_chevron" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/folderBodyLanguage"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="14dp"
-                android:visibility="gone">
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginBottom="12dp"
-                    android:background="#2622D3EE" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/language_section_title"
-                    android:textColor="@color/hud_cyan"
-                    android:textSize="13.5sp"
-                    android:textStyle="bold" />
-
-                <RadioGroup
-                    android:id="@+id/radioAppLanguage"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp">
-
-                    <RadioButton
-                        android:id="@+id/rbLangSystem"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="8dp"
-                        android:text="@string/language_system"
-                        android:textColor="@color/hud_text_primary" />
-
-                    <RadioButton
-                        android:id="@+id/rbLangPtBr"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="8dp"
-                        android:text="@string/language_pt_br"
-                        android:textColor="@color/hud_text_primary" />
-
-                    <RadioButton
-                        android:id="@+id/rbLangEnUs"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="8dp"
-                        android:text="@string/language_en_us"
-                        android:textColor="@color/hud_text_primary" />
-
-                    <RadioButton
-                        android:id="@+id/rbLangEs"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="8dp"
-                        android:text="@string/language_es"
-                        android:textColor="@color/hud_text_primary" />
-                </RadioGroup>
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/switchCommandPtFallback"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:minHeight="46dp"
-                    android:paddingVertical="6dp"
-                    android:text="@string/language_command_pt_fallback"
-                    android:textColor="@color/hud_text_primary"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:text="@string/language_command_pt_fallback_desc"
-                    android:textColor="@color/hud_text_secondary"
-                    android:textSize="11.5sp" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- FOLDER 1: TECLADO -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_hud_folder_card"
-            android:orientation="vertical">
-
-            <LinearLayout
-                android:id="@+id/folderHeaderKeyboard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:clickable="true"
-                android:focusable="true"
-                android:foreground="?attr/selectableItemBackground"
-                android:gravity="center_vertical"
-                android:minHeight="60dp"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp"
-                android:paddingVertical="10dp">
-
-                <FrameLayout
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:background="@drawable/bg_hud_folder_icon_badge">
-
-                    <ImageView
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:layout_gravity="center"
-                        android:contentDescription="@string/folder_keyboard_title"
-                        android:src="@drawable/ic_cat_keyboard" />
-                </FrameLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="12dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/folder_keyboard_title"
-                        android:textColor="@color/hud_text_primary"
-                        android:textSize="14.5sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/folderSummaryKeyboard"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="@string/folder_keyboard_summary"
-                        android:textColor="@color/hud_cyan"
-                        android:textSize="11.5sp" />
-                </LinearLayout>
-
-                <ImageView
-                    android:id="@+id/folderChevronKeyboard"
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:contentDescription="@string/folder_keyboard_title"
-                    android:rotation="180"
-                    android:src="@drawable/ic_hud_chevron" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/folderBodyKeyboard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp"
-                android:paddingBottom="14dp"
-                android:visibility="visible">
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginBottom="12dp"
-                    android:background="#2622D3EE" />
-
-                <TextView
-                    android:id="@+id/txtKeyboardStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/hud_text_secondary"
-                    android:textSize="12.5sp" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:baselineAligned="false"
-                    android:orientation="horizontal">
-
-                    <Button
-                        android:id="@+id/btnEnableKeyboard"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="6dp"
-                        android:layout_weight="1"
-                        android:backgroundTint="#13233A"
-                        android:gravity="center"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="48dp"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="10dp"
-                        android:singleLine="false"
-                        android:text="@string/keyboard_enable_system"
-                        android:textAllCaps="false"
-                        android:textColor="@color/hud_cyan"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-
-                    <Button
-                        android:id="@+id/btnSelectKeyboard"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:backgroundTint="@color/hud_cyan"
-                        android:gravity="center"
-                        android:insetTop="0dp"
-                        android:insetBottom="0dp"
-                        android:minHeight="48dp"
-                        android:paddingHorizontal="10dp"
-                        android:paddingVertical="10dp"
-                        android:singleLine="false"
-                        android:text="@string/keyboard_select_active"
-                        android:textAllCaps="false"
-                        android:textColor="#05080D"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/switchKeyboardAutocorrect"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:minHeight="46dp"
-                    android:paddingVertical="6dp"
-                    android:text="@string/keyboard_autocorrect_label"
-                    android:textColor="@color/hud_text_primary"
-                    android:textSize="13sp" />
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/switchKeyboardPressEffect"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:minHeight="46dp"
-                    android:paddingVertical="6dp"
-                    android:text="@string/keyboard_press_effect_label"
-                    android:textColor="@color/hud_text_primary"
-                    android:textSize="13sp" />
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/switchKeyboardDedicatedCedilla"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:minHeight="46dp"
-                    android:paddingVertical="6dp"
-                    android:text="@string/keyboard_dedicated_cedilla_label"
-                    android:textColor="@color/hud_text_primary"
-                    android:textSize="13sp" />
-            </LinearLayout>
-        </LinearLayout>
-
         <!-- FOLDER 2: APARÊNCIA -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -1417,6 +1081,303 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- FOLDER 5: ÍCONES -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_hud_folder_card"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/folderHeaderIcons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="60dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp">
+
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_hud_folder_icon_badge">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/folder_icons_title"
+                        android:src="@drawable/ic_cat_icons" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/folder_icons_title"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/folderSummaryIcons"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/folder_icons_summary"
+                        android:textColor="@color/hud_text_secondary"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/folderChevronIcons"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@string/folder_icons_title"
+                    android:rotation="0"
+                    android:src="@drawable/ic_hud_chevron" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/folderBodyIcons"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="14dp"
+                android:visibility="gone">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#2622D3EE" />
+
+                <TextView
+                    android:id="@+id/txtSettingsActivePack"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="12.5sp" />
+
+                <Button
+                    android:id="@+id/btnOpenIconPackManager"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:backgroundTint="#13233A"
+                    android:gravity="center"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:minHeight="46dp"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="10dp"
+                    android:singleLine="false"
+                    android:text="@string/manage_icon_packs"
+                    android:textAllCaps="false"
+                    android:textColor="@color/hud_cyan"
+                    android:textStyle="bold" />
+
+                <RadioGroup
+                    android:id="@+id/radioIconPacks"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- FOLDER 1: TECLADO -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_hud_folder_card"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:id="@+id/folderHeaderKeyboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:gravity="center_vertical"
+                android:minHeight="60dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="10dp">
+
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_hud_folder_icon_badge">
+
+                    <ImageView
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@string/folder_keyboard_title"
+                        android:src="@drawable/ic_cat_keyboard" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="12dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/folder_keyboard_title"
+                        android:textColor="@color/hud_text_primary"
+                        android:textSize="14.5sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/folderSummaryKeyboard"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/folder_keyboard_summary"
+                        android:textColor="@color/hud_cyan"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/folderChevronKeyboard"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:contentDescription="@string/folder_keyboard_title"
+                    android:rotation="180"
+                    android:src="@drawable/ic_hud_chevron" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/folderBodyKeyboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="14dp"
+                android:visibility="visible">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginBottom="12dp"
+                    android:background="#2622D3EE" />
+
+                <TextView
+                    android:id="@+id/txtKeyboardStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="12.5sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnEnableKeyboard"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="#13233A"
+                        android:gravity="center"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="48dp"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="10dp"
+                        android:singleLine="false"
+                        android:text="@string/keyboard_enable_system"
+                        android:textAllCaps="false"
+                        android:textColor="@color/hud_cyan"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <Button
+                        android:id="@+id/btnSelectKeyboard"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:backgroundTint="@color/hud_cyan"
+                        android:gravity="center"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minHeight="48dp"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="10dp"
+                        android:singleLine="false"
+                        android:text="@string/keyboard_select_active"
+                        android:textAllCaps="false"
+                        android:textColor="#05080D"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchKeyboardAutocorrect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:minHeight="46dp"
+                    android:paddingVertical="6dp"
+                    android:text="@string/keyboard_autocorrect_label"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="13sp" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchKeyboardPressEffect"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:minHeight="46dp"
+                    android:paddingVertical="6dp"
+                    android:text="@string/keyboard_press_effect_label"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="13sp" />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchKeyboardDedicatedCedilla"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:minHeight="46dp"
+                    android:paddingVertical="6dp"
+                    android:text="@string/keyboard_dedicated_cedilla_label"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+
         <!-- FOLDER 3: ADAPTAÇÃO INTELIGENTE -->
         <LinearLayout
             android:layout_width="match_parent"
@@ -1788,16 +1749,16 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- FOLDER 5: ÍCONES -->
+        <!-- FOLDER 0: IDIOMA GLOBAL -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="12dp"
             android:background="@drawable/bg_hud_folder_card"
             android:orientation="vertical">
 
             <LinearLayout
-                android:id="@+id/folderHeaderIcons"
+                android:id="@+id/folderHeaderLanguage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:clickable="true"
@@ -1818,8 +1779,8 @@
                         android:layout_width="20dp"
                         android:layout_height="20dp"
                         android:layout_gravity="center"
-                        android:contentDescription="@string/folder_icons_title"
-                        android:src="@drawable/ic_cat_icons" />
+                        android:contentDescription="@string/folder_language_title"
+                        android:src="@drawable/ic_cat_language" />
                 </FrameLayout>
 
                 <LinearLayout
@@ -1833,34 +1794,34 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="@string/folder_icons_title"
+                        android:text="@string/folder_language_title"
                         android:textColor="@color/hud_text_primary"
                         android:textSize="14.5sp"
                         android:textStyle="bold" />
 
                     <TextView
-                        android:id="@+id/folderSummaryIcons"
+                        android:id="@+id/folderSummaryLanguage"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:text="@string/folder_icons_summary"
+                        android:text="@string/folder_language_summary"
                         android:textColor="@color/hud_text_secondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>
 
                 <ImageView
-                    android:id="@+id/folderChevronIcons"
+                    android:id="@+id/folderChevronLanguage"
                     android:layout_width="20dp"
                     android:layout_height="20dp"
-                    android:contentDescription="@string/folder_icons_title"
+                    android:contentDescription="@string/folder_language_title"
                     android:rotation="0"
                     android:src="@drawable/ic_hud_chevron" />
             </LinearLayout>
 
             <LinearLayout
-                android:id="@+id/folderBodyIcons"
+                android:id="@+id/folderBodyLanguage"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
@@ -1876,35 +1837,74 @@
                     android:background="#2622D3EE" />
 
                 <TextView
-                    android:id="@+id/txtSettingsActivePack"
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:textColor="@color/hud_text_secondary"
-                    android:textSize="12.5sp" />
-
-                <Button
-                    android:id="@+id/btnOpenIconPackManager"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:backgroundTint="#13233A"
-                    android:gravity="center"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minHeight="46dp"
-                    android:paddingHorizontal="14dp"
-                    android:paddingVertical="10dp"
-                    android:singleLine="false"
-                    android:text="@string/manage_icon_packs"
-                    android:textAllCaps="false"
+                    android:text="@string/language_section_title"
                     android:textColor="@color/hud_cyan"
+                    android:textSize="13.5sp"
                     android:textStyle="bold" />
 
                 <RadioGroup
-                    android:id="@+id/radioIconPacks"
+                    android:id="@+id/radioAppLanguage"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp" />
+                    android:layout_marginTop="6dp">
+
+                    <RadioButton
+                        android:id="@+id/rbLangSystem"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/language_system"
+                        android:textColor="@color/hud_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbLangPtBr"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/language_pt_br"
+                        android:textColor="@color/hud_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbLangEnUs"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/language_en_us"
+                        android:textColor="@color/hud_text_primary" />
+
+                    <RadioButton
+                        android:id="@+id/rbLangEs"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:text="@string/language_es"
+                        android:textColor="@color/hud_text_primary" />
+                </RadioGroup>
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/switchCommandPtFallback"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="46dp"
+                    android:paddingVertical="6dp"
+                    android:text="@string/language_command_pt_fallback"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/language_command_pt_fallback_desc"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="11.5sp" />
             </LinearLayout>
         </LinearLayout>
 
@@ -2135,23 +2135,6 @@
                 </LinearLayout>
 
                 <Button
-                    android:id="@+id/btnCheckLauncherUpdate"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:backgroundTint="#13233A"
-                    android:gravity="center_vertical|start"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:minHeight="46dp"
-                    android:paddingHorizontal="12dp"
-                    android:text="Verificar atualização"
-                    android:textAllCaps="false"
-                    android:textColor="@color/hud_cyan"
-                    android:textSize="12.5sp"
-                    android:textStyle="bold" />
-
-                <Button
                     android:id="@+id/btnResetShortcuts"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -2168,6 +2151,64 @@
                     android:textAllCaps="false"
                     android:textColor="@color/hud_amber"
                     android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- CARD 8: ATUALIZAÇÃO DO SISTEMA -->
+        <LinearLayout
+            android:id="@+id/cardSystemUpdate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_hud_folder_card"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="?attr/selectableItemBackground"
+            android:gravity="center_vertical"
+            android:minHeight="60dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp">
+
+            <FrameLayout
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_hud_folder_icon_badge">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="Atualização do Sistema"
+                    android:src="@drawable/ic_cat_update" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Atualização do Sistema"
+                    android:textColor="@color/hud_text_primary"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/txtSystemUpdateSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="Toque para verificar"
+                    android:textColor="@color/hud_text_secondary"
+                    android:textSize="11.5sp" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

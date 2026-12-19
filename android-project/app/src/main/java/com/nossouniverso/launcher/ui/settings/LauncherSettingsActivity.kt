@@ -32,6 +32,7 @@ import androidx.appcompat.widget.AppCompatButton
 import androidx.appcompat.widget.SwitchCompat
 import androidx.core.content.ContextCompat
 import androidx.core.widget.TextViewCompat
+import com.nossouniverso.launcher.BuildConfig
 import com.nossouniverso.launcher.NossoUniversoApp
 import com.nossouniverso.launcher.R
 import com.nossouniverso.launcher.data.HilmKeyboardSnippet
@@ -464,7 +465,9 @@ class LauncherSettingsActivity : AppCompatActivity() {
             importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
         }
 
-        findViewById<Button>(R.id.btnCheckLauncherUpdate).setOnClickListener {
+        findViewById<TextView>(R.id.txtSystemUpdateSummary).text =
+            "Versão ${BuildConfig.VERSION_NAME} · Toque para verificar"
+        findViewById<View>(R.id.cardSystemUpdate).setOnClickListener {
             val intent = Intent(this, HomeActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 putExtra(HomeActivity.EXTRA_TRIGGER_UPDATE_CHECK, true)
@@ -544,12 +547,20 @@ class LauncherSettingsActivity : AppCompatActivity() {
     private fun setupFolderAccordions(savedInstanceState: Bundle?) {
         val initialEntries = listOf(
             FolderUi(
-                key = "language",
-                header = findViewById(R.id.folderHeaderLanguage),
-                body = findViewById(R.id.folderBodyLanguage),
-                chevron = findViewById(R.id.folderChevronLanguage),
-                summary = folderSummaryLanguage,
-                expanded = savedInstanceState?.getBoolean("folder_language", false) ?: false
+                key = "appearance",
+                header = findViewById(R.id.folderHeaderAppearance),
+                body = findViewById(R.id.folderBodyAppearance),
+                chevron = findViewById(R.id.folderChevronAppearance),
+                summary = folderSummaryAppearance,
+                expanded = savedInstanceState?.getBoolean("folder_appearance", false) ?: false
+            ),
+            FolderUi(
+                key = "icons",
+                header = findViewById(R.id.folderHeaderIcons),
+                body = findViewById(R.id.folderBodyIcons),
+                chevron = findViewById(R.id.folderChevronIcons),
+                summary = folderSummaryIcons,
+                expanded = savedInstanceState?.getBoolean("folder_icons", false) ?: false
             ),
             FolderUi(
                 key = "keyboard",
@@ -558,14 +569,6 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 chevron = findViewById(R.id.folderChevronKeyboard),
                 summary = folderSummaryKeyboard,
                 expanded = savedInstanceState?.getBoolean("folder_keyboard", true) ?: true
-            ),
-            FolderUi(
-                key = "appearance",
-                header = findViewById(R.id.folderHeaderAppearance),
-                body = findViewById(R.id.folderBodyAppearance),
-                chevron = findViewById(R.id.folderChevronAppearance),
-                summary = folderSummaryAppearance,
-                expanded = savedInstanceState?.getBoolean("folder_appearance", false) ?: false
             ),
             FolderUi(
                 key = "adaptive",
@@ -584,12 +587,12 @@ class LauncherSettingsActivity : AppCompatActivity() {
                 expanded = savedInstanceState?.getBoolean("folder_snippets", false) ?: false
             ),
             FolderUi(
-                key = "icons",
-                header = findViewById(R.id.folderHeaderIcons),
-                body = findViewById(R.id.folderBodyIcons),
-                chevron = findViewById(R.id.folderChevronIcons),
-                summary = folderSummaryIcons,
-                expanded = savedInstanceState?.getBoolean("folder_icons", false) ?: false
+                key = "language",
+                header = findViewById(R.id.folderHeaderLanguage),
+                body = findViewById(R.id.folderBodyLanguage),
+                chevron = findViewById(R.id.folderChevronLanguage),
+                summary = folderSummaryLanguage,
+                expanded = savedInstanceState?.getBoolean("folder_language", false) ?: false
             ),
             FolderUi(
                 key = "privacy",
